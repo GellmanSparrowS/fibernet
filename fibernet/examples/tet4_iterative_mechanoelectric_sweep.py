@@ -12,6 +12,7 @@ import numpy as np
 
 from fibernet.sim.tet4 import solve_static_tet4
 from fibernet.sim.tet4_dc import solve_dc_tet4
+from fibernet.sim.tet4_resistance_attribution import _power_weighted_strain
 from .tet4_mechanoelectric_looped_network import _bundle, _fixture, _lattice
 
 
@@ -53,41 +54,6 @@ def run(*, refinement=3):
         result.append(dict(stroke_m=stroke_m*fraction, reaction_N=reaction*fraction,
                     strain_energy_J=mech.strain_energy_J*fraction**2, resistance_ohm=1./current))
     return dict(nodes=len(points),tetrahedra=len(tets),states=result)
-
-
-def _power_weighted_strain(points_m, cells, displacement_m, current, power_w):
-    """Return two compensated strain contributions for this bounded fixture."""
-    stretch = []
-    contraction = []
-    if not (np.isfinite(current).all() and np.isfinite(power_w).all() and
-            np.all(power_w >= 0.)):
-        raise ValueError("Expected finite current and nonnegative cell power")
-    for start in range(0, len(cells), 4096):
-        sl = slice(start, start + 4096)
-        tet = cells[sl]
-        x = points_m[tet[:, 1:]] - points_m[tet[:, :1]]
-        scale = np.max(np.abs(x), axis=(1, 2))
-        if np.any(scale < 1e-12):
-            raise ValueError("Cell is outside the reference geometry scale")
-        shape = x / scale[:, None, None]
-        if np.any(np.linalg.cond(shape) > 1e6):
-            raise ValueError("Cell shape is outside the reference geometry range")
-        du = displacement_m[tet[:, 1:]] - displacement_m[tet[:, :1]]
-        gradient_transpose = np.linalg.solve(shape, du / scale[:, None, None])
-        # For trace and n^T * grad(u) * n, the antisymmetric part vanishes.
-        j = current[sl]
-        magnitude_scale = np.max(np.abs(j), axis=1, keepdims=True)
-        q = np.divide(j, magnitude_scale, out=np.zeros_like(j), where=magnitude_scale > 0.)
-        norm = np.linalg.norm(q, axis=1, keepdims=True)
-        direction = np.divide(q, norm, out=np.zeros_like(q), where=norm > 0.)
-        w = power_w[sl]
-        if np.any(w[norm[:, 0] == 0.] != 0.):
-            raise ValueError("Zero-current cells must have zero Joule power")
-        along = np.einsum("ni,nij,nj->n", direction, gradient_transpose, direction)
-        across = np.trace(gradient_transpose, axis1=1, axis2=2) - along
-        stretch.append(fsum(w * along))
-        contraction.append(-fsum(w * across))
-    return fsum(stretch), fsum(contraction)
 
 
 def run_initial_slope(*, refinement=3):

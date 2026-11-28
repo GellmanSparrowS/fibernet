@@ -6873,11 +6873,10 @@
   "symbols": [
    "_reference_mechanics",
    "run",
-   "_power_weighted_strain",
    "run_initial_slope",
    "main"
   ],
-  "sha256": "a889db5f278115189ff4563e2ce1c84f2c23243115db040431f9954e8f07cf9b"
+  "sha256": "4e746073d39b78f4d7f26e5f44c73dd3fb4e2af195b6821cc830ab51a2ffd202"
  },
  "fibernet/examples/tet4_mechanoelectric_looped_network.py": {
   "purpose": "Predict how small axial strain changes DC resistance in a fused 3D lattice.",
@@ -7200,15 +7199,19 @@
   "sha256": "95dcda6262fcb3efde3340bc00766b91071462e66e55a33bdaee3eebe136193b"
  },
  "fibernet/sim/tet4_resistance_attribution.py": {
-  "purpose": "Separate shape and scalar conductivity changes in two-terminal DC.",
+  "purpose": "Compare finite changes and differentiate geometry in two-terminal DC.",
   "status": "active",
   "symbols": [
    "Tet4ResistanceAttribution",
    "_log_ratio",
    "_orientations",
-   "compare_tet4_resistance"
+   "compare_tet4_resistance",
+   "_aligned_displacements_m",
+   "_power_weighted_strain",
+   "Tet4GeometricResistanceSensitivity",
+   "tet4_geometric_resistance_sensitivity"
   ],
-  "sha256": "ebe28a0446de85191b63dd55cd9b106a88c5fa85c471e99c379821886ec74824"
+  "sha256": "2428779ca32742d2e330032f65597411fff1fffc2134554522c0636da0cc2040"
  },
  "tests/test_tet4_resistance_attribution.py": {
   "purpose": "Independent finite-scale reference for the DC attribution.",
@@ -7219,9 +7222,15 @@
    "test_inverted_cell_is_not_reoriented_and_solved",
    "test_identical_states_reuse_dc_and_give_exact_zeros",
    "test_rejects_bad_input_before_solves",
-   "test_two_materials_on_fused_three_path_network"
+   "test_two_materials_on_fused_three_path_network",
+   "test_geometric_sensitivity_affine_bar_exact_ids_and_dimensionless_parameter",
+   "test_geometric_sensitivity_rejects_invalid_reference_inputs",
+   "test_geometric_sensitivity_requires_finite_derivative_without_runtime_warning",
+   "test_geometric_sensitivity_disjoint_electrodes_do_not_define_resistance",
+   "test_geometric_sensitivity_admits_a_narrower_cell_conditioning_range_than_dc",
+   "test_geometric_sensitivity_keeps_normal_tiny_directions_at_low_power"
   ],
-  "sha256": "15bf3f74be61383a68b5a653ad234258cf874c63437dbe45bef2bdfff7ac16c0"
+  "sha256": "000349ede9ce8779d2f10efec7bd6b193f2fdfc48570eae6245f5c77b7f163b1"
  },
  "tests/test_tet4_mechanoelectric_looped_network.py": {
   "purpose": "test_tet4_mechanoelectric_looped_network",
