@@ -98,6 +98,30 @@ of a grip load. For a geometric length scale (s), the resistance ratio
 is (1/s) under fixed voltages. The normalized infinitesimal terms are
 +1 along current and −2 transverse; rigid translation contributes zero.
 
+### Use your own Tet4 mesh and displacement field
+
+~~~python
+from fibernet.sim.tet4_resistance_attribution import tet4_geometric_resistance_sensitivity
+
+sensitivity = tet4_geometric_resistance_sensitivity(
+    reference_bundle, mechanics.displacement_m, node_ids=mechanics.node_ids,
+    conductivity_S_per_m_by_material=electrical_conductivity,
+    electrode_voltage_V_by_id=electrodes, solver="cg",
+)
+print(sensitivity.reference_ohm, sensitivity.log_derivative)
+~~~
+
+This returns the derivative of (log R) at (t=0) for (x(t)=x_0+t u).
+The direction (u) is in metres, even for a mesh stored in millimetres;
+(t) is dimensionless. Multiply the sum of the two terms by
+`reference_ohm` for ohms per unit (t). To report a slope per µm, divide
+by the known grip amplitude in µm rather than by the largest nodal motion.
+
+The function solves reference DC internally at two fixed voltage levels.
+It keeps conductivity and electrode membership fixed and requires local
+cell conditioning no worse than (10^6). Use
+`compare_tet4_resistance` for a finite move or a prescribed conductivity change.
+
 ## Include heat exchange with an ambient
 
 Use the same-mesh DC and thermal entry point with a convective boundary:
