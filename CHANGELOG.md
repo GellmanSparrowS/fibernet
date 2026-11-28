@@ -1,3 +1,8 @@
+## [4.45.0]
+
+- Compute first-order two-terminal geometric resistance sensitivity from a Tet4 mesh and an ID-aligned displacement direction.
+- See the [4.45.0 release notes](docs/RELEASE_4_45_0.md).
+
 ## [4.44.1]
 
 - Speed up bounded JSON size checks for full LAMMPS histories.
