@@ -10,7 +10,6 @@ from collections.abc import Sequence
 from inspect import getattr_static
 
 import numpy as np
-from scipy.interpolate import CubicSpline
 from dataclasses import dataclass, field
 from typing import Optional, List, Tuple, Dict, Any, Union
 from enum import Enum
@@ -159,6 +158,8 @@ class Fiber:
 
     def resample(self, num_points: int) -> "Fiber":
         """Resample the centerline to have exactly num_points points."""
+        from scipy.interpolate import CubicSpline
+
         old_s = np.linspace(0, 1, len(self.centerline))
         new_s = np.linspace(0, 1, num_points)
         cs_x = CubicSpline(old_s, self.centerline[:, 0])
