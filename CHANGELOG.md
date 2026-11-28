@@ -1,3 +1,9 @@
+## [4.44.1]
+
+- Speed up bounded JSON size checks for full LAMMPS histories.
+- Build the same mesh faster for the bundled three-dimensional mechanoelectric sweep.
+- See the [4.44.1 release notes](docs/RELEASE_4_44_1.md).
+
 ## [4.44.0]
 
 - Compare matched Tet4 pore meshes under the same pressure drop or pressure gradient.
