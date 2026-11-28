@@ -37,6 +37,34 @@ def test_looped_solid_has_one_manifold_and_three_terminal_paths():
                                       np.arange(13) * .25)
 
 
+def test_refined_scaffold_preserves_voxel_geometry_and_corner_order():
+    # Each parent voxel contains six tetrahedra, one per axis-order chain.
+    offsets = np.array([
+        [[0, 0, 0], [1, 0, 0], [1, 1, 0], [1, 1, 1]],
+        [[0, 0, 0], [1, 0, 0], [1, 0, 1], [1, 1, 1]],
+        [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 1, 1]],
+        [[0, 0, 0], [0, 1, 0], [0, 1, 1], [1, 1, 1]],
+        [[0, 0, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1]],
+        [[0, 0, 0], [0, 0, 1], [0, 1, 1], [1, 1, 1]],
+    ])
+    for refinement, node_count in ((1, 387), (3, 6419), (5, 26499)):
+        points, cells = demo._lattice(refinement=refinement)
+        assert points.shape == (node_count, 3)
+        assert cells.shape == (1056 * refinement**3, 4)
+        step = .25 / refinement
+        lattice_points = np.rint(points / step).astype(np.int64)
+        np.testing.assert_array_equal(points, lattice_points * step)
+        np.testing.assert_array_equal(np.unique(lattice_points, axis=0), lattice_points)
+        blocks = lattice_points[cells].reshape(-1, 6, 4, 3)
+        origins = blocks[:, 0, 0]
+        np.testing.assert_array_equal(np.unique(origins, axis=0), origins)
+        np.testing.assert_array_equal(blocks, origins[:, None, None] + offsets)
+        # Refined voxels must still cover exactly 176 quarter-mm parent voxels.
+        parent, counts = np.unique(origins // refinement, axis=0, return_counts=True)
+        assert parent.shape == (176, 3)
+        np.testing.assert_array_equal(counts, np.full(176, refinement**3))
+
+
 def test_stiffness_changes_force_not_unstrained_electrical_geometry():
     cases = demo.run()
     low, high, half = (cases[key] for key in demo.MODES)
