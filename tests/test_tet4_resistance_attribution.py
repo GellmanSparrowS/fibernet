@@ -291,3 +291,80 @@ def test_geometric_sensitivity_keeps_normal_tiny_directions_at_low_power():
                       got.log_derivative]) / amplitude,
             [1., -2., -1.], rtol=1e-14, atol=0.,
         )
+
+
+@pytest.mark.parametrize("solver", ("banded", "cg"))
+def test_combined_sensitivity_matches_series_bar_and_uses_one_reference(solver, monkeypatch):
+    from fibernet.sim import tet4_resistance_attribution as api
+
+    old, _ = _bar()
+    # Two equal axial blocks share cap nodes. Each has different conductivity.
+    pts = np.array(list(product(range(3), range(2), range(2)))) * [.003, .0005, .0004]
+    cells = np.concatenate((old.tetrahedra, old.tetrahedra + 4))
+    ids = np.uint64(2**63) + np.arange(len(pts), dtype=np.uint64)
+    mid_a, mid_b = 7, 2**64 - 1
+    mids = np.repeat(np.array([mid_a, mid_b], dtype=np.uint64), len(old.tetrahedra))
+    mesh = replace(old, points=pts, tetrahedra=cells, node_ids=ids,
+                   cell_ids=np.arange(len(cells)), material_ids=mids,
+                   materials={mid: old.materials[7] for mid in (mid_b, mid_a)})
+    electrodes = {int(k): float(p[0] > 0.) for k, p in zip(ids, pts) if p[0] in (0., .006)}
+    orig = api.solve_dc_tet4
+    calls = []
+
+    def counted(*args, **kwargs):
+        calls.append(1)
+        return orig(*args, **kwargs)
+
+    monkeypatch.setattr(api, "solve_dc_tet4", counted)
+    shared = dict(node_ids=ids[::-1], conductivity_S_per_m_by_material={mid_a: 2., mid_b: 5.},
+                  electrode_voltage_V_by_id=electrodes, solver=solver)
+    result = api.tet4_resistance_sensitivity(
+        mesh, pts[::-1], log_conductivity_derivative_by_material={mid_b: -.3, mid_a: .2}, **shared,
+    )
+    assert len(calls) == 1
+    assert tuple(k for k, _ in result.material_log_derivatives) == (mid_a, mid_b)
+    exact = [-.2 * 5 / 7, .3 * 2 / 7]
+    np.testing.assert_allclose([v for _, v in result.material_log_derivatives], exact, rtol=5e-12)
+    assert result.geometry.log_derivative == pytest.approx(-1., rel=5e-12)
+    assert result.geometry.reference_ohm == pytest.approx(.003 * (.5 + .2) / (.0005 * .0004))
+    assert result.log_derivative == pytest.approx(-1. + sum(exact), rel=5e-12)
+    null = api.tet4_resistance_sensitivity(mesh, pts[::-1],
+        log_conductivity_derivative_by_material={mid_a: 0., mid_b: 0.}, **shared)
+    geom = api.tet4_geometric_resistance_sensitivity(mesh, pts[::-1], **shared)
+    assert len(calls) == 3 and null.geometry == geom and null.log_derivative == geom.log_derivative
+
+
+@pytest.mark.parametrize("rates", (None, {}, {8: 0.}, {7: 1e7}, {7: float("inf")}, {7: True}))
+def test_combined_sensitivity_rejects_invalid_material_rates_before_dc(rates, monkeypatch):
+    from fibernet.sim import tet4_resistance_attribution as api
+
+    mesh, electrodes = _bar()
+    monkeypatch.setattr(api, "solve_dc_tet4", lambda *a, **k: pytest.fail("invalid rates reached DC"))
+    with pytest.raises(ValueError):
+        api.tet4_resistance_sensitivity(
+            mesh, mesh.points, node_ids=mesh.node_ids, conductivity_S_per_m_by_material={7: 1.},
+            log_conductivity_derivative_by_material=rates, electrode_voltage_V_by_id=electrodes,
+        )
+
+
+def test_combined_sensitivity_passive_material_does_not_change_terminal_resistance():
+    from fibernet.sim.tet4_resistance_attribution import tet4_resistance_sensitivity
+
+    bar, held = _bar()
+    n = len(bar.points)
+    points = np.concatenate((bar.points, bar.points + [.01, 0., 0.]))
+    cells = np.concatenate((bar.tetrahedra, bar.tetrahedra + n))
+    ids = np.uint64(2**63) + np.arange(len(points), dtype=np.uint64)
+    cell_material = np.repeat([7, 8], len(bar.tetrahedra))
+    b = replace(bar, points=points, tetrahedra=cells, node_ids=ids,
+                cell_ids=np.arange(len(cells)), material_ids=cell_material,
+                materials={7: bar.materials[7], 8: bar.materials[7]})
+    electrodes = {**held, **dict.fromkeys(map(int, ids[n:]), -.25)}
+    result = tet4_resistance_sensitivity(
+        b, np.zeros_like(points), node_ids=ids, conductivity_S_per_m_by_material={7: 2., 8: 5.},
+        log_conductivity_derivative_by_material={7: .2, 8: -1e6}, electrode_voltage_V_by_id=electrodes,
+        solver="cg",
+    )
+    d = dict(result.material_log_derivatives)
+    assert d[7] == pytest.approx(-.2)
+    assert d[8] == 0. and result.geometry.log_derivative == 0.

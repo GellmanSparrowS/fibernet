@@ -12,6 +12,7 @@ from .tet4_dc import _table, solve_dc_tet4
 __all__ = [
     "Tet4ResistanceAttribution", "compare_tet4_resistance",
     "Tet4GeometricResistanceSensitivity", "tet4_geometric_resistance_sensitivity",
+    "Tet4ResistanceSensitivity", "tet4_resistance_sensitivity",
 ]
 
 
@@ -205,6 +206,56 @@ def tet4_geometric_resistance_sensitivity(
     geometry condition number at most 1e6. No load equilibrium, finite
     deformed mesh, or material response is inferred by this calculation.
     """
+    geometry, _ = _resistance_sensitivity(
+        bundle, displacement_direction_m, node_ids, conductivity_S_per_m_by_material,
+        electrode_voltage_V_by_id, solver, None,
+    )
+    return geometry
+
+
+@dataclass(frozen=True)
+class Tet4ResistanceSensitivity:
+    """Geometry and per-material contributions to the derivative of log(R)."""
+
+    geometry: Tet4GeometricResistanceSensitivity
+    material_log_derivatives: tuple[tuple[int, float], ...]
+
+    @property
+    def material_log_derivative(self):
+        return fsum(value for _, value in self.material_log_derivatives)
+
+    @property
+    def log_derivative(self):
+        return fsum((self.geometry.current_aligned_log_derivative,
+                     self.geometry.transverse_log_derivative,
+                     *(value for _, value in self.material_log_derivatives)))
+
+
+def tet4_resistance_sensitivity(
+    bundle, displacement_direction_m, *, node_ids, conductivity_S_per_m_by_material,
+    log_conductivity_derivative_by_material, electrode_voltage_V_by_id, solver="banded",
+):
+    """Return the shape and conductivity contributions from one reference DC solve.
+
+    Displacement directions in metres are aligned by stable node ID. For the
+    same dimensionless path parameter, provide d(log(sigma))/dt for each
+    material (finite values between -1e6 and +1e6). Positive rates decrease
+    terminal resistance, weighted by
+    each material's reference Joule-power share. The result lists
+    (material ID, log-resistance derivative) in ascending ID order. Electrode
+    membership and voltages stay fixed; no constitutive law is inferred.
+    """
+    if log_conductivity_derivative_by_material is None:
+        raise ValueError("expected log conductivity derivative mapping")
+    geometry, material = _resistance_sensitivity(
+        bundle, displacement_direction_m, node_ids, conductivity_S_per_m_by_material,
+        electrode_voltage_V_by_id, solver, log_conductivity_derivative_by_material,
+    )
+    return Tet4ResistanceSensitivity(geometry, material)
+
+
+def _resistance_sensitivity(bundle, displacement_direction_m, node_ids, conductivity_S_per_m_by_material,
+                            electrode_voltage_V_by_id, solver, material_rate):
     if not isinstance(bundle, Tet4Bundle):
         raise TypeError("expected a Tet4Bundle")
     if not isinstance(solver, str) or solver not in ("banded", "cg"):
@@ -220,6 +271,10 @@ def tet4_geometric_resistance_sensitivity(
                                  name="displacement_direction_m")
     conductivity = _table(conductivity_S_per_m_by_material, set(mesh.materials),
                           1e-6, 1e6, "DC conductivity", True)
+    rates = None if material_rate is None else _table(
+        material_rate, set(mesh.materials), -1e6, 1e6,
+        "log conductivity derivative", True,
+    )
     electrodes = _table(electrode_voltage_V_by_id, set(map(int, mesh.node_ids)),
                         -100., 100., "electrode voltage")
     levels = sorted(set(electrodes.values()))
@@ -256,4 +311,25 @@ def tet4_geometric_resistance_sensitivity(
             raise ValueError("geometry derivative outside the finite range") from exc
     if not all(map(isfinite, (*normalized, total))):
         raise ValueError("geometry derivative outside the finite range")
-    return Tet4GeometricResistanceSensitivity(resistance, *normalized)
+    geom = Tet4GeometricResistanceSensitivity(resistance, *normalized)
+    if rates is None:
+        return geom, ()
+    order = np.argsort(mesh.material_ids, kind="stable")
+    mids, begin = np.unique(mesh.material_ids[order], return_index=True)
+    end = np.r_[begin[1:], len(order)]
+    terms = []
+    for mid, a, b in zip(mids, begin, end):
+        mid = int(mid)
+        share = fsum(weights[order[a:b]])
+        rate = rates[mid]
+        term = -share * rate
+        if not isfinite(term) or (share > 0. and rate != 0. and term == 0.):
+            raise ValueError("material derivative outside the finite range")
+        terms.append((mid, term))
+    try:
+        total = fsum((*normalized, *(value for _, value in terms)))
+    except OverflowError as exc:
+        raise ValueError("combined derivative outside the finite range") from exc
+    if not isfinite(total):
+        raise ValueError("combined derivative outside the finite range")
+    return geom, tuple(terms)

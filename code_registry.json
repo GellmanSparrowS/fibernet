@@ -7209,9 +7209,12 @@
    "_aligned_displacements_m",
    "_power_weighted_strain",
    "Tet4GeometricResistanceSensitivity",
-   "tet4_geometric_resistance_sensitivity"
+   "tet4_geometric_resistance_sensitivity",
+   "Tet4ResistanceSensitivity",
+   "tet4_resistance_sensitivity",
+   "_resistance_sensitivity"
   ],
-  "sha256": "2428779ca32742d2e330032f65597411fff1fffc2134554522c0636da0cc2040"
+  "sha256": "ac14e298c601723592295c6be946303f7e0e42f4fffc043bd789bc52a2f7979d"
  },
  "tests/test_tet4_resistance_attribution.py": {
   "purpose": "Independent finite-scale reference for the DC attribution.",
@@ -7228,9 +7231,12 @@
    "test_geometric_sensitivity_requires_finite_derivative_without_runtime_warning",
    "test_geometric_sensitivity_disjoint_electrodes_do_not_define_resistance",
    "test_geometric_sensitivity_admits_a_narrower_cell_conditioning_range_than_dc",
-   "test_geometric_sensitivity_keeps_normal_tiny_directions_at_low_power"
+   "test_geometric_sensitivity_keeps_normal_tiny_directions_at_low_power",
+   "test_combined_sensitivity_matches_series_bar_and_uses_one_reference",
+   "test_combined_sensitivity_rejects_invalid_material_rates_before_dc",
+   "test_combined_sensitivity_passive_material_does_not_change_terminal_resistance"
   ],
-  "sha256": "000349ede9ce8779d2f10efec7bd6b193f2fdfc48570eae6245f5c77b7f163b1"
+  "sha256": "9d54490e41b9f95aa87a5a52ddace1c0052a84281037bcebfe46a0d18886cc68"
  },
  "tests/test_tet4_mechanoelectric_looped_network.py": {
   "purpose": "test_tet4_mechanoelectric_looped_network",

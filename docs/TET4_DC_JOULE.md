@@ -122,6 +122,19 @@ It keeps conductivity and electrode membership fixed and requires local
 cell conditioning no worse than (10^6). Use
 `compare_tet4_resistance` for a finite move or a prescribed conductivity change.
 
+### Include a prescribed conductivity direction
+
+Use `tet4_resistance_sensitivity` from the same module and add
+`log_conductivity_derivative_by_material`, including a zero for each
+unchanged material. The rate is the derivative of log conductivity along
+the same dimensionless path. At fixed electrode voltages, each material's
+contribution to log resistance is minus its rate times its share of
+reference Joule power. A phase carrying no current contributes zero.
+
+The result separates geometry and material terms; the sum is the
+first-order change. Supply material rates from your model or experiment.
+This calculation does not fit a material law or predict finite changes.
+
 ## Include heat exchange with an ambient
 
 Use the same-mesh DC and thermal entry point with a convective boundary:
