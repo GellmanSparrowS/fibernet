@@ -315,3 +315,34 @@ def test_prescribed_releases_the_factor_before_element_recovery(monkeypatch, sol
                           prescribed_displacements_m_by_id={n: {"x": 1.5e-6} for n in grip})
     assert touched == [True] and r.reaction_N[right, 0].sum() > 0
     np.testing.assert_allclose(r.strain_energy_J, r.half_external_work_J, rtol=1e-9)
+
+
+def test_geometry_tangent_matches_uniform_dilation_in_welded_network():
+    from dataclasses import replace
+    from math import fsum
+    from fibernet.examples.tet4_iterative_mechanoelectric_sweep import _power_weighted_strain
+    from fibernet.sim.tet4_dc import solve_dc_tet4
+
+    points, cells = _lattice(refinement=2)
+    mesh = _bundle(points, cells, "stiff_half")
+    high, _, _, electrodes, _ = _fixture(mesh)
+    material = dict(zip(sorted(mesh.materials), (1., 2.)))
+    assert len(material) == 2
+    settings = dict(conductivity_S_per_m_by_material=material,
+                    electrode_voltage_V_by_id=electrodes, solver="cg")
+    reference = solve_dc_tet4(mesh, **settings)
+    power = reference.total_joule_power_W
+    si = points * 1e-3
+    along, across = _power_weighted_strain(
+        si, cells, si, reference.current_density_A_per_m2, reference.joule_power_W_by_cell)
+    np.testing.assert_allclose(np.array([along, across, along + across]) / power,
+                               [1., -2., -1.], rtol=0., atol=2e-13)
+    translated = np.broadcast_to([1e-5, -2e-6, 3e-4], si.shape)
+    np.testing.assert_array_equal(_power_weighted_strain(
+        si, cells, translated, reference.current_density_A_per_m2,
+        reference.joule_power_W_by_cell), [0., 0.])
+    for stretch in (.975, 1.025):
+        moved = solve_dc_tet4(replace(mesh, points=points * stretch), **settings)
+        ratio = fsum(reference.electrode_current_into_solid_A[high]) /             fsum(moved.electrode_current_into_solid_A[high])
+        np.testing.assert_allclose(ratio, 1. / stretch, rtol=2e-9)
+        np.testing.assert_allclose(moved.total_joule_power_W / power, stretch, rtol=2e-9)

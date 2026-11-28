@@ -6761,9 +6761,10 @@
    "test_packed_face_forest_keeps_high_point_bits",
    "test_initial_geometric_slope_requires_only_reference_dc",
    "test_current_direction_uses_scaled_norm_with_signed_analytic_strain",
-   "test_prescribed_releases_the_factor_before_element_recovery"
+   "test_prescribed_releases_the_factor_before_element_recovery",
+   "test_geometry_tangent_matches_uniform_dilation_in_welded_network"
   ],
-  "sha256": "919ed02352d3567d53c24cae382c9da4818657184d4b52fa139b24fbbba101ee"
+  "sha256": "5bf9a5c4fab06e55b2768ae9e42ced71afd9d5b2b1c608d601554c7a4ff8cc1f"
  },
  "examples/tet4_tagged_grip_iterative.py": {
   "purpose": "Source-tree wrapper for the installed Tet4 named-grip example.",
