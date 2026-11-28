@@ -76,6 +76,28 @@ CG iterations across components, and `result.factor_entries` is zero for
 CG because it uses no band factorization. This option applies to the
 standalone electrical solve, not the coupled Joule or MCP interfaces.
 
+## Check a geometric resistance sensitivity
+
+The fused three-path solid example holds scalar conductivity and electrode
+membership fixed while moving the ends. To obtain the small-stroke
+geometric resistance slope, run:
+
+~~~sh
+python -m pip install "fibernet[solid-iterative]"
+python -m fibernet.examples.tet4_iterative_mechanoelectric_sweep --refinement 5 --initial-slope
+~~~
+
+For this specimen, refining from 67,584 to 132,000 tetrahedra changed the
+zero-stroke slope by 0.011%, the reference resistance by 0.16% and the
+end reaction by 0.35%. The slope components changed by 0.12% and 0.24% in
+magnitude; check them separately if you use the decomposition. These are
+mesh-to-mesh differences, not absolute error estimates.
+
+A second control prescribes uniform dilation on the same network instead
+of a grip load. For a geometric length scale (s), the resistance ratio
+is (1/s) under fixed voltages. The normalized infinitesimal terms are
++1 along current and −2 transverse; rigid translation contributes zero.
+
 ## Include heat exchange with an ambient
 
 Use the same-mesh DC and thermal entry point with a convective boundary:
