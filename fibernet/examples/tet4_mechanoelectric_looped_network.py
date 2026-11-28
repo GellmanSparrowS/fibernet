@@ -77,12 +77,17 @@ def _lattice(*, refinement=1):
     vertices = sorted({tuple(i + j for i, j in zip(box, step))
                        for box in boxes for step in shifts})
     rows = {v: i for i, v in enumerate(vertices)}
-    axes = np.eye(3, dtype=int)
-    patterns = [np.vstack((np.zeros(3, dtype=int),
-                           np.cumsum(axes[list(order)], axis=0)))
-                for order in permutations(range(3))]
-    connectivity = np.asarray([[rows[tuple(box + v)] for v in pattern]
-                                for box in sorted(boxes) for pattern in patterns])
+    # Build the six fixed vertex-offset patterns once, then use integer
+    # tuple lookups for each cell rather than allocating a 3-vector per corner.
+    patterns = [
+        ((0, 0, 0), tuple(int(axis == order[0]) for axis in range(3)),
+         tuple(int(axis != order[2]) for axis in range(3)), (1, 1, 1))
+        for order in permutations(range(3))
+    ]
+    connectivity = np.asarray([
+        [rows[x + i, y + j, z + k] for i, j, k in pattern]
+        for x, y, z in sorted(boxes) for pattern in patterns
+    ])
     return np.asarray(vertices, dtype=float) * (.25/refinement), connectivity
 
 

@@ -6895,7 +6895,7 @@
    "run_resistance_attribution",
    "main"
   ],
-  "sha256": "1df7a2dff2ff2927fb15c2a06b81ce613d1b20bd184c642ea0d90194db339142"
+  "sha256": "83887de9c2659b4fddb3c8f71b47ef12e542fa2e303e0e6ffb739ec97cf33847"
  },
  "fibernet/examples/tet4_periodic_pore.py": {
   "purpose": "Compare a periodic duct with and without a synthetic three-path scaffold.",
@@ -7225,9 +7225,10 @@
  "tests/test_tet4_mechanoelectric_looped_network.py": {
   "purpose": "test_tet4_mechanoelectric_looped_network",
   "status": "active",
-  "sha256": "c5f329269ce1c70da020e3dd113a4cc32ced0bc9aabbc06efe56c0bb4df67fb9",
+  "sha256": "dc4be24c60423822f7d277767907e0fb6570ab700efeae06bf94a07856818308",
   "symbols": [
    "test_looped_solid_has_one_manifold_and_three_terminal_paths",
+   "test_refined_scaffold_preserves_voxel_geometry_and_corner_order",
    "test_stiffness_changes_force_not_unstrained_electrical_geometry",
    "test_centered_readout_converges_at_halved_strain_increment",
    "test_same_rigid_grip_at_matched_signed_resultant",
