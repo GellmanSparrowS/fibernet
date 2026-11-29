@@ -6,6 +6,9 @@ on:
       - "fibernet/examples/tet4_round_multipath.py"
       - "fibernet/examples/tet4_tagged_grip_iterative.py"
       - "fibernet/sim/tet4_dc.py"
+      - "fibernet/sim/tet4_dc_thermal.py"
+      - "fibernet/io/tet4_results.py"
+      - "scripts/smoke_tet4_joule_vtu.py"
       - "pyproject.toml"
   workflow_dispatch:
 
@@ -50,7 +53,7 @@ jobs:
       - name: Install native providers and solve the complete fused network
         shell: python
         run: |
-          import json, os, platform, subprocess, sys, tempfile
+          import json, os, platform, shutil, subprocess, sys, tempfile
           from pathlib import Path
           assert platform.machine().lower() == os.environ["FIBERNET_EXPECTED_ARCH"]
           wheel, = Path("dist").glob("fibernet-*.whl")
@@ -72,3 +75,6 @@ jobs:
                   assert s["shape_fd_rel_error"] < 2e-6
               assert 1.65 < r["contrast"]["R0_ohm"] / r["uniform"]["R0_ohm"] < 1.85
               assert (result / "deformation.vtu").stat().st_size > 10000
+              probe = Path(work) / "smoke_tet4_joule_vtu.py"
+              shutil.copyfile("scripts/smoke_tet4_joule_vtu.py", probe)
+              subprocess.run([sys.executable, "-I", str(probe), str(result)], check=True, cwd=work)

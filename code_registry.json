@@ -5993,9 +5993,10 @@
    "solve_static_tet4_to_vtu",
    "solve_prescribed_temperature_tet4_to_vtu",
    "_prepare_tet4_result_export",
-   "_publish_tet4_result"
+   "_publish_tet4_result",
+   "solve_dc_thermal_tet4_to_vtu"
   ],
-  "sha256": "2503fc694ba9b019149464b001f48ac62a38562e745a5b2b3c6851ff4e0bd253"
+  "sha256": "dc07b7ceee48f86b7d47e8fd8489deb99d5077e27c801c2e51d720808bc772ce"
  },
  "tests/test_tet4_results.py": {
   "purpose": "One-way Tet4 VTU diagnostics: alignment, analytical recovery, atomic staging.",
@@ -6694,9 +6695,10 @@
    "_verify_source_transfer",
    "solve_dc_thermal_tet4",
    "solve_dc_thermal_tet4_with_convection",
-   "_solve_dc_thermal"
+   "_solve_dc_thermal",
+   "_solve_dc_thermal_snapshot"
   ],
-  "sha256": "94a34b9093cdcf868d67f59b1adde7c391a32b4b1a0611cd1396869a85c808b7"
+  "sha256": "220d0d01c5b576873dbf10a76f878beab2e675ec6a8f8c5557a6e2e80d9aa551"
  },
  "tests/test_tet4_dc_convection.py": {
   "purpose": "One-way DC convection coupling and owned-mesh transfer checks.",
@@ -7315,5 +7317,16 @@
    "test_failed_vectorized_certificate_retries_scalar_without_refactoring"
   ],
   "sha256": "ef8587e57e38848b5c8ac57ec21b1a8117e7cd2db371f88ab66f3b7fa715e9bd"
+ },
+ "tests/test_tet4_dc_thermal_vtu.py": {
+  "purpose": "Exact geometry binding and SI fields for the coupled Joule diagnostic.",
+  "status": "active",
+  "symbols": [
+   "test_joule_export_has_resolvable_return_hint",
+   "options",
+   "test_existing_joule_vtu_is_not_overwritten",
+   "test_same_snapshot_joule_fields_and_ids"
+  ],
+  "sha256": "070e587ecd53e498c513654fcbddc0951e482845f070b3790e56f55875c4a02e"
  }
 }
