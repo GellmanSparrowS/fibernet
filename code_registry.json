@@ -841,7 +841,7 @@
   "symbols": [
    "to_gmsh"
   ],
-  "sha256": "3e6b83c223caa166a6de6e28a65683b78a555f0e04055302ef45a8e04f3ed886"
+  "sha256": "8992640c03b019d9dc98a5c09d0364dadfcfee3eb7b2b94dcb016c0b5ff60438"
  },
  "fibernet/io/lammps.py": {
   "purpose": "LAMMPS data file I/O.",

@@ -4,6 +4,7 @@ GMSH mesh file export.
 Exports fiber networks as beam element meshes for FEM solvers.
 """
 
+from array import array
 from typing import Optional
 
 import numpy as np
@@ -40,14 +41,15 @@ def to_gmsh(
         always stores XYZ coordinates and the fibers form a 1D physical group.
     """
     # Build mesh
-    nodes = []
+    # Dict insertion order is mesh-node ID order; its keys also hold the coordinates.
     node_map = {}
-    elements = []
+    # Keep packed line endpoints until validation finishes, before opening the file.
+    connectivity = array("Q")
+    fiber_segment_counts = array("Q")
     
     nid = 1
-    eid = 1
     
-    for f_idx, fiber in enumerate(network.fibers):
+    for fiber in network.fibers:
         if segments_per_fiber is None:
             pts = fiber.centerline
             if len(pts) < 2 or not np.isfinite(pts).all():
@@ -65,7 +67,6 @@ def to_gmsh(
             key = tuple(pt)
             if key not in node_map:
                 node_map[key] = nid
-                nodes.append(pt)
                 nid += 1
             fiber_nids.append(node_map[key])
         
@@ -75,15 +76,10 @@ def to_gmsh(
                     raise ValueError('Gmsh polyline export found a zero-length line')
                 raise ValueError('Gmsh resampling produced a zero-length line; '
                                  'use fewer segments or check the centerline')
-            elements.append({
-                'id': eid,
-                'type': 1,  # Line element
-                'n1': fiber_nids[i],
-                'n2': fiber_nids[i + 1],
-                'fiber_idx': f_idx,
-            })
-            eid += 1
-    
+            connectivity.append(fiber_nids[i])
+            connectivity.append(fiber_nids[i + 1])
+        fiber_segment_counts.append(max(0, len(fiber_nids) - 1))
+
     with open(filename, 'w') as f:
         f.write("$MeshFormat\n")
         f.write("2.2 0 8\n")
@@ -97,17 +93,20 @@ def to_gmsh(
         
         # Nodes
         f.write("$Nodes\n")
-        f.write(f"{len(nodes)}\n")
-        for i, pt in enumerate(nodes):
+        f.write(f"{len(node_map)}\n")
+        for i, pt in enumerate(node_map):
             f.write(f"{i+1} {pt[0]:.17g} {pt[1]:.17g} {pt[2]:.17g}\n")
         f.write("$EndNodes\n")
         
         # Elements
         f.write("$Elements\n")
-        f.write(f"{len(elements)}\n")
-        for elem in elements:
-            # type 1 = 2-node line, 2 tags: physical + elementary
-            f.write(f"{elem['id']} 1 2 1 {elem['fiber_idx']+1} {elem['n1']} {elem['n2']}\n")
+        f.write(f"{len(connectivity)//2}\n")
+        eid = 1
+        pairs = iter(connectivity)
+        for fiber_tag, count in enumerate(fiber_segment_counts, 1):
+            for _ in range(count):
+                f.write(f"{eid} 1 2 1 {fiber_tag} {next(pairs)} {next(pairs)}\n")
+                eid += 1
         f.write("$EndElements\n")
     
     return filename
