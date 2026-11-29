@@ -171,14 +171,16 @@ def _make_domains(curvature, *, graph=None, material_profile=None):
         gmsh.finalize()
 
 
-def _compare_dc(solid, motion, held, pulled, *, fields=None):
+def _compare_dc(solid, motion, held, pulled, *, conductivity_by_material=None, fields=None):
     from fibernet.sim.tet4_dc import solve_dc_tet4
     from fibernet.sim.tet4_resistance_attribution import tet4_geometric_resistance_sensitivity
 
     voltage, conductivity = .001, 1000.
     electrodes = dict.fromkeys(map(int, solid.node_ids[held]), 0.)
     electrodes.update(dict.fromkeys(map(int, solid.node_ids[pulled]), voltage))
-    options = dict(conductivity_S_per_m_by_material=dict.fromkeys(solid.materials, conductivity),
+    conductivity_table = (dict.fromkeys(solid.materials, conductivity) if conductivity_by_material is None
+                          else conductivity_by_material)
+    options = dict(conductivity_S_per_m_by_material=conductivity_table,
                    electrode_voltage_V_by_id=electrodes, solver="cg")
     sensitivity = tet4_geometric_resistance_sensitivity(
         solid, motion.displacement_m, node_ids=motion.node_ids, **options)
@@ -200,10 +202,17 @@ def _compare_dc(solid, motion, held, pulled, *, fields=None):
                            terminal_power_relative_error=abs(result.total_joule_power_W / (voltage * current) - 1.)))
     before, after = states
     ratio = after["resistance_ohm"] / before["resistance_ohm"]
-    return dict(voltage_drop_V=voltage, conductivity_S_per_m=conductivity,
-                before=before, after=after, relative_resistance_change=ratio - 1.,
-                log_resistance_change=log(ratio),
-                log_resistance_linear_prediction=sensitivity.log_derivative)
+    report = dict(voltage_drop_V=voltage)
+    if conductivity_by_material is None:
+        report["conductivity_S_per_m"] = conductivity
+    else:
+        report["conductivity_S_per_m_by_material"] = {
+            str(tag): conductivity_table[tag] for tag in sorted(conductivity_table)
+        }
+    report.update(before=before, after=after, relative_resistance_change=ratio - 1.,
+                  log_resistance_change=log(ratio),
+                  log_resistance_linear_prediction=sensitivity.log_derivative)
+    return report
 
 
 def _solve_grip(solid, held, pulled, target_force_N):
@@ -240,10 +249,13 @@ def _solve_grip(solid, held, pulled, target_force_N):
 
 
 def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=False,
-                       graph_variant=None, field_archive=None, material_profile=None, grip_force_N=None, attribute_dc=False):
+                       graph_variant=None, field_archive=None, material_profile=None, grip_force_N=None,
+                       attribute_dc=False, conductivity_S_per_m_by_material=None):
     """Compare flow and optional DC before and after grip loading.
 
     If field_archive is a new ZIP path, export matched SI VTU fields as well.
+    An explicit conductivity table sets the scalar conductivity of each region,
+    unchanged between the reference and loaded states.
     """
     from fibernet.sim.tet4_open_stokes import solve_matched_open_pressure_stokes, solve_open_pressure_stokes
 
@@ -257,6 +269,14 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
     if material_profile is not None and (not isinstance(material_profile, str)
                                          or material_profile not in _MATERIAL_PROFILES):
         raise ValueError("material_profile must be uniform, soft-left, soft-right or None")
+    conductivity = conductivity_S_per_m_by_material
+    if conductivity is not None:
+        if not include_dc:
+            raise ValueError("conductivity_S_per_m_by_material requires include_dc")
+        from fibernet.sim.tet4_dc import _table
+
+        tags = {1} if material_profile is None else {1, 2}
+        conductivity = _table(conductivity, tags, 1e-6, 1e6, "DC conductivity", True)
     if grip_force_N is not None:
         if isinstance(grip_force_N, bool) or not isinstance(grip_force_N, Real):
             raise TypeError("grip_force_N must be a real number")
@@ -307,14 +327,18 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
     electric = [] if field_archive is not None or attribute_dc else None
     geometry_power = None
     if include_dc:
-        summary["solid_dc"] = _compare_dc(solid, mechanics, held, pulled, fields=electric)
+        summary["solid_dc"] = _compare_dc(
+            solid, mechanics, held, pulled, conductivity_by_material=conductivity, fields=electric,
+        )
     if attribute_dc:
         from fibernet.sim.tet4_resistance_attribution import _finite_geometry_power_distribution
 
-        conductivity = summary["solid_dc"]["conductivity_S_per_m"]
+        by_cell = (summary["solid_dc"]["conductivity_S_per_m"] if conductivity is None else
+                   np.fromiter((conductivity[int(tag)] for tag in solid.material_ids),
+                               dtype=float, count=len(solid.material_ids)))
         changed_m = (solid.points + 1000. * mechanics.displacement_m) * .001
         geometry_power = _finite_geometry_power_distribution(
-            solid.points * .001, changed_m, solid.tetrahedra, *electric, conductivity,
+            solid.points * .001, changed_m, solid.tetrahedra, *electric, by_cell,
         )
         p0, p1 = (summary["solid_dc"][s]["joule_power_W"] for s in ("before", "after"))
         total = fsum(geometry_power)
@@ -359,13 +383,29 @@ def main(argv=None):
                         help="set the total tensile reaction on the translating grip")
     parser.add_argument("--attribute-dc", action="store_true",
                         help="attribute the finite terminal power change to solid mesh cells (requires --dc)")
+    parser.add_argument("--conductivity", action="append", metavar="TAG=S/m",
+                        help="set constant isotropic conductivity per material tag (requires --dc)")
     args = parser.parse_args(argv)
     if args.attribute_dc and not args.dc:
         parser.error("--attribute-dc requires --dc")
+    conductivity = None
+    if args.conductivity is not None:
+        if not args.dc:
+            parser.error("--conductivity requires --dc")
+        conductivity = {}
+        for entry in args.conductivity:
+            try:
+                tag_raw, value_raw = entry.split("=", 1)
+                tag, value = int(tag_raw), float(value_raw)
+            except ValueError:
+                parser.error("--conductivity expects TAG=S/m")
+            if tag in conductivity:
+                parser.error("--conductivity repeats a material tag")
+            conductivity[tag] = value
     result = compare_round_pore(refined=args.refined, reuse_initial_guess=args.reuse_initial_guess,
                                 include_dc=args.dc, graph_variant=args.graph, field_archive=args.fields,
                                 material_profile=args.materials, grip_force_N=args.grip_force_n,
-                                attribute_dc=args.attribute_dc)
+                                attribute_dc=args.attribute_dc, conductivity_S_per_m_by_material=conductivity)
     print(json.dumps(result, allow_nan=False))
 
 

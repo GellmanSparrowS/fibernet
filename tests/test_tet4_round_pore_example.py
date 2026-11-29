@@ -256,3 +256,19 @@ def test_attribution_requires_dc_without_meshing(monkeypatch, capsys):
         example.main(["--attribute-dc"])
     assert exc.value.code == 2
     assert "--attribute-dc requires --dc" in capsys.readouterr().err
+
+
+def test_conductivity_errors_do_not_mesh(monkeypatch):
+    monkeypatch.setattr(example, "_make_domains", lambda *a, **kw: pytest.fail("invalid profile meshed"))
+    with pytest.raises(ValueError, match="requires include_dc"):
+        example.compare_round_pore(conductivity_S_per_m_by_material={1: 1000.})
+    for table in ({1: 1000.}, {1: True, 2: 1000.}, {1: 0., 2: 1000.},
+                  {1: 1000., 3: 1000.}, {1: float("nan"), 2: 1000.}):
+        with pytest.raises(ValueError):
+            example.compare_round_pore(include_dc=True, material_profile="uniform",
+                                       conductivity_S_per_m_by_material=table)
+    for args in (("--conductivity", "1=500"), ("--dc", "--conductivity", "500"),
+                 ("--dc", "--conductivity", "1=500", "--conductivity", "1=1000")):
+        with pytest.raises(SystemExit) as exc:
+            example.main(args)
+        assert exc.value.code == 2
