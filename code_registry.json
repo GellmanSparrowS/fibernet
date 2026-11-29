@@ -223,7 +223,7 @@
    "_centerline_has_mask",
    "Fiber"
   ],
-  "sha256": "7e47a03ae8aadb5d9710c0347a523fe5130f8758849d56a88bf6743fe1554f49"
+  "sha256": "0150667a51e9cb409b42d82ab41b5fadc410c3e846bacabdff2072bdc38fd06f"
  },
  "fibernet/core/material.py": {
   "purpose": "Material properties database for fiber network simulations.",
@@ -841,7 +841,7 @@
   "symbols": [
    "to_gmsh"
   ],
-  "sha256": "5262b380bdb9bb68a85b4cd381c947ef6fe16a1c888dbb0a59a256a72d1b88c2"
+  "sha256": "3e6b83c223caa166a6de6e28a65683b78a555f0e04055302ef45a8e04f3ed886"
  },
  "fibernet/io/lammps.py": {
   "purpose": "LAMMPS data file I/O.",
@@ -5737,9 +5737,11 @@
    "test_real_meshio_roundtrip_keeps_disjoint_rod_rows",
    "test_unrepresentable_resampled_segment_rejected_before_write",
    "test_far_offset_nodes_with_distinct_tags_keep_distinct_coordinates",
-   "test_exact_sampled_interior_intersection_keeps_legacy_shared_node"
+   "test_exact_sampled_interior_intersection_keeps_legacy_shared_node",
+   "test_opt_in_original_polylines_keep_corner_length_and_shared_nodes",
+   "test_bad_original_polyline_is_rejected_before_opening_file"
   ],
-  "sha256": "b4b8f1e166a6031cde5c2f5e28dfd53d3169bbda7941061f097059ab8c07cd1c"
+  "sha256": "763fd95dcbeb80ac51b4b6d90ef66488bb97ccf3e941d29e9457b887ba20df4e"
  },
  "fibernet/io/meshio_adapter.py": {
   "purpose": "Optional, straight-line VTU interoperability; not a solver or project format.",

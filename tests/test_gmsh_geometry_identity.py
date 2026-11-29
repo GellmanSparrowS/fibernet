@@ -94,3 +94,36 @@ def test_exact_sampled_interior_intersection_keeps_legacy_shared_node(tmp_path):
          4: (0., -1., 0.), 5: (0., 1., 0.)},
         [(1, 1, 2), (1, 2, 3), (2, 4, 2), (2, 2, 5)],
     )
+
+
+def test_opt_in_original_polylines_keep_corner_length_and_shared_nodes(tmp_path, monkeypatch):
+    a = Fiber([[0., 0., 0.], [0., 2., .5], [4., 2., .5]], fiber_id=81)
+    b = Fiber([[4., 2., .5], [5., 1., 0.]], fiber_id=17)
+    source = FiberNetwork(fibers=[a, b], dimension=3)
+    original_length = a.length + b.length
+    before = source.to_dict()
+    def no_spline(*args, **kwargs):
+        pytest.fail("original polyline export must not run cubic resampling")
+    monkeypatch.setattr(Fiber, 'resample', no_spline)
+    target = tmp_path / 'polyline.msh'
+    assert api.export(source, target, segments_per_fiber=None) == target
+    nodes, lines = _mesh(target)
+    assert nodes == {1: (0., 0., 0.), 2: (0., 2., .5), 3: (4., 2., .5), 4: (5., 1., 0.)}
+    assert lines == [(1, 1, 2), (1, 2, 3), (2, 3, 4)]
+    actual = sum(np.linalg.norm(np.subtract(nodes[v], nodes[u])) for _, u, v in lines)
+    assert actual == original_length
+    assert source.to_dict() == before
+
+
+@pytest.mark.parametrize("centerline, message", [
+    ([[0., 0., 0.]], "two or more finite points"),
+    ([[0., 0., 0.], [1., np.nan, 0.]], "two or more finite points"),
+    ([[0., 0., 0.], [0., 0., 0.]], "zero-length line"),
+])
+def test_bad_original_polyline_is_rejected_before_opening_file(tmp_path, centerline, message):
+    source = FiberNetwork(fibers=[Fiber(centerline)])
+    target = tmp_path / 'keep.msh'
+    target.write_bytes(b'keep')
+    with pytest.raises(ValueError, match=message):
+        to_gmsh(source, target, segments_per_fiber=None)
+    assert target.read_bytes() == b'keep'
