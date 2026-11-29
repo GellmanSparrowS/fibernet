@@ -64,6 +64,41 @@ def _native_reference(path):
     return {str(n): (i, str(tag)) for i, (n, tag) in enumerate(zip(cell_ids, tags))}, grid, points + u, u
 
 
+def _check_coordinate_conventions(path, root, section_z_mm):
+    import meshio
+
+    from fibernet.viz.tet4_browser import _scenes
+
+    m = meshio.read(path)
+    # The matched pore archive stores displacement on already-warped points.
+    # Restage the same exact solve in that convention for a controlled comparison.
+    staged = root / "deformed-solid.vtu"
+    u = m.point_data["displacement_m"]
+    m.points = m.points.astype(np.float64) + u
+    meshio.write(staged, m)
+    for scale in (0., 1., 10.):
+        original, original_tags, original_limit = _scenes(path, section_z_mm, scale)
+        restored, tags, limit = _scenes(staged, section_z_mm, scale, coordinates="deformed")
+        assert original_tags == tags and original_limit == limit
+        for mode in ("surface", "slice"):
+            native, recovered = original[mode].mesh, restored[mode].mesh
+            assert native.GetNumberOfCells() == recovered.GetNumberOfCells()
+            a = vtk_to_numpy(native.GetPoints().GetData())
+            b = vtk_to_numpy(recovered.GetPoints().GetData())
+            np.testing.assert_allclose(a, b, atol=1e-10, rtol=1e-6)
+            for field in ("source_cell_id_hi", "source_cell_id_lo", "source_material_tag"):
+                np.testing.assert_array_equal(
+                    vtk_to_numpy(native.GetCellData().GetArray(field)),
+                    vtk_to_numpy(recovered.GetCellData().GetArray(field)),
+                )
+            np.testing.assert_allclose(
+                vtk_to_numpy(native.GetPointData().GetArray("displacement_m")),
+                vtk_to_numpy(recovered.GetPointData().GetArray("displacement_m")),
+                atol=1e-11, rtol=1e-6,
+            )
+    return staged
+
+
 def _check_physical_pick(page, reference, cell_id, tag):
     rows, grid, drawn_points, u = reference
     row, original_tag = rows[cell_id]
@@ -186,11 +221,12 @@ def main():
                        capture_output=True, text=True, timeout=120)
         vtu = root/"result"/"deformation.vtu"
         reference = _native_reference(vtu)
+        staged = _check_coordinate_conventions(vtu, root, 0.9265)
         port = _port()
         url = f"http://127.0.0.1:{port}"
         with (root/"viewer.log").open("w",encoding="utf-8") as log:
-            proc = subprocess.Popen([sys.executable,"-m","fibernet.viz.tet4_browser",str(vtu),
-                                     "--section-z-mm","0.9265","--port",str(port)],
+            proc = subprocess.Popen([sys.executable,"-m","fibernet.viz.tet4_browser",str(staged),
+                                     "--coordinates","deformed","--section-z-mm","0.9265","--port",str(port)],
                                     cwd=root,stdout=log,stderr=subprocess.STDOUT)
             try:
                 _ready(proc,url)
