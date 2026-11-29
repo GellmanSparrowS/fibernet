@@ -17,6 +17,7 @@ from fibernet.sim._tet4_amg import topology_parents
 __all__ = [
     "OpenStokesResult", "OpenStokesQuadraticVelocity", "solve_open_pressure_stokes",
     "write_open_stokes_velocity_vtu",
+    "solve_matched_open_pressure_stokes",
 ]
 _NODES = 8000
 _TETS = 22000
@@ -50,7 +51,7 @@ class OpenStokesResult:
     iterations: int
     quadratic_velocity: OpenStokesQuadraticVelocity | None = None
 
-def _amg_solution(n, A, B, U, P, S, z):
+def _amg_solution(n, A, B, U, P, S, z, *, hint=None):
     from scipy.sparse import csr_matrix,diags
     from scipy.sparse.linalg import LinearOperator,minres
     val,col,row=A.mat.CSR()
@@ -103,18 +104,31 @@ def _amg_solution(n, A, B, U, P, S, z):
         nonlocal iterations
         iterations+=1
     rhs=np.asarray(B.vec.FV().NumPy())[idx]
-    ans = _minres_with_continuity_retry(sysmat, rhs, preconditioner, scaling, vel, tick, minres)
+    x0 = None
+    if hint is not None and hint.get("compatible") and hint.get("solution") is not None:
+        pattern = hint["pattern"]
+        if (np.array_equal(pattern[0],idx) and np.array_equal(pattern[1],sysmat.indptr)
+                and np.array_equal(pattern[2],sysmat.indices)):
+            x0 = hint["solution"]
+    if hint is not None:
+        hint["used"] = x0 is not None
+    ans = _minres_with_continuity_retry(sysmat, rhs, preconditioner, scaling, vel, tick, minres, x0=x0)
+    if hint is not None and "solution" not in hint:
+        hint["captured"] = (ans.copy(), (idx.copy(), sysmat.indptr.copy(), sysmat.indices.copy()))
     z.vec.FV().NumPy()[idx]=ans
     return iterations
 
 
 def _minres_with_continuity_retry(operator, rhs, preconditioner, pressure_mass,
-                                   velocity_count, callback, minres):
+                                   velocity_count, callback, minres, *, x0=None):
     from scipy.sparse.linalg import LinearOperator
 
     tol = "rtol" if "rtol" in signature(minres).parameters else "tol"
+    kwargs = {tol: 1e-13}
+    if x0 is not None:
+        kwargs["x0"] = x0
     initial, info = minres(operator, rhs, M=preconditioner, check=True,
-                           maxiter=600, callback=callback, **{tol: 1e-13})
+                           maxiter=600, callback=callback, **kwargs)
     if info != 0:
         raise ValueError("Open Stokes block iteration did not converge")
     rhs_scale = np.max(np.abs(rhs))
@@ -338,6 +352,53 @@ def solve_open_pressure_stokes(bundle, *, viscosity_Pa_s, pressure_drop_Pa, solv
     corner and edge-midpoint velocity on affine tetrahedra in SI units.
     The default avoids that allocation and does not import Meshio.
     """
+    return _solve_open_pressure_stokes(
+        bundle, viscosity_Pa_s=viscosity_Pa_s, pressure_drop_Pa=pressure_drop_Pa,
+        solver=solver, include_quadratic_velocity=include_quadratic_velocity,
+    )
+
+
+def solve_matched_open_pressure_stokes(reference, deformed, *, viscosity_Pa_s,
+                                       pressure_drop_Pa, include_quadratic_velocity=False):
+    """Solve two pore geometries with the same pressure and viscosity.
+
+    Both must be valid Open Stokes bundles. Reuse a numerical initial
+    guess only for small motion on the same topology and matching native
+    numbering. Otherwise the deformed case uses an independent solve.
+    Any warm attempt must meet the same residual, flux and work checks.
+    Returns (reference result, deformed result).
+    """
+    options = dict(viscosity_Pa_s=viscosity_Pa_s, pressure_drop_Pa=pressure_drop_Pa,
+                   include_quadratic_velocity=include_quadratic_velocity)
+    hint = {}
+    before = _solve_open_pressure_stokes(reference, **options, hint=hint)
+    hint["solution"], hint["pattern"] = hint.pop("captured")
+    try:
+        after = _solve_open_pressure_stokes(deformed, **options, hint=hint)
+    except ValueError:
+        if not hint.get("used", False):
+            raise
+        after = _solve_open_pressure_stokes(deformed, **options)
+    return before, after
+
+
+def _compatible_seed(previous, bundle, xyz, mesh, native_vertex):
+    caps = (xyz[:, 0] < 2e-12, xyz[:, 0] > 1.-2e-12)
+    # P2 vertex and edge identities must be stable, not just matrix size.
+    edges = np.array([(e.nr, *sorted(v.nr for v in e.vertices)) for e in mesh.edges], dtype=np.int64)
+    seed = (bundle.node_ids, bundle.cell_ids, bundle.tetrahedra, native_vertex, edges, *caps)
+    if previous is None:
+        return seed, True
+    identities, points, unit = previous
+    if unit != bundle.length_unit or not all(np.array_equal(x,y) for x,y in zip(seed, identities)):
+        return seed, False
+    scale = float(np.ptp(points[:, 0]))
+    motion = float(np.max(np.abs(points-bundle.points)))
+    return seed, motion <= .01*scale
+
+
+def _solve_open_pressure_stokes(bundle, *, viscosity_Pa_s, pressure_drop_Pa, solver="amg",
+                                include_quadratic_velocity=False, hint=None):
     if not isinstance(include_quadratic_velocity, bool):
         raise TypeError("include_quadratic_velocity must be a boolean")
     if not isinstance(bundle,Tet4Bundle):
@@ -374,6 +435,11 @@ def solve_open_pressure_stokes(bundle, *, viscosity_Pa_s, pressure_drop_Pa, solv
     if n.__version__!="6.2.2608":
         raise ImportError("This open Stokes solver is validated with NGSolve 6.2.2608")
     mesh,native_vertex=_native_mesh(n,xyz,b.tetrahedra)
+    if hint is not None:
+        hint["used"] = False
+        seed, hint["compatible"] = _compatible_seed(hint.get("mesh"), b, xyz, mesh, native_vertex)
+        if "mesh" not in hint:
+            hint["mesh"] = tuple(x.copy() for x in seed), b.points.copy(), b.length_unit
     U=n.VectorH1(mesh,order=2,dirichlet="walls")
     P=n.H1(mesh,order=1)
     S=n.FESpace([U,P])
@@ -404,7 +470,7 @@ def solve_open_pressure_stokes(bundle, *, viscosity_Pa_s, pressure_drop_Pa, solv
         z.vec.data=A.mat.Inverse(S.FreeDofs(),inverse="umfpack")*rhs.vec
         iterations=0
     else:
-        iterations=_amg_solution(n,A,rhs,U,P,S,z)
+        iterations=_amg_solution(n,A,rhs,U,P,S,z,hint=hint)
     r=z.vec.CreateVector()
     r.data=A.mat*z.vec-rhs.vec
     algebraic=float(np.max(np.abs(r.FV().NumPy()[free])))/scale

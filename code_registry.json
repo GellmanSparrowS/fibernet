@@ -7065,9 +7065,12 @@
    "_native_mesh",
    "_quadratic_velocity_field",
    "write_open_stokes_velocity_vtu",
-   "solve_open_pressure_stokes"
+   "solve_open_pressure_stokes",
+   "solve_matched_open_pressure_stokes",
+   "_compatible_seed",
+   "_solve_open_pressure_stokes"
   ],
-  "sha256": "1e3cf36d6ae3276dd76f1ba516e80f680eab99262161dd68a8082773fac40a5c"
+  "sha256": "74249c3405f9ccbaec71843516720a12b7265d9e191a0477901f7966331c26a6"
  },
  "scripts/smoke_tet4_open_stokes.py": {
   "purpose": "Reproduce a square duct and a generated three-path pore, using the load API.",
@@ -7340,7 +7343,7 @@
    "compare_round_pore",
    "main"
   ],
-  "sha256": "c73f0f84f2b6c2c1b5676d7267ba7cdd8cf3eebe9ae35310c038315c1f3f3aba"
+  "sha256": "0d95c2c1cd341151feb97ede6be900e27b04bafc88daa235603981f49ccd1386"
  },
  "tests/test_tet4_round_pore_example.py": {
   "purpose": "Test native conforming round solid-to-pore flow and CLI.",
@@ -7350,5 +7353,13 @@
    "test_round_pore_native_standard_remesh_and_solve"
   ],
   "sha256": "55b40e420a841677b2522c177c7bc28bc71d1114c956bb6435e91faa1d284f83"
+ },
+ "tests/test_open_stokes_matched.py": {
+  "purpose": "Verify warm Stokes initialization and bounded cold fallback against real providers.",
+  "status": "active",
+  "symbols": [
+   "test_open_pressure_matched_solve_is_checked_and_falls_back"
+  ],
+  "sha256": "6b9a0427977f1b5c3c28b2889c3ec7d2f4fe310c6229bfc9be0f817941f4107f"
  }
 }
