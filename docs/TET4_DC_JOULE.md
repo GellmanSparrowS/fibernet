@@ -77,8 +77,8 @@ well-shaped mesh and check the quantity of interest under refinement.
 Stable IDs, field units and sign conventions are the same for both solvers.
 `result.solver` names the selected method; `result.iterations` sums the
 CG iterations across components, and `result.factor_entries` is zero for
-CG because it uses no band factorization. This option applies to the
-standalone electrical solve, not the coupled Joule or MCP interfaces.
+CG because it uses no band factorization. In coupled Joule heating, the
+same option uses the smaller limits above. The MCP interface does not expose it.
 
 ## Check a geometric resistance sensitivity
 

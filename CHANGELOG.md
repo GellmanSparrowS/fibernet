@@ -1,3 +1,9 @@
+## [4.49.0]
+
+- Add sparse Tet4 conduction and DC-to-Joule heating.
+- Export quadratic pore velocity before and after solid loading.
+- See the [4.49.0 release notes](docs/RELEASE_4_49_0.md).
+
 ## [4.48.0]
 
 - Export original fiber polylines to VTU with source lineage.
