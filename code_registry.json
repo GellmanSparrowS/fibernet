@@ -5744,7 +5744,7 @@
   "sha256": "763fd95dcbeb80ac51b4b6d90ef66488bb97ccf3e941d29e9457b887ba20df4e"
  },
  "fibernet/io/meshio_adapter.py": {
-  "purpose": "Optional, straight-line VTU interoperability; not a solver or project format.",
+  "purpose": "Optional line VTU interoperability; not a solver or project format.",
   "status": "active",
   "symbols": [
    "_json_copy",
@@ -5755,9 +5755,15 @@
    "_fields",
    "_fields_by_id",
    "to_meshio",
-   "write_vtu_bundle"
+   "_sample_count",
+   "_exact_coordinate_row",
+   "to_polyline_meshio",
+   "_to_meshio",
+   "write_vtu_bundle",
+   "write_polyline_vtu_bundle",
+   "_write_bundle"
   ],
-  "sha256": "1cb495297b7c6e9c531166d0f9271628ec1250ef862b2cb8517c76b81aa52f5f"
+  "sha256": "5a8e7e30554f50feb01c136e86a8f818cdae6e7c30c99f893bc6cbc84e23648e"
  },
  "tests/test_meshio_exact_field_values.py": {
   "purpose": "VTU numeric fields do not silently lose integer-valued external labels.",
