@@ -1,3 +1,9 @@
+## [4.52.0]
+
+- Compare three elastic layouts on one conforming round-fiber mesh.
+- Export before-and-after solid displacement, pore velocity, and optional DC fields as VTU.
+- See the [4.52.0 release notes](docs/RELEASE_4_52_0.md).
+
 ## [4.51.0]
 
 - Compare resistance through the solid and flow around it using one deformation.
