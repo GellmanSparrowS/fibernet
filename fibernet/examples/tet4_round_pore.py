@@ -171,7 +171,31 @@ def _make_domains(curvature, *, graph=None, material_profile=None):
         gmsh.finalize()
 
 
-def _compare_dc(solid, motion, held, pulled, *, conductivity_by_material=None, fields=None):
+def _conductivity_response(solid, before, after):
+    """Hold both geometries fixed and differentiate the ratio against one common table."""
+    tags = sorted(solid.materials)
+    states = []
+    for result in (before, after):
+        total = result.total_joule_power_W
+        if not isfinite(total) or not total > 0.:
+            raise ValueError("Positive terminal power is required for conductivity sensitivity")
+        if not np.array_equal(result.cell_ids, solid.cell_ids):
+            raise ValueError("Conductivity sensitivity requires matched cell IDs")
+        regional = [fsum(result.joule_power_W_by_cell[solid.material_ids == tag]) for tag in tags]
+        if any(not isfinite(p) or p < 0. for p in regional) or abs(fsum(regional)/total - 1.) > 1e-9:
+            raise ValueError("Regional Joule power did not close to total power")
+        states.append((regional, [p / total for p in regional]))
+    (watts0, shares0), (watts1, shares1) = states
+    return [
+        dict(material_id=int(tag), joule_power_before_W=watts0[i], joule_power_after_W=watts1[i],
+             share_before=shares0[i], share_after=shares1[i],
+             dlog_resistance_ratio_dlog_conductivity=shares0[i]-shares1[i])
+        for i, tag in enumerate(tags)
+    ]
+
+
+def _compare_dc(solid, motion, held, pulled, *, conductivity_by_material=None, fields=None,
+                conductivity_response=False):
     from fibernet.sim.tet4_dc import solve_dc_tet4
     from fibernet.sim.tet4_resistance_attribution import tet4_geometric_resistance_sensitivity
 
@@ -186,6 +210,7 @@ def _compare_dc(solid, motion, held, pulled, *, conductivity_by_material=None, f
         solid, motion.displacement_m, node_ids=motion.node_ids, **options)
     changed = replace(solid, points=solid.points + 1000. * motion.displacement_m)
     states = []
+    response_inputs = []
     for domain in (solid, changed):
         result = solve_dc_tet4(domain, **options)
         if not (np.array_equal(result.node_ids, domain.node_ids)
@@ -193,6 +218,8 @@ def _compare_dc(solid, motion, held, pulled, *, conductivity_by_material=None, f
             raise ValueError("Electrical results did not match the solid mesh IDs")
         if fields is not None:
             fields.append(result)
+        if conductivity_response:
+            response_inputs.append(result)
         current = fsum(result.electrode_current_into_solid_A[pulled])
         if current <= 0.:
             raise ValueError("Expected current entering the high-voltage grip")
@@ -212,6 +239,8 @@ def _compare_dc(solid, motion, held, pulled, *, conductivity_by_material=None, f
     report.update(before=before, after=after, relative_resistance_change=ratio - 1.,
                   log_resistance_change=log(ratio),
                   log_resistance_linear_prediction=sensitivity.log_derivative)
+    if conductivity_response:
+        report["regional_conductivity_response"] = _conductivity_response(solid, *response_inputs)
     return report
 
 
@@ -250,7 +279,8 @@ def _solve_grip(solid, held, pulled, target_force_N):
 
 def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=False,
                        graph_variant=None, field_archive=None, material_profile=None, grip_force_N=None,
-                       attribute_dc=False, conductivity_S_per_m_by_material=None):
+                       attribute_dc=False, conductivity_S_per_m_by_material=None,
+                       conductivity_response=False):
     """Compare flow and optional DC before and after grip loading.
 
     If field_archive is a new ZIP path, export matched SI VTU fields as well.
@@ -261,6 +291,10 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
 
     if not isinstance(include_dc, bool) or not isinstance(attribute_dc, bool):
         raise TypeError("include_dc and attribute_dc must be booleans")
+    if not isinstance(conductivity_response, bool):
+        raise TypeError("conductivity_response must be a boolean")
+    if conductivity_response and not include_dc:
+        raise ValueError("conductivity_response requires include_dc")
     if attribute_dc and not include_dc:
         raise ValueError("attribute_dc requires include_dc")
     if graph_variant is not None and (not isinstance(graph_variant, str)
@@ -329,6 +363,7 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
     if include_dc:
         summary["solid_dc"] = _compare_dc(
             solid, mechanics, held, pulled, conductivity_by_material=conductivity, fields=electric,
+            conductivity_response=conductivity_response,
         )
     if attribute_dc:
         from fibernet.sim.tet4_resistance_attribution import _finite_geometry_power_distribution
@@ -385,7 +420,11 @@ def main(argv=None):
                         help="attribute the finite terminal power change to solid mesh cells (requires --dc)")
     parser.add_argument("--conductivity", action="append", metavar="TAG=S/m",
                         help="set constant isotropic conductivity per material tag (requires --dc)")
+    parser.add_argument("--conductivity-response", action="store_true",
+                        help="report regional sensitivity of the loaded/unloaded resistance ratio (requires --dc)")
     args = parser.parse_args(argv)
+    if args.conductivity_response and not args.dc:
+        parser.error("--conductivity-response requires --dc")
     if args.attribute_dc and not args.dc:
         parser.error("--attribute-dc requires --dc")
     conductivity = None
@@ -405,7 +444,8 @@ def main(argv=None):
     result = compare_round_pore(refined=args.refined, reuse_initial_guess=args.reuse_initial_guess,
                                 include_dc=args.dc, graph_variant=args.graph, field_archive=args.fields,
                                 material_profile=args.materials, grip_force_N=args.grip_force_n,
-                                attribute_dc=args.attribute_dc, conductivity_S_per_m_by_material=conductivity)
+                                attribute_dc=args.attribute_dc, conductivity_S_per_m_by_material=conductivity,
+                                conductivity_response=args.conductivity_response)
     print(json.dumps(result, allow_nan=False))
 
 

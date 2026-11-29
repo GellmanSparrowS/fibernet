@@ -147,7 +147,7 @@ jobs:
               force_archive = Path(work) / "contrast-force-fields.zip"
               force = graph_case("reference", "--materials", "soft-left", "--grip-force-n", ".06",
                                  "--conductivity", "1=500", "--conductivity", "2=1000",
-                                 "--attribute-dc", "--fields", str(force_archive))
+                                 "--attribute-dc", "--conductivity-response", "--fields", str(force_archive))
               assert abs(force["grip_reaction_N"] / .06 - 1.) < 1e-8
               assert force["target_grip_force_N"] == .06 and 2.2e-6 < force["grip_stroke_m"] < 2.8e-6
               mixed = force["solid_dc"]
@@ -160,7 +160,24 @@ jobs:
               from math import fsum, isclose
               with ZipFile(force_archive) as saved:
                   assert json.loads(saved.read("manifest.json"))["summary"] == force
+                  undeformed_grid = meshio.read(saved.extract("reference-solid.vtu", work))
                   grid = meshio.read(saved.extract("deformed-solid.vtu", work))
+              regional = mixed["regional_conductivity_response"]
+              assert [r["material_id"] for r in regional] == [1, 2]
+              for row in regional:
+                  tag = row["material_id"]
+                  fractions = {}
+                  for state, data in (("before", undeformed_grid), ("after", grid)):
+                      cells = data.cell_data["material_id"][0] == tag
+                      watts = fsum(data.cell_data["joule_power_W"][0][cells])
+                      share = watts / mixed[state]["joule_power_W"]
+                      assert isclose(watts, row[f"joule_power_{state}_W"], rel_tol=1e-9)
+                      assert isclose(share, row[f"share_{state}"], rel_tol=1e-9)
+                      fractions[state] = share
+                  slope = row["dlog_resistance_ratio_dlog_conductivity"]
+                  assert isclose(slope, fractions["before"] - fractions["after"], abs_tol=1e-9)
+              assert regional[0]["dlog_resistance_ratio_dlog_conductivity"] < -1e-4
+              assert regional[1]["dlog_resistance_ratio_dlog_conductivity"] > 1e-4
               ids = grid.cell_data["material_id"][0]
               tet = grid.cells[0].data
               xyz, v = grid.points[tet], grid.point_data["voltage_V"][tet]

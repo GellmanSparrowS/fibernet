@@ -117,6 +117,11 @@ by `geometry_power_change_W` to see signed cell contributions at fixed voltage
 and the same conductivity map in both states. Positive contributions favor
 lower terminal resistance; these are not local Joule-heating differences.
 
+Add `--conductivity-response` with `--dc` to report how the loaded/unloaded
+resistance ratio responds to conductivity in each region. The log-log slope
+is the unloaded Joule power share minus the loaded share. The same conductivity
+change is applied to both fixed geometries, with no additional solves.
+
 
 ## Worked example: when a narrower passage increases flow elsewhere
 
