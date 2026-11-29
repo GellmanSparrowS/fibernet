@@ -340,11 +340,16 @@ def _finite_geometry_power_distribution(points0_m, points1_m, cells, before, aft
         before.voltage_V[before.electrode_mask], after.voltage_V[after.electrode_mask]
     ):
         raise ValueError("Finite power attribution requires unchanged electrodes")
+    conductivity = np.asarray(conductivity, dtype=float)
+    if (conductivity.shape not in ((), (len(cells),)) or
+            not np.isfinite(conductivity).all() or np.any(conductivity <= 0)):
+        raise ValueError("Expected positive finite scalar or cell-aligned conductivity")
     emit = np.empty(len(cells), dtype=float)
     u0, u1 = before.centered_voltage_V, after.centered_voltage_V
     for start in range(0, len(cells), 4096):
         span = slice(start, start + 4096)
         c = cells[span]
+        sigma = conductivity[span] if conductivity.ndim else conductivity
         volt = np.stack((u0[c], u1[c]), axis=2)
         differences = volt[:, 1:] - volt[:, :1]
         q = []
@@ -358,7 +363,7 @@ def _finite_geometry_power_distribution(points0_m, points1_m, cells, before, aft
             if np.any(sign == 0.):
                 raise ValueError("Finite power attribution found a collapsed cell")
             field = np.linalg.solve(edge, differences)
-            q.append(conductivity * abs(signed_volume) *
+            q.append(sigma * abs(signed_volume) *
                      np.einsum("ij,ij->i", field[:, :, 0], field[:, :, 1]))
         if not np.array_equal(*signs):
             raise ValueError("Finite power attribution found a reversed cell")

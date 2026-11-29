@@ -7269,7 +7269,7 @@
    "_resistance_sensitivity",
    "_finite_geometry_power_distribution"
   ],
-  "sha256": "217db8cbb8f28d09576b4333db2c94085a80b1e91220d4a31078acbffb9e4b77"
+  "sha256": "6e3022cc7e30055e78811e25b1b7c9c9b22a6d12b7f396a6d9e5d409d0168b91"
  },
  "tests/test_tet4_resistance_attribution.py": {
   "purpose": "Independent finite-scale reference for the DC attribution.",
@@ -7290,9 +7290,10 @@
    "test_combined_sensitivity_matches_series_bar_and_uses_one_reference",
    "test_combined_sensitivity_rejects_invalid_material_rates_before_dc",
    "test_combined_sensitivity_passive_material_does_not_change_terminal_resistance",
-   "test_finite_cell_geometry_power_matches_affine_bar"
+   "test_finite_cell_geometry_power_matches_affine_bar",
+   "test_finite_cell_geometry_power_two_parallel_conductivities"
   ],
-  "sha256": "66bb852d9b624584117c29d7badb3e02662e9cc3415f96e5e100b910ee2d777e"
+  "sha256": "780bd1756f3001ce8b3c098a4faff53115647e30596f611410675e53778affab"
  },
  "tests/test_tet4_mechanoelectric_looped_network.py": {
   "purpose": "test_tet4_mechanoelectric_looped_network",
@@ -7352,7 +7353,7 @@
    "compare_round_pore",
    "main"
   ],
-  "sha256": "e327be912843d6f99728c94166f3af5cb5a47307a0cdcf3c9ef0eb462ec882c1"
+  "sha256": "900562e02ae9a1d3daded663136c497806edf88c619e920a05a12dd4e6d8ee47"
  },
  "tests/test_tet4_round_pore_example.py": {
   "purpose": "Test native conforming round pore flow and optional DC on the same loaded solid.",
@@ -7370,9 +7371,10 @@
    "test_grip_force_input_validation",
    "test_grip_force_outside_small_motion",
    "test_grip_equal_force_native_profiles",
-   "test_attribution_requires_dc_without_meshing"
+   "test_attribution_requires_dc_without_meshing",
+   "test_conductivity_errors_do_not_mesh"
   ],
-  "sha256": "1e01f7d52954c1e8806c4c971e13de8259af922dcea65a348e6eaa727a054a82"
+  "sha256": "260e51e664e16a0507a50c9a4ff66fc861a3905abd1c570cb766a8ed82b4e3f2"
  },
  "tests/test_open_stokes_matched.py": {
   "purpose": "Verify warm Stokes initialization and bounded cold fallback against real providers.",

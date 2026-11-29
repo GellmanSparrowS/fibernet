@@ -144,10 +144,32 @@ jobs:
               assert .64 < soft["grip_reaction_N"] / uniform["grip_reaction_N"] < .70
               assert abs(soft["solid_dc"]["before"]["resistance_ohm"] /
                          uniform["solid_dc"]["before"]["resistance_ohm"] - 1.) < 1e-9
-              force = graph_case("reference", "--materials", "soft-left", "--grip-force-n", ".06")
+              force_archive = Path(work) / "contrast-force-fields.zip"
+              force = graph_case("reference", "--materials", "soft-left", "--grip-force-n", ".06",
+                                 "--conductivity", "1=500", "--conductivity", "2=1000",
+                                 "--attribute-dc", "--fields", str(force_archive))
               assert abs(force["grip_reaction_N"] / .06 - 1.) < 1e-8
               assert force["target_grip_force_N"] == .06 and 2.2e-6 < force["grip_stroke_m"] < 2.8e-6
-              assert force["solid_dc"]["relative_resistance_change"] > soft["solid_dc"]["relative_resistance_change"]
+              mixed = force["solid_dc"]
+              assert mixed["relative_resistance_change"] > soft["solid_dc"]["relative_resistance_change"]
+              assert mixed["conductivity_S_per_m_by_material"] == {"1": 500., "2": 1000.}
+              assert 1.4 < mixed["before"]["resistance_ohm"] / soft["solid_dc"]["before"]["resistance_ohm"] < 1.6
+              assert mixed["finite_geometry_power"]["closure_relative_to_state_power"] < 1e-9
+              import meshio
+              import numpy as np
+              from math import fsum, isclose
+              with ZipFile(force_archive) as saved:
+                  assert json.loads(saved.read("manifest.json"))["summary"] == force
+                  grid = meshio.read(saved.extract("deformed-solid.vtu", work))
+              ids = grid.cell_data["material_id"][0]
+              tet = grid.cells[0].data
+              xyz, v = grid.points[tet], grid.point_data["voltage_V"][tet]
+              grad = np.linalg.solve(xyz[:, 1:] - xyz[:, :1], (v[:, 1:] - v[:, :1])[..., None])[:, :, 0]
+              expected_J = -np.where(ids == 1, 500., 1000.)[:, None] * grad
+              np.testing.assert_allclose(grid.cell_data["current_density_A_per_m2"][0],
+                                         expected_J, rtol=1e-8, atol=1e-8)
+              assert isclose(fsum(grid.cell_data["geometry_power_change_W"][0]),
+                             mixed["finite_geometry_power"]["change_W"], rel_tol=1e-6)
               if platform.system() == "Linux":
                   subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:", "pytest"],
                                  check=True, cwd=work)

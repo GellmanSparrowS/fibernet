@@ -72,7 +72,7 @@ The model transfers the solid's 2 µm extension to a stationary pore solve.
 
 Add `--dc` to also compare electrical resistance through the same solid
 before and after loading. The grips act as electrodes (1 mV difference),
-with conductivity fixed at 1,000 S/m. The JSON includes resistance, Joule
+with conductivity defaulting to 1,000 S/m. The JSON includes resistance, Joule
 power and a linearized resistance prediction. Both fields use the same
 solid displacement; neither field feeds back into the mechanics.
 
@@ -92,9 +92,11 @@ or when the starting guess does not give an acceptable result.
 Use `--materials uniform`, `--materials soft-left` or `--materials soft-right`
 to compare elastic layouts on one conforming two-region mesh. The split is
 at x = 1.5 mm. The soft region has Young's modulus 0.5 GPa instead of 1 GPa;
-both regions use Poisson's ratio 0.3 and the same electrical conductivity.
+both regions use Poisson's ratio 0.3. To set regional conductivity at fixed
+material properties during loading, add `--dc --conductivity 1=500 --conductivity 2=1000`
+(S/m). Tag 1 is the left region, tag 2 the right. Supply every tag.
 The grip still moves 2 µm, so compare reactions as well as transport.
-Without this option the example uses its original one-region mesh.
+Without `--materials` the example uses its original one-region mesh.
 
 For an equal-force comparison, pass `--grip-force-n 0.06`. This sets
 the total axial reaction on a grip that translates as one piece. The example
@@ -112,7 +114,8 @@ This option needs Meshio and a new path on a filesystem with hard links.
 With `--dc --attribute-dc`, the summary also attributes the terminal power
 change to each material region. When exporting fields, color the loaded solid
 by `geometry_power_change_W` to see signed cell contributions at fixed voltage
-and conductivity. This is not a local Joule-heating difference.
+and the same conductivity map in both states. Positive contributions favor
+lower terminal resistance; these are not local Joule-heating differences.
 
 
 ## Worked example: when a narrower passage increases flow elsewhere

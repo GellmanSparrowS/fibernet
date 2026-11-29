@@ -388,3 +388,36 @@ def test_finite_cell_geometry_power_matches_affine_bar():
         _finite_geometry_power_distribution(mesh.points, moved.points, mesh.tetrahedra, u, different, 2.)
     with pytest.raises(ValueError, match="reversed cell"):
         _finite_geometry_power_distribution(mesh.points, -moved.points, mesh.tetrahedra, u, v, 2.)
+
+
+def test_finite_cell_geometry_power_two_parallel_conductivities():
+    from fibernet.sim.tet4_dc import solve_dc_tet4
+    from fibernet.sim.tet4_resistance_attribution import _finite_geometry_power_distribution
+
+    bar, terminals = _bar()
+    n, k = len(bar.points), len(bar.tetrahedra)
+    offset = np.array([0., .01, 0.])
+    points0 = np.concatenate((bar.points, bar.points + offset))
+    points1 = np.concatenate((bar.points * [1.07, .98, .98],
+                              bar.points * [1.13, .93, .93] + offset))
+    np.testing.assert_array_equal(bar.material_ids, np.full(k, 7))
+    ids = bar.node_ids[0] + np.arange(2 * n, dtype=np.uint64)
+    b = replace(bar, points=points0, node_ids=ids, cell_ids=np.arange(2*k),
+                tetrahedra=np.concatenate((bar.tetrahedra, bar.tetrahedra + n)),
+                material_ids=np.repeat([7, 8], k),
+                materials={7: bar.materials[7], 8: bar.materials[7]})
+    options = dict(conductivity_S_per_m_by_material={7: 2., 8: 5.},
+                   electrode_voltage_V_by_id={**terminals, **{i+n: v for i,v in terminals.items()}},
+                   solver="cg")
+    u = solve_dc_tet4(b, **options)
+    v = solve_dc_tet4(replace(b, points=points1), **options)
+    cell = _finite_geometry_power_distribution(
+        points0, points1, b.tetrahedra, u, v, np.repeat([2., 5.], k),
+    )
+    base = .0005 * .0004 / .003  # V=1 volt; P=sigma*A/L.
+    expected = base * np.array([2 * (.98**2 / 1.07 - 1), 5 * (.93**2 / 1.13 - 1)])
+    np.testing.assert_allclose(cell.reshape(2, k).sum(axis=1), expected, rtol=5e-13)
+    assert cell.sum() == pytest.approx(v.total_joule_power_W - u.total_joule_power_W,
+                                      rel=5e-13, abs=1e-15)
+    with pytest.raises(ValueError, match="cell-aligned conductivity"):
+        _finite_geometry_power_distribution(points0, points1, b.tetrahedra, u, v, [2., 5.])
