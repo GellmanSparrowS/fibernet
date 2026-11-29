@@ -109,6 +109,12 @@ Unpack the ZIP and open the four SI VTU files in your viewer. The ZIP contains
 a manifest with field checksums and the same summary printed by the command.
 This option needs Meshio and a new path on a filesystem with hard links.
 
+With `--dc --attribute-dc`, the summary also attributes the terminal power
+change to each material region. When exporting fields, color the loaded solid
+by `geometry_power_change_W` to see signed cell contributions at fixed voltage
+and conductivity. This is not a local Joule-heating difference.
+
+
 ## Worked example: when a narrower passage increases flow elsewhere
 
 The [three-dimensional feeder example](../examples/feeder_repartition_stokes.py)
