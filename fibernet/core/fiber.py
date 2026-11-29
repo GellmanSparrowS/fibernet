@@ -157,7 +157,11 @@ class Fiber:
         return Iy + Iz
 
     def resample(self, num_points: int) -> "Fiber":
-        """Resample the centerline to have exactly num_points points."""
+        """Sample the centerline cubic spline at num_points locations.
+
+        The spline is parameterized by vertex index, not arc length, so
+        the output need not preserve the original polyline length.
+        """
         from scipy.interpolate import CubicSpline
 
         old_s = np.linspace(0, 1, len(self.centerline))
