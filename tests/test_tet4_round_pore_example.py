@@ -145,3 +145,41 @@ def test_round_field_archive_failed_write_leaves_no_file(tmp_path, monkeypatch):
         write_field_archive(tmp_path / "lost.zip", None, None, None,
                             [SimpleNamespace(quadratic_velocity=None)], None, {})
     assert not list(tmp_path.iterdir())
+
+
+def test_material_profile_is_validated_before_meshing(monkeypatch):
+    monkeypatch.setattr(example, "_make_domains", lambda *a, **k: pytest.fail("invalid profile meshed"))
+    for value in (True, ["uniform"], "arbitrary"):
+        with pytest.raises(ValueError, match="material_profile"):
+            example.compare_round_pore(material_profile=value)
+
+
+def test_material_profile_uses_same_native_mesh_and_dc(capsys):
+    for name in ("gmsh", "ngsolve", "pyamg"):
+        try:
+            import_module(name)
+        except (OSError, ImportError):
+            pytest.skip(f"optional provider {name} required")
+    results = []
+    for profile in ("uniform", "soft-left", "soft-right"):
+        example.main(["--graph", "reference", "--materials", profile, "--dc", "--reuse-initial-guess"])
+        results.append(json.loads(capsys.readouterr().out))
+    u, l, r = results
+    keys = ("solid_tetrahedra", "pore_tetrahedra", "shared_cad_surfaces", "solid_CAD_volume_mm3")
+    assert all(v[k] == u[k] for k in keys for v in (l,r))
+    for run, profile, expected in zip(results, ("uniform","soft-left","soft-right"),
+                                      ((1e9,1e9),(.5e9,1e9),(1e9,.5e9))):
+        materials = run["materials"]
+        assert materials["profile"] == profile and materials["interface_x_m"] == .0015
+        assert [q["material_id"] for q in materials["regions"]] == [1,2]
+        assert tuple(q["young_modulus_Pa"] for q in materials["regions"]) == expected
+        assert sum(q["tetrahedra"] for q in materials["regions"]) == run["solid_tetrahedra"]
+        assert all(q["tetrahedra"] > 1000 for q in materials["regions"])
+        assert math.isclose(run["solid_dc"]["before"]["resistance_ohm"],
+                            u["solid_dc"]["before"]["resistance_ohm"], rel_tol=1e-9)
+        for state in ("before","after"):
+            assert run[state]["cap_mass_relative_error"] < 1e-8
+            assert run[state]["pressure_work_relative_error"] < 1e-8
+            assert run["solid_dc"][state]["terminal_current_relative_error"] < 1e-8
+            assert run["solid_dc"][state]["terminal_power_relative_error"] < 1e-8
+    assert all(.64 < v["grip_reaction_N"]/u["grip_reaction_N"] < .70 for v in (l,r))

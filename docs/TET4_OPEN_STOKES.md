@@ -79,8 +79,8 @@ solid displacement; neither field feeds back into the mechanics.
 Use `--graph reference` and `--graph extra-crosslink` to compare two
 scaffolds built from straight `StructureGraph` edges. Both use the same
 meshing, pressure and loading settings. The extra diagonal is joined only
-at its defined endpoints. This example supplies the graphs and uses one
-solid material; it does not import arbitrary graph files or infer welds.
+at its defined endpoints. This example supplies the graphs; it does not
+import arbitrary graph files or infer welds.
 
 Add `--reuse-initial-guess` to initialize the loaded solve from the unloaded
 solution on compatible meshes. In Python, use
@@ -88,6 +88,13 @@ solution on compatible meshes. In Python, use
 The solver still assembles and checks both cases. It solves the loaded
 case independently when the mesh numbering or topology does not match,
 or when the starting guess does not give an acceptable result.
+
+Use `--materials uniform`, `--materials soft-left` or `--materials soft-right`
+to compare elastic layouts on one conforming two-region mesh. The split is
+at x = 1.5 mm. The soft region has Young's modulus 0.5 GPa instead of 1 GPa;
+both regions use Poisson's ratio 0.3 and the same electrical conductivity.
+The grip still moves 2 µm, so compare reactions as well as transport.
+Without this option the example uses its original one-region mesh.
 
 Add `--fields result.zip` to save the unloaded and loaded meshes with
 solid displacement and quadratic pore velocity. With `--dc`, the solid files
