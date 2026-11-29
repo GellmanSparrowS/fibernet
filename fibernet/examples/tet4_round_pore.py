@@ -53,7 +53,30 @@ def _round_graph_cylinders(graph):
     return [(a, b-a, r) for _, a, b, r in segments]
 
 
-def _make_domains(curvature, *, graph=None):
+_MATERIAL_PROFILES = {"uniform": (1e9, 1e9), "soft-left": (.5e9, 1e9), "soft-right": (1e9, .5e9)}
+_MATERIAL_CUT_MM = 1.50
+
+
+def _split_solid_for_materials(model, network):
+    occ = model.occ
+    original = sum(occ.getMass(*item) for item in network)
+    points = [occ.addPoint(_MATERIAL_CUT_MM, y, z)
+              for y, z in ((0., 0.), (1.10, 0.), (1.10, 1.10), (0., 1.10))]
+    loop = occ.addCurveLoop([occ.addLine(a, b) for a, b in zip(points, points[1:] + points[:1])])
+    sheet = occ.addPlaneSurface([loop])
+    _, mapping = occ.fragment(network, [(2, sheet)])
+    bodies = sorted({item for group in mapping[:-1] for item in group if item[0] == 3})
+    if len(bodies) != 2 or abs(sum(occ.getMass(*item) for item in bodies) - original) > 1e-6 * original:
+        raise ValueError("Material plane did not produce two regions of the original solid")
+    occ.synchronize()
+    kept = {face for piece in bodies for face in model.getBoundary([piece], oriented=False)}
+    scraps = set(mapping[-1]) - kept
+    if scraps:
+        occ.remove(sorted(scraps), recursive=True)
+    return bodies
+
+
+def _make_domains(curvature, *, graph=None, material_profile=None):
     try:
         import gmsh
     except (ImportError, OSError) as exc:
@@ -73,19 +96,30 @@ def _make_domains(curvature, *, graph=None):
             network, _ = occ.fuse(tools[:1], tools[1:])
             if len(network) != 1 or network[0][0] != 3:
                 raise ValueError("The graph-derived cylinders must fuse to one solid volume")
+        pieces = network if material_profile is None else _split_solid_for_materials(gmsh.model, network)
         box = (3, occ.addBox(-.25, 0., 0., 3.5, 1.1, 1.1))
-        _, groups = occ.fragment([box], network)
+        _, groups = occ.fragment([box], pieces)
         occ.synchronize()
         volumes = set(gmsh.model.getEntities(3))
-        solid, = set(groups[1]) & volumes
-        fluid, = volumes - {solid}
-        s_volume, f_volume = map(lambda entity: occ.getMass(*entity), (solid, fluid))
+        solids = sorted({item for group in groups[1:] for item in group} & volumes,
+                        key=lambda item: occ.getCenterOfMass(*item)[0])
+        if len(solids) != len(pieces) or len(volumes) != len(solids) + 1:
+            raise ValueError("Expected a conforming solid and one surrounding pore")
+        fluid, = volumes - set(solids)
+        s_volume = sum(occ.getMass(*item) for item in solids)
+        f_volume = occ.getMass(*fluid)
         if not .36 < s_volume < .51 or abs(s_volume+f_volume-4.235)>1e-6:
             raise ValueError("CAD solid and pore do not partition the enclosing box")
-        solid_faces = set(gmsh.model.getBoundary([solid], oriented=False))
+        solid_faces = set(gmsh.model.getBoundary(solids, combined=True, oriented=False))
         fluid_faces = set(gmsh.model.getBoundary([fluid], oriented=False))
         if not solid_faces or solid_faces - fluid_faces:
             raise ValueError("The complete fused solid surface must be inside the pore")
+        if material_profile is not None:
+            left, right = (occ.getCenterOfMass(*item)[0] for item in solids)
+            faces = [set(gmsh.model.getBoundary([item], oriented=False)) for item in solids]
+            interface = faces[0] & faces[1]
+            if not left < _MATERIAL_CUT_MM < right or not interface or interface & fluid_faces:
+                raise ValueError("The solid material interface is not conforming and internal")
         for key, value in {
             "General.NumThreads": 1, "Mesh.MaxNumThreads1D": 1,
             "Mesh.MaxNumThreads2D": 1, "Mesh.MaxNumThreads3D": 1,
@@ -109,19 +143,29 @@ def _make_domains(curvature, *, graph=None):
                 near = np.isclose(points[:, axis], plane, rtol=0, atol=1e-10)
                 points[near, axis] = plane
 
-        def block(entity):
-            types, ids_by_type, conn = gmsh.model.mesh.getElements(*entity)
-            if list(types) != [4]:
-                raise ValueError("Expected one linear tetrahedron element block")
-            node_ids, take = np.unique(conn[0], return_inverse=True)
+        def block(entities, moduli):
+            cells, nodes, materials = [], [], []
+            for tag, entity in enumerate(entities, 1):
+                types, ids_by_type, conn = gmsh.model.mesh.getElements(*entity)
+                if list(types) != [4] or len(ids_by_type[0]) == 0:
+                    raise ValueError("Expected one nonempty linear tetrahedron element block per volume")
+                cells.append(ids_by_type[0])
+                nodes.append(conn[0])
+                materials.append(np.full(len(ids_by_type[0]), tag, dtype=np.uint64))
+            cell_ids = np.concatenate(cells)
+            if len(np.unique(cell_ids)) != len(cell_ids):
+                raise ValueError("Gmsh returned repeated cell IDs")
+            node_ids, take = np.unique(np.concatenate(nodes), return_inverse=True)
             rows = np.searchsorted(sorted_ids, node_ids)
             if np.any(rows>=len(sorted_ids)) or not np.array_equal(sorted_ids[rows],node_ids):
                 raise ValueError("Element references missing Gmsh nodes")
-            tet = take.reshape(-1, 4)
-            return Tet4Bundle(points[rows], tet, node_ids, ids_by_type[0],
-                              np.ones(len(tet), dtype=np.uint64),
-                              {1: dict(young_modulus_pa=1e9, poisson_ratio=.3)}, "mm")
-        return block(solid), block(fluid), float(s_volume), len(solid_faces)
+            model = {tag: dict(young_modulus_pa=E, poisson_ratio=.3)
+                     for tag, E in enumerate(moduli, 1)}
+            return Tet4Bundle(points[rows], take.reshape(-1, 4), node_ids, cell_ids,
+                              np.concatenate(materials), model, "mm")
+
+        moduli = (1e9,) if material_profile is None else _MATERIAL_PROFILES[material_profile]
+        return block(solids, moduli), block([fluid], (1e9,)), float(s_volume), len(solid_faces)
     finally:
         gmsh.finalize()
 
@@ -133,7 +177,7 @@ def _compare_dc(solid, motion, held, pulled, *, fields=None):
     voltage, conductivity = .001, 1000.
     electrodes = dict.fromkeys(map(int, solid.node_ids[held]), 0.)
     electrodes.update(dict.fromkeys(map(int, solid.node_ids[pulled]), voltage))
-    options = dict(conductivity_S_per_m_by_material={1: conductivity},
+    options = dict(conductivity_S_per_m_by_material=dict.fromkeys(solid.materials, conductivity),
                    electrode_voltage_V_by_id=electrodes, solver="cg")
     sensitivity = tet4_geometric_resistance_sensitivity(
         solid, motion.displacement_m, node_ids=motion.node_ids, **options)
@@ -162,7 +206,7 @@ def _compare_dc(solid, motion, held, pulled, *, fields=None):
 
 
 def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=False,
-                       graph_variant=None, field_archive=None):
+                       graph_variant=None, field_archive=None, material_profile=None):
     """Compare flow and optional DC before and after a 2 µm movement.
 
     If field_archive is a new ZIP path, export matched SI VTU fields as well.
@@ -174,13 +218,16 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
     if graph_variant is not None and (not isinstance(graph_variant, str)
                                       or graph_variant not in ("reference", "extra-crosslink")):
         raise ValueError("graph_variant must be reference, extra-crosslink or None")
+    if material_profile is not None and (not isinstance(material_profile, str)
+                                         or material_profile not in _MATERIAL_PROFILES):
+        raise ValueError("material_profile must be uniform, soft-left, soft-right or None")
     if field_archive is not None:
         from ._round_pore_fields import prepare_field_destination, write_field_archive
 
         target, meshio = prepare_field_destination(field_archive)
     graph = _scaffold_graph(graph_variant) if graph_variant is not None else None
     # Margin below the native pore limits; the finer private audit tier is not portable.
-    solid, pore, cad_volume, shared_surfaces = _make_domains(11 if refined else 8, graph=graph)
+    solid, pore, cad_volume, shared_surfaces = _make_domains(11 if refined else 8, graph=graph, material_profile=material_profile)
     wall = prepare_conforming_pore_wall(solid, pore, solver="cg")
     x = solid.points[:, 0]
     held, pulled = x == 0., x == 3.
@@ -229,6 +276,12 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
         summary["solid_dc"] = _compare_dc(solid, mechanics, held, pulled, fields=electric)
     if graph is not None:
         summary["graph"] = dict(variant=graph_variant, nodes=graph.num_nodes, edges=graph.num_edges)
+    if material_profile is not None:
+        summary["materials"] = dict(profile=material_profile, interface_x_m=_MATERIAL_CUT_MM * .001,
+                                    regions=[dict(material_id=tag, young_modulus_Pa=item["young_modulus_pa"],
+                                                  poisson_ratio=item["poisson_ratio"],
+                                                  tetrahedra=int(np.count_nonzero(solid.material_ids == tag)))
+                                             for tag, item in solid.materials.items()])
     if field_archive is not None:
         write_field_archive(target, meshio, solid, mechanics, results, electric, summary)
     return summary
@@ -243,9 +296,12 @@ def main(argv=None):
     parser.add_argument("--graph", choices=("reference", "extra-crosslink"),
                         help="build the round solid from the reference or crosslinked StructureGraph")
     parser.add_argument("--fields", metavar="OUTPUT.zip", help="save the paired SI VTU fields in a new ZIP")
+    parser.add_argument("--materials", choices=tuple(_MATERIAL_PROFILES),
+                        help="use a two-region solid with the selected elastic contrast")
     args = parser.parse_args(argv)
     result = compare_round_pore(refined=args.refined, reuse_initial_guess=args.reuse_initial_guess,
-                                include_dc=args.dc, graph_variant=args.graph, field_archive=args.fields)
+                                include_dc=args.dc, graph_variant=args.graph, field_archive=args.fields,
+                                material_profile=args.materials)
     print(json.dumps(result, allow_nan=False))
 
 
