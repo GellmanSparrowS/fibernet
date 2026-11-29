@@ -70,6 +70,13 @@ three round paths and five fused crosslinks. The output reports the
 grip reaction, solid CAD and mesh volumes, and the two cap flow rates.
 The model transfers the solid's 2 µm extension to a stationary pore solve.
 
+Add `--reuse-initial-guess` to initialize the loaded solve from the unloaded
+solution on compatible meshes. In Python, use
+`solve_matched_open_pressure_stokes(reference, deformed, **flow_options)`.
+The solver still assembles and checks both cases. It solves the loaded
+case independently when the mesh numbering or topology does not match,
+or when the starting guess does not give an acceptable result.
+
 ## Worked example: when a narrower passage increases flow elsewhere
 
 The [three-dimensional feeder example](../examples/feeder_repartition_stokes.py)

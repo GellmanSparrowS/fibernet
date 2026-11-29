@@ -78,9 +78,9 @@ def _make_domains(curvature):
         gmsh.finalize()
 
 
-def compare_round_pore(*, refined=False):
+def compare_round_pore(*, refined=False, reuse_initial_guess=False):
     """Compare stationary flow before and after a 2 µm solid grip movement."""
-    from fibernet.sim.tet4_open_stokes import solve_open_pressure_stokes
+    from fibernet.sim.tet4_open_stokes import solve_matched_open_pressure_stokes, solve_open_pressure_stokes
 
     # Margin below the native pore limits; the finer private audit tier is not portable.
     solid, pore, cad_volume, shared_surfaces = _make_domains(11 if refined else 8)
@@ -104,13 +104,19 @@ def compare_round_pore(*, refined=False):
     new_pore = wall.deform(mechanics.displacement_m, node_ids=mechanics.node_ids)
     dp, mu = .0035, .001
 
-    def read_flow(b):
-        r = solve_open_pressure_stokes(b, viscosity_Pa_s=mu, pressure_drop_Pa=dp, solver="amg")
+    options = dict(viscosity_Pa_s=mu, pressure_drop_Pa=dp)
+    if reuse_initial_guess:
+        results = solve_matched_open_pressure_stokes(pore, new_pore, **options)
+    else:
+        results = tuple(solve_open_pressure_stokes(domain, **options) for domain in (pore, new_pore))
+
+    def read_flow(r):
         return dict(flow_m3_s=r.axial_flow_m3_s, cap_outward_flow_m3_s=list(r.outward_cap_flow_m3_s),
                     cap_mass_relative_error=r.cap_mass_relative_error,
-                    pressure_work_relative_error=r.dissipation_relative_error)
+                    pressure_work_relative_error=r.dissipation_relative_error,
+                    iterations=r.iterations)
 
-    before, after = read_flow(pore), read_flow(new_pore)
+    before, after = map(read_flow, results)
     t = solid.points[solid.tetrahedra]
     measure = float(np.abs(np.linalg.det(t[:,1:]-t[:,:1])).sum()/6.)
     return dict(tier="refined" if refined else "standard", solid_tetrahedra=len(solid.cell_ids),
@@ -124,8 +130,11 @@ def compare_round_pore(*, refined=False):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--refined", action="store_true", help="use a finer curved wall mesh")
+    parser.add_argument("--reuse-initial-guess", action="store_true",
+                        help="initialize the deformed solve from the unloaded solution if compatible")
     args = parser.parse_args(argv)
-    print(json.dumps(compare_round_pore(refined=args.refined), allow_nan=False))
+    result = compare_round_pore(refined=args.refined, reuse_initial_guess=args.reuse_initial_guess)
+    print(json.dumps(result, allow_nan=False))
 
 
 if __name__ == "__main__":
