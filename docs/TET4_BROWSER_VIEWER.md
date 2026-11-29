@@ -21,3 +21,8 @@ For a trusted round-pore field ZIP, extract `deformed-solid.vtu` and pass
 already stores the deformed geometry. This option restores reference coordinates
 for the section, so `--scale 1` shows the solved shape without applying the
 displacement twice. Leave the default for files stored on reference coordinates.
+
+When the file contains `geometry_power_change_W`, choose **Signed power
+contribution** or pick a cell to read its value in watts. The exterior and
+section share one scale. These are contributions to the change in terminal
+power at fixed voltage, not changes in local Joule heating.

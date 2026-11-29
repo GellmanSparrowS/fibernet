@@ -7025,7 +7025,7 @@
    "_restrict_to_local_origin",
    "main"
   ],
-  "sha256": "25880c4b01d3977dea98468285c9eefde1042da2c729b9f84fae261dc20bc54d"
+  "sha256": "b72776af8f94282363c5f984f2f91e5f916ebeebc10e2db917932733c38ac639"
  },
  "scripts/smoke_tet4_browser.py": {
   "purpose": "Open the installed local Tet4 viewer and verify provenance with a native browser.",
@@ -7038,10 +7038,11 @@
    "_check_coordinate_conventions",
    "_check_physical_pick",
    "_render_field",
+   "_render_power",
    "_render",
    "main"
   ],
-  "sha256": "8d07065d8e0edcbcfdcb3e127f5abc14b592ac22cdb52770a6f762c3ceba2fec"
+  "sha256": "675dc26569263f3f37811421c6dbe115475de2f246a72e00570169ea12955a1b"
  },
  "fibernet/examples/tet4_round_multipath.py": {
   "purpose": "Generate and solve a synthetic two-material, round cross-section 3D fiber network.",
