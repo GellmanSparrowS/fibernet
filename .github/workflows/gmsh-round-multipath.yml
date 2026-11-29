@@ -92,13 +92,19 @@ jobs:
                          for k in (pore["before"], pore["after"]))
               warm = json.loads(subprocess.check_output(
                   [sys.executable, "-I", "-m", "fibernet.examples.tet4_round_pore",
-                   "--reuse-initial-guess"], cwd=work, text=True))
+                   "--reuse-initial-guess", "--dc"], cwd=work, text=True))
+              assert "solid_dc" not in pore
+              dc = warm["solid_dc"]
+              assert .0008 < dc["relative_resistance_change"] < .0013
+              assert abs(dc["log_resistance_change"] / dc["log_resistance_linear_prediction"] - 1) < .005
               for case in ("before", "after"):
                   cold_Q = pore[case]["flow_m3_s"]
                   warm_Q = warm[case]["flow_m3_s"]
                   assert abs(warm_Q / cold_Q - 1) < 1e-7
                   assert warm[case]["cap_mass_relative_error"] < 1e-8
                   assert warm[case]["pressure_work_relative_error"] < 1e-8
+                  assert dc[case]["terminal_current_relative_error"] < 1e-8
+                  assert dc[case]["terminal_power_relative_error"] < 1e-8
               if platform.system() == "Linux":
                   subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:", "pytest"],
                                  check=True, cwd=work)
