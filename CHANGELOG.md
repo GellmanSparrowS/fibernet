@@ -1,3 +1,10 @@
+## [4.51.0]
+
+- Compare resistance through the solid and flow around it using one deformation.
+- Reuse the unloaded flow to initialize a compatible deformed mesh solve.
+- Compare two round scaffolds built from explicit StructureGraph connectivity.
+- See the [4.51.0 release notes](docs/RELEASE_4_51_0.md).
+
 ## [4.50.0]
 
 - Add a fused round-fiber solid-to-pore flow example.
