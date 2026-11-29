@@ -6,8 +6,10 @@ Run after installing FiberNet with the pore-flow extra on Python 3.10+:
 """
 import argparse
 import json
+import os
 from dataclasses import replace
 from itertools import product
+from pathlib import Path
 
 import numpy as np
 
@@ -108,9 +110,19 @@ def compare_materials():
                 materials=results)
 
 
-def compare_open_pressure(*, refined=False):
-    """Compare stationary open-pressure flow after loading the same scaffold."""
-    from fibernet.sim.tet4_open_stokes import solve_open_pressure_stokes
+def compare_open_pressure(*, refined=False, velocity_vtu_dir=None):
+    """Compare stationary open-pressure flow after loading the same scaffold.
+
+    Optionally write the full P2 velocity to a new output directory.
+    """
+    from fibernet.sim.tet4_open_stokes import solve_open_pressure_stokes, write_open_stokes_velocity_vtu
+
+    destination = Path(velocity_vtu_dir) if velocity_vtu_dir is not None else None
+    if destination is not None:
+        if os.path.lexists(destination):
+            raise FileExistsError(f"Velocity output directory already exists: {destination}")
+        if not destination.parent.is_dir():
+            raise NotADirectoryError(destination.parent)
 
     scale = 2 if refined else 1
     voxels = set(product(range(8), range(7), range(7)))
@@ -129,33 +141,60 @@ def compare_open_pressure(*, refined=False):
     wall = prepare_conforming_pore_wall(soft, fluid, solver="cg" if refined else "direct")
     drop_Pa, viscosity_Pa_s, target_N = .0035, .001, .6
 
-    def open_flow(domain):
+    fields = {}
+
+    def open_flow(domain, case):
         result = solve_open_pressure_stokes(
             domain, viscosity_Pa_s=viscosity_Pa_s, pressure_drop_Pa=drop_Pa, solver="amg",
+            include_quadratic_velocity=destination is not None,
         )
+        if destination is not None:
+            fields[case] = result.quadratic_velocity
         return dict(flow_m3_s=result.axial_flow_m3_s,
                     cap_outward_flow_m3_s=list(result.outward_cap_flow_m3_s),
                     cap_mass_relative_error=result.cap_mass_relative_error,
                     pressure_work_relative_error=result.dissipation_relative_error)
 
-    baseline = open_flow(fluid)
+    baseline = open_flow(fluid, "baseline")
     cases = []
-    for solid in (soft, stiff):
+    for name, solid in (("loaded_1gpa", soft), ("loaded_2gpa", stiff)):
         _, calibration_N = _mechanics(solid, 2e-6)
         stroke_m = 2e-6 * target_N / calibration_N
         motion, reaction_N = _mechanics(solid, stroke_m)
         if not np.isclose(reaction_N, target_N, rtol=2e-10, atol=0.):
             raise ValueError("actual grip reaction does not match the target")
-        pressure = open_flow(_reshaped_pore(solid, fluid, motion, wall=wall))
+        pressure = open_flow(_reshaped_pore(solid, fluid, motion, wall=wall), name)
         ratio = pressure["flow_m3_s"] / baseline["flow_m3_s"] - 1.
         cases.append(dict(young_modulus_Pa=solid.materials[1]["young_modulus_pa"],
                           grip_stroke_m=stroke_m, grip_reaction_N=reaction_N,
                           relative_flow_change=ratio, **pressure))
-    return dict(scope="one-way stationary flow at fixed open-end pressure after solid loading",
+    summary = dict(scope="one-way stationary flow at fixed open-end pressure after solid loading",
                 tier="refined" if refined else "standard", solid_tetrahedra=len(soft.cell_ids),
                 pore_tetrahedra=len(fluid.cell_ids), pressure_drop_Pa=drop_Pa,
                 viscosity_Pa_s=viscosity_Pa_s, target_grip_reaction_N=target_N,
                 baseline=baseline, cases=cases)
+    if destination is not None:
+        destination.mkdir()
+        files = {case: f"{case}.vtu" for case in fields}
+        written = []
+        try:
+            for case, field in fields.items():
+                path = destination / files[case]
+                write_open_stokes_velocity_vtu(path, field)
+                written.append(path)
+        except Exception:
+            for path in reversed(written):
+                try:
+                    path.unlink()
+                except OSError:
+                    pass  # Preserve the original error, even if cleanup fails.
+            try:
+                destination.rmdir()  # Never remove a directory with unknown files.
+            except OSError:
+                pass
+            raise
+        summary["velocity_vtu_files"] = files
+    return summary
 
 
 def main(argv=None):
@@ -167,11 +206,15 @@ def main(argv=None):
                        help="compare two elastic moduli at equal grip force (NGSolve)")
     parser.add_argument("--refined", action="store_true",
                         help="use 18,144 pore tetrahedra with --open-pressure")
+    parser.add_argument("--velocity-vtu-dir", type=Path, metavar="DIR",
+                        help="write three quadratic velocity fields to a new directory with --open-pressure")
     args = parser.parse_args(argv)
     if args.refined and not args.open_pressure:
         parser.error("--refined requires --open-pressure")
+    if args.velocity_vtu_dir is not None and not args.open_pressure:
+        parser.error("--velocity-vtu-dir requires --open-pressure")
     if args.open_pressure:
-        result = compare_open_pressure(refined=args.refined)
+        result = compare_open_pressure(refined=args.refined, velocity_vtu_dir=args.velocity_vtu_dir)
     elif args.matched_force:
         result = compare_materials()
     else:

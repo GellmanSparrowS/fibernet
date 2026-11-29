@@ -48,6 +48,7 @@ jobs:
         shell: python
         run: |
           import json, math, os, platform, shutil, subprocess, sys, tempfile
+          import importlib
           from pathlib import Path
           assert platform.machine().lower() == os.environ["FIBERNET_EXPECTED_ARCH"]
           wheel, = Path("dist").glob("fibernet-*.whl")
@@ -63,9 +64,22 @@ jobs:
               subprocess.run([sys.executable, "-I", str(runner)], cwd=folder, check=True)
               output = subprocess.check_output(
                   [sys.executable, "-I", "-m", "fibernet.examples.tet4_solid_to_pore_flow",
-                   "--open-pressure"], cwd=folder, text=True)
+                   "--open-pressure", "--velocity-vtu-dir", "fields"], cwd=folder, text=True)
               result = json.loads(output)
               assert result["pore_tetrahedra"] == 2268 and result["pressure_drop_Pa"] == .0035
+              assert result["velocity_vtu_files"] == {
+                  case: case + ".vtu" for case in ("baseline", "loaded_1gpa", "loaded_2gpa")}
+              meshio = importlib.import_module("meshio")
+              import numpy as np
+              fields = [meshio.read(Path(folder) / "fields" / name)
+                        for name in result["velocity_vtu_files"].values()]
+              for field in fields:
+                  assert field.cells_dict["tetra10"].shape == (2268, 10)
+                  assert np.isfinite(field.point_data["velocity_m_s"]).all()
+                  np.testing.assert_array_equal(field.point_data["source_node_ids"],
+                                                fields[0].point_data["source_node_ids"])
+              assert not np.array_equal(fields[0].points, fields[1].points)
+              assert not np.array_equal(fields[1].points, fields[2].points)
               first, second = result["cases"]
               assert first["relative_flow_change"] < second["relative_flow_change"] < 0
               assert all(math.isclose(x["grip_reaction_N"], .6, rel_tol=2e-10)
