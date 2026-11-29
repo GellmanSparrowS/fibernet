@@ -7063,7 +7063,9 @@
   "symbols": [
    "OpenStokesQuadraticVelocity",
    "OpenStokesResult",
+   "_velocity_vcycle",
    "_amg_solution",
+   "_minres_with_continuity_retry",
    "_native_mesh",
    "_quadratic_velocity_field",
    "write_open_stokes_velocity_vtu",
@@ -7072,7 +7074,7 @@
    "_compatible_seed",
    "_solve_open_pressure_stokes"
   ],
-  "sha256": "74249c3405f9ccbaec71843516720a12b7265d9e191a0477901f7966331c26a6"
+  "sha256": "2404ac5e830b65b5de1a3e809e5dc6ec613e56b014350fabeca36741204914df"
  },
  "scripts/smoke_tet4_open_stokes.py": {
   "purpose": "Reproduce a square duct and a generated three-path pore, using the load API.",
@@ -7384,9 +7386,11 @@
   "purpose": "Verify warm Stokes initialization and bounded cold fallback against real providers.",
   "status": "active",
   "symbols": [
-   "test_open_pressure_matched_solve_is_checked_and_falls_back"
+   "test_open_pressure_matched_solve_is_checked_and_falls_back",
+   "test_single_velocity_vcycle_matches_public_pyamg",
+   "test_velocity_vcycle_uses_public_action_for_unverified_hierarchies"
   ],
-  "sha256": "6b9a0427977f1b5c3c28b2889c3ec7d2f4fe310c6229bfc9be0f817941f4107f"
+  "sha256": "f87edc0700489699c68ec0f6daab1af22b4dd0dd24b6b044ff235132b634b6a8"
  },
  "fibernet/examples/_round_pore_fields.py": {
   "purpose": "Visualization ZIP for the matched round-pore example; not a restart format.",

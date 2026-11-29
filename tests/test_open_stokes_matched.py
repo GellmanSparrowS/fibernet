@@ -40,3 +40,42 @@ def test_open_pressure_matched_solve_is_checked_and_falls_back(path, monkeypatch
                                   standalone.quadratic_velocity.source_node_ids)
     v=standalone.velocity_at_vertices_m_s
     np.testing.assert_allclose(after.velocity_at_vertices_m_s,v,rtol=0,atol=1e-6*np.max(abs(v)))
+
+
+@pytest.mark.parametrize("shape,max_coarse", [((3, 3), 12), ((24, 24), 12)])
+def test_single_velocity_vcycle_matches_public_pyamg(shape, max_coarse):
+    pyamg = pytest.importorskip("pyamg")
+    A = pyamg.gallery.poisson(shape, format="csr")
+    hierarchy = pyamg.smoothed_aggregation_solver(
+        A, symmetry="symmetric", max_coarse=max_coarse
+    )
+    assert (len(hierarchy.levels) == 1) == (A.shape[0] <= max_coarse)
+    apply = flow._velocity_vcycle(hierarchy, pyamg.__version__)
+    reference = hierarchy.aspreconditioner(cycle="V")
+    grid = np.arange(A.shape[0], dtype=float)
+    a, b = np.sin(grid / 3), np.cos(grid / 2)
+    a0, b0 = a.copy(), b.copy()
+    u, v = apply(a), apply(b)
+    np.testing.assert_allclose(u, reference @ a, rtol=1e-12, atol=1e-13)
+    np.testing.assert_allclose(v, reference @ b, rtol=1e-12, atol=1e-13)
+    np.testing.assert_array_equal(a, a0)
+    np.testing.assert_array_equal(b, b0)
+    np.testing.assert_array_equal(apply(np.zeros_like(a)), np.zeros_like(a))
+    np.testing.assert_allclose(apply(.3 * a - 2 * b), .3 * u - 2 * v, rtol=1e-12, atol=1e-13)
+    assert a @ u > 0. and b @ v > 0.
+    assert a @ v == pytest.approx(b @ u, rel=1e-12, abs=1e-12)
+
+
+@pytest.mark.parametrize("version", ["other", "5.3.0"])
+def test_velocity_vcycle_uses_public_action_for_unverified_hierarchies(version):
+    class Provider:
+        symmetric_smoothing = False
+
+        def aspreconditioner(self, *, cycle):
+            assert cycle == "V"
+            return self
+
+        def matvec(self, value):
+            return value * 2
+
+    np.testing.assert_array_equal(flow._velocity_vcycle(Provider(), version)(np.array([2.])), [4.])

@@ -260,7 +260,7 @@
   "sim/tet4_dc.py": "bcfdd46c43a9c1702f762d244ec2ec289e1c9332816a81611508403ec94a6fc5",
   "sim/tet4_dc_thermal.py": "220d0d01c5b576873dbf10a76f878beab2e675ec6a8f8c5557a6e2e80d9aa551",
   "sim/tet4_loads.py": "ca47886ca95267feeed35875b07165c799e126d4676b4c562ebf3fd8acf466fe",
-  "sim/tet4_open_stokes.py": "74249c3405f9ccbaec71843516720a12b7265d9e191a0477901f7966331c26a6",
+  "sim/tet4_open_stokes.py": "2404ac5e830b65b5de1a3e809e5dc6ec613e56b014350fabeca36741204914df",
   "sim/tet4_pore.py": "d343fd787e45678cbc06674dcd21ff2534a8037018fad37942d84dc88a957416",
   "sim/tet4_pore_interface.py": "0276eda4ed71f2d48743b0e4f9c3e180f5f48150976b9e0d147646bc9c0240c2",
   "sim/tet4_resistance_attribution.py": "6e3022cc7e30055e78811e25b1b7c9c9b22a6d12b7f396a6d9e5d409d0168b91",
