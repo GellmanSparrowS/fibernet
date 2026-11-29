@@ -32,6 +32,20 @@ def _require(condition, message):
     if not condition:
         raise ValueError(message)
 
+def _fuse_round_fibers(occ):
+    """Create the common three-path CAD scaffold with welded round junctions."""
+    def tube(p,q,r):
+        return 3,occ.addCylinder(*p,*(b-a for a,b in zip(p,q)),r)
+    ax=[tube((0,y,z),(3,y,z),.11) for y,z in ((.23,.26),(.80,.26),(.23,.80))]
+    links=[tube((x,.23,.26),(x,.80,.26),.074) for x in (.68,2.15)]
+    links += [tube((x,.23,.26),(x,.23,.80),.074) for x in (1.05,2.42)]
+    links += [tube((1.20,.80,.26),(1.83,.23,.80),.07)]
+    volume,_=occ.fuse(ax[:1],ax[1:]+links)
+    _require(len(volume)==1 and volume[0][0]==3,
+             "Expected one connected solid after fusing all round fibers")
+    return volume
+
+
 def _generate(gmsh, path, step):
     cut = 1.5
     if gmsh.isInitialized():
@@ -41,16 +55,8 @@ def _generate(gmsh, path, step):
         gmsh.option.setNumber("General.Terminal",0)
         gmsh.model.add("three-path-cylinders")
         occ=gmsh.model.occ
-        def tube(p,q,r):
-            return 3,occ.addCylinder(*p,*(b-a for a,b in zip(p,q)),r)
-        ax=[tube((0,y,z),(3,y,z),.11) for y,z in ((.23,.26),(.80,.26),(.23,.80))]
-        links=[tube((x,.23,.26),(x,.80,.26),.074) for x in (.68,2.15)]
-        links += [tube((x,.23,.26),(x,.23,.80),.074) for x in (1.05,2.42)]
-        links += [tube((1.20,.80,.26),(1.83,.23,.80),.07)]
-        volume,_=occ.fuse(ax[:1],ax[1:]+links)
+        volume = _fuse_round_fibers(occ)
         occ.synchronize()
-        _require(len(volume)==1 and volume[0][0]==3,
-                     "Expected one connected solid after fusing all round fibers")
         mass=occ.getMass(*volume[0])
         _require(.36<mass<.51,
                      "Unexpected CAD solid volume")
