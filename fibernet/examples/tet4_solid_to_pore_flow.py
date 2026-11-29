@@ -7,6 +7,7 @@ Run after installing FiberNet with the pore-flow extra on Python 3.10+:
 import argparse
 import json
 from dataclasses import replace
+from itertools import product
 
 import numpy as np
 
@@ -107,12 +108,75 @@ def compare_materials():
                 materials=results)
 
 
-def main():
+def compare_open_pressure(*, refined=False):
+    """Compare stationary open-pressure flow after loading the same scaffold."""
+    from fibernet.sim.tet4_open_stokes import solve_open_pressure_stokes
+
+    scale = 2 if refined else 1
+    voxels = set(product(range(8), range(7), range(7)))
+    solid_voxels = _scaffold_voxels()
+    offsets = tuple(product(range(scale), repeat=3))
+
+    def mesh(coarse, modulus=1.):
+        cells = {tuple(scale * i + j for i, j in zip(voxel, offset))
+                 for voxel in coarse for offset in offsets}
+        result = _voxel_bundle(cells, elastic_modulus=modulus)
+        return replace(result, points=result.points / scale)
+
+    fluid = mesh(voxels - solid_voxels)
+    soft = mesh(solid_voxels, 1e9)
+    stiff = replace(soft, materials={1: dict(young_modulus_pa=2e9, poisson_ratio=.3)})
+    wall = prepare_conforming_pore_wall(soft, fluid, solver="cg" if refined else "direct")
+    drop_Pa, viscosity_Pa_s, target_N = .0035, .001, .6
+
+    def open_flow(domain):
+        result = solve_open_pressure_stokes(
+            domain, viscosity_Pa_s=viscosity_Pa_s, pressure_drop_Pa=drop_Pa, solver="amg",
+        )
+        return dict(flow_m3_s=result.axial_flow_m3_s,
+                    cap_outward_flow_m3_s=list(result.outward_cap_flow_m3_s),
+                    cap_mass_relative_error=result.cap_mass_relative_error,
+                    pressure_work_relative_error=result.dissipation_relative_error)
+
+    baseline = open_flow(fluid)
+    cases = []
+    for solid in (soft, stiff):
+        _, calibration_N = _mechanics(solid, 2e-6)
+        stroke_m = 2e-6 * target_N / calibration_N
+        motion, reaction_N = _mechanics(solid, stroke_m)
+        if not np.isclose(reaction_N, target_N, rtol=2e-10, atol=0.):
+            raise ValueError("actual grip reaction does not match the target")
+        pressure = open_flow(_reshaped_pore(solid, fluid, motion, wall=wall))
+        ratio = pressure["flow_m3_s"] / baseline["flow_m3_s"] - 1.
+        cases.append(dict(young_modulus_Pa=solid.materials[1]["young_modulus_pa"],
+                          grip_stroke_m=stroke_m, grip_reaction_N=reaction_N,
+                          relative_flow_change=ratio, **pressure))
+    return dict(scope="one-way stationary flow at fixed open-end pressure after solid loading",
+                tier="refined" if refined else "standard", solid_tetrahedra=len(soft.cell_ids),
+                pore_tetrahedra=len(fluid.cell_ids), pressure_drop_Pa=drop_Pa,
+                viscosity_Pa_s=viscosity_Pa_s, target_grip_reaction_N=target_N,
+                baseline=baseline, cases=cases)
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--matched-force", action="store_true",
-                        help="compare two elastic moduli at the same signed grip forces")
-    args = parser.parse_args()
-    print(json.dumps(compare_materials() if args.matched_force else demo(), allow_nan=False))
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--matched-force", action="store_true",
+                       help="compare two elastic moduli at equal signed grip forces (periodic)")
+    modes.add_argument("--open-pressure", action="store_true",
+                       help="compare two elastic moduli at equal grip force (NGSolve)")
+    parser.add_argument("--refined", action="store_true",
+                        help="use 18,144 pore tetrahedra with --open-pressure")
+    args = parser.parse_args(argv)
+    if args.refined and not args.open_pressure:
+        parser.error("--refined requires --open-pressure")
+    if args.open_pressure:
+        result = compare_open_pressure(refined=args.refined)
+    elif args.matched_force:
+        result = compare_materials()
+    else:
+        result = demo()
+    print(json.dumps(result, allow_nan=False))
 
 
 if __name__ == "__main__":

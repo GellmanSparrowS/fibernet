@@ -6901,9 +6901,10 @@
    "_reference_mechanics",
    "run",
    "run_initial_slope",
+   "run_electrode_axes",
    "main"
   ],
-  "sha256": "4e746073d39b78f4d7f26e5f44c73dd3fb4e2af195b6821cc830ab51a2ffd202"
+  "sha256": "8cc47d2259a4f530f0aa92bc0e2afca64f4e785aee1dc6fbd0f3fdb6492cca04"
  },
  "fibernet/examples/tet4_mechanoelectric_looped_network.py": {
   "purpose": "Predict how small axial strain changes DC resistance in a fused 3D lattice.",
@@ -6945,9 +6946,10 @@
    "_flow",
    "demo",
    "compare_materials",
+   "compare_open_pressure",
    "main"
   ],
-  "sha256": "05abc77f90be8b28dd1af52df725648730a9c5934348d7f81400692ad68b7e25"
+  "sha256": "52abc4457715c5f124b21941bec09c900d92c47710539a8ce8445b27a859723d"
  },
  "fibernet/examples/tet4_tagged_grip_iterative.py": {
   "purpose": "Run iterative Tet4 mechanics on a Gmsh mesh with named grips and materials.",

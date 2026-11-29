@@ -43,6 +43,16 @@ and 22,000 pore tetrahedra. The fixed outer box does not move. Keep the
 same pressure drop to compare unloaded and loaded geometries. This is
 one-way coupling: the fluid does not load the solid.
 
+### Compare two solid materials at equal grip force
+
+```sh
+python -m fibernet.examples.tet4_solid_to_pore_flow --open-pressure
+```
+
+Add `--refined` for 18,144 pore tetrahedra. The JSON compares loaded and
+unloaded cap flow at 3.5 mPa for the same bonded scaffold at 0.6 N. Both
+materials use the same geometry.
+
 ## Worked example: when a narrower passage increases flow elsewhere
 
 The [three-dimensional feeder example](../examples/feeder_repartition_stokes.py)

@@ -98,6 +98,18 @@ of a grip load. For a geometric length scale (s), the resistance ratio
 is (1/s) under fixed voltages. The normalized infinitesimal terms are
 +1 along current and −2 transverse; rigid translation contributes zero.
 
+### Choose the electrode direction independently of loading
+
+~~~sh
+python -m fibernet.examples.tet4_iterative_mechanoelectric_sweep --electrode-axes
+~~~
+
+Grip displacement along x is scaled in linear elasticity to give ±0.5 N
+of reaction. The example measures resistance
+between opposite x, y or z boundary electrodes. At +0.5 N on the default
+mesh, resistance rises along x but falls along y and z. This is a
+two-terminal result for these contacts, not a material tensor.
+
 ### Use your own Tet4 mesh and displacement field
 
 ~~~python
