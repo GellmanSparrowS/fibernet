@@ -3,6 +3,7 @@ import math
 from importlib import import_module
 
 import pytest
+from fibernet.core.structure_graph import StructureGraph
 
 from fibernet.examples import tet4_round_pore as example
 
@@ -11,7 +12,27 @@ def test_round_pore_help_does_not_compute(capsys, monkeypatch):
     monkeypatch.setattr(example, "_make_domains", lambda *_: pytest.fail("help meshed geometry"))
     with pytest.raises(SystemExit) as exc:
         example.main(["--help"])
-    assert exc.value.code == 0 and "--refined" in capsys.readouterr().out
+    assert exc.value.code == 0 and "--graph" in capsys.readouterr().out
+
+
+def test_graph_topology_and_undeclared_crossings():
+    for name, counts in (("reference", (16, 18)), ("extra-crosslink", (18, 21))):
+        g = example._scaffold_graph(name)
+        assert (g.num_nodes, g.num_edges) == counts
+        assert len(example._round_graph_cylinders(g)) == counts[1]
+    g = StructureGraph(dimension=3)
+    a, b, c, d = (g.add_node(p) for p in ((0., 0., 0.), (1., 1., 0.),
+                                          (0., 1., 0.), (1., 0., 0.)))
+    g.add_edge(a, b, radius=.05)
+    g.add_edge(c, d, radius=.05)
+    with pytest.raises(ValueError, match="without a shared graph node"):
+        example._round_graph_cylinders(g)
+
+
+def test_graph_choice_is_validated_before_meshing(monkeypatch):
+    monkeypatch.setattr(example, "_make_domains", lambda *a, **k: pytest.fail("invalid input meshed"))
+    with pytest.raises(ValueError, match="graph_variant"):
+        example.compare_round_pore(graph_variant="custom")
 
 
 def test_round_pore_native_standard_remesh_and_solve(capsys):

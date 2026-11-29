@@ -76,6 +76,12 @@ with conductivity fixed at 1,000 S/m. The JSON includes resistance, Joule
 power and a linearized resistance prediction. Both fields use the same
 solid displacement; neither field feeds back into the mechanics.
 
+Use `--graph reference` and `--graph extra-crosslink` to compare two
+scaffolds built from straight `StructureGraph` edges. Both use the same
+meshing, pressure and loading settings. The extra diagonal is joined only
+at its defined endpoints. This example supplies the graphs and uses one
+solid material; it does not import arbitrary graph files or infer welds.
+
 Add `--reuse-initial-guess` to initialize the loaded solve from the unloaded
 solution on compatible meshes. In Python, use
 `solve_matched_open_pressure_stokes(reference, deformed, **flow_options)`.

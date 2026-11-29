@@ -3,6 +3,7 @@
 import argparse
 import json
 from dataclasses import replace
+from itertools import combinations
 from math import fsum, log
 
 import numpy as np
@@ -10,11 +11,49 @@ import numpy as np
 from fibernet.io.tet4_meshio import Tet4Bundle
 from fibernet.sim.tet4 import solve_static_tet4
 from fibernet.sim.tet4_pore_interface import prepare_conforming_pore_wall
+from fibernet.utils.geometry import segment_distance
 
 from .tet4_round_multipath import _fuse_round_fibers
 
 
-def _make_domains(curvature):
+def _scaffold_graph(variant):
+    from fibernet.core.structure_graph import StructureGraph
+
+    graph = StructureGraph(dimension=3, tolerance=1e-9)
+    yz = ((.23, .26), (.80, .26), (.23, .80))
+    links = [((x, *yz[0]), (x, *yz[1]), .074) for x in (.68, 2.15)]
+    links += [((x, *yz[0]), (x, *yz[2]), .074) for x in (1.05, 2.42)]
+    links += [((1.20, *yz[1]), (1.83, *yz[2]), .07)]
+    if variant == "extra-crosslink":
+        links.append(((2.75, *yz[1]), (2.75, *yz[2]), .062))
+    for path in yz:
+        x = sorted({0., 3.} | {p[0] for a, b, _ in links for p in (a, b) if p[1:] == path})
+        ids = [graph.add_node((u, *path)) for u in x]
+        for i, j in zip(ids, ids[1:]):
+            graph.add_edge(i, j, radius=.11)
+    for a, b, r in links:
+        graph.add_edge(graph.add_node(a), graph.add_node(b), radius=r)
+    return graph
+
+
+def _round_graph_cylinders(graph):
+    # Units are mm, and the small straight graph is generated above.
+    segments = []
+    for e in graph.edges.values():
+        a = graph.nodes[e.node_i].position
+        b = graph.nodes[e.node_j].position
+        if e.internal_points is not None and len(e.internal_points):
+            raise ValueError("Expected straight scaffold graph edges")
+        segments.append(({e.node_i, e.node_j}, a, b, e.radius))
+    # A cylinder is contained in its radius-expanded segment (capsule).
+    # Reject even possible contact unless the two graph edges share a node.
+    for (ij, a, b, r), (kl, c, d, s) in combinations(segments, 2):
+        if not ij & kl and segment_distance(a, b, c, d)[0] <= r + s + 1e-8:
+            raise ValueError("Round edges without a shared graph node are too close")
+    return [(a, b-a, r) for _, a, b, r in segments]
+
+
+def _make_domains(curvature, *, graph=None):
     try:
         import gmsh
     except (ImportError, OSError) as exc:
@@ -26,7 +65,14 @@ def _make_domains(curvature):
         gmsh.option.setNumber("General.Terminal", 0)
         gmsh.model.add("embedded-round-fibers")
         occ = gmsh.model.occ
-        network = _fuse_round_fibers(occ)
+        if graph is None:
+            network = _fuse_round_fibers(occ)
+        else:
+            tools = [(3, occ.addCylinder(*a, *direction, radius))
+                     for a, direction, radius in _round_graph_cylinders(graph)]
+            network, _ = occ.fuse(tools[:1], tools[1:])
+            if len(network) != 1 or network[0][0] != 3:
+                raise ValueError("The graph-derived cylinders must fuse to one solid volume")
         box = (3, occ.addBox(-.25, 0., 0., 3.5, 1.1, 1.1))
         _, groups = occ.fragment([box], network)
         occ.synchronize()
@@ -113,14 +159,18 @@ def _compare_dc(solid, motion, held, pulled):
                 log_resistance_linear_prediction=sensitivity.log_derivative)
 
 
-def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=False):
+def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=False, graph_variant=None):
     """Compare steady flow and optionally solid DC around a 2 µm grip movement."""
     from fibernet.sim.tet4_open_stokes import solve_matched_open_pressure_stokes, solve_open_pressure_stokes
 
     if not isinstance(include_dc, bool):
         raise TypeError("include_dc must be a boolean")
+    if graph_variant is not None and (not isinstance(graph_variant, str)
+                                      or graph_variant not in ("reference", "extra-crosslink")):
+        raise ValueError("graph_variant must be reference, extra-crosslink or None")
+    graph = _scaffold_graph(graph_variant) if graph_variant is not None else None
     # Margin below the native pore limits; the finer private audit tier is not portable.
-    solid, pore, cad_volume, shared_surfaces = _make_domains(11 if refined else 8)
+    solid, pore, cad_volume, shared_surfaces = _make_domains(11 if refined else 8, graph=graph)
     wall = prepare_conforming_pore_wall(solid, pore, solver="cg")
     x = solid.points[:, 0]
     held, pulled = x == 0., x == 3.
@@ -164,6 +214,8 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
                 relative_flow_change=after["flow_m3_s"]/before["flow_m3_s"]-1.)
     if include_dc:
         summary["solid_dc"] = _compare_dc(solid, mechanics, held, pulled)
+    if graph is not None:
+        summary["graph"] = dict(variant=graph_variant, nodes=graph.num_nodes, edges=graph.num_edges)
     return summary
 
 
@@ -173,8 +225,11 @@ def main(argv=None):
     parser.add_argument("--reuse-initial-guess", action="store_true",
                         help="initialize the deformed solve from the unloaded solution if compatible")
     parser.add_argument("--dc", action="store_true", help="also compare resistance through the loaded solid")
+    parser.add_argument("--graph", choices=("reference", "extra-crosslink"),
+                        help="build the round solid from the reference or crosslinked StructureGraph")
     args = parser.parse_args(argv)
-    result = compare_round_pore(refined=args.refined, reuse_initial_guess=args.reuse_initial_guess, include_dc=args.dc)
+    result = compare_round_pore(refined=args.refined, reuse_initial_guess=args.reuse_initial_guess,
+                                include_dc=args.dc, graph_variant=args.graph)
     print(json.dumps(result, allow_nan=False))
 
 
