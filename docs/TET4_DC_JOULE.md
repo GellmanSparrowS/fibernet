@@ -45,6 +45,10 @@ electrodes, and transient heating. A small two-material bar verifies
 integrated electrode and cap balances; it does not validate pointwise
 temperature peaks on coarse or arbitrary meshes.
 
+Set `solver="cg"` for one-way Joule transfer on up to 16,000 nodes and
+60,000 Tet4 cells. Both solves use the same mesh and cell heat must
+match exactly. The convection API continues to use the banded path.
+
 ## Solve DC on a larger solid
 
 Choose the iterative solver for standalone DC conduction on a larger

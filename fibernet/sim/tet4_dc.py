@@ -2,23 +2,18 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 import math
-from inspect import signature
 
 import numpy as np
 from scipy import sparse
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import cg
-from scipy.sparse import diags
 
 from fibernet.io.tet4_meshio import Tet4Bundle, _validate
 from fibernet.sim import tet4 as core
+from fibernet.sim._tet4_scalar import (
+    CELL_BATCH_SIZE, CG_RELATIVE_TOLERANCE, batched_geometry, checked_geometry_row, equilibrated_cg,
+)
 
 __all__ = ['Tet4DCResult', 'solve_dc_tet4']
-
-_CG_RTOL_NAME = 'rtol' if 'rtol' in signature(cg).parameters else 'tol'
-_CG_RELATIVE_TOLERANCE = 1e-11
-_CG_MAX_ITERATIONS = 2500
-
 
 def _locked(array):
     return np.frombuffer(array.tobytes(),dtype=array.dtype).reshape(array.shape)
@@ -71,101 +66,19 @@ def _check_backward(matrix, rhs, solution, tolerance):
 
 
 def _iterative_dc(m, rhs):
-    """Diagonal equilibration and bounded CG for the symmetric Dirichlet operator."""
-    diagonal = m.diagonal()
-    if not np.isfinite(diagonal).all() or np.any(diagonal <= 0.):
-        raise ValueError('invalid DC Dirichlet diagonal')
-    d = 1. / np.sqrt(diagonal)
-    D = diags(d)
-    eq = (D @ m @ D).tocsr()
-    eq_rhs = d * rhs
-    if not np.isfinite(eq.data).all() or not np.isfinite(eq_rhs).all():
-        raise ValueError('nonfinite equilibrated DC system')
-    it = 0
-
-    def tick(_):
-        nonlocal it
-        it += 1
-
-    x, status = cg(eq, eq_rhs, atol=0., maxiter=_CG_MAX_ITERATIONS, callback=tick,
-                   **{_CG_RTOL_NAME: _CG_RELATIVE_TOLERANCE})
-    if status or not np.isfinite(x).all():
-        raise ValueError('bounded DC conjugate-gradient solve did not converge')
-    return d*x, it
+    return equilibrated_cg(m, rhs, purpose='DC')
 
 
-_DC_CELL_BATCH = 8192
-_DC_MIN_CELL_VOLUME_M3 = 1e-24
-_DC_MAX_CELL_VOLUME_M3 = 1.0
-_DC_MAX_GRADIENT_PER_M = 1e12
+_DC_CELL_BATCH = CELL_BATCH_SIZE
 
 
 def _checked_geometry_row(x, cell, row):
-    g, volume = core._shape_gradients_and_volume_m(x, cell, row)
-    if (not _DC_MIN_CELL_VOLUME_M3 <= volume <= _DC_MAX_CELL_VOLUME_M3
-            or not np.isfinite(g).all() or np.max(abs(g)) > _DC_MAX_GRADIENT_PER_M):
-        raise ValueError('DC cell outside volume/gradient envelope')
-    return g, volume
+    return checked_geometry_row(x, cell, row, purpose='DC')
 
 
 def _batched_geometry(x, cells):
-    """Compute gradients and volumes in blocks; keep scalar cutoffs at the margins."""
-    gradients = np.empty((len(cells), 4, 3))
-    volume = np.empty(len(cells))
-    approach = 1e-10
-    for start in range(0, len(cells), _DC_CELL_BATCH):
-        sl = slice(start, start + _DC_CELL_BATCH)
-        tet = cells[sl]
-        d = (x[tet[:, 1:]] - x[tet[:, :1]]).transpose(0, 2, 1)
-        scale = np.abs(d).max(axis=(1, 2))
-        if not np.all(np.isfinite(scale) & (scale > 0.)):
-            row = start + int(np.flatnonzero(~(np.isfinite(scale) & (scale > 0.)))[0])
-            raise ValueError(f'Tet4 row {row}: invalid geometry after conversion to m')
-        with np.errstate(over='ignore', divide='ignore', invalid='ignore', under='ignore'):
-            normalized = d / scale[:, None, None]
-            try:
-                trial = np.linalg.inv(normalized)
-            except np.linalg.LinAlgError:
-                trial = None
-            if trial is not None:
-                # If R = AB - I and ||R||_F < 1, then
-                # cond_2(A) <= ||A||_F ||B||_F / (1 - ||R||_F).
-                # Accept only a bound far below the condition cutoff and
-                # with a small residual, leaving ample room for rounding.
-                # Uncertified cells use the original SVD and scalar checks.
-                correction = normalized @ trial - np.eye(3)
-                residual_sq = np.einsum('nij,nij->n', correction, correction)
-                matrix_sq = np.einsum('nij,nij->n', normalized, normalized)
-                inverse_sq = np.einsum('nij,nij->n', trial, trial)
-                certified = (residual_sq < 1e-20) & (matrix_sq * inverse_sq < 64.0**2)
-            else:
-                certified = np.zeros(len(normalized), dtype=bool)
-            ordinary = certified.copy()
-            uncertified = np.flatnonzero(~certified)
-            if len(uncertified):
-                conditions = np.linalg.cond(normalized[uncertified])
-                ordinary[uncertified] = np.isfinite(conditions) & (conditions <= 1e8)
-            regular = np.flatnonzero(ordinary)
-            grads = gradients[sl]
-            vols = volume[sl]
-            verts = normalized[regular]
-            batch_inverse = np.linalg.inv(verts) if trial is None else trial[regular]
-            inverse = batch_inverse / scale[regular, None, None]
-            grads[regular, 1:] = inverse
-            grads[regular, 0] = -inverse.sum(axis=1)
-            vols[regular] = np.abs(np.linalg.det(verts)) * scale[regular]**3 / 6.
-            abs_g = np.abs(grads[regular]).max(axis=(1, 2))
-            # At or outside a numerical boundary, defer to the original
-            # scalar evaluation. That preserves its exact admission rule.
-            near_boundary = (
-                ~np.isfinite(vols[regular]) | ~np.isfinite(abs_g)
-                | (vols[regular] <= _DC_MIN_CELL_VOLUME_M3 * (1. + approach))
-                | (vols[regular] >= _DC_MAX_CELL_VOLUME_M3 * (1. - approach))
-                | (abs_g >= _DC_MAX_GRADIENT_PER_M * (1. - approach)))
-            ordinary[regular[near_boundary]] = False
-        for i in np.flatnonzero(~ordinary):
-            grads[i], vols[i] = _checked_geometry_row(x, tet[i], start + int(i))
-    return gradients, volume
+    return batched_geometry(x, cells, batch_size=_DC_CELL_BATCH,
+                            checked_row=_checked_geometry_row)
 
 
 def solve_dc_tet4(bundle, *, conductivity_S_per_m_by_material, electrode_voltage_V_by_id,
@@ -255,7 +168,7 @@ def solve_dc_tet4(bundle, *, conductivity_S_per_m_by_material, electrode_voltage
                 rhs=-np.asarray(A[block][:,terminals]@psi[terminals])/scale
                 psi[block],count=_iterative_dc(m,rhs)
                 iterations += count
-                _check_backward(m,rhs,psi[block],_CG_RELATIVE_TOLERANCE)
+                _check_backward(m,rhs,psi[block],CG_RELATIVE_TOLERANCE)
     V=refs+psi; V[held]=absolute[held]
     if not np.all(np.isfinite(V)&(abs(V)<=100.)): raise ValueError('DC potential outside pilot range')
     grad=np.einsum('ni,nik->nk',psi[cells[:,1:]]-psi[cells[:,:1]],g[:,1:])

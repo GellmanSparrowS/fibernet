@@ -5,7 +5,7 @@ from itertools import permutations, product
 from dataclasses import replace
 from fibernet.sim.tet4_dc import solve_dc_tet4
 from fibernet.io.tet4_meshio import Tet4Bundle
-from fibernet.sim import tet4_dc as candidate
+from fibernet.sim import tet4_dc as candidate, _tet4_scalar as scalar
 
 def cuboid(m):
     coords=np.array(list(product(*(range(i) for i in m))),dtype=float)
@@ -53,12 +53,12 @@ def test_fail_closed_on_iteration_limit_and_on_false_success(monkeypatch):
     b=cuboid((4,3,3))
     def fake(eq,rhs,**kwargs):
         return np.zeros_like(rhs),11
-    monkeypatch.setattr(candidate,'cg',fake)
+    monkeypatch.setattr(scalar,'cg',fake)
     with pytest.raises(ValueError,match='did not converge'):
         solve_dc_tet4(b,solver='cg',**kw(b))
     def fake_success(eq,rhs,**kwargs):
         return np.zeros_like(rhs),0
-    monkeypatch.setattr(candidate,'cg',fake_success)
+    monkeypatch.setattr(scalar,'cg',fake_success)
     with pytest.raises(ValueError,match='backward residual'):
         solve_dc_tet4(b,solver='cg',**kw(b))
 
@@ -120,12 +120,12 @@ def test_electrically_weak_disconnected_body_independent():
         np.testing.assert_allclose(dc.electrode_current_into_solid_A[ih].sum(),want,rtol=1e-8)
 
 def test_legacy_scipy_tolerance_compatibility_path(monkeypatch):
-    b=cuboid((4,3,3)); real=candidate.cg
-    original_keyword=candidate._CG_RTOL_NAME
+    b=cuboid((4,3,3)); real=scalar.cg
+    original_keyword=scalar._CG_RTOL_NAME
     def legacy(A,rhs,*,tol,atol,maxiter,callback):
         return real(A,rhs,atol=atol,maxiter=maxiter,callback=callback,**{original_keyword:tol})
-    monkeypatch.setattr(candidate,'_CG_RTOL_NAME','tol')
-    monkeypatch.setattr(candidate,'cg',legacy)
+    monkeypatch.setattr(scalar,'_CG_RTOL_NAME','tol')
+    monkeypatch.setattr(scalar,'cg',legacy)
     check(b,solve_dc_tet4(b,solver='cg',**kw(b)),(4,3,3))
 
 
