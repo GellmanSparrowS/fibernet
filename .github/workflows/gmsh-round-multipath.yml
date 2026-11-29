@@ -105,6 +105,24 @@ jobs:
                   assert warm[case]["pressure_work_relative_error"] < 1e-8
                   assert dc[case]["terminal_current_relative_error"] < 1e-8
                   assert dc[case]["terminal_power_relative_error"] < 1e-8
+              def graph_case(variant):
+                  return json.loads(subprocess.check_output(
+                      [sys.executable, "-I", "-m", "fibernet.examples.tet4_round_pore",
+                       "--reuse-initial-guess", "--dc", "--graph", variant], cwd=work, text=True))
+              a = graph_case("reference")
+              b = graph_case("extra-crosslink")
+              assert a["graph"] == dict(variant="reference", nodes=16, edges=18)
+              assert b["graph"] == dict(variant="extra-crosslink", nodes=18, edges=21)
+              assert a["shared_cad_surfaces"] == 14 and b["shared_cad_surfaces"] == 15
+              assert b["solid_CAD_volume_mm3"] > a["solid_CAD_volume_mm3"]
+              assert .88 < b["before"]["flow_m3_s"] / a["before"]["flow_m3_s"] < .97
+              for example in (a, b):
+                  assert -4e-4 < example["relative_flow_change"] < -1e-4
+                  assert example["solid_dc"]["relative_resistance_change"] > 0.
+                  for state in ("before", "after"):
+                      assert abs(example[state]["cap_mass_relative_error"]) < 1e-8
+                      assert abs(example[state]["pressure_work_relative_error"]) < 1e-8
+                      assert example["solid_dc"][state]["terminal_power_relative_error"] < 1e-8
               if platform.system() == "Linux":
                   subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:", "pytest"],
                                  check=True, cwd=work)
