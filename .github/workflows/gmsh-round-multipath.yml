@@ -143,6 +143,10 @@ jobs:
               assert .64 < soft["grip_reaction_N"] / uniform["grip_reaction_N"] < .70
               assert abs(soft["solid_dc"]["before"]["resistance_ohm"] /
                          uniform["solid_dc"]["before"]["resistance_ohm"] - 1.) < 1e-9
+              force = graph_case("reference", "--materials", "soft-left", "--grip-force-n", ".06")
+              assert abs(force["grip_reaction_N"] / .06 - 1.) < 1e-8
+              assert force["target_grip_force_N"] == .06 and 2.2e-6 < force["grip_stroke_m"] < 2.8e-6
+              assert force["solid_dc"]["relative_resistance_change"] > soft["solid_dc"]["relative_resistance_change"]
               if platform.system() == "Linux":
                   subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:", "pytest"],
                                  check=True, cwd=work)

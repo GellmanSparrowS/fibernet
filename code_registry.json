@@ -7344,10 +7344,11 @@
    "_split_solid_for_materials",
    "_make_domains",
    "_compare_dc",
+   "_solve_grip",
    "compare_round_pore",
    "main"
   ],
-  "sha256": "e61ec9a060f41922f87b34a4ffb481b7a6f458cd077cb7ecf567c9c3d03e5a43"
+  "sha256": "d600d15ece43b1e4cd9f0b0d3491aea8d14150f5fe7dae8bf5467bda2fa8e644"
  },
  "tests/test_tet4_round_pore_example.py": {
   "purpose": "Test native conforming round pore flow and optional DC on the same loaded solid.",
@@ -7361,9 +7362,12 @@
    "test_round_field_archive_native",
    "test_round_field_archive_failed_write_leaves_no_file",
    "test_material_profile_is_validated_before_meshing",
-   "test_material_profile_uses_same_native_mesh_and_dc"
+   "test_material_profile_uses_same_native_mesh_and_dc",
+   "test_grip_force_input_validation",
+   "test_grip_force_outside_small_motion",
+   "test_grip_equal_force_native_profiles"
   ],
-  "sha256": "50af1d0a700a57bbe6e5cac1991621353277b5332dff1ce7048f6fddd21505f6"
+  "sha256": "b7cad34aa7b3ce51a7f33c0e1bbf49c7386f4fbf7e91c2bf5606b89bbb4220a0"
  },
  "tests/test_open_stokes_matched.py": {
   "purpose": "Verify warm Stokes initialization and bounded cold fallback against real providers.",
