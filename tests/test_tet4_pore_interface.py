@@ -171,3 +171,45 @@ def test_iterative_wall_fails_without_returning_geometry_on_nonconvergence(monke
     monkeypatch.setattr(transfer, 'cg', lambda A, b, **kw: (b, kw['maxiter']))
     with pytest.raises(ValueError, match="iterative harmonic pore interior motion did not close"):
         plan.deform(solid.points * np.array([2e-6, 0., 0.]), node_ids=solid.node_ids)
+
+
+def test_iterative_wall_admits_more_solid_interior_without_changing_transfer():
+    solid, pore = fixtures()
+    expected = transfer.prepare_conforming_pore_wall(solid, pore, solver="cg")
+    x, cells = solid.points.copy(), solid.tetrahedra.copy()
+    face_columns = np.array([[0,1,2], [0,1,3], [0,2,3], [1,2,3]])
+    # Interior-only splits leave the exact triangulated wall unchanged.
+    while len(x) <= 1800:
+        centroids = x[cells].mean(axis=1)
+        centers = np.arange(len(x), len(x)+len(cells))
+        x = np.vstack([x, centroids])
+        faces = cells[:, face_columns]
+        cells = np.concatenate([faces, np.broadcast_to(centers[:, None, None],
+                                                         (len(centers), 4, 1))], axis=2).reshape(-1, 4)
+    assert 1800 < len(x) <= 4096 and len(cells) <= 16000
+    ids = np.arange(len(x), dtype=np.uint64) + np.uint64(2**63)
+    refined = replace(solid, points=x, tetrahedra=cells, node_ids=ids,
+                      cell_ids=np.arange(len(cells)), material_ids=np.ones(len(cells), dtype=int))
+    with pytest.raises(ValueError, match="solid point/cell admission"):
+        transfer.prepare_conforming_pore_wall(refined, pore)
+    actual = transfer.prepare_conforming_pore_wall(refined, pore, solver="cg")
+    order = np.arange(len(x))[::-1]
+    u = x * np.array([2e-6, -1e-6, 1e-6])
+    result = actual.deform(u[order], node_ids=ids[order])
+    target = expected.deform(u[:len(solid.points)], node_ids=solid.node_ids)
+    np.testing.assert_array_equal(result.points, target.points)
+    np.testing.assert_array_equal(result.node_ids, pore.node_ids)
+    np.testing.assert_array_equal(result.tetrahedra, pore.tetrahedra)
+
+
+@pytest.mark.parametrize('oversize', ['vertices', 'cells'])
+def test_iterative_wall_rejects_beyond_solid_budget_before_validation(monkeypatch, oversize):
+    solid, pore = fixtures()
+    if oversize == "vertices":
+        solid = replace(solid, points=np.zeros((4097, 3)))
+    else:
+        solid = replace(solid, tetrahedra=np.zeros((16001, 4), dtype=int))
+    monkeypatch.setattr(transfer, "_mesh",
+                        lambda *_: pytest.fail("oversize solid must reject without geometry validation"))
+    with pytest.raises(ValueError, match="solid point/cell admission"):
+        transfer.prepare_conforming_pore_wall(solid, pore, solver="cg")

@@ -4,6 +4,8 @@ on:
     paths:
       - ".github/workflows/ngsolve-open-stokes.yml"
       - "fibernet/sim/tet4_open_stokes.py"
+      - "fibernet/sim/tet4_pore_interface.py"
+      - "tests/test_tet4_pore_interface.py"
       - "fibernet/examples/tet4_solid_to_pore_flow.py"
       - "tests/test_tet4_open_pressure_example.py"
       - "scripts/smoke_tet4_open_stokes.py"

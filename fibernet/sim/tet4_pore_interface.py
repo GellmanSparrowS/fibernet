@@ -158,8 +158,9 @@ def prepare_conforming_pore_wall(solid, pore, *, solver="direct"):
     The default direct solve retains the original small-mesh limits.
     Select solver="cg" to use bounded Jacobi-preconditioned conjugate
     gradient for harmonic transfer on up to 8,000 pore vertices and
-    22,000 pore tetrahedra. This is a separate wall-transfer bound;
-    the downstream flow solver applies its own admission checks.
+    22,000 pore tetrahedra, with a solid-side limit of 4,096 vertices
+    and 16,000 tetrahedra. These are wall-transfer bounds; the solid
+    mechanics and downstream flow solvers apply their own checks.
     """
     if not isinstance(solid, Tet4Bundle) or not isinstance(pore, Tet4Bundle):
         raise TypeError('solid and pore must be Tet4Bundle objects')
@@ -167,8 +168,9 @@ def prepare_conforming_pore_wall(solid, pore, *, solver="direct"):
         raise ValueError('pore wall solver must be direct or cg')
     if solid.length_unit != pore.length_unit:
         raise ValueError('solid and pore must use the same length unit')
-    if not (4 <= tet4._row_count(solid.points, 'solid points') <= 1800
-            and 1 <= tet4._row_count(solid.tetrahedra, 'solid tetrahedra') <= 8000):
+    solid_point_limit, solid_cell_limit = (4096, 16000) if solver == 'cg' else (1800, 8000)
+    if not (4 <= tet4._row_count(solid.points, 'solid points') <= solid_point_limit
+            and 1 <= tet4._row_count(solid.tetrahedra, 'solid tetrahedra') <= solid_cell_limit):
         raise ValueError('solid point/cell admission limit for pore wall transfer')
     s = _mesh(solid)
     if solver == 'direct':

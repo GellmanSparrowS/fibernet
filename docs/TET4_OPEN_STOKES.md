@@ -38,10 +38,10 @@ loaded = wall.deform(mechanics.displacement_m, node_ids=mechanics.node_ids)
 flow = solve_open_pressure_stokes(loaded, viscosity_Pa_s=1e-3, pressure_drop_Pa=0.8)
 ```
 
-CG uses a sparse, bounded harmonic transfer for up to 8,000 pore vertices
-and 22,000 pore tetrahedra. The fixed outer box does not move. Keep the
-same pressure drop to compare unloaded and loaded geometries. This is
-one-way coupling: the fluid does not load the solid.
+CG transfers wall motion for up to 8,000 pore vertices and 22,000 pore
+tetrahedra, from solids with up to 4,096 vertices and 16,000 tetrahedra.
+The outer box stays fixed. Keep the same pressure drop when comparing
+geometries. The fluid does not load the solid.
 
 ### Compare two solid materials at equal grip force
 
