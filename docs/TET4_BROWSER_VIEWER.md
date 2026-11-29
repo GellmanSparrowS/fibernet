@@ -3,7 +3,7 @@
 Use the optional browser viewer to check the exterior and a cut through an existing FiberNet Tet4 calculation. Click a face to trace it back to the original tetrahedron and material tag. The viewer reads a file; it does not run the solver or change your results.
 
 ```sh
-python -m pip install "fibernet[browser-viz]==4.35.0"
+python -m pip install "fibernet[browser-viz]==4.54.0"
 python -m fibernet.viz.tet4_browser result/deformation.vtu --section-z-mm 0.087
 ```
 
@@ -17,7 +17,7 @@ Open `http://127.0.0.1:8765` in a WebGL-capable browser. The app listens only on
 - Use a trusted local, linear-tetrahedron FiberNet VTU with cell fields `cell_id` and `material_id` and nodal `displacement_m`. This viewer preserves nonnegative 64-bit source cell IDs and accepts up to eight nonnegative 32-bit material tags, a 64 MiB input file and 250,000 volume tetrahedra. These are viewer input limits, not guarantees of interactive performance on all devices or memory limits for decoding a compressed file.
 
 For a trusted round-pore field ZIP, extract `deformed-solid.vtu` and pass
-`--coordinates deformed` (available in the current source checkout). The file
+`--coordinates deformed`. The file
 already stores the deformed geometry. This option restores reference coordinates
 for the section, so `--scale 1` shows the solved shape without applying the
 displacement twice. Leave the default for files stored on reference coordinates.

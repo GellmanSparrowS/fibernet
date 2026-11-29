@@ -1,3 +1,9 @@
+## [4.54.0]
+
+- Assign conductivity per material region in the matched solid/pore example.
+- Open already-deformed solid VTUs and color signed electrical contributions.
+- See the [4.54.0 release notes](docs/RELEASE_4_54_0.md).
+
 ## [4.53.0]
 
 - Compare round-fiber networks at equal grip force or displacement.
