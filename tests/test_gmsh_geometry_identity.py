@@ -127,3 +127,20 @@ def test_bad_original_polyline_is_rejected_before_opening_file(tmp_path, centerl
     with pytest.raises(ValueError, match=message):
         to_gmsh(source, target, segments_per_fiber=None)
     assert target.read_bytes() == b'keep'
+
+
+@pytest.mark.parametrize("count", [None, 1, 5])
+def test_coincident_nodes_write_first_coordinate_representation(tmp_path, count):
+    source = FiberNetwork(fibers=[
+        Fiber([[-0., 0., 0.], [1., 1., 0.]], fiber_id=81),
+        Fiber([[+0., 0., 0.], [1., -1., 0.]], fiber_id=17),
+    ], dimension=3)
+    target = tmp_path / "signed.msh"
+    to_gmsh(source, target, segments_per_fiber=count)
+    rows = target.read_text().split("$Nodes\n", 1)[1].splitlines()
+    assert rows[1] == "1 -0 0 0"
+    points, lines = _mesh(target)
+    per_fiber = 1 if count is None else count
+    assert len(points) == 2 * per_fiber + 1
+    assert [line[0] for line in lines] == [1] * per_fiber + [2] * per_fiber
+    assert lines[0][1] == lines[per_fiber][1] == 1
