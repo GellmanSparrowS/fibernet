@@ -1,3 +1,10 @@
+## [4.47.0]
+
+- Report axial Darcy permeability and superficial velocity from periodic pore flow.
+- Transfer wall motion on larger conforming pore meshes with a bounded iterative solver.
+- Optionally preserve original polyline segments in Gmsh export.
+- See the [4.47.0 release notes](docs/RELEASE_4_47_0.md).
+
 ## [4.46.0]
 
 - Report geometry and per-material conductivity contributions to two-terminal resistance sensitivity from one reference DC solve.
