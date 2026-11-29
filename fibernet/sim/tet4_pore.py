@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from inspect import signature
+from math import isfinite
+from sys import float_info
 
 import numpy as np
 from scipy.sparse import bmat, coo_matrix, eye, hstack, kron
@@ -15,8 +17,10 @@ from . import tet4 as core
 
 __all__ = [
     "PeriodicStokesResult",
+    "PeriodicDarcyResult",
     "MatchedPoreFlow",
     "solve_x_periodic_stokes",
+    "solve_x_periodic_darcy",
     "solve_matched_pore_geometry",
     "solve_matched_pore_geometry_cases",
 ]
@@ -34,6 +38,18 @@ class PeriodicStokesResult:
     periodic_vertex_pairs: int
     velocity_dofs: int
     planned_workspace_bytes: int
+
+@dataclass(frozen=True)
+class PeriodicDarcyResult:
+    """Axial Darcy quantities and the underlying finite-element Stokes result."""
+
+    bulk_cross_section_m2: float
+    axial_superficial_velocity_m_s: float
+    cap_superficial_velocity_m_s: tuple[float, float]
+    axial_permeability_m2: float
+    cap_axial_permeability_m2: tuple[float, float]
+    stokes: PeriodicStokesResult
+
 
 def _validate_pair(mesh, length):
     pts=mesh.p.T
@@ -171,6 +187,40 @@ def solve_x_periodic_stokes(
     return _solve_x_periodic_stokes(bundle, viscosity_Pa_s=viscosity_Pa_s,
                                     pressure_gradient_Pa_per_m=pressure_gradient_Pa_per_m,
                                     workspace_limit_bytes=workspace_limit_bytes)
+
+
+def solve_x_periodic_darcy(
+    bundle: Tet4Bundle,
+    *,
+    bulk_cross_section_m2: float,
+    viscosity_Pa_s: float,
+    pressure_gradient_Pa_per_m: float,
+    workspace_limit_bytes: int = 512 * _MIB,
+) -> PeriodicDarcyResult:
+    """Compute axial apparent permeability from an x-periodic Stokes solve.
+
+    Supply the total specimen cross-sectional area normal to x, including
+    solid and pore, not the area open to flow or an inferred bounding box.
+    Superficial velocity is signed: Q/A. The axial Darcy coefficient is
+    mu * (Q/A) / g, where g is the signed driver -dp/dx. Bulk and cap
+    estimates remain separate so that their difference can diagnose mesh
+    resolution. A normalization outside the normal binary64 range raises
+    ValueError. This is an axial coefficient, not a permeability tensor.
+    """
+    area = core._float64(bulk_cross_section_m2, "bulk cross-sectional area in m²")
+    if area <= 0.:
+        raise ValueError("bulk cross-sectional area in m² must be positive")
+    visc = core._float64(viscosity_Pa_s, "dynamic viscosity in Pa s")
+    driver = core._float64(pressure_gradient_Pa_per_m, "signed driver in Pa/m")
+    result = solve_x_periodic_stokes(
+        bundle, viscosity_Pa_s=visc, pressure_gradient_Pa_per_m=driver,
+        workspace_limit_bytes=workspace_limit_bytes,
+    )
+    bulk, left, right = [v / area for v in (result.axial_flow_m3_s, *result.cap_flow_m3_s)]
+    k, kl, kr = [v * (visc / driver) for v in (bulk, left, right)]
+    if any(not isfinite(v) or abs(v) < float_info.min for v in (bulk, left, right, k, kl, kr)):
+        raise ValueError("axial Darcy normalization outside the normal binary64 range")
+    return PeriodicDarcyResult(area, bulk, (left, right), k, (kl, kr), result)
 
 
 def _solve_x_periodic_stokes(bundle, *, viscosity_Pa_s, pressure_gradient_Pa_per_m,

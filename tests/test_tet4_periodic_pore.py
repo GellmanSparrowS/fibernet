@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from fibernet.sim import tet4_pore as pore
 from fibernet.sim.tet4_pore import (solve_matched_pore_geometry, solve_matched_pore_geometry_cases,
                                     solve_x_periodic_stokes)
 
@@ -411,3 +412,60 @@ def test_matched_fixed_drop_signed_scale_and_independent_gradient(drop):
         np.testing.assert_allclose(pair.deformed.power_W, direct.power_W, rtol=1e-9)
         np.testing.assert_allclose(pair.relative_bulk_flow_change, factor**3-1, rtol=1e-7)
         np.testing.assert_allclose(pair.relative_cap_flow_change, factor**3-1, rtol=1e-7)
+
+
+@pytest.mark.parametrize("area", [-1., 0., True, np.nan, np.inf, "1e-6"])
+def test_darcy_requires_explicit_positive_area_before_solve(monkeypatch, area):
+    def fail(*args, **kwargs):
+        pytest.fail("invalid bulk area reached the Stokes solve")
+    monkeypatch.setattr(pore, "solve_x_periodic_stokes", fail)
+    with pytest.raises(ValueError, match="bulk cross-sectional area"):
+        pore.solve_x_periodic_darcy(None, bulk_cross_section_m2=area,
+                                    viscosity_Pa_s=.001, pressure_gradient_Pa_per_m=500.)
+
+
+def test_real_darcy_square_duct_and_flow_reversal():
+    pytest.importorskip("skfem")
+    d = 1.4e-3
+    area = d*d
+    g, mu = 500., .001
+    mesh = bundle(False)
+    pos, neg = (
+        pore.solve_x_periodic_darcy(mesh, bulk_cross_section_m2=area, viscosity_Pa_s=v,
+                                    pressure_gradient_Pa_per_m=q)
+        for v, q in ((mu, g), (2*mu, -g))
+    )
+    odd = sum(math.tanh(j*math.pi/2)/j**5 for j in range(1, 151, 2))
+    exact = d*d/12*(1-192*odd/math.pi**5)
+    for result in (pos, neg):
+        np.testing.assert_allclose([result.axial_permeability_m2,
+                                    *result.cap_axial_permeability_m2], exact, rtol=3e-3)
+    np.testing.assert_allclose(neg.axial_superficial_velocity_m_s,
+                               -pos.axial_superficial_velocity_m_s/2, rtol=1e-9)
+    np.testing.assert_allclose(neg.axial_permeability_m2, pos.axial_permeability_m2, rtol=1e-9)
+
+
+def test_three_path_scaffold_has_axial_scale_covariance_at_fixed_drop():
+    pytest.importorskip("skfem")
+    g, mu, area = 500., .001, 1.4e-3**2
+    b = bundle()
+    scale = 1.025
+    a = pore.solve_x_periodic_darcy(b, bulk_cross_section_m2=area, viscosity_Pa_s=mu,
+                                   pressure_gradient_Pa_per_m=-g)
+    x = pore.solve_x_periodic_darcy(replace(b, points=b.points*scale),
+                                   bulk_cross_section_m2=area*scale**2, viscosity_Pa_s=mu,
+                                   pressure_gradient_Pa_per_m=-g/scale)
+    assert a.stokes.cap_volume_relative_error > 1e-4  # Not two identical readouts.
+    np.testing.assert_allclose(x.axial_permeability_m2/a.axial_permeability_m2, scale**2, rtol=1e-9)
+    np.testing.assert_allclose(np.divide(x.cap_axial_permeability_m2, a.cap_axial_permeability_m2),
+                               scale**2, rtol=1e-9)
+    np.testing.assert_allclose(x.stokes.axial_flow_m3_s/a.stokes.axial_flow_m3_s, scale**3, rtol=1e-9)
+
+
+def test_darcy_rejects_subnormal_superficial_velocity_before_reporting_permeability():
+    pytest.importorskip("skfem")
+    # Within the native solver's allowed driver/viscosity range. Normalizing
+    # by this finite area yields a rounded subnormal speed and an inaccurate K.
+    with pytest.raises(ValueError, match="normal binary64 range"):
+        pore.solve_x_periodic_darcy(bundle(False), bulk_cross_section_m2=2.0482195444447624e296,
+                                    viscosity_Pa_s=1e5, pressure_gradient_Pa_per_m=1e-9)

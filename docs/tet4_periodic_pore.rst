@@ -47,6 +47,30 @@ These controls differ when loading changes the period. The matched solve
 checks stable IDs and cell volumes; it does not compute wall motion or
 apply fluid forces to the solid.
 
+Axial permeability
+------------------
+
+If you know the specimen's full cross-sectional area, use the same solver
+through the axial Darcy interface:
+
+.. code-block:: python
+
+   from fibernet.sim.tet4_pore import solve_x_periodic_darcy
+
+   result = solve_x_periodic_darcy(
+       pore_bundle,
+       bulk_cross_section_m2=1.96e-6,
+       viscosity_Pa_s=1e-3,
+       pressure_gradient_Pa_per_m=500.0,
+   )
+   print(result.axial_permeability_m2, result.cap_axial_permeability_m2)
+
+Use the total cross-section including solid and pore. For each geometry,
+divide flow by its own total area and use its own driving gradient. At a
+fixed pressure drop, the gradient is the drop divided by that geometry's x
+period. Axial permeability is not a flow rate or a permeability tensor.
+The underlying Stokes result remains available as ``result.stokes``.
+
 The reference scope is P2 velocity and P1 pressure on straight-sided
 tetrahedra, small meshes, a periodically driven connected pore, and a
 bounded sparse direct solve. The workload estimate is a pre-assembly
