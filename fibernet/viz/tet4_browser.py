@@ -26,9 +26,10 @@ class _Scene:
     diagonal_m: float
 
 
-def _scenes(path, section_z_mm, scale):
+def _scenes(path, section_z_mm, scale, *, coordinates="reference"):
     import numpy as np
     from vtkmodules.util.numpy_support import numpy_to_vtk, vtk_to_numpy
+    from vtkmodules.vtkCommonCore import vtkPoints
     from vtkmodules.vtkCommonDataModel import vtkPlane, vtkStaticCellLocator, VTK_TETRA
     from vtkmodules.vtkFiltersCore import vtkCutter
     from vtkmodules.vtkFiltersGeneral import vtkWarpVector
@@ -40,6 +41,8 @@ def _scenes(path, section_z_mm, scale):
         raise ValueError("Choose a local FiberNet Tet4 .vtu file")
     if not 0 < path.stat().st_size <= _LIMIT_FILE:
         raise ValueError("The local VTU must be non-empty and no larger than 64 MiB")
+    if coordinates not in {"reference", "deformed"}:
+        raise ValueError("Coordinates must be reference or deformed")
     if not math.isfinite(scale) or not 0 <= scale <= 100:
         raise ValueError("--scale must be between 0 and 100")
     if not math.isfinite(section_z_mm):
@@ -74,6 +77,19 @@ def _scenes(path, section_z_mm, scale):
             or len(np.unique(ids)) != nc or tags.dtype.kind not in "iu" or
             (tags < 0).any() or int(tags.max()) >= 2**32):
         raise ValueError("Coordinates and material tags must be valid; cell_id must be unique, nonnegative integer")
+    coordinate_eps = np.finfo(xyz.dtype).eps
+    if coordinates == "deformed":
+        if u.dtype.kind == "f":
+            coordinate_eps = max(coordinate_eps, np.finfo(u.dtype).eps)
+        # The archive already stores x + u; restore x before taking a
+        # material section. Keep u unchanged for the displayed warp and picks.
+        with np.errstate(over="ignore", invalid="ignore"):
+            xyz = xyz.astype(np.float64) - u
+        if not np.isfinite(xyz).all():
+            raise ValueError("Could not recover finite reference coordinates")
+        reference = vtkPoints()
+        reference.SetData(numpy_to_vtk(xyz, deep=True))
+        grid.SetPoints(reference)
     unique_tags = np.unique(tags)
     if len(unique_tags) > len(_COLOR_CYCLE):
         raise ValueError("This viewer supports at most eight material tags")
@@ -82,7 +98,7 @@ def _scenes(path, section_z_mm, scale):
     z = section_z_mm / 1000
     if not float(xyz[:, 2].min()) < z < float(xyz[:, 2].max()):
         raise ValueError("--section-z-mm must lie strictly inside the undeformed z bounds")
-    relative_slack = 8 * np.finfo(xyz.dtype).eps * max(abs(z), float(np.ptp(xyz[:, 2])))
+    relative_slack = 8 * coordinate_eps * max(abs(z), float(np.ptp(xyz[:, 2])))
     if np.min(np.abs(xyz[:, 2] - z)) <= relative_slack:
         raise ValueError("Section crosses a mesh vertex; move --section-z-mm slightly")
     xyz_warped = xyz + u * scale
@@ -296,13 +312,17 @@ def main(argv=None):
     parser.add_argument("vtu", type=Path, help="your trusted local FiberNet Tet4 VTU")
     parser.add_argument("--section-z-mm", type=float, required=True,
                         help="z height of the section before deformation, in mm")
+    parser.add_argument("--coordinates", choices=("reference", "deformed"), default="reference",
+                        help="use deformed for deformed-solid.vtu from a round-pore field ZIP")
     parser.add_argument("--scale", type=float, default=1., help="display-only displacement multiplier")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args(argv)
     if not 1024 <= args.port <= 65535:
         parser.error("--port must be between 1024 and 65535")
     try:
-        scenes, colors, ux_limit = _scenes(args.vtu, args.section_z_mm, args.scale)
+        scenes, colors, ux_limit = _scenes(
+            args.vtu, args.section_z_mm, args.scale, coordinates=args.coordinates
+        )
         server = _app(scenes, colors, args.section_z_mm, args.scale, ux_limit)
         _restrict_to_local_origin(server, args.port)
     except ModuleNotFoundError as exc:
