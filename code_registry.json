@@ -6562,6 +6562,16 @@
   ],
   "sha256": "2d6c591de61646ffe5b5c89d8c7a07e4d7d433214693d86463cd083213bcbf98"
  },
+ "fibernet/sim/_tet4_scalar.py": {
+  "purpose": "Shared scalar Tet4 geometry and bounded linear-system primitives.",
+  "status": "active",
+  "symbols": [
+   "equilibrated_cg",
+   "checked_geometry_row",
+   "batched_geometry"
+  ],
+  "sha256": "98114b9a4f01d6ef1777783030e15b312c3e9dbe301d500627dbe6b9aa159d58"
+ },
  "fibernet/sim/tet4_conduction.py": {
   "purpose": "Bounded scalar P1 Tet4 steady conduction with volumetric sources, prescribed surface flux, and linear convection.",
   "status": "active",
@@ -6582,9 +6592,10 @@
    "_local_mixed_watts",
    "_resolved_surface_lump",
    "_surface_terms",
+   "_validate_cg_mesh",
    "_solve_conduction"
   ],
-  "sha256": "267d38d9e7e46bf8b84ce1f9e60b4e24e344ce68e256e847b8704fd272d81d91"
+  "sha256": "31f72ca85ef20ea16ec32b625263adf4eba843c9681973c4d7635e9c264eb99e"
  },
  "tests/test_tet4_convection.py": {
   "purpose": "Analytic convection and cancellation controls for the steady Tet4 solver.",
@@ -6671,7 +6682,7 @@
    "_batched_geometry",
    "solve_dc_tet4"
   ],
-  "sha256": "097d1080922f45d6373eeafd705de82b05ad930ce236102a9f43bcd7dbc5fe84"
+  "sha256": "bcfdd46c43a9c1702f762d244ec2ec289e1c9332816a81611508403ec94a6fc5"
  },
  "fibernet/sim/tet4_dc_thermal.py": {
   "purpose": "Same-mesh solid DC to steady heat with verified Joule transfer and optional convection.",
@@ -6685,7 +6696,7 @@
    "solve_dc_thermal_tet4_with_convection",
    "_solve_dc_thermal"
   ],
-  "sha256": "8db1bf6d39d993db035448ad3bb09ac00a670d400104638c53d95f2743a0ec64"
+  "sha256": "94a34b9093cdcf868d67f59b1adde7c391a32b4b1a0611cd1396869a85c808b7"
  },
  "tests/test_tet4_dc_convection.py": {
   "purpose": "One-way DC convection coupling and owned-mesh transfer checks.",

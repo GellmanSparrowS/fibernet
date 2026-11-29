@@ -9,7 +9,7 @@ from fibernet.io.tet4_meshio import Tet4Bundle
 from fibernet.sim import tet4 as core
 from fibernet.sim.tet4_dc import Tet4DCResult, solve_dc_tet4
 from fibernet.sim.tet4_conduction import (
-    Tet4SourceConductionResult, Tet4ConvectionConductionResult,
+    Tet4SourceConductionResult, Tet4ConvectionConductionResult, _validate_cg_mesh,
     solve_steady_conduction_tet4_with_source, solve_steady_conduction_tet4_with_convection,
 )
 
@@ -25,11 +25,17 @@ class Tet4DCConvectionResult(Tet4DCThermalResult):
     thermal: Tet4ConvectionConductionResult
 
 
-def _snapshot(bundle):
+def _snapshot(bundle, solver):
     if not isinstance(bundle,Tet4Bundle): raise TypeError('expected a Tet4Bundle')
-    if core._row_count(bundle.points,'points')>1024 or core._row_count(bundle.tetrahedra,'tetrahedra')>8000:
-        raise ValueError('DC-thermal pilot mesh limits')
-    owned=core._validate_static_mesh(bundle)
+    if not isinstance(solver,str) or solver not in ('banded','cg'):
+        raise ValueError('DC-thermal solver must be banded or cg')
+    n=core._row_count(bundle.points,'points')
+    e=core._row_count(bundle.tetrahedra,'tetrahedra')
+    if solver=='banded':
+        if n>1024 or e>8000: raise ValueError('DC-thermal pilot mesh limits')
+        owned=core._validate_static_mesh(bundle)
+    else:
+        owned=_validate_cg_mesh(bundle)
     def lock(a):
         return np.frombuffer(a.tobytes(),dtype=a.dtype).reshape(a.shape)
     mats=MappingProxyType({k:MappingProxyType(dict(v)) for k,v in owned.materials.items()})
@@ -63,10 +69,15 @@ def _verify_source_transfer(mesh, electrical):
 
 
 def solve_dc_thermal_tet4(bundle, *, conductivity_S_per_m_by_material, electrode_voltage_V_by_id,
-                          conductivity_W_per_m_K_by_material, prescribed_K_by_id):
-    """Solve DC and transfer cell Joule power to steady heat conduction."""
+                          conductivity_W_per_m_K_by_material, prescribed_K_by_id, solver="banded"):
+    """Solve DC and transfer cell Joule power to steady heat conduction.
+
+    `solver="cg"` selects the bounded iterative path for both solves. The
+    default retains the smaller banded path. The transfer still requires
+    exact integrated cell watts on the shared geometry. No heat feedback.
+    """
     return _solve_dc_thermal(bundle, conductivity_S_per_m_by_material, electrode_voltage_V_by_id,
-                             conductivity_W_per_m_K_by_material, prescribed_K_by_id)
+                             conductivity_W_per_m_K_by_material, prescribed_K_by_id, solver=solver)
 
 
 def solve_dc_thermal_tet4_with_convection(
@@ -92,14 +103,15 @@ def solve_dc_thermal_tet4_with_convection(
     )
 
 
-def _solve_dc_thermal(bundle, sigma, voltages, conductivity, prescribed, *, convection=None):
-    mesh=_snapshot(bundle)  # do not read caller geometry or material records again
+def _solve_dc_thermal(bundle, sigma, voltages, conductivity, prescribed, *, convection=None, solver='banded'):
+    mesh=_snapshot(bundle,solver)  # do not read caller geometry or material records again
+    option={"solver": "cg"} if solver=="cg" else {}
     e=solve_dc_tet4(mesh,conductivity_S_per_m_by_material=sigma,
-                   electrode_voltage_V_by_id=voltages)
+                   electrode_voltage_V_by_id=voltages,**option)
     src,nodal=_verify_source_transfer(mesh,e)
     thermal_args=dict(conductivity_W_per_m_K_by_material=conductivity,
                       prescribed_K_by_id=prescribed,source_W_per_m3_by_cell=src)
-    h=(solve_steady_conduction_tet4_with_source(mesh,**thermal_args) if convection is None
+    h=(solve_steady_conduction_tet4_with_source(mesh,**thermal_args,**option) if convection is None
        else solve_steady_conduction_tet4_with_convection(mesh,**thermal_args,**convection))
     if (not np.array_equal(h.cell_ids,mesh.cell_ids) or not np.array_equal(h.node_ids,mesh.node_ids)
             or not np.array_equal(h.integrated_source_W_by_cell,e.joule_power_W_by_cell)

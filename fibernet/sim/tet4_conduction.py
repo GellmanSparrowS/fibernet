@@ -7,8 +7,11 @@ import math
 import numpy as np
 from scipy import sparse
 from scipy.sparse.csgraph import connected_components
-from fibernet.io.tet4_meshio import Tet4Bundle
+from fibernet.io.tet4_meshio import Tet4Bundle, _validate
 from fibernet.sim import tet4 as core
+from fibernet.sim._tet4_scalar import (
+    CELL_BATCH_SIZE, batched_geometry, checked_geometry_row, equilibrated_cg,
+)
 from fibernet.sim.tet4_loads import _prepare_exterior_face_areas, _iter_exterior_face_areas
 from fibernet.sim._tet4_robin import _prepare_robin_terms, _add_robin_operator
 
@@ -22,6 +25,8 @@ __all__ = [
 
 _MAX_NODES = 1024
 _MAX_CELLS = 8000
+_CG_MAX_NODES = 16000
+_CG_MAX_CELLS = 60000
 _MAX_K = 1e6  # W/(m K); bounded prototype envelope
 _MIN_K = 1e-6
 _ABS_T_MIN = 1.
@@ -165,7 +170,7 @@ def solve_steady_conduction_tet4(
 
 def solve_steady_conduction_tet4_with_source(
     bundle: Tet4Bundle, *, conductivity_W_per_m_K_by_material: Mapping,
-    prescribed_K_by_id: Mapping, source_W_per_m3_by_cell: Mapping,
+    prescribed_K_by_id: Mapping, source_W_per_m3_by_cell: Mapping, solver="banded",
 ) -> Tet4SourceConductionResult:
     """As source-free conduction, with signed constant source density per cell.
 
@@ -176,9 +181,12 @@ def solve_steady_conduction_tet4_with_source(
     tolerance. Quadratic, terminal, source and residual pairings are W·K
     using each component's centered temperatures; they are not stored
     energy. No state-dependent source, transient, or reverse coupling.
+
+    Choose `solver="cg"` for a bounded sparse solve on up to 16,000 nodes
+    and 60,000 cells. The default banded path remains unchanged.
     """
     return _solve_conduction(bundle, conductivity_W_per_m_K_by_material,
-                             prescribed_K_by_id, source_W_per_m3_by_cell)
+                             prescribed_K_by_id, source_W_per_m3_by_cell, solver=solver)
 
 
 def solve_steady_conduction_tet4_with_surface_flux(
@@ -327,13 +335,34 @@ def _surface_terms(mesh, selection, key, *, factors=None):
             np.asarray(first_rows,dtype=np.intp), bool(rate))
 
 
-def _solve_conduction(bundle, conductivity_W_per_m_K_by_material,
-                      prescribed_K_by_id, source_W_per_m3_by_cell, *, surface=None, convection=None):
+def _validate_cg_mesh(bundle):
     if not isinstance(bundle, Tet4Bundle):
         raise TypeError('expected a Tet4Bundle')
-    if core._row_count(bundle.points,'points')>_MAX_NODES or core._row_count(bundle.tetrahedra,'tetrahedra')>_MAX_CELLS:
-        raise ValueError('scalar conduction limited to 1024 nodes and 8000 Tet4')
-    mesh=core._validate_static_mesh(bundle)
+    if (core._row_count(bundle.points,'points')>_CG_MAX_NODES or
+            core._row_count(bundle.tetrahedra,'tetrahedra')>_CG_MAX_CELLS):
+        raise ValueError('conduction CG mesh limits')
+    mesh=_validate(bundle.points,bundle.tetrahedra,bundle.node_ids,bundle.cell_ids,
+                   bundle.material_ids,bundle.materials,bundle.length_unit)
+    core._validate_packed_topology(mesh.tetrahedra)
+    return mesh
+
+
+def _solve_conduction(bundle, conductivity_W_per_m_K_by_material,
+                      prescribed_K_by_id, source_W_per_m3_by_cell, *, surface=None, convection=None, solver="banded"):
+    if not isinstance(bundle, Tet4Bundle):
+        raise TypeError('expected a Tet4Bundle')
+    if not isinstance(solver,str) or solver not in ('banded','cg'):
+        raise ValueError('conduction solver must be banded or cg')
+    nv=core._row_count(bundle.points,'points')
+    ne=core._row_count(bundle.tetrahedra,'tetrahedra')
+    if solver=='banded':
+        if nv>_MAX_NODES or ne>_MAX_CELLS:
+            raise ValueError('scalar conduction limited to 1024 nodes and 8000 Tet4')
+        mesh=core._validate_static_mesh(bundle)
+    else:
+        if surface is not None or convection is not None or source_W_per_m3_by_cell is _NO_SOURCE:
+            raise ValueError('CG is limited to prescribed Kelvin and volumetric source')
+        mesh=_validate_cg_mesh(bundle)
     x=mesh.points*core._LENGTH_TO_M[mesh.length_unit]; t=mesh.tetrahedra
     n=len(x)
     if np.max(abs(x),initial=0)>_COORD_MAX_M:
@@ -346,6 +375,8 @@ def _solve_conduction(bundle, conductivity_W_per_m_K_by_material,
     for k,vt in temp.items():j=key[k];fixed[j]=True;known[j]=vt
     graph=core._free_node_topology(t,n,np.arange(n))
     _,components=connected_components(graph,directed=False)
+    if solver=='cg' and len(set(components))>64:
+        raise ValueError('conduction CG component limit')
     if set(components[fixed])!=set(components):
         raise ValueError('each conductive component requires a prescribed node')
     ref=np.empty(n)
@@ -353,14 +384,20 @@ def _solve_conduction(bundle, conductivity_W_per_m_K_by_material,
         ix=components==lab
         ref[ix]=np.min(known[ix&fixed])
     theta=np.zeros(n);theta[fixed]=known[fixed]-ref[fixed]
-    ge=[]; V=[]; axes=[]
-    for i,c in enumerate(t):
-        g, v = core._shape_gradients_and_volume_m(x, c, i)
-        if not (_VOLUME_MIN_M3<=v<=1) or not np.isfinite(g).all() or np.max(abs(g))>_GRAD_MAX_PER_M:
-            raise ValueError('cell outside conduction volume/gradient envelope')
-        ge.append(g); V.append(v)
-        axes.append(kk[int(mesh.material_ids[i])])
-    ge=np.array(ge);V=np.array(V);k=np.array(axes)
+    if solver=='cg':
+        def checked_row(points, cell, row):
+            return checked_geometry_row(points, cell, row, purpose='conduction')
+        ge,V=batched_geometry(x,t,batch_size=CELL_BATCH_SIZE,checked_row=checked_row)
+        k=np.array([kk[int(mid)] for mid in mesh.material_ids])
+    else:
+        ge=[]; V=[]; axes=[]
+        for i,c in enumerate(t):
+            g, v = core._shape_gradients_and_volume_m(x, c, i)
+            if not (_VOLUME_MIN_M3<=v<=1) or not np.isfinite(g).all() or np.max(abs(g))>_GRAD_MAX_PER_M:
+                raise ValueError('cell outside conduction volume/gradient envelope')
+            ge.append(g); V.append(v)
+            axes.append(kk[int(mesh.material_ids[i])])
+        ge=np.array(ge);V=np.array(V);k=np.array(axes)
     aware = source_W_per_m3_by_cell is not _NO_SOURCE
     active = False
     mixed = aware and surface is not None
@@ -418,12 +455,13 @@ def _solve_conduction(bundle, conductivity_W_per_m_K_by_material,
     tol=64*np.finfo(np.float64).eps*max(1,len(ids))
     backward=0.; entries=0
     if len(ids):
-        graph=core._free_node_topology(t,n,ids)
-        order=core._canonical_node_order(graph,x[ids],mesh.node_ids[ids])
-        ranks=np.empty_like(order);ranks[order]=np.arange(len(order))
-        i,j=graph.nonzero()
-        h=int(np.max(abs(ranks[i]-ranks[j]),initial=0))
-        entries=(2*len(ids)-h)*(h+1);pad=len(ids)*(h+1)
+        if solver=='banded':
+            graph=core._free_node_topology(t,n,ids)
+            order=core._canonical_node_order(graph,x[ids],mesh.node_ids[ids])
+            ranks=np.empty_like(order);ranks[order]=np.arange(len(order))
+            i,j=graph.nonzero()
+            h=int(np.max(abs(ranks[i]-ranks[j]),initial=0))
+            entries=(2*len(ids)-h)*(h+1);pad=len(ids)*(h+1)
         mat=A[ids][:,ids]; bound=float(abs(mat).sum(axis=1).max())
         if not np.isfinite(bound) or bound<=0:raise ValueError('unresolved scalar operator scale')
         boundary=-np.asarray(K[ids][:,cap]@theta[cap])
@@ -457,8 +495,11 @@ def _solve_conduction(bundle, conductivity_W_per_m_K_by_material,
             if np.any((mat.data!=0.)&(m.data==0.)):
                 raise ValueError('convection operator coefficient lost during normalization')
             core._check_normal_or_zero(m.data,'normalized convection matrix')
-        plan=core._BandPlan(ids,order,h,entries,pad)
-        theta[ids]=core._factor_band(m,tol,plan)(rhs)
+        if solver=='banded':
+            plan=core._BandPlan(ids,order,h,entries,pad)
+            theta[ids]=core._factor_band(m,tol,plan)(rhs)
+        else:
+            theta[ids],_ = equilibrated_cg(m,rhs,purpose='conduction')
         den=float(abs(m).sum(axis=1).max())*float(np.max(abs(theta[ids])))+float(np.max(abs(rhs)))
         defect=float(np.max(abs(m@theta[ids]-rhs)))
         backward=defect/den if den>0 else defect
