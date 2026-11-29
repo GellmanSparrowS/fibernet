@@ -7348,12 +7348,13 @@
    "_round_graph_cylinders",
    "_split_solid_for_materials",
    "_make_domains",
+   "_conductivity_response",
    "_compare_dc",
    "_solve_grip",
    "compare_round_pore",
    "main"
   ],
-  "sha256": "900562e02ae9a1d3daded663136c497806edf88c619e920a05a12dd4e6d8ee47"
+  "sha256": "9d7b68abaab31d1640cd41e63ad262d0c783f82a89927e608ed42f0f5e6ff087"
  },
  "tests/test_tet4_round_pore_example.py": {
   "purpose": "Test native conforming round pore flow and optional DC on the same loaded solid.",
@@ -7372,9 +7373,12 @@
    "test_grip_force_outside_small_motion",
    "test_grip_equal_force_native_profiles",
    "test_attribution_requires_dc_without_meshing",
-   "test_conductivity_errors_do_not_mesh"
+   "test_conductivity_errors_do_not_mesh",
+   "test_regional_joule_ratio_response",
+   "test_conductivity_response_requires_dc",
+   "test_conductivity_response_matches_small_dc_perturbation_without_extra_solves"
   ],
-  "sha256": "260e51e664e16a0507a50c9a4ff66fc861a3905abd1c570cb766a8ed82b4e3f2"
+  "sha256": "f875567465acb9d429f62fc190481df8807c500fbaa1c0d0c8e47ac04cb5052d"
  },
  "tests/test_open_stokes_matched.py": {
   "purpose": "Verify warm Stokes initialization and bounded cold fallback against real providers.",

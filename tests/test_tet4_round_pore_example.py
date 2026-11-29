@@ -272,3 +272,90 @@ def test_conductivity_errors_do_not_mesh(monkeypatch):
         with pytest.raises(SystemExit) as exc:
             example.main(args)
         assert exc.value.code == 2
+
+
+def test_regional_joule_ratio_response():
+    from types import SimpleNamespace
+    import numpy as np
+
+    solid = SimpleNamespace(materials={2: {}, 1: {}}, cell_ids=np.array([21, 19, 35]),
+                            material_ids=np.array([1, 2, 1]))
+    a = SimpleNamespace(cell_ids=solid.cell_ids, joule_power_W_by_cell=np.array([1., 2., 1.]),
+                        total_joule_power_W=4.)
+    b = SimpleNamespace(cell_ids=solid.cell_ids, joule_power_W_by_cell=np.array([2., 2., 1.]),
+                        total_joule_power_W=5.)
+    x,y = example._conductivity_response(solid,a,b)
+    assert [x["material_id"], y["material_id"]] == [1,2]
+    assert x["joule_power_after_W"] == 3. and x["joule_power_before_W"] == 2.
+    assert x["dlog_resistance_ratio_dlog_conductivity"] == pytest.approx(-.1)
+    assert y["dlog_resistance_ratio_dlog_conductivity"] == pytest.approx(+.1)
+    with pytest.raises(ValueError, match="matched cell IDs"):
+        example._conductivity_response(solid,a,SimpleNamespace(**{**vars(b),"cell_ids":b.cell_ids[::-1]}))
+    with pytest.raises(ValueError, match="did not close"):
+        example._conductivity_response(solid,a,SimpleNamespace(**{**vars(b),"total_joule_power_W":6.}))
+
+
+def test_conductivity_response_requires_dc(monkeypatch):
+    monkeypatch.setattr(example, "_make_domains", lambda *a, **kw: pytest.fail("invalid input meshed"))
+    with pytest.raises(ValueError, match="requires include_dc"):
+        example.compare_round_pore(conductivity_response=True)
+    with pytest.raises(TypeError, match="must be a boolean"):
+        example.compare_round_pore(include_dc=True, conductivity_response=1)
+    with pytest.raises(SystemExit) as exc:
+        example.main(["--conductivity-response"])
+    assert exc.value.code == 2
+
+
+def test_conductivity_response_matches_small_dc_perturbation_without_extra_solves(monkeypatch):
+    from types import SimpleNamespace
+    import numpy as np
+
+    dc = import_module("fibernet.sim.tet4_dc")
+    attribution = import_module("fibernet.sim.tet4_resistance_attribution")
+    solid = example.Tet4Bundle(
+        points=np.array([[-1., .2, .3], [0., 0., 0.], [0., 1., 0.], [0., 0., 1.], [1., .2, .3]]),
+        tetrahedra=np.array([[0, 1, 2, 3], [4, 1, 3, 2]]),
+        node_ids=np.array([71, 15, 61, 30, 94]),
+        cell_ids=np.array([19, 37]),
+        material_ids=np.array([2, 1]),
+        materials={tag: dict(young_modulus_pa=1e9, poisson_ratio=.3) for tag in (1, 2)},
+        length_unit="mm",
+    )
+    displacement = np.zeros_like(solid.points)
+    displacement[-1, 0] = .00005
+    motion = SimpleNamespace(displacement_m=displacement, node_ids=solid.node_ids)
+    held = np.array([0])
+    pulled = np.array([4])
+    table = {1: 500., 2: 1000.}
+    calls = []
+    solve = dc.solve_dc_tet4
+
+    def track(domain, **kwargs):
+        calls.append(kwargs["conductivity_S_per_m_by_material"].copy())
+        return solve(domain, **kwargs)
+
+    monkeypatch.setattr(dc, "solve_dc_tet4", track)
+    monkeypatch.setattr(attribution, "solve_dc_tet4", track)
+    common = dict(conductivity_by_material=table)
+    base = example._compare_dc(solid, motion, held, pulled, **common)
+    unmodified_calls = calls.copy()
+    calls.clear()
+    opt_in = example._compare_dc(solid, motion, held, pulled, conductivity_response=True, **common)
+    regions = opt_in.pop("regional_conductivity_response")
+    assert opt_in == base
+    assert len(calls) >= 2 and calls == unmodified_calls == [table] * len(calls)
+
+    delta = .001
+    for region in regions:
+        tag = region["material_id"]
+        values = [
+            example._compare_dc(
+                solid, motion, held, pulled,
+                conductivity_by_material={**table, tag: table[tag] * math.exp(sign * delta)},
+            )["log_resistance_change"]
+            for sign in (-1, 1)
+        ]
+        slope = region["dlog_resistance_ratio_dlog_conductivity"]
+        assert abs(slope) > .001
+        assert slope == pytest.approx((values[1] - values[0]) / (2 * delta), abs=3e-9)
+    assert sum(r["dlog_resistance_ratio_dlog_conductivity"] for r in regions) == pytest.approx(0., abs=1e-12)
