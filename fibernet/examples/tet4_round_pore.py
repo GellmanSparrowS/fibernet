@@ -4,7 +4,8 @@ import argparse
 import json
 from dataclasses import replace
 from itertools import combinations
-from math import fsum, log
+from math import fsum, isfinite, log
+from numbers import Real
 
 import numpy as np
 
@@ -205,9 +206,42 @@ def _compare_dc(solid, motion, held, pulled, *, fields=None):
                 log_resistance_linear_prediction=sensitivity.log_derivative)
 
 
+def _solve_grip(solid, held, pulled, target_force_N):
+    fixed = dict.fromkeys(map(int, solid.node_ids[held]), ("x", "y", "z"))
+    fixed.update(dict.fromkeys(map(int, solid.node_ids[pulled]), ("y", "z")))
+    ids = tuple(map(int, solid.node_ids[pulled]))
+
+    def solve(stroke):
+        motion = solve_static_tet4(
+            solid, forces_by_id={}, fixed_dofs_by_id=fixed, solver="amg-cg",
+            prescribed_displacements_m_by_id={i: {"x": stroke} for i in ids},
+        )
+        if not np.array_equal(solid.node_ids, motion.node_ids):
+            raise ValueError("Mechanical result node order did not match its input")
+        reaction = float(motion.reaction_N[pulled, 0].sum())
+        held_reaction = float(motion.reaction_N[held, 0].sum())
+        if not isfinite(reaction) or not isfinite(held_reaction) or reaction <= 0. or abs(reaction + held_reaction) > 1e-8 * reaction:
+            raise ValueError("Solid grip reaction is unbalanced")
+        return motion, reaction
+
+    stroke = 2e-6
+    motion, reaction = solve(stroke)
+    if target_force_N is not None:
+        if abs(reaction / target_force_N - 1.) > 1e-8:
+            # Linear elasticity at fixed grip direction; measure the calibrated
+            # reaction again before transferring the displacement to the pore.
+            stroke *= target_force_N / reaction
+            if not 2e-8 <= stroke <= 5e-6:
+                raise ValueError("Grip force would require a stroke outside 0.02 to 5 micrometres")
+            motion, reaction = solve(stroke)
+        if abs(reaction / target_force_N - 1.) > 1e-8:
+            raise ValueError("Calibrated grip reaction did not match the requested force")
+    return motion, stroke, reaction
+
+
 def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=False,
-                       graph_variant=None, field_archive=None, material_profile=None):
-    """Compare flow and optional DC before and after a 2 µm movement.
+                       graph_variant=None, field_archive=None, material_profile=None, grip_force_N=None):
+    """Compare flow and optional DC before and after grip loading.
 
     If field_archive is a new ZIP path, export matched SI VTU fields as well.
     """
@@ -221,6 +255,12 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
     if material_profile is not None and (not isinstance(material_profile, str)
                                          or material_profile not in _MATERIAL_PROFILES):
         raise ValueError("material_profile must be uniform, soft-left, soft-right or None")
+    if grip_force_N is not None:
+        if isinstance(grip_force_N, bool) or not isinstance(grip_force_N, Real):
+            raise TypeError("grip_force_N must be a real number")
+        if not 0. < grip_force_N <= 1. or not float(grip_force_N):
+            raise ValueError("grip_force_N must be positive and at most 1 N")
+        grip_force_N = float(grip_force_N)
     if field_archive is not None:
         from ._round_pore_fields import prepare_field_destination, write_field_archive
 
@@ -233,18 +273,7 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
     held, pulled = x == 0., x == 3.
     if not held.any() or not pulled.any():
         raise ValueError("The fused solid grip node sets are missing")
-    fixed = dict.fromkeys(map(int, solid.node_ids[held]), ("x", "y", "z"))
-    fixed.update(dict.fromkeys(map(int, solid.node_ids[pulled]), ("y", "z")))
-    stroke = 2e-6
-    mechanics = solve_static_tet4(
-        solid, forces_by_id={}, fixed_dofs_by_id=fixed, solver="amg-cg",
-        prescribed_displacements_m_by_id={int(i): {"x": stroke} for i in solid.node_ids[pulled]},
-    )
-    if not np.array_equal(solid.node_ids, mechanics.node_ids):
-        raise ValueError("Mechanical result node order did not match its input")
-    reaction = float(mechanics.reaction_N[pulled, 0].sum())
-    if reaction <= 0. or abs(reaction+mechanics.reaction_N[held,0].sum()) > 1e-8*reaction:
-        raise ValueError("Solid grip reaction is unbalanced")
+    mechanics, stroke, reaction = _solve_grip(solid, held, pulled, grip_force_N)
     new_pore = wall.deform(mechanics.displacement_m, node_ids=mechanics.node_ids)
     dp, mu = .0035, .001
 
@@ -271,6 +300,8 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
                 grip_stroke_m=stroke, grip_reaction_N=reaction, pressure_drop_Pa=dp,
                 viscosity_Pa_s=mu, before=before, after=after,
                 relative_flow_change=after["flow_m3_s"]/before["flow_m3_s"]-1.)
+    if grip_force_N is not None:
+        summary["target_grip_force_N"] = grip_force_N
     electric = [] if field_archive is not None else None
     if include_dc:
         summary["solid_dc"] = _compare_dc(solid, mechanics, held, pulled, fields=electric)
@@ -298,10 +329,12 @@ def main(argv=None):
     parser.add_argument("--fields", metavar="OUTPUT.zip", help="save the paired SI VTU fields in a new ZIP")
     parser.add_argument("--materials", choices=tuple(_MATERIAL_PROFILES),
                         help="use a two-region solid with the selected elastic contrast")
+    parser.add_argument("--grip-force-n", type=float, metavar="N",
+                        help="set the total tensile reaction on the translating grip")
     args = parser.parse_args(argv)
     result = compare_round_pore(refined=args.refined, reuse_initial_guess=args.reuse_initial_guess,
                                 include_dc=args.dc, graph_variant=args.graph, field_archive=args.fields,
-                                material_profile=args.materials)
+                                material_profile=args.materials, grip_force_N=args.grip_force_n)
     print(json.dumps(result, allow_nan=False))
 
 

@@ -183,3 +183,56 @@ def test_material_profile_uses_same_native_mesh_and_dc(capsys):
             assert run["solid_dc"][state]["terminal_current_relative_error"] < 1e-8
             assert run["solid_dc"][state]["terminal_power_relative_error"] < 1e-8
     assert all(.64 < v["grip_reaction_N"]/u["grip_reaction_N"] < .70 for v in (l,r))
+
+
+def test_grip_force_input_validation(monkeypatch):
+    monkeypatch.setattr(example, "_make_domains", lambda *a, **k: pytest.fail("invalid force meshed"))
+    for x in (True, "0.06", []):
+        with pytest.raises(TypeError, match="grip_force_N"):
+            example.compare_round_pore(grip_force_N=x)
+    for x in (-.01, 0., 2., float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="grip_force_N"):
+            example.compare_round_pore(grip_force_N=x)
+
+
+def test_grip_force_outside_small_motion(monkeypatch):
+    from types import SimpleNamespace
+
+    import numpy as np
+    ids = np.array([1, 2], dtype=np.uint64)
+    held = np.array([True, False])
+    pulled = np.logical_not(held)
+    calls = []
+
+    def solve(solid, **kw):
+        calls.append(kw["prescribed_displacements_m_by_id"])
+        return SimpleNamespace(node_ids=ids, reaction_N=np.array([[-.04, 0., 0.], [.04, 0., 0.]]))
+
+    monkeypatch.setattr(example, "solve_static_tet4", solve)
+    with pytest.raises(ValueError, match="stroke outside"):
+        example._solve_grip(SimpleNamespace(node_ids=ids), held, pulled, .2)
+    assert calls == [{2: {"x": 2e-6}}]
+
+
+def test_grip_equal_force_native_profiles(capsys):
+    for name in ("gmsh", "ngsolve", "pyamg"):
+        try:
+            import_module(name)
+        except (OSError, ImportError):
+            pytest.skip(f"optional provider {name} required")
+    cases = []
+    for profile in ("uniform", "soft-left"):
+        example.main(["--graph", "reference", "--materials", profile, "--dc",
+                      "--reuse-initial-guess", "--grip-force-n", ".06"])
+        cases.append(json.loads(capsys.readouterr().out))
+    a, b = cases
+    for q in cases:
+        assert q["target_grip_force_N"] == .06
+        assert math.isclose(q["grip_reaction_N"], .06, rel_tol=1e-8)
+        for state in ("before", "after"):
+            assert q[state]["cap_mass_relative_error"] < 1e-8
+            assert q[state]["pressure_work_relative_error"] < 1e-8
+            assert q["solid_dc"][state]["terminal_current_relative_error"] < 1e-8
+            assert q["solid_dc"][state]["terminal_power_relative_error"] < 1e-8
+    assert 1.46 < b["grip_stroke_m"] / a["grip_stroke_m"] < 1.54
+    assert 1.46 < b["solid_dc"]["relative_resistance_change"] / a["solid_dc"]["relative_resistance_change"] < 1.54

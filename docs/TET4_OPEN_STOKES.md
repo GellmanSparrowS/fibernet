@@ -96,6 +96,12 @@ both regions use Poisson's ratio 0.3 and the same electrical conductivity.
 The grip still moves 2 µm, so compare reactions as well as transport.
 Without this option the example uses its original one-region mesh.
 
+For an equal-force comparison, pass `--grip-force-n 0.06`. This sets
+the total axial reaction on a grip that translates as one piece. The example
+calibrates its movement with linear elasticity, then checks the reaction
+before solving flow and DC. Admitted movement is 0.02 to 5 µm; without this
+flag the movement stays fixed at 2 µm.
+
 Add `--fields result.zip` to save the unloaded and loaded meshes with
 solid displacement and quadratic pore velocity. With `--dc`, the solid files
 also contain voltage, current density and integrated Joule watts per cell.
