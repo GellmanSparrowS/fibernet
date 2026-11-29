@@ -223,7 +223,7 @@
    "_centerline_has_mask",
    "Fiber"
   ],
-  "sha256": "45664aa52395d32fb030367d9344e34bce6e48073b2351452794266c8134ba55"
+  "sha256": "7e47a03ae8aadb5d9710c0347a523fe5130f8758849d56a88bf6743fe1554f49"
  },
  "fibernet/core/material.py": {
   "purpose": "Material properties database for fiber network simulations.",
@@ -6323,6 +6323,15 @@
    "BatchSavedResultInputTests"
   ],
   "sha256": "413f15ccf3150287bf874652601438d42e73651ea065c33c252ae0744a907f94"
+ },
+ "tests/test_fiber_resample_import.py": {
+  "purpose": "Verify lazy SciPy import and exact fiber curve resampling.",
+  "status": "active",
+  "symbols": [
+   "test_fiber_requests_interpolation_only_when_resampling",
+   "test_fiber_curve_resampling_retains_componentwise_scipy_and_metadata"
+  ],
+  "sha256": "9ade0c98fc38520c6ac73f70b5f943c3349e1dc2b3e4118f99ca20c2c94cf540"
  },
  "tests/test_fiber_centerline_masks.py": {
   "purpose": "Admission of observed geometry at the legacy public Fiber constructor.",
