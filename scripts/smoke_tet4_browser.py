@@ -75,6 +75,10 @@ def _check_coordinate_conventions(path, root, section_z_mm):
     staged = root / "deformed-solid.vtu"
     u = m.point_data["displacement_m"]
     m.points = m.points.astype(np.float64) + u
+    # Inject a deterministic view fixture with both signs on a real solved mesh;
+    # it tests presentation, not the electrical solver.
+    tags = m.cell_data["material_id"][0]
+    m.cell_data["geometry_power_change_W"] = [np.where(tags == 7, -3e-9, 7e-9)]
     meshio.write(staged, m)
     for scale in (0., 1., 10.):
         original, original_tags, original_limit = _scenes(path, section_z_mm, scale)
@@ -91,6 +95,10 @@ def _check_coordinate_conventions(path, root, section_z_mm):
                     vtk_to_numpy(native.GetCellData().GetArray(field)),
                     vtk_to_numpy(recovered.GetCellData().GetArray(field)),
                 )
+            assert native.GetCellData().GetArray("geometry_power_change_W") is None
+            power = vtk_to_numpy(recovered.GetCellData().GetArray("geometry_power_change_W"))
+            material = vtk_to_numpy(recovered.GetCellData().GetArray("source_material_tag"))
+            np.testing.assert_array_equal(power, np.where(material == 7, -3e-9, 7e-9))
             np.testing.assert_allclose(
                 vtk_to_numpy(native.GetPointData().GetArray("displacement_m")),
                 vtk_to_numpy(recovered.GetPointData().GetArray("displacement_m")),
@@ -151,6 +159,34 @@ def _render_field(page, material_image, u, picks):
     label.wait_for(state="hidden")
 
 
+def _render_power(page, material_image, picks):
+    crop = (180, 210, 790, 590)
+    original = material_image.crop(crop)
+    page.locator("#field-power").click()
+    label = page.locator("#power-scale")
+    label.wait_for(state="visible")
+    assert label.inner_text() == "Signed contribution: -7e-09 to 7e-09 W"
+    for _ in range(30):
+        colored = Image.open(io.BytesIO(page.screenshot())).convert("RGB").crop(crop)
+        change = np.asarray(ImageChops.difference(original, colored), dtype=np.uint8)
+        if np.count_nonzero(np.max(change, axis=2) > 12) >= 1500:
+            break
+        page.wait_for_timeout(150)
+    else:
+        raise AssertionError("Signed cell contribution did not change the rendered mesh")
+    signed = {"7": "-3e-09 W", "19": "+7e-09 W"}
+    for (x, y), cell_id, material, physical_u in picks:
+        page.mouse.click(x, y)
+        page.wait_for_function(
+            "(id) => document.querySelector('#picked-id').textContent.trim() === id", arg=cell_id
+        )
+        assert page.locator("#picked-material").inner_text() == material
+        assert page.locator("#picked-u").inner_text() == physical_u
+        assert page.locator("#picked-power").inner_text() == signed[material]
+    page.locator("#field-material").click()
+    label.wait_for(state="hidden")
+
+
 def _render(url, reference, executable, channel):
     with sync_playwright() as pw:
         args = []
@@ -202,6 +238,7 @@ def _render(url, reference, executable, channel):
                     else:
                         raise AssertionError(f"Unable to pick {mode} material {material}")
                 _render_field(page, shot, reference[-1], picks)
+                _render_power(page, shot, picks)
             assert not errors, errors
             return seen
         finally:

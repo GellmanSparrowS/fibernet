@@ -296,6 +296,6 @@
   "viz/showcase.py": "86d861c861f49bc640873bbdd6effc6e37d098e294089ca11ea0aa0477b4962a",
   "viz/showcase_renderer.py": "de06a378026c3f3fce6b4f5d87b578225ce438166f5e7d2e1c456fce3b4d58d4",
   "viz/stokes_browser.py": "cd0e84c36da3805f32db03eb090c3ad3879d9f317eda94681917a34237b4716b",
-  "viz/tet4_browser.py": "25880c4b01d3977dea98468285c9eefde1042da2c729b9f84fae261dc20bc54d",
+  "viz/tet4_browser.py": "b72776af8f94282363c5f984f2f91e5f916ebeebc10e2db917932733c38ac639",
   "viz/visualization.py": "54c98ad80c16ffce9ac520aecb523f30637786537b5e1a78a32bad6d64f740e9"
 }

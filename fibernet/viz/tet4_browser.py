@@ -15,6 +15,8 @@ _IDS = ("source_cell_id_hi", "source_cell_id_lo")
 _TAG = "source_material_tag"
 _RGB = "material_rgb"
 _UX = "normalized_x_displacement"
+_POWER = "geometry_power_change_W"
+_POWER_COLOR = "normalized_geometry_power_change"
 _LIMIT_CELLS = 250_000
 _LIMIT_FILE = 64 * 1024 * 1024
 
@@ -24,6 +26,7 @@ class _Scene:
     mesh: object
     locator: object
     diagonal_m: float
+    power_limit_W: float | None = None
 
 
 def _scenes(path, section_z_mm, scale, *, coordinates="reference"):
@@ -109,6 +112,11 @@ def _scenes(path, section_z_mm, scale, *, coordinates="reference"):
     # to cells, never passed through a point-field interpolator.
     # The cut interpolates nodal fields. Use binary64 displacement even
     # when a trusted input chooses integer or single-precision VTK storage.
+    power = None
+    power_limit = None
+    if cells.GetAbstractArray(_POWER) is not None:
+        power = np.array(field(cells, _POWER, (nc,)), dtype=np.float64, copy=True)
+        power_limit = max(float(power.max()), -float(power.min()))
     core_u = np.array(u, dtype=np.float64, copy=True)
     max_u = max(float(core_u.max()), -float(core_u.min()))
     if max_u >= np.finfo(np.float64).max / 1.e6:
@@ -130,6 +138,8 @@ def _scenes(path, section_z_mm, scale, *, coordinates="reference"):
     attach(cells, _IDS[0], (ids >> np.uint64(32)).astype(np.uint32))
     attach(cells, _IDS[1], (ids & np.uint64(0xffffffff)).astype(np.uint32))
     attach(cells, _TAG, tags)
+    if power is not None:
+        attach(cells, _POWER, power)
     surface = vtkDataSetSurfaceFilter()
     surface.SetInputData(grid)
     plane = vtkPlane()
@@ -152,6 +162,11 @@ def _scenes(path, section_z_mm, scale, *, coordinates="reference"):
         attrs = mesh.GetCellData()
         material = vtk_to_numpy(attrs.GetArray(_TAG))
         attach(attrs, _RGB, palette[np.searchsorted(unique_tags, material)])
+        if power is not None:
+            raw = vtk_to_numpy(attrs.GetArray(_POWER))
+            normalized = ((raw / power_limit).astype(np.float32) if power_limit
+                          else np.zeros(len(raw), dtype=np.float32))
+            attach(attrs, _POWER_COLOR, normalized)
         point_attrs = mesh.GetPointData()
         physical_ux = vtk_to_numpy(point_attrs.GetArray("displacement_m"))[:, 0]
         # Use normalized float32 only for coloring in WebGL. Preserve the
@@ -162,7 +177,7 @@ def _scenes(path, section_z_mm, scale, *, coordinates="reference"):
         locator = vtkStaticCellLocator()
         locator.SetDataSet(mesh)
         locator.BuildLocator()
-        result[mode] = _Scene(mesh, locator, diagonal)
+        result[mode] = _Scene(mesh, locator, diagonal, power_limit)
     return result, colors, ux_limit
 
 
@@ -200,9 +215,11 @@ def _ray_hit(scene, payload):
     bary = (1. - coords[0] - coords[1], coords[0], coords[1])
     sampled = tuple(math.fsum(bary[j]*u.GetTuple(ids.GetId(j))[i] for j in range(3))*1.e6
                     for i in range(3))
+    power = attrs.GetArray(_POWER)
+    cell_power = "" if power is None else f"{power.GetValue(int(idx)):+.6g} W"
     return (str((hi << 32) | lo), str(tag),
             ", ".join(f"{v*1000:.4f}" for v in hit) + " mm",
-            ", ".join(f"{v:.6f}" for v in sampled) + " µm")
+            ", ".join(f"{v:.6f}" for v in sampled) + " µm", cell_power)
 
 
 def _app(scenes, colors, z_mm, scale, ux_limit):
@@ -212,17 +229,19 @@ def _app(scenes, colors, z_mm, scale, ux_limit):
 
     server = get_server("fibernet-" + uuid4().hex, client_type="vue3")
     state = server.state
+    power_limit = scenes["surface"].power_limit_W
     state.update(dict(mode="surface", field_mode="material", ux_limits=[-1., 1.],
-                      pickData=None, details="", material="", world_point="", sampled_u=""))
+                      pickData=None, details="", material="", world_point="", sampled_u="",
+                      cell_power=""))
 
     @state.change("mode")
     def reset_panel(**_):
-        state.details = state.material = state.world_point = state.sampled_u = ""
+        state.details = state.material = state.world_point = state.sampled_u = state.cell_power = ""
         state.pickData = None
 
     @state.change("pickData")
     def select_cell(pickData, **_):
-        state.details = state.material = state.world_point = state.sampled_u = ""
+        state.details = state.material = state.world_point = state.sampled_u = state.cell_power = ""
         if not isinstance(pickData, dict) or pickData.get("representationId") != state.mode:
             return
         scene = scenes.get(state.mode) if isinstance(state.mode, str) else None
@@ -232,7 +251,7 @@ def _app(scenes, colors, z_mm, scale, ux_limit):
         if hit is None:
             state.details = "Pick inside a visible mesh face"
             return
-        state.details, state.material, state.world_point, state.sampled_u = hit
+        state.details, state.material, state.world_point, state.sampled_u, state.cell_power = hit
 
     with DivLayout(server):
         with html.Div(style="font-family:system-ui;color:#fff;background:#111e2c;position:fixed;inset:0;display:flex;flex-direction:column;"):
@@ -243,6 +262,8 @@ def _app(scenes, colors, z_mm, scale, ux_limit):
                 html.Span("{{ mode }}", id="visible-mode", style="margin-left:8px")
                 html.Button("Material",id="field-material",click="field_mode = 'material'")
                 html.Button("x displacement",id="field-ux",click="field_mode = 'ux'")
+                if power_limit is not None:
+                    html.Button("Signed power contribution", id="field-power", click="field_mode = 'power'")
                 html.Span(f"z = {z_mm:g} mm in reference geometry · displacement ×{scale:g}",
                           style="margin-left:12px;color:#a9bac9")
             with html.Div(style="position:relative;flex:1;min-height:0"):
@@ -257,15 +278,17 @@ def _app(scenes, colors, z_mm, scale, ux_limit):
                             id=mode,
                             color_map_preset="Cool to Warm",
                             color_data_range=("ux_limits",),
-                            mapper=("{scalarVisibility: true, scalarMode: field_mode === 'material' ? 4 : 3, "
+                            mapper=("{scalarVisibility: true, scalarMode: field_mode === 'ux' ? 3 : 4, "
                                     "colorMode: field_mode === 'material' ? 2 : 1, "
-                                    "colorByArrayName: field_mode === 'material' ? 'material_rgb' : 'normalized_x_displacement', "
+                                    "colorByArrayName: ({material: 'material_rgb', ux: 'normalized_x_displacement', "
+                                    "power: 'normalized_geometry_power_change'})[field_mode], "
                                     "interpolateScalarsBeforeMapping: field_mode === 'ux'}",),
                         ):
                             # Inspect source ownership on the server after the ray hit.
                             # WebGL needs colors, not copies of every cell's IDs.
                             vtk.VtkMesh(mode+"_data", dataset=scene.mesh,
-                                        point_arrays=[_UX], cell_arrays=[_RGB])
+                                        point_arrays=[_UX],
+                                        cell_arrays=[_RGB] if power_limit is None else [_RGB, _POWER_COLOR])
             with html.Div(style="position:absolute;right:12px;top:75px;padding:10px;background:#132434;pointer-events:none;min-width:236px"):
                 html.Div("Original Tet4", style="font-weight:600")
                 html.Div("{{ details }}", id="picked-id")
@@ -278,6 +301,13 @@ def _app(scenes, colors, z_mm, scale, ux_limit):
                     legend = (f"x displacement: {-ux_limit:.4g} to {ux_limit:.4g} µm"
                               if ux_limit else "x displacement: 0 µm (constant)")
                     html.Span(legend)
+                if power_limit is not None:
+                    with html.Div(v_show="field_mode === 'power'", id="power-scale"):
+                        legend = (f"Signed contribution: {-power_limit:.4g} to {power_limit:.4g} W"
+                                  if power_limit else "Signed contribution: 0 W (constant)")
+                        html.Span(legend)
+                    html.Div("Cell contribution (fixed voltage)", style="color:#a9bac9;margin-top:4px")
+                    html.Div("{{ cell_power }}", id="picked-power")
                 for tag, rgb in colors.items():
                     html.Span(str(tag), v_show="field_mode === 'material'", style=f"display:inline-block;margin:6px 5px 0 0;padding:3px 7px;color:#07131e;background:rgb{rgb};border-radius:4px")
     return server
