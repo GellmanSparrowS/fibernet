@@ -126,7 +126,7 @@ def _make_domains(curvature, *, graph=None):
         gmsh.finalize()
 
 
-def _compare_dc(solid, motion, held, pulled):
+def _compare_dc(solid, motion, held, pulled, *, fields=None):
     from fibernet.sim.tet4_dc import solve_dc_tet4
     from fibernet.sim.tet4_resistance_attribution import tet4_geometric_resistance_sensitivity
 
@@ -144,6 +144,8 @@ def _compare_dc(solid, motion, held, pulled):
         if not (np.array_equal(result.node_ids, domain.node_ids)
                 and np.array_equal(result.cell_ids, domain.cell_ids)):
             raise ValueError("Electrical results did not match the solid mesh IDs")
+        if fields is not None:
+            fields.append(result)
         current = fsum(result.electrode_current_into_solid_A[pulled])
         if current <= 0.:
             raise ValueError("Expected current entering the high-voltage grip")
@@ -159,8 +161,12 @@ def _compare_dc(solid, motion, held, pulled):
                 log_resistance_linear_prediction=sensitivity.log_derivative)
 
 
-def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=False, graph_variant=None):
-    """Compare steady flow and optionally solid DC around a 2 µm grip movement."""
+def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=False,
+                       graph_variant=None, field_archive=None):
+    """Compare flow and optional DC before and after a 2 µm movement.
+
+    If field_archive is a new ZIP path, export matched SI VTU fields as well.
+    """
     from fibernet.sim.tet4_open_stokes import solve_matched_open_pressure_stokes, solve_open_pressure_stokes
 
     if not isinstance(include_dc, bool):
@@ -168,6 +174,10 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
     if graph_variant is not None and (not isinstance(graph_variant, str)
                                       or graph_variant not in ("reference", "extra-crosslink")):
         raise ValueError("graph_variant must be reference, extra-crosslink or None")
+    if field_archive is not None:
+        from ._round_pore_fields import prepare_field_destination, write_field_archive
+
+        target, meshio = prepare_field_destination(field_archive)
     graph = _scaffold_graph(graph_variant) if graph_variant is not None else None
     # Margin below the native pore limits; the finer private audit tier is not portable.
     solid, pore, cad_volume, shared_surfaces = _make_domains(11 if refined else 8, graph=graph)
@@ -192,6 +202,8 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
     dp, mu = .0035, .001
 
     options = dict(viscosity_Pa_s=mu, pressure_drop_Pa=dp)
+    if field_archive is not None:
+        options["include_quadratic_velocity"] = True
     if reuse_initial_guess:
         results = solve_matched_open_pressure_stokes(pore, new_pore, **options)
     else:
@@ -212,10 +224,13 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
                 grip_stroke_m=stroke, grip_reaction_N=reaction, pressure_drop_Pa=dp,
                 viscosity_Pa_s=mu, before=before, after=after,
                 relative_flow_change=after["flow_m3_s"]/before["flow_m3_s"]-1.)
+    electric = [] if field_archive is not None else None
     if include_dc:
-        summary["solid_dc"] = _compare_dc(solid, mechanics, held, pulled)
+        summary["solid_dc"] = _compare_dc(solid, mechanics, held, pulled, fields=electric)
     if graph is not None:
         summary["graph"] = dict(variant=graph_variant, nodes=graph.num_nodes, edges=graph.num_edges)
+    if field_archive is not None:
+        write_field_archive(target, meshio, solid, mechanics, results, electric, summary)
     return summary
 
 
@@ -227,9 +242,10 @@ def main(argv=None):
     parser.add_argument("--dc", action="store_true", help="also compare resistance through the loaded solid")
     parser.add_argument("--graph", choices=("reference", "extra-crosslink"),
                         help="build the round solid from the reference or crosslinked StructureGraph")
+    parser.add_argument("--fields", metavar="OUTPUT.zip", help="save the paired SI VTU fields in a new ZIP")
     args = parser.parse_args(argv)
     result = compare_round_pore(refined=args.refined, reuse_initial_guess=args.reuse_initial_guess,
-                                include_dc=args.dc, graph_variant=args.graph)
+                                include_dc=args.dc, graph_variant=args.graph, field_archive=args.fields)
     print(json.dumps(result, allow_nan=False))
 
 

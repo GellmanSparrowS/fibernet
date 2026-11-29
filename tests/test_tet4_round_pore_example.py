@@ -65,3 +65,83 @@ def test_round_pore_native_standard_remesh_and_solve(capsys):
         assert case["terminal_current_relative_error"] < 1e-8
         assert case["terminal_power_relative_error"] < 1e-8
         assert math.isclose(case["resistance_ohm"] * case["current_A"], .001, rel_tol=1e-10)
+
+
+def test_round_field_archive_path_preflight(tmp_path, monkeypatch):
+    monkeypatch.setattr(example, "_make_domains", lambda *a, **k: pytest.fail("invalid output meshed"))
+    with pytest.raises(ValueError, match=r"\.zip"):
+        example.compare_round_pore(field_archive=tmp_path / "wrong.vtu")
+    existing = tmp_path / "existing.zip"
+    existing.write_bytes(b"already here")
+    with pytest.raises(FileExistsError):
+        example.compare_round_pore(field_archive=existing)
+    assert existing.read_bytes() == b"already here"
+
+
+def test_round_field_archive_native(tmp_path, capsys):
+    import hashlib
+    from zipfile import ZipFile
+
+    import numpy as np
+
+    for name in ("gmsh", "ngsolve", "pyamg", "meshio"):
+        try:
+            import_module(name)
+        except (OSError, ImportError):
+            pytest.skip(f"optional provider {name} required")
+    meshio = import_module("meshio")
+    target = tmp_path / "matched.zip"
+    example.main(["--graph", "extra-crosslink", "--dc", "--reuse-initial-guess", "--fields", str(target)])
+    summary = json.loads(capsys.readouterr().out)
+    with ZipFile(target) as archive:
+        manifest = json.loads(archive.read("manifest.json"))
+        assert (manifest["schema_version"], manifest["coordinate_unit"]) == (1, "m")
+        assert manifest["summary"] == summary
+        assert set(archive.namelist()) == {"manifest.json", *manifest["files"]}
+        assert set(manifest["files"]) == {f"{state}-{domain}.vtu"
+                                        for state in ("reference", "deformed")
+                                        for domain in ("solid", "pore")}
+        for name, meta in manifest["files"].items():
+            data = archive.read(name)
+            assert meta == dict(bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
+            (tmp_path / name).write_bytes(data)
+    for domain in ("solid", "pore"):
+        a, b = [meshio.read(tmp_path / f"{state}-{domain}.vtu")
+                for state in ("reference", "deformed")]
+        np.testing.assert_array_equal(a.cells[0].data, b.cells[0].data)
+        assert not np.array_equal(a.points, b.points)
+        if domain == "solid":
+            np.testing.assert_array_equal(a.point_data["node_id"], b.point_data["node_id"])
+            np.testing.assert_array_equal(a.cell_data["cell_id"][0], b.cell_data["cell_id"][0])
+            assert not np.any(a.point_data["displacement_m"])
+            np.testing.assert_allclose(a.points + b.point_data["displacement_m"],
+                                       b.points, rtol=0, atol=1e-18)
+            for mesh, state in ((a, "before"), (b, "after")):
+                assert mesh.cells[0].type == "tetra"
+                assert mesh.cell_data["current_density_A_per_m2"][0].shape == (summary["solid_tetrahedra"], 3)
+                assert math.isclose(mesh.cell_data["joule_power_W"][0].sum(),
+                                    summary["solid_dc"][state]["joule_power_W"], rel_tol=1e-10)
+        else:
+            for mesh in (a, b):
+                assert mesh.cells[0].type == "tetra10"
+                assert mesh.point_data["velocity_m_s"].shape == mesh.points.shape
+                assert np.any(mesh.point_data["velocity_m_s"])
+            np.testing.assert_array_equal(a.point_data["source_node_ids"], b.point_data["source_node_ids"])
+            np.testing.assert_array_equal(a.cell_data["source_cell_id"][0], b.cell_data["source_cell_id"][0])
+
+
+def test_round_field_archive_failed_write_leaves_no_file(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from fibernet.examples._round_pore_fields import write_field_archive
+    from fibernet.sim import tet4_open_stokes
+
+    def stop(path, field):
+        path.write_bytes(b"incomplete output")
+        raise OSError("injected write failure")
+
+    monkeypatch.setattr(tet4_open_stokes, "write_open_stokes_velocity_vtu", stop)
+    with pytest.raises(OSError, match="injected write failure"):
+        write_field_archive(tmp_path / "lost.zip", None, None, None,
+                            [SimpleNamespace(quadratic_velocity=None)], None, {})
+    assert not list(tmp_path.iterdir())

@@ -7346,7 +7346,7 @@
    "compare_round_pore",
    "main"
   ],
-  "sha256": "cd30f9297abcd43f33926bae144fefa50929cdb79be78691c24f9e8d6d09eccd"
+  "sha256": "9822daf31069b46f694acb6952d060222a625ecf0b45ad10c84c2eaf922fe0b5"
  },
  "tests/test_tet4_round_pore_example.py": {
   "purpose": "Test native conforming round pore flow and optional DC on the same loaded solid.",
@@ -7355,9 +7355,12 @@
    "test_round_pore_help_does_not_compute",
    "test_graph_topology_and_undeclared_crossings",
    "test_graph_choice_is_validated_before_meshing",
-   "test_round_pore_native_standard_remesh_and_solve"
+   "test_round_pore_native_standard_remesh_and_solve",
+   "test_round_field_archive_path_preflight",
+   "test_round_field_archive_native",
+   "test_round_field_archive_failed_write_leaves_no_file"
   ],
-  "sha256": "0d310a4bf609dc1c758ffa8ca49c810bd8a7bd496e06e118d99feebbf1507763"
+  "sha256": "c319a0a98e3921eeb4765ecc3ee6cb8abac1fb1b2ef879507b9cde45cdc6df89"
  },
  "tests/test_open_stokes_matched.py": {
   "purpose": "Verify warm Stokes initialization and bounded cold fallback against real providers.",
@@ -7366,5 +7369,14 @@
    "test_open_pressure_matched_solve_is_checked_and_falls_back"
   ],
   "sha256": "6b9a0427977f1b5c3c28b2889c3ec7d2f4fe310c6229bfc9be0f817941f4107f"
+ },
+ "fibernet/examples/_round_pore_fields.py": {
+  "purpose": "Visualization ZIP for the matched round-pore example; not a restart format.",
+  "status": "active",
+  "symbols": [
+   "prepare_field_destination",
+   "write_field_archive"
+  ],
+  "sha256": "5d4425b909b3b9cb0cceef4d86f538abe816fd7e93774fcb7c3d328bad179579"
  }
 }

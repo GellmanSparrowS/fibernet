@@ -5,6 +5,7 @@ on:
       - ".github/workflows/gmsh-round-multipath.yml"
       - "fibernet/examples/tet4_round_multipath.py"
       - "fibernet/examples/tet4_round_pore.py"
+      - "fibernet/examples/_round_pore_fields.py"
       - "tests/test_tet4_round_pore_example.py"
       - "fibernet/examples/tet4_tagged_grip_iterative.py"
       - "fibernet/sim/tet4_open_stokes.py"
@@ -59,6 +60,7 @@ jobs:
         run: |
           import json, os, platform, shutil, subprocess, sys, tempfile
           from pathlib import Path
+          from zipfile import ZipFile
           assert platform.machine().lower() == os.environ["FIBERNET_EXPECTED_ARCH"]
           wheel, = Path("dist").glob("fibernet-*.whl")
           subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:",
@@ -105,12 +107,21 @@ jobs:
                   assert warm[case]["pressure_work_relative_error"] < 1e-8
                   assert dc[case]["terminal_current_relative_error"] < 1e-8
                   assert dc[case]["terminal_power_relative_error"] < 1e-8
-              def graph_case(variant):
+              def graph_case(variant, *extra):
                   return json.loads(subprocess.check_output(
                       [sys.executable, "-I", "-m", "fibernet.examples.tet4_round_pore",
-                       "--reuse-initial-guess", "--dc", "--graph", variant], cwd=work, text=True))
+                       "--reuse-initial-guess", "--dc", "--graph", variant, *extra], cwd=work, text=True))
               a = graph_case("reference")
-              b = graph_case("extra-crosslink")
+              archive = Path(work) / "round-fields.zip"
+              b = graph_case("extra-crosslink", "--fields", str(archive))
+              with ZipFile(archive) as saved:
+                  assert saved.testzip() is None
+                  manifest = json.loads(saved.read("manifest.json"))
+                  assert manifest["summary"] == b and manifest["coordinate_unit"] == "m"
+                  assert set(manifest["files"]) == {
+                      f"{state}-{domain}.vtu" for state in ("reference", "deformed")
+                      for domain in ("solid", "pore")
+                  }
               assert a["graph"] == dict(variant="reference", nodes=16, edges=18)
               assert b["graph"] == dict(variant="extra-crosslink", nodes=18, edges=21)
               assert a["shared_cad_surfaces"] == 14 and b["shared_cad_surfaces"] == 15

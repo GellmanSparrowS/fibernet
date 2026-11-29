@@ -89,6 +89,13 @@ The solver still assembles and checks both cases. It solves the loaded
 case independently when the mesh numbering or topology does not match,
 or when the starting guess does not give an acceptable result.
 
+Add `--fields result.zip` to save the unloaded and loaded meshes with
+solid displacement and quadratic pore velocity. With `--dc`, the solid files
+also contain voltage, current density and integrated Joule watts per cell.
+Unpack the ZIP and open the four SI VTU files in your viewer. The ZIP contains
+a manifest with field checksums and the same summary printed by the command.
+This option needs Meshio and a new path on a filesystem with hard links.
+
 ## Worked example: when a narrower passage increases flow elsewhere
 
 The [three-dimensional feeder example](../examples/feeder_repartition_stokes.py)
