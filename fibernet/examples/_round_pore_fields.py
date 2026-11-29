@@ -27,7 +27,7 @@ def prepare_field_destination(path):
     return target, meshio
 
 
-def write_field_archive(target, meshio, solid, motion, flows, electric, summary):
+def write_field_archive(target, meshio, solid, motion, flows, electric, summary, *, geometry_power=None):
     from fibernet.io.tet4_results import _publish_tet4_result
     from fibernet.sim.tet4_open_stokes import write_open_stokes_velocity_vtu
 
@@ -47,6 +47,8 @@ def write_field_archive(target, meshio, solid, motion, flows, electric, summary)
                 point_fields["voltage_V"] = dc.voltage_V
                 cell_fields["current_density_A_per_m2"] = [dc.current_density_A_per_m2]
                 cell_fields["joule_power_W"] = [dc.joule_power_W_by_cell]
+            if i and geometry_power is not None:
+                cell_fields["geometry_power_change_W"] = [geometry_power]
             mesh = meshio.Mesh((solid.points + 1000. * displacement) * .001, [("tetra", solid.tetrahedra)],
                                 point_data=point_fields, cell_data=cell_fields)
             solid_path = root / f"{label}-solid.vtu"

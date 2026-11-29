@@ -113,11 +113,12 @@ jobs:
                        "--reuse-initial-guess", "--dc", "--graph", variant, *extra], cwd=work, text=True))
               a = graph_case("reference")
               archive = Path(work) / "round-fields.zip"
-              b = graph_case("extra-crosslink", "--fields", str(archive))
+              b = graph_case("extra-crosslink", "--attribute-dc", "--fields", str(archive))
               with ZipFile(archive) as saved:
                   assert saved.testzip() is None
                   manifest = json.loads(saved.read("manifest.json"))
                   assert manifest["summary"] == b and manifest["coordinate_unit"] == "m"
+                  assert b["solid_dc"]["finite_geometry_power"]["closure_relative_to_state_power"] < 1e-9
                   assert set(manifest["files"]) == {
                       f"{state}-{domain}.vtu" for state in ("reference", "deformed")
                       for domain in ("solid", "pore")

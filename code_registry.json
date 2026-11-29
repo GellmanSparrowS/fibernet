@@ -7257,16 +7257,17 @@
    "Tet4ResistanceAttribution",
    "_log_ratio",
    "_orientations",
-   "compare_tet4_resistance",
    "_aligned_displacements_m",
+   "compare_tet4_resistance",
    "_power_weighted_strain",
    "Tet4GeometricResistanceSensitivity",
    "tet4_geometric_resistance_sensitivity",
    "Tet4ResistanceSensitivity",
    "tet4_resistance_sensitivity",
-   "_resistance_sensitivity"
+   "_resistance_sensitivity",
+   "_finite_geometry_power_distribution"
   ],
-  "sha256": "ac14e298c601723592295c6be946303f7e0e42f4fffc043bd789bc52a2f7979d"
+  "sha256": "217db8cbb8f28d09576b4333db2c94085a80b1e91220d4a31078acbffb9e4b77"
  },
  "tests/test_tet4_resistance_attribution.py": {
   "purpose": "Independent finite-scale reference for the DC attribution.",
@@ -7286,9 +7287,10 @@
    "test_geometric_sensitivity_keeps_normal_tiny_directions_at_low_power",
    "test_combined_sensitivity_matches_series_bar_and_uses_one_reference",
    "test_combined_sensitivity_rejects_invalid_material_rates_before_dc",
-   "test_combined_sensitivity_passive_material_does_not_change_terminal_resistance"
+   "test_combined_sensitivity_passive_material_does_not_change_terminal_resistance",
+   "test_finite_cell_geometry_power_matches_affine_bar"
   ],
-  "sha256": "9d54490e41b9f95aa87a5a52ddace1c0052a84281037bcebfe46a0d18886cc68"
+  "sha256": "66bb852d9b624584117c29d7badb3e02662e9cc3415f96e5e100b910ee2d777e"
  },
  "tests/test_tet4_mechanoelectric_looped_network.py": {
   "purpose": "test_tet4_mechanoelectric_looped_network",
@@ -7348,7 +7350,7 @@
    "compare_round_pore",
    "main"
   ],
-  "sha256": "d600d15ece43b1e4cd9f0b0d3491aea8d14150f5fe7dae8bf5467bda2fa8e644"
+  "sha256": "e327be912843d6f99728c94166f3af5cb5a47307a0cdcf3c9ef0eb462ec882c1"
  },
  "tests/test_tet4_round_pore_example.py": {
   "purpose": "Test native conforming round pore flow and optional DC on the same loaded solid.",
@@ -7365,9 +7367,10 @@
    "test_material_profile_uses_same_native_mesh_and_dc",
    "test_grip_force_input_validation",
    "test_grip_force_outside_small_motion",
-   "test_grip_equal_force_native_profiles"
+   "test_grip_equal_force_native_profiles",
+   "test_attribution_requires_dc_without_meshing"
   ],
-  "sha256": "b7cad34aa7b3ce51a7f33c0e1bbf49c7386f4fbf7e91c2bf5606b89bbb4220a0"
+  "sha256": "1e01f7d52954c1e8806c4c971e13de8259af922dcea65a348e6eaa727a054a82"
  },
  "tests/test_open_stokes_matched.py": {
   "purpose": "Verify warm Stokes initialization and bounded cold fallback against real providers.",
@@ -7384,6 +7387,6 @@
    "prepare_field_destination",
    "write_field_archive"
   ],
-  "sha256": "5d4425b909b3b9cb0cceef4d86f538abe816fd7e93774fcb7c3d328bad179579"
+  "sha256": "1654984377b104b6e8a5b61e32868b45daa88d45872df44572dff96384bfb3cf"
  }
 }

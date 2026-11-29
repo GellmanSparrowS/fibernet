@@ -58,6 +58,7 @@ def test_round_pore_native_standard_remesh_and_solve(capsys):
         assert q["cap_mass_relative_error"] < 1e-7
         assert q["pressure_work_relative_error"] < 1e-7
     dc = r["solid_dc"]
+    assert "finite_geometry_power" not in dc
     assert dc["voltage_drop_V"] == .001 and dc["conductivity_S_per_m"] == 1000.
     assert .0008 < dc["relative_resistance_change"] < .0013
     assert math.isclose(dc["log_resistance_change"], dc["log_resistance_linear_prediction"], rel_tol=.005)
@@ -91,7 +92,8 @@ def test_round_field_archive_native(tmp_path, capsys):
             pytest.skip(f"optional provider {name} required")
     meshio = import_module("meshio")
     target = tmp_path / "matched.zip"
-    example.main(["--graph", "extra-crosslink", "--dc", "--reuse-initial-guess", "--fields", str(target)])
+    example.main(["--graph", "extra-crosslink", "--dc", "--attribute-dc",
+                  "--reuse-initial-guess", "--fields", str(target)])
     summary = json.loads(capsys.readouterr().out)
     with ZipFile(target) as archive:
         manifest = json.loads(archive.read("manifest.json"))
@@ -116,6 +118,14 @@ def test_round_field_archive_native(tmp_path, capsys):
             assert not np.any(a.point_data["displacement_m"])
             np.testing.assert_allclose(a.points + b.point_data["displacement_m"],
                                        b.points, rtol=0, atol=1e-18)
+            assert "geometry_power_change_W" not in a.cell_data
+            attribution = summary["solid_dc"]["finite_geometry_power"]
+            watts = b.cell_data["geometry_power_change_W"][0]
+            assert watts.shape == (summary["solid_tetrahedra"],)
+            assert attribution["closure_relative_to_state_power"] < 1e-9
+            assert math.isclose(watts.sum(), attribution["change_W"], rel_tol=1e-7)
+            assert math.isclose(sum(q["change_W"] for q in attribution["by_material_W"]),
+                                attribution["cell_sum_W"], rel_tol=1e-10)
             for mesh, state in ((a, "before"), (b, "after")):
                 assert mesh.cells[0].type == "tetra"
                 assert mesh.cell_data["current_density_A_per_m2"][0].shape == (summary["solid_tetrahedra"], 3)
@@ -236,3 +246,13 @@ def test_grip_equal_force_native_profiles(capsys):
             assert q["solid_dc"][state]["terminal_power_relative_error"] < 1e-8
     assert 1.46 < b["grip_stroke_m"] / a["grip_stroke_m"] < 1.54
     assert 1.46 < b["solid_dc"]["relative_resistance_change"] / a["solid_dc"]["relative_resistance_change"] < 1.54
+
+
+def test_attribution_requires_dc_without_meshing(monkeypatch, capsys):
+    monkeypatch.setattr(example, "_make_domains", lambda *a, **k: pytest.fail("invalid request meshed"))
+    with pytest.raises(ValueError, match="requires include_dc"):
+        example.compare_round_pore(attribute_dc=True)
+    with pytest.raises(SystemExit) as exc:
+        example.main(["--attribute-dc"])
+    assert exc.value.code == 2
+    assert "--attribute-dc requires --dc" in capsys.readouterr().err

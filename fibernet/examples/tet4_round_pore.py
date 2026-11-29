@@ -240,15 +240,17 @@ def _solve_grip(solid, held, pulled, target_force_N):
 
 
 def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=False,
-                       graph_variant=None, field_archive=None, material_profile=None, grip_force_N=None):
+                       graph_variant=None, field_archive=None, material_profile=None, grip_force_N=None, attribute_dc=False):
     """Compare flow and optional DC before and after grip loading.
 
     If field_archive is a new ZIP path, export matched SI VTU fields as well.
     """
     from fibernet.sim.tet4_open_stokes import solve_matched_open_pressure_stokes, solve_open_pressure_stokes
 
-    if not isinstance(include_dc, bool):
-        raise TypeError("include_dc must be a boolean")
+    if not isinstance(include_dc, bool) or not isinstance(attribute_dc, bool):
+        raise TypeError("include_dc and attribute_dc must be booleans")
+    if attribute_dc and not include_dc:
+        raise ValueError("attribute_dc requires include_dc")
     if graph_variant is not None and (not isinstance(graph_variant, str)
                                       or graph_variant not in ("reference", "extra-crosslink")):
         raise ValueError("graph_variant must be reference, extra-crosslink or None")
@@ -302,9 +304,32 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
                 relative_flow_change=after["flow_m3_s"]/before["flow_m3_s"]-1.)
     if grip_force_N is not None:
         summary["target_grip_force_N"] = grip_force_N
-    electric = [] if field_archive is not None else None
+    electric = [] if field_archive is not None or attribute_dc else None
+    geometry_power = None
     if include_dc:
         summary["solid_dc"] = _compare_dc(solid, mechanics, held, pulled, fields=electric)
+    if attribute_dc:
+        from fibernet.sim.tet4_resistance_attribution import _finite_geometry_power_distribution
+
+        conductivity = summary["solid_dc"]["conductivity_S_per_m"]
+        changed_m = (solid.points + 1000. * mechanics.displacement_m) * .001
+        geometry_power = _finite_geometry_power_distribution(
+            solid.points * .001, changed_m, solid.tetrahedra, *electric, conductivity,
+        )
+        p0, p1 = (summary["solid_dc"][s]["joule_power_W"] for s in ("before", "after"))
+        total = fsum(geometry_power)
+        expected = p1 - p0
+        error = abs(total - expected)
+        # Scale the error by the base power, not just a potentially zero change.
+        relative = error / max(p0, p1)
+        if relative > 1e-9:
+            raise ValueError("Cell geometry attribution does not close the terminal power change")
+        summary["solid_dc"]["finite_geometry_power"] = dict(
+            change_W=expected, cell_sum_W=total, closure_relative_to_state_power=relative,
+            by_material_W=[dict(material_id=int(tag),
+                               change_W=fsum(geometry_power[solid.material_ids == tag]))
+                           for tag in sorted(solid.materials)],
+        )
     if graph is not None:
         summary["graph"] = dict(variant=graph_variant, nodes=graph.num_nodes, edges=graph.num_edges)
     if material_profile is not None:
@@ -314,7 +339,8 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
                                                   tetrahedra=int(np.count_nonzero(solid.material_ids == tag)))
                                              for tag, item in solid.materials.items()])
     if field_archive is not None:
-        write_field_archive(target, meshio, solid, mechanics, results, electric, summary)
+        write_field_archive(target, meshio, solid, mechanics, results, electric, summary,
+                            geometry_power=geometry_power)
     return summary
 
 
@@ -331,10 +357,15 @@ def main(argv=None):
                         help="use a two-region solid with the selected elastic contrast")
     parser.add_argument("--grip-force-n", type=float, metavar="N",
                         help="set the total tensile reaction on the translating grip")
+    parser.add_argument("--attribute-dc", action="store_true",
+                        help="attribute the finite terminal power change to solid mesh cells (requires --dc)")
     args = parser.parse_args(argv)
+    if args.attribute_dc and not args.dc:
+        parser.error("--attribute-dc requires --dc")
     result = compare_round_pore(refined=args.refined, reuse_initial_guess=args.reuse_initial_guess,
                                 include_dc=args.dc, graph_variant=args.graph, field_archive=args.fields,
-                                material_profile=args.materials, grip_force_N=args.grip_force_n)
+                                material_profile=args.materials, grip_force_N=args.grip_force_n,
+                                attribute_dc=args.attribute_dc)
     print(json.dumps(result, allow_nan=False))
 
 

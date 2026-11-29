@@ -368,3 +368,23 @@ def test_combined_sensitivity_passive_material_does_not_change_terminal_resistan
     d = dict(result.material_log_derivatives)
     assert d[7] == pytest.approx(-.2)
     assert d[8] == 0. and result.geometry.log_derivative == 0.
+
+
+def test_finite_cell_geometry_power_matches_affine_bar():
+    from fibernet.sim.tet4_dc import solve_dc_tet4
+    from fibernet.sim.tet4_resistance_attribution import _finite_geometry_power_distribution
+
+    mesh, electrodes = _bar()
+    moved = replace(mesh, points=mesh.points * [1.1, .98, .98])
+    options = dict(conductivity_S_per_m_by_material={7: 2.}, electrode_voltage_V_by_id=electrodes)
+    u = solve_dc_tet4(mesh, **options)
+    v = solve_dc_tet4(moved, **options)
+    q = _finite_geometry_power_distribution(mesh.points, moved.points, mesh.tetrahedra, u, v, 2.)
+    total = u.total_joule_power_W * (.98**2 / 1.1 - 1.)
+    np.testing.assert_allclose(q, np.full(len(mesh.tetrahedra), total/len(mesh.tetrahedra)), rtol=2e-13)
+    np.testing.assert_array_equal(_finite_geometry_power_distribution(mesh.points, mesh.points, mesh.tetrahedra, u, u, 2.), 0.)
+    different = replace(v, voltage_V=v.voltage_V+1.)
+    with pytest.raises(ValueError, match="unchanged electrodes"):
+        _finite_geometry_power_distribution(mesh.points, moved.points, mesh.tetrahedra, u, different, 2.)
+    with pytest.raises(ValueError, match="reversed cell"):
+        _finite_geometry_power_distribution(mesh.points, -moved.points, mesh.tetrahedra, u, v, 2.)

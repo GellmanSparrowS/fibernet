@@ -333,3 +333,36 @@ def _resistance_sensitivity(bundle, displacement_direction_m, node_ids, conducti
     if not isfinite(total):
         raise ValueError("combined derivative outside the finite range")
     return geom, tuple(terms)
+
+def _finite_geometry_power_distribution(points0_m, points1_m, cells, before, after, conductivity):
+    """Cellwise v1ᵀ(K1−K0)v0 for two states of one verified, matched DC solve."""
+    if not np.array_equal(before.electrode_mask, after.electrode_mask) or not np.array_equal(
+        before.voltage_V[before.electrode_mask], after.voltage_V[after.electrode_mask]
+    ):
+        raise ValueError("Finite power attribution requires unchanged electrodes")
+    emit = np.empty(len(cells), dtype=float)
+    u0, u1 = before.centered_voltage_V, after.centered_voltage_V
+    for start in range(0, len(cells), 4096):
+        span = slice(start, start + 4096)
+        c = cells[span]
+        volt = np.stack((u0[c], u1[c]), axis=2)
+        differences = volt[:, 1:] - volt[:, :1]
+        q = []
+        signs = []
+        for points in (points0_m, points1_m):
+            xyz = points[c]
+            edge = xyz[:, 1:] - xyz[:, :1]
+            signed_volume = np.linalg.det(edge) / 6.
+            sign = np.sign(signed_volume)
+            signs.append(sign)
+            if np.any(sign == 0.):
+                raise ValueError("Finite power attribution found a collapsed cell")
+            field = np.linalg.solve(edge, differences)
+            q.append(conductivity * abs(signed_volume) *
+                     np.einsum("ij,ij->i", field[:, :, 0], field[:, :, 1]))
+        if not np.array_equal(*signs):
+            raise ValueError("Finite power attribution found a reversed cell")
+        emit[span] = q[1] - q[0]
+    if not np.isfinite(emit).all():
+        raise ValueError("Finite power attribution is outside the numeric range")
+    return emit
