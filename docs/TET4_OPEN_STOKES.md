@@ -24,6 +24,25 @@ size; the direct option admits at most 8,000 cells. These caps do not
 guarantee a peak-memory limit. This does not change
 existing periodic-flow or core dependency behavior.
 
+## Recompute flow after solid loading
+
+For a conforming solid and pore mesh, transfer the solid displacement to a
+new pore geometry before solving the open-pressure flow:
+
+```python
+from fibernet.sim.tet4_open_stokes import solve_open_pressure_stokes
+from fibernet.sim.tet4_pore_interface import prepare_conforming_pore_wall
+
+wall = prepare_conforming_pore_wall(solid_bundle, pore_bundle, solver="cg")
+loaded = wall.deform(mechanics.displacement_m, node_ids=mechanics.node_ids)
+flow = solve_open_pressure_stokes(loaded, viscosity_Pa_s=1e-3, pressure_drop_Pa=0.8)
+```
+
+CG uses a sparse, bounded harmonic transfer for up to 8,000 pore vertices
+and 22,000 pore tetrahedra. The fixed outer box does not move. Keep the
+same pressure drop to compare unloaded and loaded geometries. This is
+one-way coupling: the fluid does not load the solid.
+
 ## Worked example: when a narrower passage increases flow elsewhere
 
 The [three-dimensional feeder example](../examples/feeder_repartition_stokes.py)
