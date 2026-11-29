@@ -5,14 +5,16 @@ Run after installing FiberNet with the solid-iterative extra:
 python -m fibernet.examples.tet4_iterative_mechanoelectric_sweep [--refinement {3,4,5}] [--initial-slope]
 """
 from dataclasses import replace
-from math import fsum, isclose
+from math import fsum, isclose, log
 import argparse
 import json
 import numpy as np
 
 from fibernet.sim.tet4 import solve_static_tet4
 from fibernet.sim.tet4_dc import solve_dc_tet4
-from fibernet.sim.tet4_resistance_attribution import _power_weighted_strain
+from fibernet.sim.tet4_resistance_attribution import (
+    _power_weighted_strain, tet4_geometric_resistance_sensitivity,
+)
 from .tet4_mechanoelectric_looped_network import _bundle, _fixture, _lattice
 
 
@@ -87,15 +89,88 @@ def run_initial_slope(*, refinement=3):
                 relative_resistance_slope_per_um=(along + cross) / scale)
 
 
+def run_electrode_axes(*, refinement=3):
+    """Compare axial and transverse two-terminal resistance under the same x load."""
+    mesh, _, _, _, mechanical, reaction_N = _reference_mechanics(refinement)
+    if not np.array_equal(mesh.node_ids, mechanical.node_ids):
+        raise ValueError("Mechanical displacement rows must match mesh IDs")
+    motion_m_per_N = mechanical.displacement_m / reaction_N
+    force_N, span_V = .5, 1.
+    rest = mesh.points[mesh.tetrahedra]
+    det0 = np.linalg.det(rest[:, 1:] - rest[:, :1])
+    geometries = []
+    for applied_N in (-force_N, force_N):
+        points_mm = mesh.points + (1000. * applied_N) * motion_m_per_N
+        cells = points_mm[mesh.tetrahedra]
+        det = np.linalg.det(cells[:, 1:] - cells[:, :1])
+        if not np.all(np.isfinite(det) & (det * det0 > 0.)):
+            raise ValueError("Load would invert or collapse a solid cell")
+        geometries.append(replace(mesh, points=points_mm))
+
+    conductivity = dict.fromkeys(mesh.materials, 1.)
+    directions = {}
+    for axis, name in enumerate("xyz"):
+        coord = mesh.points[:, axis]
+        low, high = coord == coord.min(), coord == coord.max()
+        voltages = {**dict.fromkeys(map(int, mesh.node_ids[low]), 0.),
+                    **dict.fromkeys(map(int, mesh.node_ids[high]), span_V)}
+        settings = dict(conductivity_S_per_m_by_material=conductivity,
+                        electrode_voltage_V_by_id=voltages, solver="cg")
+        tangent = tet4_geometric_resistance_sensitivity(
+            mesh, motion_m_per_N, node_ids=mechanical.node_ids, **settings,
+        )
+        resistance = []
+        max_balance_error = 0.
+        for shape in geometries:
+            field = solve_dc_tet4(shape, **settings)
+            if not np.array_equal(field.node_ids, mesh.node_ids):
+                raise ValueError("Electrical current rows must match mesh IDs")
+            curr = field.electrode_current_into_solid_A
+            into_high, into_low = fsum(curr[high]), fsum(curr[low])
+            power = fsum(field.joule_power_W_by_cell)
+            if not (into_high > 0. > into_low and power > 0.):
+                raise ValueError("Current must flow from the high-voltage electrode")
+            current_error = abs(into_high + into_low) / into_high
+            work_W = into_high * span_V
+            power_error = abs(power - work_W) / work_W
+            balance = max(current_error, power_error)
+            if balance > 1e-7:
+                raise ValueError("Electrode currents and electrical power disagree")
+            max_balance_error = max(max_balance_error, balance)
+            resistance.append(span_V / into_high)
+        minus, plus = resistance
+        finite = (log(plus) - log(minus)) / (2. * force_N)
+        directions[name] = dict(
+            reference_resistance_ohm=tangent.reference_ohm,
+            electrode_node_counts=[int(low.sum()), int(high.sum())],
+            observed_resistance_ohm=resistance,
+            relative_resistance_change=[r / tangent.reference_ohm - 1. for r in resistance],
+            initial_log_resistance_derivative_per_N=tangent.log_derivative,
+            central_log_resistance_slope_per_N=finite,
+            current_aligned_term_per_N=tangent.current_aligned_log_derivative,
+            transverse_term_per_N=tangent.transverse_log_derivative,
+            max_current_or_power_relative_error=max_balance_error,
+        )
+    return dict(nodes=len(mesh.points), tetrahedra=len(mesh.tetrahedra),
+                mechanical_load_axis="x", signed_grip_reaction_N=[-force_N, force_N],
+                conductivity_S_per_m=1., electrode_voltage_span_V=span_V,
+                scope="fixed-conductivity two-terminal resistance, fixed reference electrode IDs",
+                electrodes_by_axis=directions)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--initial-slope", action="store_true",
-                        help="compute only d(R/R0)/d(stroke) at zero stroke")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--initial-slope", action="store_true",
+                       help="compute only d(R/R0)/d(stroke) at zero stroke")
+    modes.add_argument("--electrode-axes", action="store_true",
+                       help="compare x, y and z electrodes at the same signed x-grip force")
     parser.add_argument("--refinement", type=int, choices=(3, 4, 5), default=3,
                         help="subdivisions per voxel axis: 28,512 (default), "
                              "67,584, or 132,000 tetrahedra")
     args = parser.parse_args(argv)
-    solve = run_initial_slope if args.initial_slope else run
+    solve = (run_electrode_axes if args.electrode_axes else
+             run_initial_slope if args.initial_slope else run)
     result = solve(refinement=args.refinement)
     print(json.dumps(result, indent=2))
 

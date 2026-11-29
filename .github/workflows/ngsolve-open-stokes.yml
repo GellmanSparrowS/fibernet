@@ -4,6 +4,8 @@ on:
     paths:
       - ".github/workflows/ngsolve-open-stokes.yml"
       - "fibernet/sim/tet4_open_stokes.py"
+      - "fibernet/examples/tet4_solid_to_pore_flow.py"
+      - "tests/test_tet4_open_pressure_example.py"
       - "scripts/smoke_tet4_open_stokes.py"
       - "scripts/smoke_tet4_open_stokes_quadratic.py"
       - "pyproject.toml"
@@ -45,7 +47,7 @@ jobs:
       - name: Install native dependencies and run both pressure solvers
         shell: python
         run: |
-          import os, platform, shutil, subprocess, sys, tempfile
+          import json, math, os, platform, shutil, subprocess, sys, tempfile
           from pathlib import Path
           assert platform.machine().lower() == os.environ["FIBERNET_EXPECTED_ARCH"]
           wheel, = Path("dist").glob("fibernet-*.whl")
@@ -59,3 +61,15 @@ jobs:
               runner = Path(folder) / "smoke_tet4_open_stokes_quadratic.py"
               shutil.copyfile("scripts/smoke_tet4_open_stokes_quadratic.py", runner)
               subprocess.run([sys.executable, "-I", str(runner)], cwd=folder, check=True)
+              output = subprocess.check_output(
+                  [sys.executable, "-I", "-m", "fibernet.examples.tet4_solid_to_pore_flow",
+                   "--open-pressure"], cwd=folder, text=True)
+              result = json.loads(output)
+              assert result["pore_tetrahedra"] == 2268 and result["pressure_drop_Pa"] == .0035
+              first, second = result["cases"]
+              assert first["relative_flow_change"] < second["relative_flow_change"] < 0
+              assert all(math.isclose(x["grip_reaction_N"], .6, rel_tol=2e-10)
+                         for x in (first, second))
+              assert all(x["cap_mass_relative_error"] < 1e-8
+                         and x["pressure_work_relative_error"] < 1e-8
+                         for x in (result["baseline"], first, second))
