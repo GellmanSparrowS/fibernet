@@ -1,3 +1,10 @@
+## [4.50.0]
+
+- Add a fused round-fiber solid-to-pore flow example.
+- Admit finer solid meshes for CG pore wall transfer.
+- Save coupled voltage, temperature, and cell Joule power as VTU.
+- See the [4.50.0 release notes](docs/RELEASE_4_50_0.md).
+
 ## [4.49.0]
 
 - Add sparse Tet4 conduction and DC-to-Joule heating.
