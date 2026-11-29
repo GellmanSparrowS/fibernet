@@ -5,10 +5,12 @@ from __future__ import annotations
 from copy import deepcopy
 from dataclasses import replace
 from itertools import combinations
+from inspect import signature
 
 import numpy as np
 from scipy.sparse import coo_matrix, diags
-from scipy.sparse.linalg import splu
+from scipy.sparse.csgraph import connected_components
+from scipy.sparse.linalg import cg, splu
 
 from ..io.tet4_meshio import Tet4Bundle, _integers, _points
 from . import tet4
@@ -35,6 +37,42 @@ def _mesh(bundle):
     return tet4._validate(bundle.points, bundle.tetrahedra, bundle.node_ids,
                           bundle.cell_ids, bundle.material_ids, bundle.materials,
                           bundle.length_unit)
+
+
+class _IterativeHarmonicSolver:
+    """Jacobi-preconditioned harmonic extension with a fixed iteration cap."""
+
+    def __init__(self, matrix):
+        self._matrix = matrix
+        diagonal = matrix.diagonal()
+        if not np.isfinite(diagonal).all() or np.any(diagonal <= 0):
+            raise ValueError('harmonic pore system must have a finite positive diagonal')
+        with np.errstate(over='ignore'):
+            inverse = 1. / diagonal
+        if not np.isfinite(inverse).all() or np.any(inverse <= 0):
+            raise ValueError('harmonic pore inverse diagonal must be finite and positive')
+        self._preconditioner = diags(inverse, format='csr')
+
+    def solve(self, rhs):
+        result = np.zeros_like(rhs)
+        accuracy = {'rtol': 2e-12} if 'rtol' in signature(cg).parameters else {'tol': 2e-12}
+        for axis, column in enumerate(rhs.T):
+            size = float(np.max(np.abs(column)))
+            if size == 0.:
+                continue
+            scaled = column / size
+            solved, status = cg(self._matrix, scaled, M=self._preconditioner,
+                                atol=0., maxiter=600, **accuracy)
+            residual = self._matrix @ solved - scaled
+            if (status != 0 or not np.isfinite(solved).all()
+                    or not np.isfinite(residual).all()
+                    or np.linalg.norm(residual) > 1e-10 * np.linalg.norm(scaled)):
+                raise ValueError('iterative harmonic pore interior motion did not close')
+            with np.errstate(over='ignore', invalid='ignore'):
+                result[:, axis] = solved * size
+            if not np.isfinite(result[:, axis]).all():
+                raise ValueError('iterative harmonic pore interior motion is not finite')
+        return result
 
 
 class PoreWallMotion:
@@ -90,7 +128,7 @@ class PoreWallMotion:
     def deform(self, displacement_m, *, node_ids):
         """Return a detached pore mesh after applying one displacement field.
 
-        The prepared correspondence and sparse factorization are reused.
+        The prepared correspondence and sparse solver state are reused.
         This transfers wall motion to a fixed fluid geometry, not fluid
         tractions or a moving-mesh fluid time integration.
         """
@@ -107,7 +145,7 @@ class PoreWallMotion:
         return moved
 
 
-def prepare_conforming_pore_wall(solid, pore):
+def prepare_conforming_pore_wall(solid, pore, *, solver="direct"):
     """Prepare one conforming solid/pore pair for repeated wall movements.
 
     Both Tet4 bundles must use the same length unit. The enclosed solid and
@@ -116,16 +154,31 @@ def prepare_conforming_pore_wall(solid, pore):
     Distinct solid/pore node IDs are supported. Nonconforming boundaries and
     solids meeting the outer box are outside this transfer model. Matching
     boundary faces is not a certificate against overlapping cells.
+
+    The default direct solve retains the original small-mesh limits.
+    Select solver="cg" to use bounded Jacobi-preconditioned conjugate
+    gradient for harmonic transfer on up to 8,000 pore vertices and
+    22,000 pore tetrahedra. This is a separate wall-transfer bound;
+    the downstream flow solver applies its own admission checks.
     """
     if not isinstance(solid, Tet4Bundle) or not isinstance(pore, Tet4Bundle):
         raise TypeError('solid and pore must be Tet4Bundle objects')
+    if not isinstance(solver, str) or solver not in ('direct', 'cg'):
+        raise ValueError('pore wall solver must be direct or cg')
     if solid.length_unit != pore.length_unit:
         raise ValueError('solid and pore must use the same length unit')
     if not (4 <= tet4._row_count(solid.points, 'solid points') <= 1800
             and 1 <= tet4._row_count(solid.tetrahedra, 'solid tetrahedra') <= 8000):
         raise ValueError('solid point/cell admission limit for pore wall transfer')
     s = _mesh(solid)
-    p = _validated_matched_mesh(pore, 512*_MIB)
+    if solver == 'direct':
+        p = _validated_matched_mesh(pore, 512*_MIB)
+    else:
+        nv = tet4._row_count(pore.points, 'pore points')
+        ne = tet4._row_count(pore.tetrahedra, 'pore tetrahedra')
+        if not (4 <= nv <= 8000 and 1 <= ne <= 22000):
+            raise ValueError('iterative pore wall point/cell admission limit')
+        p = _mesh(pore)
     x, cells = p.points, p.tetrahedra
     lookup = {tuple(xyz): row for row, xyz in enumerate(x)}
     if len(lookup) != len(x) or len(np.unique(s.points, axis=0)) != len(s.points):
@@ -172,9 +225,15 @@ def prepare_conforming_pore_wall(solid, pore):
                            shape=(len(x), len(x))).tocsr()
     laplace = diags(np.asarray(adjacency.sum(axis=1)).ravel()) - adjacency
     system = laplace[free][:, free].tocsr()
-    try:
-        factor = splu(system.tocsc())
-    except RuntimeError as exc:
-        raise ValueError('pore interior must be connected to the prepared boundary') from exc
+    if solver == 'cg':
+        components, labels = connected_components(adjacency, directed=False)
+        if len(np.unique(labels[fixed_rows])) != components:
+            raise ValueError('pore interior must be connected to the prepared boundary')
+        factor = _IterativeHarmonicSolver(system)
+    else:
+        try:
+            factor = splu(system.tocsc())
+        except RuntimeError as exc:
+            raise ValueError('pore interior must be connected to the prepared boundary') from exc
     coupling = laplace[free][:, pore_rows].tocsr()
     return PoreWallMotion(p, s.node_ids.astype(np.uint64), solid_rows, pore_rows, free, system, coupling, factor)

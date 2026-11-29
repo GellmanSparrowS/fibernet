@@ -7199,10 +7199,11 @@
   "symbols": [
    "_faces",
    "_mesh",
+   "_IterativeHarmonicSolver",
    "PoreWallMotion",
    "prepare_conforming_pore_wall"
   ],
-  "sha256": "e8af7b53db44e954ec43ce90b5cb203f4a715c7612b90f708064b63630367a13"
+  "sha256": "c454d22f700230d1e3a5a9972563d00210bed02b774dcc387f6ce7c41316b174"
  },
  "tests/test_tet4_pore_interface.py": {
   "purpose": "test_tet4_pore_interface",
@@ -7213,9 +7214,12 @@
    "test_prepared_wall_uses_declared_mesh_units_and_exact_node_identity",
    "test_prepared_wall_fails_on_nonconforming_or_unusable_geometry",
    "test_prepared_wall_is_independent_of_bundle_row_order_and_later_edits",
-   "test_prepared_wall_rejects_duplicate_unordered_tetrahedra"
+   "test_prepared_wall_rejects_duplicate_unordered_tetrahedra",
+   "test_iterative_wall_matches_direct_with_high_ids_and_no_sparse_lu",
+   "test_iterative_wall_checks_options_and_admission_without_solving",
+   "test_iterative_wall_fails_without_returning_geometry_on_nonconvergence"
   ],
-  "sha256": "95dcda6262fcb3efde3340bc00766b91071462e66e55a33bdaee3eebe136193b"
+  "sha256": "c4b8e673fd2938558dd8352193b2aab392e1293c47370537e9f1e6848bcc9fc5"
  },
  "fibernet/sim/tet4_resistance_attribution.py": {
   "purpose": "Compare finite changes and differentiate geometry in two-terminal DC.",

@@ -134,3 +134,40 @@ def test_prepared_wall_rejects_duplicate_unordered_tetrahedra(side):
     a, b = (duplicate(solid), pore) if side == 'solid' else (solid, duplicate(pore))
     with pytest.raises(ValueError, match='duplicate tetrahedra'):
         transfer.prepare_conforming_pore_wall(a, b)
+
+
+def test_iterative_wall_matches_direct_with_high_ids_and_no_sparse_lu(monkeypatch):
+    solid, pore = fixtures()
+    solid = replace(solid, node_ids=np.arange(len(solid.points), dtype=np.uint64)
+                    + np.uint64(2**63 + 123))
+    u = solid.points * np.array([2e-6, -1e-6, 0.])
+    direct = transfer.prepare_conforming_pore_wall(solid, pore)
+    def no_factor(*args, **kwargs):
+        pytest.fail("iterative wall preparation must not build sparse LU")
+    monkeypatch.setattr(transfer, 'splu', no_factor)
+    cg = transfer.prepare_conforming_pore_wall(solid, pore, solver="cg")
+    order = np.arange(len(u))[::-1]
+    for value in (u, -u, np.zeros_like(u)):
+        expected = direct.deform(value, node_ids=solid.node_ids)
+        actual = cg.deform(value[order], node_ids=solid.node_ids[order])
+        np.testing.assert_allclose(actual.points, expected.points, rtol=0, atol=2e-14)
+        np.testing.assert_array_equal(actual.node_ids, pore.node_ids)
+        np.testing.assert_array_equal(actual.tetrahedra, pore.tetrahedra)
+    assert np.array_equal(cg.deform(np.zeros_like(u), node_ids=solid.node_ids).points, pore.points)
+
+
+def test_iterative_wall_checks_options_and_admission_without_solving():
+    solid, pore = fixtures()
+    with pytest.raises(ValueError, match="solver must be direct or cg"):
+        transfer.prepare_conforming_pore_wall(solid, pore, solver=True)
+    with pytest.raises(ValueError, match="iterative pore wall point/cell admission limit"):
+        transfer.prepare_conforming_pore_wall(
+            solid, replace(pore, tetrahedra=np.zeros((22001, 4), dtype=int)), solver="cg")
+
+
+def test_iterative_wall_fails_without_returning_geometry_on_nonconvergence(monkeypatch):
+    solid, pore = fixtures()
+    plan = transfer.prepare_conforming_pore_wall(solid, pore, solver="cg")
+    monkeypatch.setattr(transfer, 'cg', lambda A, b, **kw: (b, kw['maxiter']))
+    with pytest.raises(ValueError, match="iterative harmonic pore interior motion did not close"):
+        plan.deform(solid.points * np.array([2e-6, 0., 0.]), node_ids=solid.node_ids)
