@@ -1,0 +1,132 @@
+# SPDX-License-Identifier: MIT
+"""Run one-way solid-to-pore flow on a fused round-fiber scaffold."""
+import argparse
+import json
+
+import numpy as np
+
+from fibernet.io.tet4_meshio import Tet4Bundle
+from fibernet.sim.tet4 import solve_static_tet4
+from fibernet.sim.tet4_pore_interface import prepare_conforming_pore_wall
+
+from .tet4_round_multipath import _fuse_round_fibers
+
+
+def _make_domains(curvature):
+    try:
+        import gmsh
+    except (ImportError, OSError) as exc:
+        raise ImportError("The round pore example requires Gmsh 4.13.1") from exc
+    if gmsh.isInitialized():
+        raise ValueError("Run the round pore example in a fresh Gmsh process")
+    gmsh.initialize(readConfigFiles=False)
+    try:
+        gmsh.option.setNumber("General.Terminal", 0)
+        gmsh.model.add("embedded-round-fibers")
+        occ = gmsh.model.occ
+        network = _fuse_round_fibers(occ)
+        box = (3, occ.addBox(-.25, 0., 0., 3.5, 1.1, 1.1))
+        _, groups = occ.fragment([box], network)
+        occ.synchronize()
+        volumes = set(gmsh.model.getEntities(3))
+        solid, = set(groups[1]) & volumes
+        fluid, = volumes - {solid}
+        s_volume, f_volume = map(lambda entity: occ.getMass(*entity), (solid, fluid))
+        if not .36 < s_volume < .51 or abs(s_volume+f_volume-4.235)>1e-6:
+            raise ValueError("CAD solid and pore do not partition the enclosing box")
+        solid_faces = set(gmsh.model.getBoundary([solid], oriented=False))
+        fluid_faces = set(gmsh.model.getBoundary([fluid], oriented=False))
+        if not solid_faces or solid_faces - fluid_faces:
+            raise ValueError("The complete fused solid surface must be inside the pore")
+        for key, value in {
+            "General.NumThreads": 1, "Mesh.MaxNumThreads1D": 1,
+            "Mesh.MaxNumThreads2D": 1, "Mesh.MaxNumThreads3D": 1,
+            "Mesh.RandomSeed": 1, "Mesh.MeshSizeFromPoints": 0,
+            "Mesh.MeshSizeFromCurvature": curvature, "Mesh.MeshSizeExtendFromBoundary": 0,
+            "Mesh.ElementOrder": 1, "Mesh.MeshSizeMin": .038, "Mesh.MeshSizeMax": .15,
+            "Mesh.Algorithm3D": 1,
+        }.items():
+            gmsh.option.setNumber(key, value)
+        gmsh.model.mesh.generate(3)
+        ids, coordinates, _ = gmsh.model.mesh.getNodes()
+        order = np.argsort(ids)
+        sorted_ids = ids[order]
+        points = coordinates.reshape(-1, 3)[order]
+        if len(np.unique(sorted_ids)) != len(sorted_ids):
+            raise ValueError("Gmsh returned repeated node IDs")
+        # Snap the explicitly planar grips and box, within OCC roundoff.
+        # Use one shared coordinate table for both domains.
+        for axis, planes in enumerate(((-.25, 0., 3., 3.25), (0., 1.1), (0., 1.1))):
+            for plane in planes:
+                near = np.isclose(points[:, axis], plane, rtol=0, atol=1e-10)
+                points[near, axis] = plane
+
+        def block(entity):
+            types, ids_by_type, conn = gmsh.model.mesh.getElements(*entity)
+            if list(types) != [4]:
+                raise ValueError("Expected one linear tetrahedron element block")
+            node_ids, take = np.unique(conn[0], return_inverse=True)
+            rows = np.searchsorted(sorted_ids, node_ids)
+            if np.any(rows>=len(sorted_ids)) or not np.array_equal(sorted_ids[rows],node_ids):
+                raise ValueError("Element references missing Gmsh nodes")
+            tet = take.reshape(-1, 4)
+            return Tet4Bundle(points[rows], tet, node_ids, ids_by_type[0],
+                              np.ones(len(tet), dtype=np.uint64),
+                              {1: dict(young_modulus_pa=1e9, poisson_ratio=.3)}, "mm")
+        return block(solid), block(fluid), float(s_volume), len(solid_faces)
+    finally:
+        gmsh.finalize()
+
+
+def compare_round_pore(*, refined=False):
+    """Compare stationary flow before and after a 2 µm solid grip movement."""
+    from fibernet.sim.tet4_open_stokes import solve_open_pressure_stokes
+
+    # Margin below the native pore limits; the finer private audit tier is not portable.
+    solid, pore, cad_volume, shared_surfaces = _make_domains(11 if refined else 8)
+    wall = prepare_conforming_pore_wall(solid, pore, solver="cg")
+    x = solid.points[:, 0]
+    held, pulled = x == 0., x == 3.
+    if not held.any() or not pulled.any():
+        raise ValueError("The fused solid grip node sets are missing")
+    fixed = dict.fromkeys(map(int, solid.node_ids[held]), ("x", "y", "z"))
+    fixed.update(dict.fromkeys(map(int, solid.node_ids[pulled]), ("y", "z")))
+    stroke = 2e-6
+    mechanics = solve_static_tet4(
+        solid, forces_by_id={}, fixed_dofs_by_id=fixed, solver="amg-cg",
+        prescribed_displacements_m_by_id={int(i): {"x": stroke} for i in solid.node_ids[pulled]},
+    )
+    if not np.array_equal(solid.node_ids, mechanics.node_ids):
+        raise ValueError("Mechanical result node order did not match its input")
+    reaction = float(mechanics.reaction_N[pulled, 0].sum())
+    if reaction <= 0. or abs(reaction+mechanics.reaction_N[held,0].sum()) > 1e-8*reaction:
+        raise ValueError("Solid grip reaction is unbalanced")
+    new_pore = wall.deform(mechanics.displacement_m, node_ids=mechanics.node_ids)
+    dp, mu = .0035, .001
+
+    def read_flow(b):
+        r = solve_open_pressure_stokes(b, viscosity_Pa_s=mu, pressure_drop_Pa=dp, solver="amg")
+        return dict(flow_m3_s=r.axial_flow_m3_s, cap_outward_flow_m3_s=list(r.outward_cap_flow_m3_s),
+                    cap_mass_relative_error=r.cap_mass_relative_error,
+                    pressure_work_relative_error=r.dissipation_relative_error)
+
+    before, after = read_flow(pore), read_flow(new_pore)
+    t = solid.points[solid.tetrahedra]
+    measure = float(np.abs(np.linalg.det(t[:,1:]-t[:,:1])).sum()/6.)
+    return dict(tier="refined" if refined else "standard", solid_tetrahedra=len(solid.cell_ids),
+                pore_tetrahedra=len(pore.cell_ids), shared_cad_surfaces=shared_surfaces,
+                solid_CAD_volume_mm3=cad_volume, solid_mesh_volume_mm3=measure,
+                grip_stroke_m=stroke, grip_reaction_N=reaction, pressure_drop_Pa=dp,
+                viscosity_Pa_s=mu, before=before, after=after,
+                relative_flow_change=after["flow_m3_s"]/before["flow_m3_s"]-1.)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--refined", action="store_true", help="use a finer curved wall mesh")
+    args = parser.parse_args(argv)
+    print(json.dumps(compare_round_pore(refined=args.refined), allow_nan=False))
+
+
+if __name__ == "__main__":
+    main()

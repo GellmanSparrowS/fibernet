@@ -4,6 +4,8 @@ on:
     paths:
       - ".github/workflows/gmsh-round-multipath.yml"
       - "fibernet/examples/tet4_round_multipath.py"
+      - "fibernet/examples/tet4_round_pore.py"
+      - "tests/test_tet4_round_pore_example.py"
       - "fibernet/examples/tet4_tagged_grip_iterative.py"
       - "fibernet/sim/tet4_dc.py"
       - "fibernet/sim/tet4_dc_thermal.py"
@@ -58,7 +60,7 @@ jobs:
           assert platform.machine().lower() == os.environ["FIBERNET_EXPECTED_ARCH"]
           wheel, = Path("dist").glob("fibernet-*.whl")
           subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:",
-                          str(wheel.resolve()) + "[solid-iterative]", "gmsh==4.13.1", "meshio==5.3.5"], check=True)
+                          str(wheel.resolve()) + "[solid-iterative]", "gmsh==4.13.1", "meshio==5.3.5", "ngsolve==6.2.2608"], check=True)
           subprocess.run([sys.executable, "-m", "pip", "check"], check=True)
           with tempfile.TemporaryDirectory() as work:
               result = Path(work) / "result"
@@ -78,3 +80,11 @@ jobs:
               probe = Path(work) / "smoke_tet4_joule_vtu.py"
               shutil.copyfile("scripts/smoke_tet4_joule_vtu.py", probe)
               subprocess.run([sys.executable, "-I", str(probe), str(result)], check=True, cwd=work)
+              pore = json.loads(subprocess.check_output(
+                  [sys.executable, "-I", "-m", "fibernet.examples.tet4_round_pore"], cwd=work, text=True))
+              assert pore["shared_cad_surfaces"] == 14 and 7000 < pore["pore_tetrahedra"] < 20000
+              assert .90 < pore["solid_mesh_volume_mm3"] / pore["solid_CAD_volume_mm3"] < 1.
+              assert -4e-4 < pore["relative_flow_change"] < -1e-4
+              assert all(k["cap_mass_relative_error"] < 1e-7 and
+                         k["pressure_work_relative_error"] < 1e-7
+                         for k in (pore["before"], pore["after"]))

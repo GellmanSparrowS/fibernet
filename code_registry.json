@@ -7047,12 +7047,13 @@
   "status": "active",
   "symbols": [
    "_require",
+   "_fuse_round_fibers",
    "_generate",
    "_electrical",
    "run",
    "main"
   ],
-  "sha256": "73e709b368492c0aac6a8e800be299cb81a97d6dab94c7234d5195187e6ec484"
+  "sha256": "5c995b2195148b0df2105b627913874d07380ce5e121f6c4f39c6e12799da4e8"
  },
  "fibernet/sim/tet4_open_stokes.py": {
   "purpose": "Experimental bounded Stokes flow under an open x-direction pressure drop.",
@@ -7330,5 +7331,24 @@
    "test_same_snapshot_joule_fields_and_ids"
   ],
   "sha256": "070e587ecd53e498c513654fcbddc0951e482845f070b3790e56f55875c4a02e"
+ },
+ "fibernet/examples/tet4_round_pore.py": {
+  "purpose": "Run one-way solid-to-pore flow on a fused round-fiber scaffold.",
+  "status": "active",
+  "symbols": [
+   "_make_domains",
+   "compare_round_pore",
+   "main"
+  ],
+  "sha256": "c73f0f84f2b6c2c1b5676d7267ba7cdd8cf3eebe9ae35310c038315c1f3f3aba"
+ },
+ "tests/test_tet4_round_pore_example.py": {
+  "purpose": "Test native conforming round solid-to-pore flow and CLI.",
+  "status": "active",
+  "symbols": [
+   "test_round_pore_help_does_not_compute",
+   "test_round_pore_native_standard_remesh_and_solve"
+  ],
+  "sha256": "55b40e420a841677b2522c177c7bc28bc71d1114c956bb6435e91faa1d284f83"
  }
 }

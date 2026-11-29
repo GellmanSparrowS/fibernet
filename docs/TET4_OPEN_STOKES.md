@@ -56,6 +56,20 @@ velocity fields for ParaView, add `--velocity-vtu-dir results` (requires
 Meshio and a new directory). The three VTUs contain tetra10 cells, velocity in
 m/s and stable source IDs; the JSON names the files relative to that directory.
 
+## Fused round-fiber scaffold
+
+```sh
+python -m pip install ".[solid-iterative]" "gmsh==4.13.1" "ngsolve==6.2.2608"
+python -m fibernet.examples.tet4_round_pore
+```
+
+Run from the repository checkout using CPython 3.12. On Linux, the Gmsh
+wheel also needs the system GLU library. Add `--refined` for a finer wall mesh on systems within
+the solver limits. The same CAD partition produces both domains, with
+three round paths and five fused crosslinks. The output reports the
+grip reaction, solid CAD and mesh volumes, and the two cap flow rates.
+The model transfers the solid's 2 µm extension to a stationary pore solve.
+
 ## Worked example: when a narrower passage increases flow elsewhere
 
 The [three-dimensional feeder example](../examples/feeder_repartition_stokes.py)
