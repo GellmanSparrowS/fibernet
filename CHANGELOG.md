@@ -1,3 +1,9 @@
+## [4.53.0]
+
+- Compare round-fiber networks at equal grip force or displacement.
+- Map geometry-driven terminal power changes back to solid mesh cells.
+- See the [4.53.0 release notes](docs/RELEASE_4_53_0.md).
+
 ## [4.52.0]
 
 - Compare three elastic layouts on one conforming round-fiber mesh.
