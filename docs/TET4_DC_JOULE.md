@@ -49,6 +49,14 @@ Set `solver="cg"` for one-way Joule transfer on up to 16,000 nodes and
 60,000 Tet4 cells. Both solves use the same mesh and cell heat must
 match exactly. The convection API continues to use the banded path.
 
+## Save voltage, temperature and Joule power
+
+Call `fibernet.io.tet4_results.solve_dc_thermal_tet4_to_vtu("heated.vtu",
+bundle, **inputs)` with the same inputs as `solve_dc_thermal_tet4`.
+It returns the simulation result and saves coordinates in metres, nodal
+voltage and temperature, and cell Joule power in watts with stable IDs.
+The diagnostic requires Meshio and a new output path.
+
 ## Solve DC on a larger solid
 
 Choose the iterative solver for standalone DC conduction on a larger

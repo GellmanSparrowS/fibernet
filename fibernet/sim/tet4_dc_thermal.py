@@ -105,6 +105,12 @@ def solve_dc_thermal_tet4_with_convection(
 
 def _solve_dc_thermal(bundle, sigma, voltages, conductivity, prescribed, *, convection=None, solver='banded'):
     mesh=_snapshot(bundle,solver)  # do not read caller geometry or material records again
+    return _solve_dc_thermal_snapshot(mesh,sigma,voltages,conductivity,prescribed,
+                                      convection=convection,solver=solver)
+
+
+def _solve_dc_thermal_snapshot(mesh, sigma, voltages, conductivity, prescribed, *,
+                               convection=None, solver='banded'):
     option={"solver": "cg"} if solver=="cg" else {}
     e=solve_dc_tet4(mesh,conductivity_S_per_m_by_material=sigma,
                    electrode_voltage_V_by_id=voltages,**option)
