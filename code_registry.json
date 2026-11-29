@@ -7336,23 +7336,24 @@
   "sha256": "070e587ecd53e498c513654fcbddc0951e482845f070b3790e56f55875c4a02e"
  },
  "fibernet/examples/tet4_round_pore.py": {
-  "purpose": "Run one-way solid-to-pore flow on a fused round-fiber scaffold.",
+  "purpose": "Compare steady pore flow and optional solid DC on a loaded fused round-fiber scaffold.",
   "status": "active",
   "symbols": [
    "_make_domains",
+   "_compare_dc",
    "compare_round_pore",
    "main"
   ],
-  "sha256": "0d95c2c1cd341151feb97ede6be900e27b04bafc88daa235603981f49ccd1386"
+  "sha256": "8d66c0899262c7da84af891bdc59265c625e5538b5fab58d9a59b313f1492ad9"
  },
  "tests/test_tet4_round_pore_example.py": {
-  "purpose": "Test native conforming round solid-to-pore flow and CLI.",
+  "purpose": "Test native conforming round pore flow and optional DC on the same loaded solid.",
   "status": "active",
   "symbols": [
    "test_round_pore_help_does_not_compute",
    "test_round_pore_native_standard_remesh_and_solve"
   ],
-  "sha256": "55b40e420a841677b2522c177c7bc28bc71d1114c956bb6435e91faa1d284f83"
+  "sha256": "caac1121750b9681ce82c81b3ca8f736dbecd9777b4709f5f5c209949e0bfcc8"
  },
  "tests/test_open_stokes_matched.py": {
   "purpose": "Verify warm Stokes initialization and bounded cold fallback against real providers.",

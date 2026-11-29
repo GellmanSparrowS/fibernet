@@ -20,7 +20,7 @@ def test_round_pore_native_standard_remesh_and_solve(capsys):
             import_module(name)
         except (OSError, ImportError):
             pytest.skip("optional Gmsh, NGSolve and PyAMG providers required")
-    example.main([])
+    example.main(["--dc"])
     r = json.loads(capsys.readouterr().out)
     assert r["tier"] == "standard"
     assert r["shared_cad_surfaces"] == 14
@@ -36,3 +36,11 @@ def test_round_pore_native_standard_remesh_and_solve(capsys):
         assert q["cap_outward_flow_m3_s"][0] < 0. < q["cap_outward_flow_m3_s"][1]
         assert q["cap_mass_relative_error"] < 1e-7
         assert q["pressure_work_relative_error"] < 1e-7
+    dc = r["solid_dc"]
+    assert dc["voltage_drop_V"] == .001 and dc["conductivity_S_per_m"] == 1000.
+    assert .0008 < dc["relative_resistance_change"] < .0013
+    assert math.isclose(dc["log_resistance_change"], dc["log_resistance_linear_prediction"], rel_tol=.005)
+    for case in (dc["before"], dc["after"]):
+        assert case["terminal_current_relative_error"] < 1e-8
+        assert case["terminal_power_relative_error"] < 1e-8
+        assert math.isclose(case["resistance_ohm"] * case["current_A"], .001, rel_tol=1e-10)

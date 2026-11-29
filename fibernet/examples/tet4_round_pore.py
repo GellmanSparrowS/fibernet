@@ -2,6 +2,8 @@
 """Run one-way solid-to-pore flow on a fused round-fiber scaffold."""
 import argparse
 import json
+from dataclasses import replace
+from math import fsum, log
 
 import numpy as np
 
@@ -78,10 +80,45 @@ def _make_domains(curvature):
         gmsh.finalize()
 
 
-def compare_round_pore(*, refined=False, reuse_initial_guess=False):
-    """Compare stationary flow before and after a 2 µm solid grip movement."""
+def _compare_dc(solid, motion, held, pulled):
+    from fibernet.sim.tet4_dc import solve_dc_tet4
+    from fibernet.sim.tet4_resistance_attribution import tet4_geometric_resistance_sensitivity
+
+    voltage, conductivity = .001, 1000.
+    electrodes = dict.fromkeys(map(int, solid.node_ids[held]), 0.)
+    electrodes.update(dict.fromkeys(map(int, solid.node_ids[pulled]), voltage))
+    options = dict(conductivity_S_per_m_by_material={1: conductivity},
+                   electrode_voltage_V_by_id=electrodes, solver="cg")
+    sensitivity = tet4_geometric_resistance_sensitivity(
+        solid, motion.displacement_m, node_ids=motion.node_ids, **options)
+    changed = replace(solid, points=solid.points + 1000. * motion.displacement_m)
+    states = []
+    for domain in (solid, changed):
+        result = solve_dc_tet4(domain, **options)
+        if not (np.array_equal(result.node_ids, domain.node_ids)
+                and np.array_equal(result.cell_ids, domain.cell_ids)):
+            raise ValueError("Electrical results did not match the solid mesh IDs")
+        current = fsum(result.electrode_current_into_solid_A[pulled])
+        if current <= 0.:
+            raise ValueError("Expected current entering the high-voltage grip")
+        states.append(dict(current_A=current, resistance_ohm=voltage / current,
+                           joule_power_W=result.total_joule_power_W,
+                           terminal_current_relative_error=abs(result.net_electrode_current_A) / current,
+                           terminal_power_relative_error=abs(result.total_joule_power_W / (voltage * current) - 1.)))
+    before, after = states
+    ratio = after["resistance_ohm"] / before["resistance_ohm"]
+    return dict(voltage_drop_V=voltage, conductivity_S_per_m=conductivity,
+                before=before, after=after, relative_resistance_change=ratio - 1.,
+                log_resistance_change=log(ratio),
+                log_resistance_linear_prediction=sensitivity.log_derivative)
+
+
+def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=False):
+    """Compare steady flow and optionally solid DC around a 2 µm grip movement."""
     from fibernet.sim.tet4_open_stokes import solve_matched_open_pressure_stokes, solve_open_pressure_stokes
 
+    if not isinstance(include_dc, bool):
+        raise TypeError("include_dc must be a boolean")
     # Margin below the native pore limits; the finer private audit tier is not portable.
     solid, pore, cad_volume, shared_surfaces = _make_domains(11 if refined else 8)
     wall = prepare_conforming_pore_wall(solid, pore, solver="cg")
@@ -119,12 +156,15 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False):
     before, after = map(read_flow, results)
     t = solid.points[solid.tetrahedra]
     measure = float(np.abs(np.linalg.det(t[:,1:]-t[:,:1])).sum()/6.)
-    return dict(tier="refined" if refined else "standard", solid_tetrahedra=len(solid.cell_ids),
+    summary = dict(tier="refined" if refined else "standard", solid_tetrahedra=len(solid.cell_ids),
                 pore_tetrahedra=len(pore.cell_ids), shared_cad_surfaces=shared_surfaces,
                 solid_CAD_volume_mm3=cad_volume, solid_mesh_volume_mm3=measure,
                 grip_stroke_m=stroke, grip_reaction_N=reaction, pressure_drop_Pa=dp,
                 viscosity_Pa_s=mu, before=before, after=after,
                 relative_flow_change=after["flow_m3_s"]/before["flow_m3_s"]-1.)
+    if include_dc:
+        summary["solid_dc"] = _compare_dc(solid, mechanics, held, pulled)
+    return summary
 
 
 def main(argv=None):
@@ -132,8 +172,9 @@ def main(argv=None):
     parser.add_argument("--refined", action="store_true", help="use a finer curved wall mesh")
     parser.add_argument("--reuse-initial-guess", action="store_true",
                         help="initialize the deformed solve from the unloaded solution if compatible")
+    parser.add_argument("--dc", action="store_true", help="also compare resistance through the loaded solid")
     args = parser.parse_args(argv)
-    result = compare_round_pore(refined=args.refined, reuse_initial_guess=args.reuse_initial_guess)
+    result = compare_round_pore(refined=args.refined, reuse_initial_guess=args.reuse_initial_guess, include_dc=args.dc)
     print(json.dumps(result, allow_nan=False))
 
 
