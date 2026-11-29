@@ -1,3 +1,9 @@
+## [4.46.0]
+
+- Report geometry and per-material conductivity contributions to two-terminal resistance sensitivity from one reference DC solve.
+- Defer cubic interpolation until fiber resampling is requested.
+- See the [4.46.0 release notes](docs/RELEASE_4_46_0.md).
+
 ## [4.45.0]
 
 - Compute first-order two-terminal geometric resistance sensitivity from a Tet4 mesh and an ID-aligned displacement direction.
