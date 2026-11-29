@@ -1,3 +1,10 @@
+## [4.48.0]
+
+- Export original fiber polylines to VTU with source lineage.
+- Reduce Gmsh line export memory without changing files.
+- Run open-pressure solid-to-pore and directional solid-to-resistance examples.
+- See the [4.48.0 release notes](docs/RELEASE_4_48_0.md).
+
 ## [4.47.0]
 
 - Report axial Darcy permeability and superficial velocity from periodic pore flow.
