@@ -1,3 +1,8 @@
+## [4.60.0]
+
+- Add opt-in checked quadrature for fiber–sphere contact. The original reference method stays the default.
+- See the [4.60.0 release notes](docs/RELEASE_4_60_0.md).
+
 ## [4.59.0]
 
 - Add optional fiber drag and axial viscosity to sphere adhesion dynamics.
