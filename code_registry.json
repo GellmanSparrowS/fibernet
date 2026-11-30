@@ -7517,5 +7517,47 @@
    "test_nonstandard_arithmetic_refuses_without_mutating_runtime"
   ],
   "sha256": "2c1b02ca215c4c473a119004d16afd22bdda92b8f71f2457f46ec7df490abd90"
+ },
+ "fibernet/sim/interlayer_fiber_contact.py": {
+  "purpose": "Interlayer fiber contact by a smooth reference-length pair potential.",
+  "status": "active",
+  "symbols": [
+   "InterlayerContactResult",
+   "InterlayerFiberContact"
+  ],
+  "sha256": "3dd29c5a529eae1a1c4aa61c0a9a1f002287e8609fb817e7896017a5106c1323"
+ },
+ "fibernet/examples/interlayer_fiber_adhesion_demo.py": {
+  "purpose": "Matched impact-onset controls for two connected axial grids.",
+  "status": "active",
+  "symbols": [
+   "build_grids",
+   "main"
+  ],
+  "sha256": "2b05f9327e948c327ad716a54e0bf74032de8145653de33eb970e62e13a3ec2b"
+ },
+ "tests/_interlayer_fiber_contact_cases.py": {
+  "purpose": "Private verification for the prospective interlayer fiber-contact operator.",
+  "status": "active",
+  "symbols": [
+   "rods",
+   "solver",
+   "independent_rod_energy",
+   "test_pair_has_independent_energy_and_zero_net_force_or_torque",
+   "test_finite_difference_is_nodal_force_with_frozen_positions",
+   "test_both_graph_work_budgets_fail_closed",
+   "test_refuses_curved_or_shared_graph_partitions_and_invalid_parameters",
+   "test_grazing_zero_samples_do_not_certify_absence_of_interaction",
+   "test_centerline_crossing_is_soft_not_a_hard_collision"
+  ],
+  "sha256": "86b120e500e74ba502bd6be6570165d848b89e7069668bbf4d69a4ec8b5c2405"
+ },
+ "tests/test_interlayer_fiber_contact.py": {
+  "purpose": "Run the contact cases with the native core's standard arithmetic environment.",
+  "status": "active",
+  "symbols": [
+   "test_interlayer_contact_in_fresh_process"
+  ],
+  "sha256": "d1b0518b92d9cd7410d638ea83928893a68504e6fc68964cd0bb1ab03ef44c05"
  }
 }
