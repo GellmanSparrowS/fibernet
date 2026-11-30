@@ -149,6 +149,17 @@ def test_round_field_archive_native(tmp_path, capsys):
                 np.testing.assert_allclose(pressure[cells[:, 4:]],
                                            pressure[cells[:, pairs]].mean(axis=2),
                                            rtol=0, atol=1e-15)
+            field_name = "geometry_pumping_power_change_W"
+            assert field_name not in a.cell_data
+            contributions = b.cell_data[field_name][0]
+            assert contributions.shape == (summary["pore_tetrahedra"],)
+            assert contributions.min() < 0. < contributions.max()
+            assert math.isclose(math.fsum(contributions), work["cell_sum_W"], rel_tol=1e-10)
+            from fibernet.analysis.stokes_cap_flux import audit_saved_stokes
+
+            checked = audit_saved_stokes(tmp_path / "deformed-pore.vtu")
+            assert math.isclose(checked["x_max"]["outward_flow_m3_s"],
+                                summary["after"]["flow_m3_s"], rel_tol=1e-8)
             np.testing.assert_array_equal(a.point_data["source_node_ids"], b.point_data["source_node_ids"])
             np.testing.assert_array_equal(a.cell_data["source_cell_id"][0], b.cell_data["source_cell_id"][0])
 
@@ -159,7 +170,7 @@ def test_round_field_archive_failed_write_leaves_no_file(tmp_path, monkeypatch):
     from fibernet.examples._round_pore_fields import write_field_archive
     from fibernet.sim import tet4_open_stokes
 
-    def stop(path, field, *, include_pressure=False):
+    def stop(path, field, *, include_pressure=False, geometry_pumping_power_change_W=None):
         assert include_pressure
         path.write_bytes(b"incomplete output")
         raise OSError("injected write failure")
@@ -393,3 +404,21 @@ def test_flow_attribution_type_checked_before_meshing(monkeypatch):
     monkeypatch.setattr(example, "_make_domains", lambda *a, **kw: pytest.fail("invalid request meshed"))
     with pytest.raises(TypeError, match="attribute_flow"):
         example.compare_round_pore(attribute_flow=1)
+
+
+
+def test_mismatched_flow_ids_fail_before_archive_write(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import numpy as np
+    from fibernet.examples._round_pore_fields import write_field_archive
+    from fibernet.sim import tet4_open_stokes
+
+    monkeypatch.setattr(tet4_open_stokes, "write_open_stokes_velocity_vtu",
+                        lambda *a, **kw: pytest.fail("mismatched fields attempted write"))
+    field = SimpleNamespace(source_cell_ids=np.array([3, 1], dtype=np.uint64))
+    flow = SimpleNamespace(quadratic_velocity=field)
+    geometry = SimpleNamespace(cell_ids=np.array([1, 3], dtype=np.uint64), signed_W=np.array([0., 1.]))
+    with pytest.raises(ValueError, match="IDs do not match"):
+        write_field_archive(tmp_path / "wrong.zip", None, None, None, (flow, flow), None, {},
+                            flow_geometry=geometry)
+    assert not list(tmp_path.iterdir())

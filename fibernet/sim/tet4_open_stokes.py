@@ -308,12 +308,14 @@ def _quadratic_velocity_field(n, mesh, w, bundle, native_vertex, xyz, points_m, 
     return OpenStokesQuadraticVelocity(points, cells, values, point_source, cid, pressure_samples)
 
 
-def write_open_stokes_velocity_vtu(path, field, *, include_pressure=False):
+def write_open_stokes_velocity_vtu(path, field, *, include_pressure=False,
+                                   geometry_pumping_power_change_W=None):
     """Write a new SI tetra10 VTU without overwriting a prior file.
 
     The parent directory must exist and support same-filesystem hard links.
     Set include_pressure=True to also write signed P1 pressure in pascals
-    at the same corner and edge midpoint coordinates.
+    at the same corner and edge midpoint coordinates. Optional geometry
+    pumping-work contributions are signed watts in source cell order.
     """
     import os
     from pathlib import Path
@@ -351,6 +353,12 @@ def write_open_stokes_velocity_vtu(path, field, *, include_pressure=False):
                 or pressure.dtype.itemsize not in (4, 8) or not np.isfinite(pressure).all()):
             raise ValueError("Open Stokes pressure needs one finite value per quadratic mesh point")
         point_data["pressure_Pa"] = pressure
+    cell_data = {"source_cell_id": [cell_ids]}
+    if geometry_pumping_power_change_W is not None:
+        work = np.asarray(geometry_pumping_power_change_W)
+        if work.shape != (len(cells),) or work.dtype != np.float64 or not np.isfinite(work).all():
+            raise ValueError("Pore pumping attribution needs one finite float64 value per cell")
+        cell_data["geometry_pumping_power_change_W"] = [work]
     try:
         import meshio
     except ImportError as exc:
@@ -359,7 +367,7 @@ def write_open_stokes_velocity_vtu(path, field, *, include_pressure=False):
         tmp = Path(scratch) / "velocity.vtu"
         meshio.write(tmp, meshio.Mesh(points, [("tetra10", cells)],
                      point_data=point_data,
-                     cell_data={"source_cell_id": [cell_ids]}), file_format="vtu")
+                     cell_data=cell_data), file_format="vtu")
         if not 0 < tmp.stat().st_size <= 16 * 1024**2:
             raise ValueError("Open Stokes VTU is empty or exceeds the 16 MiB limit")
         try:

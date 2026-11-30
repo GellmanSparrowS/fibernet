@@ -116,6 +116,13 @@ def _caps(cells, xyz0, xyz1, u0, u1):
     return cap_data
 
 
+@dataclass(frozen=True)
+class _StokesGeometryPower:
+    summary: dict
+    cell_ids: np.ndarray
+    signed_W: np.ndarray
+
+
 def _attribute_stokes_geometry(reference, deformed, *, viscosity_Pa_s, pressure_drop_Pa):
     """Compare two native solves at identical pore drive and wall conditions."""
     from fibernet.sim.tet4_open_stokes import _flow_conditions
@@ -148,11 +155,15 @@ def _attribute_stokes_geometry(reference, deformed, *, viscosity_Pa_s, pressure_
     residual=abs(fsum(net)-(works[1]-works[0]))/baseline
     if not np.isfinite(net).all() or residual>1e-8:
         raise ValueError("Signed Stokes geometry attribution does not close")
-    return dict(
+    summary = dict(
         before_W=works[0], after_W=works[1], change_W=works[1]-works[0],
         viscous_operator_change_W=fsum(dv), pressure_divergence_change_W=fsum(dm),
         cell_sum_W=fsum(net), closure_relative_to_state_work=residual,
     )
+    ids = a.cell_ids.copy()
+    ids.setflags(write=False)
+    net.setflags(write=False)
+    return _StokesGeometryPower(summary, ids, net)
 
 
 def _from_solved(result):
