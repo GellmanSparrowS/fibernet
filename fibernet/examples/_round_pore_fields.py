@@ -36,7 +36,7 @@ def write_field_archive(target, meshio, solid, motion, flows, electric, summary,
         files = []
         for i, label in enumerate(("reference", "deformed")):
             flow_path = root / f"{label}-pore.vtu"
-            write_open_stokes_velocity_vtu(flow_path, flows[i].quadratic_velocity)
+            write_open_stokes_velocity_vtu(flow_path, flows[i].quadratic_velocity, include_pressure=True)
             files.append(flow_path)
 
             displacement = motion.displacement_m if i else np.zeros_like(motion.displacement_m)

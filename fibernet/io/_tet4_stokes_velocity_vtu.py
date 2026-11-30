@@ -88,6 +88,8 @@ def read_own_quadratic_vtu(path):
     result={}
     for group in e:
         g=sections[group.tag]
+        if group.tag=="PointData" and any(f.get("Name")=="pressure_Pa" for f in group):
+            g={**g,"pressure_Pa":(n,1,("Float32","Float64"))}
         if len(group)!=len(g) or {f.get("Name") for f in group}!=set(g):
             raise ValueError("Unexpected VTU arrays")
         for f in group:
@@ -106,4 +108,6 @@ def read_own_quadratic_vtu(path):
     pts=result["Points"];v=result["velocity_m_s"]
     if not np.isfinite(pts).all() or not np.isfinite(v).all():
         raise ValueError("Non-finite point or velocity array")
+    if "pressure_Pa" in result and not np.isfinite(result["pressure_Pa"]).all():
+        raise ValueError("Non-finite pressure array")
     return pts,cells,v

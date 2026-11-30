@@ -32,6 +32,7 @@ class OpenStokesQuadraticVelocity:
     # Every row has either (vertex ID, vertex ID) or the two stable edge endpoint IDs.
     source_node_ids: np.ndarray
     source_cell_ids: np.ndarray
+    pressure_Pa: np.ndarray | None = None
 
 
 @dataclass(frozen=True)
@@ -245,7 +246,7 @@ def _native_mesh(n, xyz, cells):
     return mesh,native_vertex
 
 
-def _quadratic_velocity_field(n, mesh, w, bundle, native_vertex, xyz, points_m, multiplier):
+def _quadratic_velocity_field(n, mesh, w, bundle, native_vertex, xyz, points_m, multiplier, pressure):
     # VTK's tetra10 convention uses corners then (01,12,20,03,13,23).
     pairs = np.asarray(((0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3)))
     reference_corners = np.vstack((np.eye(3), np.zeros(3)))
@@ -300,15 +301,19 @@ def _quadratic_velocity_field(n, mesh, w, bundle, native_vertex, xyz, points_m, 
     ids = np.asarray(bundle.node_ids, dtype=np.uint64)
     point_source = np.r_[np.repeat(ids[:, None], 2, axis=1), np.sort(ids[edges], axis=1)]
     cid = np.array(bundle.cell_ids, dtype=np.uint64, copy=True)
-    for array in (points, cells, values, point_source, cid):
+    # P1 pressure is exactly linear along each affine tetrahedron edge.
+    pressure_samples = np.r_[pressure, (pressure[edges] * .5).sum(axis=1)]
+    for array in (points, cells, values, point_source, cid, pressure_samples):
         array.setflags(write=False)
-    return OpenStokesQuadraticVelocity(points, cells, values, point_source, cid)
+    return OpenStokesQuadraticVelocity(points, cells, values, point_source, cid, pressure_samples)
 
 
-def write_open_stokes_velocity_vtu(path, field):
+def write_open_stokes_velocity_vtu(path, field, *, include_pressure=False):
     """Write a new SI tetra10 VTU without overwriting a prior file.
 
     The parent directory must exist and support same-filesystem hard links.
+    Set include_pressure=True to also write signed P1 pressure in pascals
+    at the same corner and edge midpoint coordinates.
     """
     import os
     from pathlib import Path
@@ -337,6 +342,15 @@ def write_open_stokes_velocity_vtu(path, field):
             or node_ids.dtype != np.uint64 or node_ids.shape != (len(points), 2)
             or cell_ids.dtype != np.uint64 or cell_ids.shape != (len(cells),)):
         raise ValueError("Open Stokes quadratic field dimensions, identifiers, or values are invalid")
+    if not isinstance(include_pressure, bool):
+        raise TypeError("include_pressure must be a boolean")
+    point_data = {"velocity_m_s": velocity, "source_node_ids": node_ids}
+    if include_pressure:
+        pressure = np.asarray(field.pressure_Pa)
+        if (pressure.shape != (len(points),) or pressure.dtype.kind != "f"
+                or pressure.dtype.itemsize not in (4, 8) or not np.isfinite(pressure).all()):
+            raise ValueError("Open Stokes pressure needs one finite value per quadratic mesh point")
+        point_data["pressure_Pa"] = pressure
     try:
         import meshio
     except ImportError as exc:
@@ -344,7 +358,7 @@ def write_open_stokes_velocity_vtu(path, field):
     with TemporaryDirectory(prefix=".open-stokes-vtu-", dir=parent) as scratch:
         tmp = Path(scratch) / "velocity.vtu"
         meshio.write(tmp, meshio.Mesh(points, [("tetra10", cells)],
-                     point_data={"velocity_m_s": velocity, "source_node_ids": node_ids},
+                     point_data=point_data,
                      cell_data={"source_cell_id": [cell_ids]}), file_format="vtu")
         if not 0 < tmp.stat().st_size <= 16 * 1024**2:
             raise ValueError("Open Stokes VTU is empty or exceeds the 16 MiB limit")
@@ -529,7 +543,7 @@ def _solve_open_pressure_stokes(bundle, *, viscosity_Pa_s, pressure_drop_Pa, sol
         raise ValueError("Open Stokes recovered non-finite physical fields")
     quadratic = None
     if include_quadratic_velocity:
-        quadratic = _quadratic_velocity_field(n, mesh, w, b, native_vertex, xyz, x_m, factors)
+        quadratic = _quadratic_velocity_field(n, mesh, w, b, native_vertex, xyz, x_m, factors, pressure)
         if not np.allclose(quadratic.velocity_m_s[:nv], velocity, rtol=1e-12, atol=0.):
             raise ValueError("Open Stokes P2 export failed the native vertex consistency check")
     unit_Q=factors*width**2

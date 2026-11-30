@@ -110,7 +110,10 @@ value reverses flow, not the solid grip load. In this one-way Stokes model,
 both flows scale with pressure drop divided by viscosity.
 
 Add `--fields result.zip` to save the unloaded and loaded meshes with
-solid displacement and quadratic pore velocity. With `--dc`, the solid files
+solid displacement, quadratic pore velocity, and pressure in pascals. The
+signed pressure is linear on each tetrahedron. Its reference is zero applied
+normal traction at the high-x cap, not prescribed pointwise zero pressure.
+With `--dc`, the solid files
 also contain voltage, current density and integrated Joule watts per cell.
 Unpack the ZIP and open the four SI VTU files in your viewer. The ZIP contains
 a manifest with field checksums and the same summary printed by the command.

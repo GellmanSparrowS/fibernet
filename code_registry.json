@@ -7077,7 +7077,7 @@
    "_flow_conditions",
    "_solve_open_pressure_stokes"
   ],
-  "sha256": "8f3ee0bbbbcb96aa11c1e1ec93f3a5c0f3e32c71ec1af51fcb688f1937d9a0ad"
+  "sha256": "3733c87f79cf236997cf077417db730f30e5087297cb53216fe6f755b124888d"
  },
  "scripts/smoke_tet4_open_stokes.py": {
   "purpose": "Reproduce a square duct and a generated three-path pore, using the load API.",
@@ -7172,7 +7172,7 @@
    "_blocks",
    "read_own_quadratic_vtu"
   ],
-  "sha256": "1a5b1577e7d8aa0350c1ebe486d319027831408f5e79fe871e63292cd23e3d65"
+  "sha256": "acb54f085d7c32da2622d5f3576c9b8884e83c0407386780b3690c0835e151c4"
  },
  "tests/test_stokes_cap_flux.py": {
   "purpose": "Independent exact cap integrals and topology for a quadratic velocity field.",
@@ -7225,7 +7225,7 @@
    "test_cli_does_not_emit_partial_json_on_invalid_input",
    "test_cli_reads_saved_native_fixture_without_optional_writer"
   ],
-  "sha256": "3ab2f0d2b49b5028a039054e1965501bde2399a227d705dceb15f870ab6a816e"
+  "sha256": "c0f252abbb9d6c41bbdab3ba6f2e0df2a1078fc56311df64270e0be58a6edf3d"
  },
  "fibernet/sim/tet4_pore_interface.py": {
   "purpose": "Reusable harmonic wall-motion transfer for a conforming Tet4 pore.",
@@ -7384,7 +7384,7 @@
    "test_conductivity_response_matches_small_dc_perturbation_without_extra_solves",
    "test_round_pore_fluid_conditions_before_meshing"
   ],
-  "sha256": "dca906e7c302a28c436bf6ce5f8d936d0e43b0d2039489a9c6b2f646681e6c07"
+  "sha256": "aeab94af6e5c9ea27e37b4e0d847bc24cb9443c462d4a803264309d0c8d259e4"
  },
  "tests/test_open_stokes_matched.py": {
   "purpose": "Verify warm Stokes initialization and bounded cold fallback against real providers.",
@@ -7403,6 +7403,6 @@
    "prepare_field_destination",
    "write_field_archive"
   ],
-  "sha256": "1654984377b104b6e8a5b61e32868b45daa88d45872df44572dff96384bfb3cf"
+  "sha256": "d381edfe797b2ee6d2cca98ae729e3bd27eb00fb4272972c3917d18b26bd61a2"
  }
 }
