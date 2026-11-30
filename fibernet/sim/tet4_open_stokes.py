@@ -51,6 +51,27 @@ class OpenStokesResult:
     iterations: int
     quadratic_velocity: OpenStokesQuadraticVelocity | None = None
 
+def _velocity_vcycle(mg, provider_version):
+    """Apply one symmetric PyAMG V-cycle, without stand-alone residual checks."""
+    # The optional backend pins PyAMG 5.3.0. Other installations retain its
+    # public preconditioner rather than assuming the same hierarchy contract.
+    if provider_version != "5.3.0" or not mg.symmetric_smoothing:
+        return mg.aspreconditioner(cycle="V").matvec
+    levels = mg.levels
+
+    def cycle(rhs, level=0):
+        stage = levels[level]
+        if level == len(levels) - 1:
+            return mg.coarse_solver(stage.A, rhs)
+        out = np.zeros_like(rhs)
+        stage.presmoother(stage.A, out, rhs)
+        out += stage.P @ cycle(stage.R @ (rhs - stage.A @ out), level + 1)
+        stage.postsmoother(stage.A, out, rhs)
+        return out
+
+    return cycle
+
+
 def _amg_solution(n, A, B, U, P, S, z, *, hint=None):
     from scipy.sparse import csr_matrix,diags
     from scipy.sparse.linalg import LinearOperator,minres
@@ -79,11 +100,11 @@ def _amg_solution(n, A, B, U, P, S, z, *, hint=None):
         if diff.nnz and np.max(abs(diff.data))>=1e-13:
             raise ValueError("Native velocity components do not share one scalar operator")
     try:
-        from pyamg import smoothed_aggregation_solver
+        from pyamg import __version__ as pyamg_version, smoothed_aggregation_solver
     except ImportError as exc:
         raise ImportError("The open Stokes AMG solver needs the solid-iterative extra") from exc
     mg=smoothed_aggregation_solver(A0.tocsr(),symmetry="symmetric",max_coarse=40)
-    scalar_solver=mg.aspreconditioner(cycle="V")
+    scalar_solver=_velocity_vcycle(mg,pyamg_version)
     p0,q0=P.TnT()
     mass=n.LinearForm(P);mass+=q0*n.dx;mass.Assemble()
     scaling=np.asarray(mass.vec.FV().NumPy())
@@ -95,7 +116,7 @@ def _amg_solution(n, A, B, U, P, S, z, *, hint=None):
         out=np.empty_like(t)
         for i in range(3):
             sl=slice(i*nd,(i+1)*nd)
-            out[sl]=scalar_solver@t[sl]
+            out[sl]=scalar_solver(t[sl])
         out[vel:]=t[vel:]/scaling
         return out
     preconditioner=LinearOperator(sysmat.shape,matvec=pre,dtype=np.float64)
