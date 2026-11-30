@@ -1,3 +1,9 @@
+## [4.57.0]
+
+- Add fiber–sphere contact and reversible adhesion dynamics with a generated web benchmark.
+- Separate 3D geometry effects from conductivity changes specified along the grip stroke.
+- See the [4.57.0 release notes](docs/RELEASE_4_57_0.md).
+
 ## [4.56.0]
 
 - Export pressure and per-cell pumping-power attribution for 3D pore flow.
