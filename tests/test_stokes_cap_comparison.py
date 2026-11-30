@@ -118,8 +118,21 @@ def test_strict_native_vtu_replay(tmp_path):
             with pytest.raises(ValueError, match="one finite value per"):
                 write_open_stokes_velocity_vtu(files[-1], field, include_pressure=True)
             field = replace(field, pressure_Pa=pressure)
-        write_open_stokes_velocity_vtu(files[-1], field, include_pressure=bool(i))
-        fields = meshio.read(files[-1]).point_data
+        work = np.linspace(-1.e-12, 1.e-12, len(t)) if i else None
+        if i:
+            for bad in (work.astype(np.float32), work[:-1], np.full_like(work, np.inf)):
+                with pytest.raises(ValueError, match="one finite float64"):
+                    write_open_stokes_velocity_vtu(files[-1], field,
+                                                   geometry_pumping_power_change_W=bad)
+            assert not files[-1].exists()
+        write_open_stokes_velocity_vtu(files[-1], field, include_pressure=bool(i),
+                                       geometry_pumping_power_change_W=work)
+        grid = meshio.read(files[-1])
+        fields = grid.point_data
+        if i:
+            np.testing.assert_array_equal(grid.cell_data["geometry_pumping_power_change_W"][0], work)
+        else:
+            assert "geometry_pumping_power_change_W" not in grid.cell_data
         if i:
             np.testing.assert_array_equal(fields["pressure_Pa"], pressure)
         else:

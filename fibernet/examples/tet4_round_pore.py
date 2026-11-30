@@ -365,12 +365,14 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
                 relative_flow_change=after["flow_m3_s"]/before["flow_m3_s"]-1.)
     if grip_force_N is not None:
         summary["target_grip_force_N"] = grip_force_N
+    flow_geometry = None
     if attribute_flow:
         from fibernet.sim._tet4_stokes_geometry_attribution import _attribute_stokes_geometry
 
-        summary["flow_geometry_power"] = _attribute_stokes_geometry(
+        flow_geometry = _attribute_stokes_geometry(
             *results, viscosity_Pa_s=mu, pressure_drop_Pa=dp,
         )
+        summary["flow_geometry_power"] = flow_geometry.summary
     electric = [] if field_archive is not None or attribute_dc else None
     geometry_power = None
     if include_dc:
@@ -412,7 +414,7 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
                                              for tag, item in solid.materials.items()])
     if field_archive is not None:
         write_field_archive(target, meshio, solid, mechanics, results, electric, summary,
-                            geometry_power=geometry_power)
+                            geometry_power=geometry_power, flow_geometry=flow_geometry)
     return summary
 
 

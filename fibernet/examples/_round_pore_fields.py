@@ -27,16 +27,24 @@ def prepare_field_destination(path):
     return target, meshio
 
 
-def write_field_archive(target, meshio, solid, motion, flows, electric, summary, *, geometry_power=None):
+def write_field_archive(target, meshio, solid, motion, flows, electric, summary, *, geometry_power=None, flow_geometry=None):
     from fibernet.io.tet4_results import _publish_tet4_result
     from fibernet.sim.tet4_open_stokes import write_open_stokes_velocity_vtu
+
+    if flow_geometry is not None and not np.array_equal(
+            flow_geometry.cell_ids, flows[1].quadratic_velocity.source_cell_ids):
+        raise ValueError("Flow pumping attribution IDs do not match the loaded pore")
 
     with TemporaryDirectory(prefix=".round-pore-fields-", dir=target.parent) as tmp:
         root = Path(tmp)
         files = []
         for i, label in enumerate(("reference", "deformed")):
             flow_path = root / f"{label}-pore.vtu"
-            write_open_stokes_velocity_vtu(flow_path, flows[i].quadratic_velocity, include_pressure=True)
+            quadratic = flows[i].quadratic_velocity
+            pore_work = flow_geometry.signed_W if i and flow_geometry is not None else None
+            write_open_stokes_velocity_vtu(
+                flow_path, quadratic, include_pressure=True, geometry_pumping_power_change_W=pore_work,
+            )
             files.append(flow_path)
 
             displacement = motion.displacement_m if i else np.zeros_like(motion.displacement_m)

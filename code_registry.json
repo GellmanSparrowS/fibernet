@@ -7077,7 +7077,7 @@
    "_flow_conditions",
    "_solve_open_pressure_stokes"
   ],
-  "sha256": "3733c87f79cf236997cf077417db730f30e5087297cb53216fe6f755b124888d"
+  "sha256": "01ab94920eb68c8c1a1cfd6e4b8ec73da1502a161b2710ccb97fe2544a081329"
  },
  "scripts/smoke_tet4_open_stokes.py": {
   "purpose": "Reproduce a square duct and a generated three-path pore, using the load API.",
@@ -7172,7 +7172,7 @@
    "_blocks",
    "read_own_quadratic_vtu"
   ],
-  "sha256": "acb54f085d7c32da2622d5f3576c9b8884e83c0407386780b3690c0835e151c4"
+  "sha256": "1c3d2df9f4f48c71c66f54dccc839e1cf1e4657e1b4ab4b764b793f7a8a40dfe"
  },
  "tests/test_stokes_cap_flux.py": {
   "purpose": "Independent exact cap integrals and topology for a quadratic velocity field.",
@@ -7225,7 +7225,7 @@
    "test_cli_does_not_emit_partial_json_on_invalid_input",
    "test_cli_reads_saved_native_fixture_without_optional_writer"
   ],
-  "sha256": "c0f252abbb9d6c41bbdab3ba6f2e0df2a1078fc56311df64270e0be58a6edf3d"
+  "sha256": "0c4474d758c105a290b3977b6a885d160e306ac96a5d38aed8a9def9bae1faac"
  },
  "fibernet/sim/tet4_pore_interface.py": {
   "purpose": "Reusable harmonic wall-motion transfer for a conforming Tet4 pore.",
@@ -7359,7 +7359,7 @@
    "compare_round_pore",
    "main"
   ],
-  "sha256": "7aa812bc111db2b04d3a45b0f3eb026e0da06ef960c23f5f21d38c58bae017dc"
+  "sha256": "edec73a1f320b453b8b873b88dfddd68a9cb16bb8e1618aa57196f27a7deba06"
  },
  "tests/test_tet4_round_pore_example.py": {
   "purpose": "Test native conforming round pore flow and optional DC on the same loaded solid.",
@@ -7383,9 +7383,10 @@
    "test_conductivity_response_requires_dc",
    "test_conductivity_response_matches_small_dc_perturbation_without_extra_solves",
    "test_round_pore_fluid_conditions_before_meshing",
-   "test_flow_attribution_type_checked_before_meshing"
+   "test_flow_attribution_type_checked_before_meshing",
+   "test_mismatched_flow_ids_fail_before_archive_write"
   ],
-  "sha256": "5a94a2b326b88eb87ad5163ad1138dd6369b84bcae501e578608f00bd9f576d2"
+  "sha256": "c4c87ca42c23523e5d2a8e6783245142cd6d3cf90663e19377addb8428fb961d"
  },
  "tests/test_open_stokes_matched.py": {
   "purpose": "Verify warm Stokes initialization and bounded cold fallback against real providers.",
@@ -7404,7 +7405,7 @@
    "prepare_field_destination",
    "write_field_archive"
   ],
-  "sha256": "d381edfe797b2ee6d2cca98ae729e3bd27eb00fb4272972c3917d18b26bd61a2"
+  "sha256": "1c11ff8ec2b50de9d6558eedf10fae960b9f688f249a4a72665474201b1a3f5b"
  },
  "fibernet/sim/_tet4_stokes_geometry_attribution.py": {
   "purpose": "Signed fixed-traction pumping-work attribution for matched Stokes fields.",
@@ -7414,10 +7415,11 @@
    "_State",
    "_validated",
    "_caps",
+   "_StokesGeometryPower",
    "_attribute_stokes_geometry",
    "_from_solved"
   ],
-  "sha256": "a8b27a7dfdafb442277515b87a403d691695308aec07dd42a2e40ccbfa11218d"
+  "sha256": "fcb6277b4f782f82b6d392ecc3bcab01bb432d9eeb57d6b4e2b901fa20773b30"
  },
  "tests/test_stokes_geometry_attribution.py": {
   "purpose": "test_stokes_geometry_attribution",

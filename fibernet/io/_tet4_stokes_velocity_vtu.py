@@ -90,6 +90,8 @@ def read_own_quadratic_vtu(path):
         g=sections[group.tag]
         if group.tag=="PointData" and any(f.get("Name")=="pressure_Pa" for f in group):
             g={**g,"pressure_Pa":(n,1,("Float32","Float64"))}
+        if group.tag=="CellData" and any(f.get("Name")=="geometry_pumping_power_change_W" for f in group):
+            g={**g,"geometry_pumping_power_change_W":(m,1,("Float64",))}
         if len(group)!=len(g) or {f.get("Name") for f in group}!=set(g):
             raise ValueError("Unexpected VTU arrays")
         for f in group:
@@ -110,4 +112,7 @@ def read_own_quadratic_vtu(path):
         raise ValueError("Non-finite point or velocity array")
     if "pressure_Pa" in result and not np.isfinite(result["pressure_Pa"]).all():
         raise ValueError("Non-finite pressure array")
+    name="geometry_pumping_power_change_W"
+    if name in result and not np.isfinite(result[name]).all():
+        raise ValueError("Non-finite pore pumping attribution array")
     return pts,cells,v
