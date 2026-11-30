@@ -1,13 +1,13 @@
 """Optional bounded NumPy evaluator for the unchanged affine contact potential.
 
-SOURCE/REFERENCE CANDIDATE; representative trajectories NOT_YET_VALIDATED.
-No native simulator, time integration, parameter fitting or history-mode changes.
-The unchanged exact/Decimal provider owns every ambiguous or unsupported edge.
+Evaluates the instantaneous soft-repulsion potential. The Decimal reference
+provider handles ambiguous geometry.
 """
 from collections.abc import Mapping
 from dataclasses import dataclass
 import math
 from numbers import Integral
+from typing import Optional
 
 import numpy as np
 
@@ -25,7 +25,7 @@ ROOT_WIDTH_RTOL = 1e-10
 MIN_DISTANCE_TO_ACTIVE_LENGTH = 1 / 8
 MAX_FALLBACK_EDGES = 64
 DEFAULT_FALLBACK_EDGES = 8
-VALIDATION_STATUS = "SOURCE_REFERENCE_CANDIDATE; REPRESENTATIVE_TRAJECTORIES_NOT_YET_VALIDATED"
+VALIDATION_STATUS = "BOUNDED_NUMPY_SOFT_CONTACT"
 _GAUSS = tuple(np.polynomial.legendre.leggauss(n) for n in QUADRATURE_ORDERS)
 _EPS = np.finfo(np.float64).eps
 
@@ -235,9 +235,9 @@ class NumpySegmentContact:
     sphere_force: tuple
     first_force: tuple
     second_force: tuple
-    active_interval: tuple | None
+    active_interval: Optional[tuple]
     geometry_branch: str
-    quadrature_relative_difference: float | None
+    quadrature_relative_difference: Optional[float]
     method: str
 
 

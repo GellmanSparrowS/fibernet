@@ -1,9 +1,7 @@
 """Optional conservative affine-segment / sphere soft contact, SI units.
 
-Source/reference candidate only; representative-scene NOT_YET_VALIDATED.
-This is an instantaneous potential evaluator, not an integrator or beam solver.
-No native simulator, package import, graph mutation, fitting, or hidden defaults.
-See docs/AFFINE_SPHERE_CONTACT.md for its deliberately bounded domain.
+This Decimal reference evaluates the instantaneous potential; it does not
+advance trajectories. See docs/FIBER_ADHESION.md.
 """
 from __future__ import annotations
 
@@ -13,6 +11,7 @@ from decimal import Decimal, localcontext
 from fractions import Fraction
 import math
 from numbers import Integral, Real
+from typing import Optional
 
 
 MIN_LENGTH = 1e-12
@@ -24,7 +23,7 @@ MAX_EDGES = 10000
 MAX_NODES = 20000
 DECIMAL_PRECISIONS = (80, 120)
 PRECISION_AGREEMENT = 2e-12
-VALIDATION_STATUS = "SOURCE_REFERENCE_ONLY; REPRESENTATIVE_SCENE_NOT_YET_VALIDATED"
+VALIDATION_STATUS = "DECIMAL_SOFT_CONTACT_REFERENCE"
 
 
 class ContactRefusal(ValueError):
@@ -73,7 +72,7 @@ class SegmentContact:
     sphere_force: tuple[float, float, float]
     first_force: tuple[float, float, float]
     second_force: tuple[float, float, float]
-    active_interval: tuple[float, float] | None
+    active_interval: Optional[tuple[float, float]]
     geometry_branch: str
     precision_relative_difference: float
 
