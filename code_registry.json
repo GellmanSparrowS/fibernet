@@ -5078,9 +5078,11 @@
    "test_bulk_add_failure_diagnostics_and_no_retry",
    "test_diagnostic_failure_preserves_original_error",
    "test_roundtrip_stops_before_checkout_when_staging_fails",
-   "test_checkout_staging_prevalidates_cross_batch_duplicates_and_total_bytes"
+   "test_checkout_staging_prevalidates_cross_batch_duplicates_and_total_bytes",
+   "test_checkout_accepts_bounded_total_larger_than_one_batch",
+   "test_checkout_staging_keeps_exact_inventory_in_small_batches"
   ],
-  "sha256": "0f11a006a078f09d83230245b8c35f48dad76394c5487fe9a8e11697f4acab7d"
+  "sha256": "d4cae7137d17b018ccd71a709a68d11e5f2cad5aefb1a7326e2fc31b2486a7d5"
  },
  "fibernet/core/single_junction_import.py": {
   "purpose": "Strict opt-in exact single and multiple explicit weld geometry/topology bridges.",
