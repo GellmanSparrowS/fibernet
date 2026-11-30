@@ -48,3 +48,17 @@ volume estimate as a resistance error bound. On this synthetic geometry,
 linear meshes give approximately 4,725, 21,123 and 52,826 cells for the quick,
 reference and finer tiers in the exercised Linux setup; exact element counts
 need not be stable across platforms.
+
+### Prescribe how conductivity changes with the grip stroke
+
+```sh
+python -m fibernet.examples.tet4_round_multipath --output material-path \
+  --log-conductivity-rate 7=-0.0013 --log-conductivity-rate 19=0.00043
+```
+
+Both rates describe the change of log conductivity per unit of grip-stroke
+fraction, with 1 at the full 1.5 µm stroke. Supply both rates in
+[-0.1, 0.1]. The contrast case starts from 1 and 0.4 S/m and reports the
+shape-only, material-only and joint resistance changes. Use rates calibrated
+for your own material; the numbers above are illustrative, not a local
+piezoresistive law.

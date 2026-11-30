@@ -4,6 +4,7 @@ on:
     paths:
       - ".github/workflows/gmsh-round-multipath.yml"
       - "fibernet/examples/tet4_round_multipath.py"
+      - "tests/test_tet4_round_material_path.py"
       - "fibernet/examples/tet4_round_pore.py"
       - "fibernet/examples/_round_pore_fields.py"
       - "tests/test_tet4_round_pore_example.py"
@@ -70,7 +71,9 @@ jobs:
           with tempfile.TemporaryDirectory() as work:
               result = Path(work) / "result"
               subprocess.run([sys.executable, "-I", "-m", "fibernet.examples.tet4_round_multipath",
-                              "--output", str(result), "--tier", "quick", "--write-vtu"], check=True, cwd=work)
+                              "--output", str(result), "--tier", "quick", "--write-vtu",
+                              "--log-conductivity-rate", "7=-0.0013",
+                              "--log-conductivity-rate", "19=0.00043"], check=True, cwd=work)
               report = json.loads((result / "round-mechanoelectric.json").read_text(encoding="utf-8"))
               g, m, r = (report[k] for k in ("geometry", "mechanical", "resistance"))
               assert g["paths"] == 3 and g["crosslinks"] == 5 and g["physical_volume_count"] == 2
@@ -81,6 +84,18 @@ jobs:
                   assert s["R_minus_ohm"] < s["R0_ohm"] < s["R_plus_ohm"]
                   assert s["shape_fd_rel_error"] < 2e-6
               assert 1.65 < r["contrast"]["R0_ohm"] / r["uniform"]["R0_ohm"] < 1.85
+              path = report["prescribed_conductivity_path"]
+              assert path["full_grip_stroke_m"] == 1.5e-6 and path["reference_case"] == "contrast"
+              assert path["loaded_conductivity_S_per_m_by_material"]["7"] < 1.
+              assert path["loaded_conductivity_S_per_m_by_material"]["19"] > .4
+              finite = path["finite"]
+              assert isclose(finite["shape_only_ohm"], r["contrast"]["R_plus_ohm"], rel_tol=1e-10)
+              assert isclose(finite["combined_log_ratio"],
+                  fsum(finite[k] for k in ("shape_log_ratio", "material_log_ratio", "interaction_log_ratio")),
+                  rel_tol=1e-12)
+              assert finite["combined_ohm"] > finite["shape_only_ohm"] > finite["reference_ohm"]
+              assert isclose(path["tangent"]["total_log_resistance_derivative"],
+                             finite["combined_log_ratio"], rel_tol=.003)
               assert (result / "deformation.vtu").stat().st_size > 10000
               probe = Path(work) / "smoke_tet4_joule_vtu.py"
               shutil.copyfile("scripts/smoke_tet4_joule_vtu.py", probe)
