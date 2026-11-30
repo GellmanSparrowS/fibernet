@@ -187,6 +187,17 @@ jobs:
                                          expected_J, rtol=1e-8, atol=1e-8)
               assert isclose(fsum(grid.cell_data["geometry_power_change_W"][0]),
                              mixed["finite_geometry_power"]["change_W"], rel_tol=1e-6)
+              reverse = graph_case("reference", "--materials", "soft-left", "--grip-force-n", ".06",
+                                   "--conductivity", "1=500", "--conductivity", "2=1000",
+                                   "--pressure-drop-pa", "-.007", "--viscosity-pa-s", ".004")
+              assert reverse["pressure_drop_Pa"] == -.007 and reverse["viscosity_Pa_s"] == .004
+              assert isclose(reverse["grip_reaction_N"], force["grip_reaction_N"], rel_tol=1e-8)
+              assert isclose(reverse["solid_dc"]["relative_resistance_change"],
+                             mixed["relative_resistance_change"], rel_tol=1e-8)
+              for state in ("before", "after"):
+                  assert isclose(reverse[state]["flow_m3_s"], -.5 * force[state]["flow_m3_s"], rel_tol=5e-8)
+                  assert reverse[state]["cap_mass_relative_error"] < 1e-8
+                  assert reverse[state]["pressure_work_relative_error"] < 1e-8
               if platform.system() == "Linux":
                   subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:", "pytest"],
                                  check=True, cwd=work)

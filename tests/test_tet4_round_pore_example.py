@@ -359,3 +359,16 @@ def test_conductivity_response_matches_small_dc_perturbation_without_extra_solve
         assert abs(slope) > .001
         assert slope == pytest.approx((values[1] - values[0]) / (2 * delta), abs=3e-9)
     assert sum(r["dlog_resistance_ratio_dlog_conductivity"] for r in regions) == pytest.approx(0., abs=1e-12)
+
+
+def test_round_pore_fluid_conditions_before_meshing(monkeypatch, capsys):
+    monkeypatch.setattr(example, "_make_domains", lambda *args, **kwargs: pytest.fail("invalid input meshed"))
+    for invalid in (dict(pressure_drop_Pa=0.), dict(pressure_drop_Pa=float("inf")),
+                    dict(viscosity_Pa_s=-1.), dict(viscosity_Pa_s=True)):
+        with pytest.raises((TypeError, ValueError)):
+            example.compare_round_pore(**invalid)
+    for flags in (("--pressure-drop-pa", "0"), ("--viscosity-pa-s", "nan")):
+        with pytest.raises(SystemExit) as exc:
+            example.main(flags)
+        assert exc.value.code == 2
+        assert "error:" in capsys.readouterr().err
