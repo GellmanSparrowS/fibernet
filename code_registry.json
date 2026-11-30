@@ -7429,5 +7429,93 @@
    "test_identical_operators_zero_and_translated_gradients_equivalent"
   ],
   "sha256": "384d1d3dbe8cfd08ff451b3c286f0a3321d123cdde0d6eba3ca5ab0f00ed3162"
+ },
+ "fibernet/examples/fiber_adhesion_web.py": {
+  "purpose": "Compare sphere contact with and without adhesion on a generated orb web.",
+  "status": "active",
+  "symbols": [
+   "build_web",
+   "summarize",
+   "run",
+   "main"
+  ],
+  "sha256": "6f49109cb4023711a6d2f8642734e3866ed53e4b24f2b206e2c629e7d05a4dd6"
+ },
+ "fibernet/sim/affine_sphere_contact.py": {
+  "purpose": "Optional conservative affine-segment / sphere soft contact, SI units.",
+  "status": "active",
+  "symbols": [
+   "ContactRefusal",
+   "SegmentContact",
+   "PhysicalEdge",
+   "GraphContact",
+   "evaluate_affine_segment",
+   "AffineSphereContact"
+  ],
+  "sha256": "4c00ad985fc91e22b858f28aab1662a24fd8821780eb93294aa5ad6a9c594fc1"
+ },
+ "fibernet/sim/affine_sphere_contact_numpy.py": {
+  "purpose": "Optional bounded NumPy evaluator for the unchanged affine contact potential.",
+  "status": "active",
+  "symbols": [
+   "NumpySegmentContact",
+   "NumpyGraphContact",
+   "NumpyContactCoverage",
+   "NumpyContactSummary",
+   "NumpyAffineSphereContact"
+  ],
+  "sha256": "197ac01dca48c6ffc42b3c88a90b885a1812fc298b11a84327bae1aca861b909"
+ },
+ "fibernet/sim/cohesive_broadphase.py": {
+  "purpose": "Optional broadphase accelerator for the unchanged conservative cohesive API.",
+  "status": "active",
+  "symbols": [
+   "BroadphaseCohesiveInterface"
+  ],
+  "sha256": "608848ecd4bbc1a99503dbb3a5a69faf9537296bd3e9440a1556957887c6fb4f"
+ },
+ "fibernet/sim/cohesive_interface.py": {
+  "purpose": "Experimental conservative quintic interface, SI. Native integration CLOSED.",
+  "status": "active",
+  "symbols": [
+   "cohesive_density",
+   "CohesiveSegment",
+   "CohesiveGraph",
+   "evaluate_cohesive_segment",
+   "ConservativeCohesiveInterface"
+  ],
+  "sha256": "35127643e6d6cf033bf21f6722bbb3b24a92c5cb50f26aa53ede16043e0902e2"
+ },
+ "fibernet/sim/fiber_adhesion.py": {
+  "purpose": "Conservative sphere/fiber contact dynamics on a 3D fiber network.",
+  "status": "active",
+  "symbols": [
+   "FiberSphereAdhesionResult",
+   "simulate_fiber_sphere_adhesion"
+  ],
+  "sha256": "4c63558e9fac56a225c3f2021f86127654d0a93f1946037d74da1ea3f59c9597"
+ },
+ "tests/test_fiber_adhesion.py": {
+  "purpose": "Run the contact cases with the native core's standard arithmetic environment.",
+  "status": "active",
+  "symbols": [
+   "test_adhesion_contract_in_fresh_process"
+  ],
+  "sha256": "7c0e3e0d7b8959724ded10a13e370a48328dd2404659372b4d6f73e38bdff010"
+ },
+ "tests/_fiber_adhesion_cases.py": {
+  "purpose": "Native contact dynamics regression cases.",
+  "status": "active",
+  "symbols": [
+   "fixture",
+   "test_attraction_and_inactive_control_on_same_shared_node_graph",
+   "test_invalid_request_fails_before_motion",
+   "test_public_orb_web_has_one_shared_continuous_spiral",
+   "test_stiff_contact_cannot_return_numerically_created_energy",
+   "test_cli_only_publishes_after_both_cases_pass",
+   "test_resolved_timestep_rejects_complete_contact_tunneling",
+   "test_nonstandard_arithmetic_refuses_without_mutating_runtime"
+  ],
+  "sha256": "2c1b02ca215c4c473a119004d16afd22bdda92b8f71f2457f46ec7df490abd90"
  }
 }
