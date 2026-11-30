@@ -198,3 +198,176 @@ def test_shared_node_viscous_split_converges_to_independent_matrix_flow():
         errors.append(np.linalg.norm(old[:-1, 0]-want))
     assert 3.9 < errors[0] / errors[1] < 4.1
     assert 3.9 < errors[1] / errors[2] < 4.1
+
+
+def _checked_fixture(**overrides):
+    graph, config = fixture()
+    config.update(overrides)
+    return graph, config
+
+
+def _checked_outputs(r):
+    return (r.saved_steps,r.fiber_positions_m,r.sphere_centers_m,r.sphere_velocities_m_per_s,
+            r.sphere_contact_force_N,r.minimum_surface_gap_m,r.energy_J,r.fiber_dissipation_J)
+
+def test_positive_checked_trajectory_matches_reference_and_reports_path():
+    g,cfg=_checked_fixture()
+    a=simulate_fiber_sphere_adhesion(g,**cfg)
+    b=simulate_fiber_sphere_adhesion(g,**cfg,contact_integration='checked_gauss')
+    assert a.contact_evaluation_counts==(('reference',42),)
+    assert dict(b.contact_evaluation_counts)['guarded-gauss']>0
+    assert sum(n for route,n in b.contact_evaluation_counts)==42
+    for r,s in zip(_checked_outputs(a),_checked_outputs(b)):
+        np.testing.assert_allclose(r,s,rtol=5e-10,atol=1e-17)
+
+@pytest.mark.parametrize('settings,route',[
+    ({'work_per_length_J_per_m':0.},'reference'),
+    ({'sphere_radius_m':.00015},'native:static-domain'),
+])
+def test_inactive_or_outside_domain_returns_exact_native(settings,route):
+    g,cfg=_checked_fixture(**settings)
+    a=simulate_fiber_sphere_adhesion(g,**cfg)
+    b=simulate_fiber_sphere_adhesion(g,**cfg,contact_integration='checked_gauss')
+    assert b.contact_evaluation_counts==((route,42),)
+    for r,s in zip(_checked_outputs(a),_checked_outputs(b)):
+        np.testing.assert_array_equal(r,s)
+
+def test_unknown_backend_is_rejected():
+    g,cfg=_checked_fixture()
+    for argument in ('',None,1,'fast'):
+        with pytest.raises(ValueError,match='contact_integration'):
+            simulate_fiber_sphere_adhesion(g,**cfg,contact_integration=argument)
+
+
+def test_checked_to_reference_switch_preserves_native_motion():
+    g=StructureGraph(dimension=3,tolerance=1e-12)
+    a,b=(g.add_node(x) for x in ((-.001,0.,0.),(.001,0.,0.)))
+    g.add_edge(a,b,radius=.00005)
+    kw=dict(nodal_masses_kg={a:1e-7,b:1e-7},fixed_node_ids=(a,b),axial_EA_N=.001,
+        sphere_center_m=(0.,0.,.00109),sphere_velocity_m_per_s=(0.,0.,-.15),sphere_mass_kg=1e-6,
+        sphere_radius_m=.001,contact_kappa_N_per_m2=5.,work_per_length_J_per_m=1e-8,
+        interaction_range_m=.0004,time_step_s=3e-6,steps=1200,save_every=40)
+    ref=simulate_fiber_sphere_adhesion(g,**kw)
+    fast=simulate_fiber_sphere_adhesion(g,**kw,contact_integration='checked_gauss')
+    routes=dict(fast.contact_evaluation_counts)
+    assert routes['guarded-gauss']>0 and routes['native:geometry']>0 and sum(routes.values())==1201
+    np.testing.assert_allclose(fast.sphere_centers_m,ref.sphere_centers_m,atol=1e-15,rtol=2e-10)
+    np.testing.assert_allclose(fast.sphere_contact_force_N,ref.sphere_contact_force_N,atol=1e-12,rtol=2e-8)
+    np.testing.assert_allclose(fast.energy_J,ref.energy_J,atol=1e-19,rtol=2e-8)
+
+
+@pytest.mark.parametrize("defect", ("masked-local-error", "floating-point-error"))
+def test_unresolved_checked_evaluation_reuses_reference(monkeypatch, defect):
+    from fibernet.sim._guarded_sphere_contact import _BatchContact
+
+    raw = _BatchContact.evaluate
+
+    def corrupted(self, xyz, center, intact):
+        if len(self.xi) == 12:
+            return raw(self, xyz, center, intact)
+        if defect == "floating-point-error":
+            raise FloatingPointError("deliberate arithmetic refusal")
+        energy, sphere, nodes, edges = raw(self, xyz, center, intact)
+        # Equal and opposite endpoint errors, invisible to aggregate totals.
+        edges[1][0, 0] += 1e-11
+        edges[2][0, 0] -= 1e-11
+        return energy, sphere, nodes, edges
+
+    monkeypatch.setattr(_BatchContact, "evaluate", corrupted)
+    g, cfg = _checked_fixture(steps=3)
+    reference = simulate_fiber_sphere_adhesion(g, **cfg)
+    checked = simulate_fiber_sphere_adhesion(g, contact_integration="checked_gauss", **cfg)
+    assert checked.contact_evaluation_counts == (("native:quadrature", 4),)
+    for native, candidate in zip(_checked_outputs(reference), _checked_outputs(checked)):
+        np.testing.assert_array_equal(native, candidate)
+
+
+@pytest.mark.parametrize("provider", ("_backend", "_zero_candidates"))
+def test_optional_screening_refusal_falls_through_to_reference(monkeypatch, provider):
+    from fibernet.sim import _guarded_sphere_contact as guard
+
+    def refused(*args):
+        if provider == "_backend":
+            raise ImportError("optional interval backend")
+        raise ArithmeticError("optional outward screening")
+
+    monkeypatch.setattr(guard, provider, refused)
+    g, cfg = _checked_fixture(steps=3)
+    native = simulate_fiber_sphere_adhesion(g, **cfg)
+    checked = simulate_fiber_sphere_adhesion(g, contact_integration="checked_gauss", **cfg)
+    assert checked.contact_evaluation_counts == (("native:arithmetic", 4),)
+    for a, b in zip(_checked_outputs(native), _checked_outputs(checked)):
+        np.testing.assert_array_equal(a, b)
+
+
+@pytest.mark.parametrize("side", (-1, 1))
+def test_cohesive_support_boundary_near_endpoint_is_not_guessed(side):
+    import math
+
+    g = StructureGraph(dimension=3, tolerance=1e-12)
+    a, b = (g.add_node(x) for x in ((-.00075, 0., 0.), (.00075, 0., 0.)))
+    g.add_edge(a, b, radius=.00005)
+    x = .000751  # Closest point is the segment endpoint, not its infinite line.
+    z = math.sqrt((.00145 + side*1e-17)**2 - (x - .00075)**2)
+    cfg = dict(nodal_masses_kg={a: 1e-7, b: 1e-7}, fixed_node_ids=(a, b),
+        axial_EA_N=.001, sphere_center_m=(x, 0., z),
+        sphere_velocity_m_per_s=(0., 0., 0.), sphere_mass_kg=1e-6,
+        sphere_radius_m=.001, contact_kappa_N_per_m2=137.,
+        work_per_length_J_per_m=1e-7, interaction_range_m=.0004,
+        time_step_s=2e-6, steps=1, save_every=1)
+    reference = simulate_fiber_sphere_adhesion(g, **cfg)
+    checked = simulate_fiber_sphere_adhesion(g, contact_integration="checked_gauss", **cfg)
+    assert checked.contact_evaluation_counts == (("native:boundary", 2),)
+    for a, b in zip(_checked_outputs(reference), _checked_outputs(checked)):
+        np.testing.assert_array_equal(a, b)
+    if side < 0:
+        assert checked.sphere_contact_force_N[0, 2] < 0
+    else:
+        assert not checked.sphere_contact_force_N.any()
+
+
+def _tiled_fixture(n):
+    g=StructureGraph(dimension=3,tolerance=1e-12)
+    a,b=(g.add_node(q) for q in ((-.00075,0.,0.),(.00075,0.,0.)))
+    for _ in range(n):
+        g.add_edge(a,b,radius=5e-5,allow_parallel=True)
+    common=dict(nodal_masses_kg=dict.fromkeys((a,b),1e-7),fixed_node_ids=(a,b),axial_EA_N=.001,
+        sphere_center_m=(0.,0.,.0012),sphere_velocity_m_per_s=(0.,0.,-.025),
+        sphere_mass_kg=1e-6,sphere_radius_m=.001,contact_kappa_N_per_m2=137.,
+        work_per_length_J_per_m=1e-7,interaction_range_m=.0004,
+        time_step_s=2e-6,steps=3,save_every=1)
+    return g,common
+
+
+def _measure_tiled(g, common):
+    exact=simulate_fiber_sphere_adhesion(g,**common)
+    tiled=simulate_fiber_sphere_adhesion(g,contact_integration="checked_gauss",**common)
+    return exact,tiled
+
+
+@pytest.mark.parametrize("budget,route",((70,"guarded-gauss-tiled"),(257,"native:active-budget")))
+def test_contact_tile_budget_and_reference_match(budget,route):
+    g,common=_tiled_fixture(budget)
+    exact,tiled=_measure_tiled(g,common)
+    assert tiled.contact_evaluation_counts==((route,4),)
+    np.testing.assert_allclose(exact.sphere_centers_m,tiled.sphere_centers_m,rtol=0,atol=1e-16)
+    np.testing.assert_allclose(exact.sphere_contact_force_N,tiled.sphere_contact_force_N,rtol=1e-11,atol=1e-16)
+    np.testing.assert_allclose(exact.energy_J,tiled.energy_J,rtol=1e-11,atol=1e-19)
+
+
+def test_unresolved_last_tile_abandons_full_frame(monkeypatch):
+    from fibernet.sim._guarded_sphere_contact import _BatchContact
+    g,common=_tiled_fixture(70)
+    raw=_BatchContact.evaluate
+    def bad(self,xyz,c,mask):
+        e,f,n,x=raw(self,xyz,c,mask)
+        if len(self.xi)==20 and np.count_nonzero(mask)==6:
+            x[1][0,0]+=1e-9
+            x[2][0,0]-=1e-9
+        return e,f,n,x
+    monkeypatch.setattr(_BatchContact,"evaluate",bad)
+    exact,tiled=_measure_tiled(g,common)
+    assert tiled.contact_evaluation_counts==(("native:quadrature",4),)
+    np.testing.assert_array_equal(exact.sphere_centers_m,tiled.sphere_centers_m)
+    np.testing.assert_array_equal(exact.sphere_contact_force_N,tiled.sphere_contact_force_N)
+    np.testing.assert_array_equal(exact.energy_J,tiled.energy_J)

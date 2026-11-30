@@ -25,6 +25,15 @@ Both default to zero and neither acts directly on the sphere. The returned
 `fiber_dissipation_J` gives cumulative drag and axial losses in that order.
 Add both columns to the mechanical total for the energy balance.
 
+## Optional contact quadrature
+
+Set contact_integration="checked_gauss" to try two Gauss rules for
+well-resolved adhesive contact. Difficult poses use the reference evaluator.
+Rule agreement is a numerical diagnostic, not an error bound. The default
+remains the reference, and zero adhesion always uses the existing repulsive
+path. Dense contact is checked in bounded tiles. The result counts each
+contact evaluation route.
+
 ## Generated benchmark
 
 ```sh

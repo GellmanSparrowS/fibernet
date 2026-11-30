@@ -26,7 +26,11 @@ MAX_RELATIVE_CONTACT_DRIFT = .2
 
 @dataclass(frozen=True)
 class FiberSphereAdhesionResult:
-    """Saved fiber frames plus a per-step sphere, gap, and energy trace in SI."""
+    """Saved fiber frames plus a per-step sphere, gap, and energy trace in SI.
+
+    Contact evaluation counts are sorted (route, count) pairs, including the
+    initial state. Routes are diagnostics, not physics or contact-edge counts.
+    """
 
     node_ids: tuple
     edge_ids: tuple
@@ -39,6 +43,7 @@ class FiberSphereAdhesionResult:
     energy_J: np.ndarray
     time_step_s: float
     fiber_dissipation_J: Optional[np.ndarray] = None
+    contact_evaluation_counts: tuple = ()
 
 
 def _keys(mapping, keys, name):
@@ -67,6 +72,7 @@ def simulate_fiber_sphere_adhesion(
     interaction_range_m, time_step_s, steps, save_every=10,
     nodal_velocities_m_per_s=None,
     fiber_drag_rate_per_s=0., fiber_axial_eta_A_N_s=0.,
+    contact_integration="reference",
 ):
     """Advance axial fibers and a free sphere under soft contact.
 
@@ -88,7 +94,13 @@ def simulate_fiber_sphere_adhesion(
     smallest contact scale (the effective radius, or the shorter cohesive
     range when active). This is not continuous collision detection; refine
     the time step for grazing events and convergence.
+    The default contact integration is the reference. Set contact_integration
+    to "checked_gauss" to try paired fixed-order Gauss rules on well-resolved
+    adhesive segments, with reference fallback. Rule agreement is a numerical
+    diagnostic, not a rigorous error bound.
     """
+    if not isinstance(contact_integration,str) or contact_integration not in ("reference","checked_gauss"):
+        raise ValueError("contact_integration must be 'reference' or 'checked_gauss'")
     if not isinstance(graph, StructureGraph) or graph.dimension != 3:
         raise TypeError("expected a three-dimensional StructureGraph")
     n = len(graph.nodes)
@@ -146,6 +158,13 @@ def simulate_fiber_sphere_adhesion(
     else:
         model = NumpyAffineSphereContact(graph,**common)
     radii = np.asarray([float(e.radius) for e in edges])
+    guarded = None
+    if contact_integration == "checked_gauss" and w > 0.:
+        from ._guarded_sphere_contact import GuardedContact
+
+        guarded = GuardedContact(model, ids, a, b, radii, rest, radius,
+                                 model.reference.kappa, w, ell)
+
     contact_scale = radius + float(np.min(radii))
     if w:
         contact_scale = min(contact_scale, ell)
@@ -169,13 +188,18 @@ def simulate_fiber_sphere_adhesion(
         f0=delta*(ea*inc/(rest*span))[:,None]
         f=np.stack([np.bincount(a,weights=f0[:,k],minlength=n+1)
                     -np.bincount(b,weights=f0[:,k],minlength=n+1) for k in range(3)],axis=1)
-        contact=model.evaluate(dict(zip(ids,points[:-1])),points[-1])
-        f[-1]=contact.sphere_force
-        f[:-1]+=np.asarray([contact.node_forces[i] for i in ids])
+        if guarded is None:
+            contact=model.evaluate(dict(zip(ids,points[:-1])),points[-1])
+            energy, sphere_force = contact.energy, contact.sphere_force
+            nodal = np.asarray([contact.node_forces[i] for i in ids])
+        else:
+            energy, sphere_force, nodal = guarded.evaluate(points[:-1],points[-1])
+        f[-1]=sphere_force
+        f[:-1]+=nodal
         f[anchored]=0.
         q=np.clip(np.sum((points[-1]-points[a])*delta,axis=1)/(span**2),0.,1.)
         gap=float(np.min(np.linalg.norm(points[-1]-points[a]-q[:,None]*delta,axis=1)-radius-radii))
-        return f/mass[:,None], .5*ea*float(np.dot(inc,inc/rest)), contact.energy, contact.sphere_force, gap
+        return f/mass[:,None], .5*ea*float(np.dot(inc,inc/rest)), energy, sphere_force, gap
 
     steps_saved=sorted({*range(0,steps+1,save_every),steps})
     saved=np.empty((len(steps_saved),n,3))
@@ -220,4 +244,5 @@ def simulate_fiber_sphere_adhesion(
     if not all(np.isfinite(a).all() for a in (centers,velocities,contact_force,gap,energies,saved)):
         raise ValueError("contact dynamics returned nonfinite results")
     arrays=[np.asarray(steps_saved),saved,centers,velocities,contact_force,gap,energies]
-    return FiberSphereAdhesionResult(ids,edge_ids,*map(_sealed,arrays),h,_sealed(losses))
+    counts = (("reference", steps + 1),) if guarded is None else tuple(sorted(guarded.routes.items()))
+    return FiberSphereAdhesionResult(ids,edge_ids,*map(_sealed,arrays),h,_sealed(losses),counts)
