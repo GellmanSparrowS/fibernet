@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: MIT
+"""Compare sphere contact with and without adhesion on a generated orb web."""
+
+import argparse
+import json
+import math
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import numpy as np
+
+from fibernet.core.structure_graph import StructureGraph
+from fibernet.sim.fiber_adhesion import simulate_fiber_sphere_adhesion
+
+
+def build_web():
+    """Generate the synthetic radial/spiral benchmark, in SI units."""
+    graph = StructureGraph(dimension=3, tolerance=1e-12)
+    graph.metadata["length_unit"] = "m"
+    spokes, turns = 16, 6
+    inner, outer, rim, step = .002, .018, .020, .0008
+    dtheta = 2 * math.pi / spokes
+    intervals = spokes * turns
+    radius_step = (outer - inner) / intervals
+
+    def point(radius, theta):
+        return (radius * math.cos(theta), radius * math.sin(theta), 0.)
+
+    center = graph.add_node((0., 0., 0.))
+    crossings = [graph.add_node(point(inner + radius_step * k, dtheta * k))
+                 for k in range(intervals + 1)]
+    anchors = [graph.add_node(point(rim, dtheta * k)) for k in range(spokes)]
+    for arm, anchor in enumerate(anchors):
+        hits = list(range(arm, intervals + 1, spokes))
+        sequence = [center, *(crossings[k] for k in hits), anchor]
+        radii = [0., *(inner + radius_step * k for k in hits), rim]
+        for a, b, r0, r1 in zip(sequence[:-1], sequence[1:], radii[:-1], radii[1:]):
+            pieces = math.ceil((r1 - r0) / step)
+            for j in range(1, pieces):
+                middle = graph.add_node(point(r0 + (r1 - r0) * (j / pieces), arm * dtheta))
+                graph.add_edge(a, middle, radius=.000075)
+                a = middle
+            graph.add_edge(a, b, radius=.000075)
+    for k, (a, b) in enumerate(zip(crossings[:-1], crossings[1:])):
+        pieces = math.ceil((inner + (k + 1) * radius_step) * dtheta / step)
+        for j in range(1, pieces):
+            t = k + j / pieces
+            middle = graph.add_node(point(inner + radius_step * t, dtheta * t))
+            graph.add_edge(a, middle, radius=.00005)
+            a = middle
+        graph.add_edge(a, b, radius=.00005)
+    masses = dict.fromkeys(graph.nodes, 0.)
+    for e in graph.edges.values():
+        ell = float(np.linalg.norm(graph.nodes[e.node_j].position - graph.nodes[e.node_i].position))
+        half = .5 * 1200 * math.pi * e.radius**2 * ell
+        masses[e.node_i] += half
+        masses[e.node_j] += half
+    return graph, tuple(anchors), masses
+
+
+def summarize(result, time_step):
+    gap = result.minimum_surface_gap_m
+    steps = np.flatnonzero(gap < 0.)
+    onset = int(steps[0]) if len(steps) else None
+    intervals = []
+    if onset is not None:
+        transitions = np.flatnonzero(np.diff(np.r_[False, gap > 1e-7, False]))
+        for a, b in zip(transitions[::2], transitions[1::2]):
+            if a > onset and b - a >= 3:
+                intervals.append(dict(start_s=float(a * time_step),
+                                      end_s=float(min(b, len(gap) - 1) * time_step),
+                                      recontact=bool(b < len(gap)),
+                                      peak_gap_m=float(np.max(gap[a:b]))))
+    total = result.energy_J[:, 3]
+    peak = float(np.max(abs(total - total[0])))
+    return dict(first_compression_s=None if onset is None else onset * time_step,
+                above_gap_intervals=intervals,
+                peak_absolute_energy_residual_J=peak,
+                final_gap_m=float(gap[-1]),
+                final_sphere_velocity_m_per_s=result.sphere_velocities_m_per_s[-1].tolist())
+
+
+def run(output, *, time_step=6e-6, until=.024):
+    graph, anchors, masses = build_web()
+    out = Path(output)
+    if time_step not in (6e-6, 3e-6) or until not in (.006, .024):
+        raise ValueError("unsupported web benchmark timestep or duration")
+    if out.exists() or out.is_symlink():
+        raise FileExistsError(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    settings = dict(nodal_masses_kg=masses, fixed_node_ids=anchors, axial_EA_N=.001,
+                    sphere_center_m=(.0002, .0007, .0016), sphere_velocity_m_per_s=(0., 0., -.1),
+                    sphere_mass_kg=1e-6, sphere_radius_m=.001, contact_kappa_N_per_m2=137.,
+                    interaction_range_m=.0004, time_step_s=time_step,
+                    steps=round(until / time_step), save_every=40)
+    report = dict(model="synthetic conservative axial web with a free sphere",
+                  nodes=graph.num_nodes, edges=graph.num_edges, time_step_s=time_step,
+                  duration_s=settings["steps"] * time_step)
+    with TemporaryDirectory(prefix=".fiber-adhesion-", dir=out.parent) as tmp:
+        stage = Path(tmp)
+        for key, w in (("without_adhesion", 0.), ("with_adhesion", 1e-7)):
+            r = simulate_fiber_sphere_adhesion(graph, **settings, work_per_length_J_per_m=w)
+            report[key] = summarize(r, time_step)
+            np.savez_compressed(stage / f"{key}.npz", node_ids=np.array(r.node_ids),
+                edges=np.array([(e.node_i,e.node_j) for e in graph.edges.values()]),
+                saved_steps=r.saved_steps, fiber_positions_m=r.fiber_positions_m,
+                sphere_centers_m=r.sphere_centers_m, sphere_velocities_m_per_s=r.sphere_velocities_m_per_s,
+                sphere_contact_force_N=r.sphere_contact_force_N, minimum_surface_gap_m=r.minimum_surface_gap_m,
+                energy_J=r.energy_J)
+        (stage / "summary.json").write_text(json.dumps(report, indent=2, allow_nan=False)+"\n", encoding="utf-8")
+        out.mkdir()
+        for name in ("without_adhesion.npz", "with_adhesion.npz", "summary.json"):
+            (stage / name).replace(out / name)
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--time-step", choices=(6e-6, 3e-6), default=6e-6, type=float)
+    parser.add_argument("--until", choices=(.006, .024), default=.024, type=float)
+    a = parser.parse_args()
+    print(json.dumps(run(a.output,time_step=a.time_step,until=a.until),indent=2,allow_nan=False))
+
+
+if __name__ == "__main__":
+    main()

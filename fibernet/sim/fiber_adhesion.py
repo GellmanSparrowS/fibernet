@@ -1,0 +1,189 @@
+# SPDX-License-Identifier: MIT
+"""Conservative sphere/fiber contact dynamics on a 3D fiber network."""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+import math
+from numbers import Integral
+
+import numpy as np
+
+from ..core.structure_graph import StructureGraph
+from .affine_sphere_contact import _id, _number, _vector
+from .affine_sphere_contact_numpy import NumpyAffineSphereContact
+from .cohesive_broadphase import BroadphaseCohesiveInterface
+
+MAX_NODES = 2000
+MAX_EDGES = 2500
+MAX_STEPS = 12000
+MAX_STEP_EDGES = 15_000_000
+MAX_SAVED_POSITION_VALUES = 6_000_000
+MAX_RELATIVE_ENERGY_DRIFT = 1e-3
+MAX_RELATIVE_CONTACT_DRIFT = .2
+
+
+@dataclass(frozen=True)
+class FiberSphereAdhesionResult:
+    """Saved fiber frames plus a per-step sphere, gap, and energy trace in SI."""
+
+    node_ids: tuple
+    edge_ids: tuple
+    saved_steps: np.ndarray
+    fiber_positions_m: np.ndarray
+    sphere_centers_m: np.ndarray
+    sphere_velocities_m_per_s: np.ndarray
+    sphere_contact_force_N: np.ndarray
+    minimum_surface_gap_m: np.ndarray
+    energy_J: np.ndarray
+    time_step_s: float
+
+
+def _keys(mapping, keys, name):
+    if not isinstance(mapping, Mapping):
+        raise TypeError(f"{name} must be a stable-ID mapping")
+    if {_id(k, name) for k in mapping} != set(keys):
+        raise ValueError(f"{name} must exactly cover graph node IDs")
+    return mapping
+
+
+def _count(value, name, limit):
+    if not isinstance(value, Integral) or isinstance(value, bool) or not 1 <= value <= limit:
+        raise ValueError(f"{name} must be an integer between 1 and {limit}")
+    return int(value)
+
+
+def _sealed(a):
+    # A bytes-backed array cannot be made writeable by callers.
+    return np.frombuffer(a.tobytes(order="C"), dtype=a.dtype).reshape(a.shape)
+
+
+def simulate_fiber_sphere_adhesion(
+    graph, *, nodal_masses_kg, fixed_node_ids, axial_EA_N,
+    sphere_center_m, sphere_velocity_m_per_s, sphere_mass_kg,
+    sphere_radius_m, contact_kappa_N_per_m2, work_per_length_J_per_m,
+    interaction_range_m, time_step_s, steps, save_every=10,
+    nodal_velocities_m_per_s=None,
+):
+    """Advance axial fibers and a free sphere under conservative soft contact.
+
+    Graph coordinates and radii are metres. Fibers are straight axial springs
+    with tensile/compressive force, no bending, and rest lengths taken from the
+    input graph. Zero work per length disables attraction, not repulsion.
+    Fiber anchors do no work. There is no gravity, damping, friction, or
+    fiber–fiber contact. An energy residual is numerical, not dissipation.
+    Returned energy columns are kinetic, axial, contact, and their sum.
+    The solver refuses a trajectory if drift exceeds 0.1% of the sum of
+    the absolute initial energy components; a smaller step may be needed.
+    Relative sphere/fiber movement per drift is bounded by 20% of the
+    smallest contact scale (the effective radius, or the shorter cohesive
+    range when active). This is not continuous collision detection; refine
+    the time step for grazing events and convergence.
+    """
+    if not isinstance(graph, StructureGraph) or graph.dimension != 3:
+        raise TypeError("expected a three-dimensional StructureGraph")
+    n = len(graph.nodes)
+    e = len(graph.edges)
+    if not 2 <= n <= MAX_NODES or not 1 <= e <= MAX_EDGES:
+        raise ValueError("fiber/sphere dynamics graph size exceeds the supported range")
+    steps = _count(steps, "steps", MAX_STEPS)
+    save_every = _count(save_every, "save_every", MAX_STEPS)
+    if e * steps > MAX_STEP_EDGES or (2 + steps // save_every) * n * 3 > MAX_SAVED_POSITION_VALUES:
+        raise ValueError("requested work or saved positions exceed the supported budget")
+    h = _number(time_step_s, "time_step_s", lower=1e-9, upper=1e-3)
+    ea = _number(axial_EA_N, "axial_EA_N", lower=1e-9, upper=1e3)
+    radius = _number(sphere_radius_m, "sphere_radius_m", lower=1e-9, upper=.01)
+    ms = _number(sphere_mass_kg, "sphere_mass_kg", lower=1e-12, upper=1.)
+    w = _number(work_per_length_J_per_m, "work_per_length_J_per_m", lower=0, upper=1.)
+    ell = _number(interaction_range_m, "interaction_range_m", lower=1e-9, upper=.01)
+    ids = tuple(graph.nodes)
+    edge_ids = tuple(graph.edges)
+    masses = _keys(nodal_masses_kg, ids, "nodal_masses_kg")
+    mass = np.array([_number(masses[i], "node mass", lower=1e-14, upper=1.) for i in ids]+[ms])
+    if nodal_velocities_m_per_s is None:
+        v = np.zeros((n+1, 3))
+    else:
+        init = _keys(nodal_velocities_m_per_s, ids, "nodal_velocities_m_per_s")
+        v = np.asarray([_vector(init[i], "initial fiber velocity") for i in ids]+[(0., 0., 0.)])
+    v[-1] = _vector(sphere_velocity_m_per_s, "initial sphere velocity")
+    x = np.asarray([_vector(graph.nodes[i].position, "fiber position") for i in ids]+[
+                   _vector(sphere_center_m, "sphere center")])
+    row = {k:i for i,k in enumerate(ids)}
+    fixed = tuple(_id(k, "fixed node ID") for k in fixed_node_ids)
+    if not set(fixed).issubset(row) or len(set(fixed)) != len(fixed):
+        raise ValueError("fixed_node_ids must contain distinct graph node IDs")
+    anchored = np.asarray([row[k] for k in fixed], dtype=int)
+    if np.any(v[anchored] != 0.):
+        raise ValueError("fixed nodes must have zero initial velocity")
+    support = x[anchored].copy()
+    edges = [graph.edges[i] for i in edge_ids]
+    a,b = np.array([(row[e.node_i],row[e.node_j]) for e in edges],dtype=int).T
+    rest = np.linalg.norm(x[b]-x[a],axis=1)
+    common = dict(sphere_radius=radius,kappa=contact_kappa_N_per_m2,units="SI",
+                  reference_lengths=dict(zip(edge_ids,rest)))
+    if np.any(rest < 1e-9):
+        raise ValueError("fiber reference length is below the supported minimum")
+    if w:
+        model = BroadphaseCohesiveInterface(graph,work_per_length=w,interaction_range=ell,**common)
+    else:
+        model = NumpyAffineSphereContact(graph,**common)
+    radii = np.asarray([float(e.radius) for e in edges])
+    contact_scale = radius + float(np.min(radii))
+    if w:
+        contact_scale = min(contact_scale, ell)
+    maximum_drift = MAX_RELATIVE_CONTACT_DRIFT * contact_scale
+    incidence = np.bincount(a,weights=ea/rest,minlength=n)+np.bincount(b,weights=ea/rest,minlength=n)
+    if h * math.sqrt(float(np.max(2*incidence/mass[:-1]))) > .35:
+        raise ValueError("time step exceeds the axial stiffness/inertia preflight bound")
+
+    def evaluate(points):
+        delta=points[b]-points[a]
+        span=np.linalg.norm(delta,axis=1)
+        if not np.isfinite(points).all() or np.any(span < .5*rest):
+            raise ValueError("contact dynamics left the bounded geometry domain")
+        inc=span-rest
+        f0=delta*(ea*inc/(rest*span))[:,None]
+        f=np.stack([np.bincount(a,weights=f0[:,k],minlength=n+1)
+                    -np.bincount(b,weights=f0[:,k],minlength=n+1) for k in range(3)],axis=1)
+        contact=model.evaluate(dict(zip(ids,points[:-1])),points[-1])
+        f[-1]=contact.sphere_force
+        f[:-1]+=np.asarray([contact.node_forces[i] for i in ids])
+        f[anchored]=0.
+        q=np.clip(np.sum((points[-1]-points[a])*delta,axis=1)/(span**2),0.,1.)
+        gap=float(np.min(np.linalg.norm(points[-1]-points[a]-q[:,None]*delta,axis=1)-radius-radii))
+        return f/mass[:,None], .5*ea*float(np.dot(inc,inc/rest)), contact.energy, contact.sphere_force, gap
+
+    steps_saved=sorted({*range(0,steps+1,save_every),steps})
+    saved=np.empty((len(steps_saved),n,3))
+    centers,velocities,contact_force=(np.empty((steps+1,3)) for _ in range(3))
+    gap,energies=np.empty(steps+1),np.empty((steps+1,4))
+    accel,elastic,contact,f,d=evaluate(x)
+    j=0
+    for k in range(steps+1):
+        if k==steps_saved[j]:
+            saved[j]=x[:-1];j+=1
+        centers[k],velocities[k],contact_force[k],gap[k]=x[-1],v[-1],f,d
+        kinetic=.5*float(np.sum(mass[:,None]*v*v))
+        total=math.fsum((kinetic,elastic,contact))
+        if k==0:
+            initial_total=total
+            budget=MAX_RELATIVE_ENERGY_DRIFT*math.fsum((kinetic,abs(elastic),abs(contact)))
+        elif not math.isfinite(total) or abs(total-initial_total)>budget:
+            raise ValueError("contact energy drift exceeds the integration budget; reduce time_step_s")
+        energies[k]=(kinetic,elastic,contact,total)
+        if k==steps:
+            break
+        half=v+.5*h*accel
+        shift=h*half
+        endpoint_limit=float(np.max(np.linalg.norm(shift[:-1],axis=1)))
+        sphere_limit=float(np.linalg.norm(shift[-1]))
+        if not math.isfinite(endpoint_limit+sphere_limit) or endpoint_limit+sphere_limit>maximum_drift:
+            raise ValueError("relative contact movement exceeds the timestep budget; reduce time_step_s")
+        x=x+shift
+        x[anchored]=support
+        accel,elastic,contact,f,d=evaluate(x)
+        v=half+.5*h*accel
+        v[anchored]=0.
+    if not all(np.isfinite(a).all() for a in (centers,velocities,contact_force,gap,energies,saved)):
+        raise ValueError("contact dynamics returned nonfinite results")
+    arrays=[np.asarray(steps_saved),saved,centers,velocities,contact_force,gap,energies]
+    return FiberSphereAdhesionResult(ids,edge_ids,*map(_sealed,arrays),h)
