@@ -34,6 +34,15 @@ remains the reference, and zero adhesion always uses the existing repulsive
 path. Dense contact is checked in bounded tiles. The result counts each
 contact evaluation route.
 
+## Different coatings on one network
+
+Pass `edge_work_overrides_J_per_m={edge_id: work}` to
+`simulate_fiber_sphere_adhesion`. Keys are stable edge IDs from the input
+`StructureGraph`; omitted edges use `work_per_length_J_per_m`. A zero
+override removes attraction on that edge, not repulsion or fiber stiffness.
+The interaction range is shared. For a mixed field the solver uses reference
+quadrature (reported as `native:edge-material` when checked Gauss was requested).
+
 ## Generated benchmark
 
 ```sh

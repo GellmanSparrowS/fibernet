@@ -7470,21 +7470,34 @@
   "purpose": "Optional broadphase accelerator for the unchanged conservative cohesive API.",
   "status": "active",
   "symbols": [
+   "_bits",
+   "_backend",
+   "_immutable",
+   "_nearest_mode",
+   "_zero_result",
+   "_reserve_zero",
+   "_zero_candidates",
    "BroadphaseCohesiveInterface"
   ],
-  "sha256": "608848ecd4bbc1a99503dbb3a5a69faf9537296bd3e9440a1556957887c6fb4f"
+  "sha256": "9a1c6ba8203da36a2f0a4abf6a6576c6532a9592f3a5b953f2357d37318289a4"
  },
  "fibernet/sim/cohesive_interface.py": {
   "purpose": "Experimental conservative quintic interface, SI. Native integration CLOSED.",
   "status": "active",
   "symbols": [
+   "_safe",
+   "_scaled",
+   "_parameters",
    "cohesive_density",
    "CohesiveSegment",
    "CohesiveGraph",
+   "_partition",
+   "_integrate",
    "evaluate_cohesive_segment",
+   "_as_cohesive_result",
    "ConservativeCohesiveInterface"
   ],
-  "sha256": "35127643e6d6cf033bf21f6722bbb3b24a92c5cb50f26aa53ede16043e0902e2"
+  "sha256": "655ab66803d7e2d77b1ea22f3e6a3ef6afa1c762645533cb79aa808275f7d5c1"
  },
  "fibernet/sim/fiber_adhesion.py": {
   "purpose": "Conservative sphere/fiber contact dynamics on a 3D fiber network.",
@@ -7496,7 +7509,7 @@
    "_sealed",
    "simulate_fiber_sphere_adhesion"
   ],
-  "sha256": "ba95174d1721823153dfbb2734ac8777c387e5006d2dd8b4423f5c0a8d16483e"
+  "sha256": "18967cec3f5be94df89fe24ddac21ccb3af0336b7a40affc1fb02a76efed113b"
  },
  "tests/test_fiber_adhesion.py": {
   "purpose": "Run the contact cases with the native core's standard arithmetic environment.",
@@ -7504,7 +7517,7 @@
   "symbols": [
    "test_adhesion_contract_in_fresh_process"
   ],
-  "sha256": "7c0e3e0d7b8959724ded10a13e370a48328dd2404659372b4d6f73e38bdff010"
+  "sha256": "25eac182650ac9ae1774bd8fb5fab6ba486d2dd37d1fba0c3ac2618eda283165"
  },
  "tests/_fiber_adhesion_cases.py": {
   "purpose": "Native contact dynamics regression cases.",
@@ -7624,5 +7637,34 @@
    "GuardedContact"
   ],
   "sha256": "ebaed22f40dfe740fc580c317b523d29947854d818b898f054f976319b3838d4"
+ },
+ "fibernet/sim/_edge_adhesion_material.py": {
+  "purpose": "Per-edge work of adhesion for fiber–sphere contact.",
+  "status": "active",
+  "symbols": [
+   "MaterialContact",
+   "MaterialBroadphaseContact"
+  ],
+  "sha256": "02d4329726faef29e401ffca39a0ee0ccf1930178ac7a486c867a99ca22866ee"
+ },
+ "tests/_fiber_adhesion_edge_work_cases.py": {
+  "purpose": "Per-edge adhesion regression cases.",
+  "status": "active",
+  "symbols": [
+   "fixture",
+   "equal",
+   "test_uniform_legacy_bit_exact",
+   "test_affine_families_and_governed_fallback",
+   "test_reject_bad_fields"
+  ],
+  "sha256": "1cf6e633224f18cc84f7717bc3e617a12a489540eff6d98cf9bb4acbec47181f"
+ },
+ "tests/_fiber_adhesion_broadphase_cases.py": {
+  "purpose": "Mixed-work culling is compared directly against bounded scalar contact.",
+  "status": "active",
+  "symbols": [
+   "test_native_web_mixed_material_support_preserves_forces"
+  ],
+  "sha256": "1f8323fd0bdde6323c50306e79ffa475f1e565b1db07b58df32ac338a97c851a"
  }
 }

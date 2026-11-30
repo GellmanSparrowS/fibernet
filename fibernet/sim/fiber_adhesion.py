@@ -72,7 +72,7 @@ def simulate_fiber_sphere_adhesion(
     interaction_range_m, time_step_s, steps, save_every=10,
     nodal_velocities_m_per_s=None,
     fiber_drag_rate_per_s=0., fiber_axial_eta_A_N_s=0.,
-    contact_integration="reference",
+    contact_integration="reference", edge_work_overrides_J_per_m=None,
 ):
     """Advance axial fibers and a free sphere under soft contact.
 
@@ -97,7 +97,10 @@ def simulate_fiber_sphere_adhesion(
     The default contact integration is the reference. Set contact_integration
     to "checked_gauss" to try paired fixed-order Gauss rules on well-resolved
     adhesive segments, with reference fallback. Rule agreement is a numerical
-    diagnostic, not a rigorous error bound.
+    diagnostic, not a rigorous error bound. An optional mapping
+    edge_work_overrides_J_per_m overrides attraction by stable edge ID.
+    Missing edges use work_per_length_J_per_m; zero on an edge only
+    disables attraction. Mixed material uses the reference for every frame.
     """
     if not isinstance(contact_integration,str) or contact_integration not in ("reference","checked_gauss"):
         raise ValueError("contact_integration must be 'reference' or 'checked_gauss'")
@@ -121,6 +124,23 @@ def simulate_fiber_sphere_adhesion(
     eta_A = _number(fiber_axial_eta_A_N_s, "fiber_axial_eta_A_N_s", lower=0., upper=1.)
     ids = tuple(graph.nodes)
     edge_ids = tuple(graph.edges)
+    material_work = None
+    if edge_work_overrides_J_per_m is not None:
+        if not isinstance(edge_work_overrides_J_per_m, Mapping):
+            raise TypeError("edge_work_overrides_J_per_m must be a mapping")
+        recognized = set(edge_ids)
+        explicit = {}
+        for key, raw in edge_work_overrides_J_per_m.items():
+            edge = _id(key, "adhesion edge ID")
+            if edge not in recognized or edge in explicit:
+                raise ValueError("edge adhesion override refers to an invalid edge ID")
+            explicit[edge] = _number(raw, "edge work of adhesion", lower=0., upper=1.)
+        field = {edge: explicit.get(edge,w) for edge in edge_ids}
+        values = set(field.values())
+        if len(values) == 1:
+            w = next(iter(values))
+        else:
+            material_work = field
     masses = _keys(nodal_masses_kg, ids, "nodal_masses_kg")
     mass = np.array([_number(masses[i], "node mass", lower=1e-14, upper=1.) for i in ids]+[ms])
     if nodal_velocities_m_per_s is None:
@@ -153,20 +173,26 @@ def simulate_fiber_sphere_adhesion(
             "fiber adhesion requires gradual binary64 underflow; "
             "run in a fresh Python process if another native backend changed it"
         ) from exc
-    if w:
+    if material_work is not None:
+        from ._edge_adhesion_material import MaterialBroadphaseContact
+        model = MaterialBroadphaseContact(
+            graph, work_per_length=w, interaction_range=ell,
+            edge_work_overrides=material_work, **common,
+        )
+    elif w:
         model = BroadphaseCohesiveInterface(graph,work_per_length=w,interaction_range=ell,**common)
     else:
         model = NumpyAffineSphereContact(graph,**common)
     radii = np.asarray([float(e.radius) for e in edges])
     guarded = None
-    if contact_integration == "checked_gauss" and w > 0.:
+    if contact_integration == "checked_gauss" and material_work is None and w > 0.:
         from ._guarded_sphere_contact import GuardedContact
 
         guarded = GuardedContact(model, ids, a, b, radii, rest, radius,
                                  model.reference.kappa, w, ell)
 
     contact_scale = radius + float(np.min(radii))
-    if w:
+    if w or material_work is not None:
         contact_scale = min(contact_scale, ell)
     maximum_drift = MAX_RELATIVE_CONTACT_DRIFT * contact_scale
     incidence = np.bincount(a,weights=ea/rest,minlength=n)+np.bincount(b,weights=ea/rest,minlength=n)
@@ -244,5 +270,8 @@ def simulate_fiber_sphere_adhesion(
     if not all(np.isfinite(a).all() for a in (centers,velocities,contact_force,gap,energies,saved)):
         raise ValueError("contact dynamics returned nonfinite results")
     arrays=[np.asarray(steps_saved),saved,centers,velocities,contact_force,gap,energies]
-    counts = (("reference", steps + 1),) if guarded is None else tuple(sorted(guarded.routes.items()))
+    if material_work is not None and contact_integration == "checked_gauss":
+        counts = (("native:edge-material", steps + 1),)
+    else:
+        counts = (("reference", steps + 1),) if guarded is None else tuple(sorted(guarded.routes.items()))
     return FiberSphereAdhesionResult(ids,edge_ids,*map(_sealed,arrays),h,_sealed(losses),counts)
