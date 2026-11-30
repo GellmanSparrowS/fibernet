@@ -7517,7 +7517,7 @@
   "symbols": [
    "test_adhesion_contract_in_fresh_process"
   ],
-  "sha256": "7c0e3e0d7b8959724ded10a13e370a48328dd2404659372b4d6f73e38bdff010"
+  "sha256": "25eac182650ac9ae1774bd8fb5fab6ba486d2dd37d1fba0c3ac2618eda283165"
  },
  "tests/_fiber_adhesion_cases.py": {
   "purpose": "Native contact dynamics regression cases.",
@@ -7647,7 +7647,7 @@
   ],
   "sha256": "02d4329726faef29e401ffca39a0ee0ccf1930178ac7a486c867a99ca22866ee"
  },
- "tests/test_fiber_adhesion_edge_work.py": {
+ "tests/_fiber_adhesion_edge_work_cases.py": {
   "purpose": "Per-edge adhesion regression cases.",
   "status": "active",
   "symbols": [
@@ -7659,7 +7659,7 @@
   ],
   "sha256": "1cf6e633224f18cc84f7717bc3e617a12a489540eff6d98cf9bb4acbec47181f"
  },
- "tests/test_fiber_adhesion_edge_work_broadphase.py": {
+ "tests/_fiber_adhesion_broadphase_cases.py": {
   "purpose": "Mixed-work culling is compared directly against bounded scalar contact.",
   "status": "active",
   "symbols": [
