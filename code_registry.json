@@ -7559,5 +7559,35 @@
    "test_interlayer_contact_in_fresh_process"
   ],
   "sha256": "d1b0518b92d9cd7410d638ea83928893a68504e6fc68964cd0bb1ab03ef44c05"
+ },
+ "fibernet/core/viscoelastic.py": {
+  "purpose": "Passive linear viscoelastic material, in Pa and seconds.",
+  "status": "active",
+  "symbols": [
+   "LinearViscoelasticMaterial"
+  ],
+  "sha256": "4817fb4dfb245d8081a83c7637989565ece75541defdaa86f3d71f5b7c156430"
+ },
+ "examples/viscoelastic_frequency_sweep.py": {
+  "purpose": "Compare three drive frequencies on one synthetic 2-D welded SLS network.",
+  "status": "active",
+  "symbols": [
+   "main"
+  ],
+  "sha256": "a331a327c0beb2fe6dc3753bbff88b027f71ba4866d9adab724d44cce58e1e1d"
+ },
+ "tests/test_viscoelastic_frequency_response.py": {
+  "purpose": "Harmonic constitutive response, independent Decimal and history checks.",
+  "status": "active",
+  "symbols": [
+   "oracle",
+   "test_normal_families_and_zero_frequency",
+   "test_scaled_response_matched_to_independent_decimal",
+   "test_fail_closed_at_incompatible_subnormal_or_overflow",
+   "test_harmonic_material_trial_refines_to_complex_response",
+   "test_stored_subnormal_frequency_can_have_normal_modulus",
+   "test_multiple_individually_unrepresentable_losses_accumulate_first"
+  ],
+  "sha256": "f17f22c6dc7321a28cb1effeafc634504e34f6b318baa1cf937a1eb836f96ab5"
  }
 }

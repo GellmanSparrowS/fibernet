@@ -77,9 +77,12 @@ def main():
     cases = []
     for omega_tau in (0.2, 1.0, 5.0):
         times = phase * (tau / omega_tau)
+        modulus = law.complex_modulus(omega_tau / tau)
         cases.append({
             'omega_tau': omega_tau,
             'frequency_Hz': omega_tau / (2 * math.pi * tau),
+            'storage_modulus_Pa': modulus.real,
+            'loss_modulus_Pa': modulus.imag,
             **_last_cycle(graph, times, constraints, grip, law, right, top, y_ratio, samples),
         })
 
