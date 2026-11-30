@@ -6,11 +6,12 @@ cylinder. A conformal material partition passes through the connected solid.
 Use a fresh process and Gmsh 4.13.1, Meshio and FiberNet's solid-iterative extra.
 """
 from collections import defaultdict
-from dataclasses import replace
+from dataclasses import asdict, replace
 from hashlib import sha256
 from itertools import combinations
-from math import fsum, isclose, log, pi
+from math import exp, fsum, isclose, log, pi
 from pathlib import Path
+from collections.abc import Mapping
 import argparse
 import json
 
@@ -100,7 +101,7 @@ def _generate(gmsh, path, step):
         gmsh.finalize()
 
 
-def _electrical(root, cad_volume_mm3, expected_volume_tolerance):
+def _electrical(root, cad_volume_mm3, expected_volume_tolerance, *, material_rates=None):
     b=read_tet4_vtu_bundle(root/"tagged-solid.zip")
     summary=json.loads((root/"summary.json").read_text()); s=json.loads((root/"grips.json").read_text())
     _require(b.length_unit=="mm" and set(b.materials)=={7,19} and summary["axis"]=="x",
@@ -174,12 +175,52 @@ def _electrical(root, cad_volume_mm3, expected_volume_tolerance):
             "meshed_volume_mm3":geom_volume,"cad_volume_relative_deficit":volume_error,"reaction_N":reaction,"R0_ohm":ref,"R_minus_ohm":lo,"R_plus_ohm":hi,
             "d_lnR_dN":d/reaction,"d_lnR_dm":d/s["stroke_m"],"shape_fd_rel_error":abs(fd/d-1.),
             "volume_ratios":[min(vol1[-2],vol2[-2]),max(vol1[-1],vol2[-1])]}
-    return cases
+    material_path = None if material_rates is None else _material_path(
+        b, u, electrodes, float(s["stroke_m"]), material_rates,
+    )
+    return cases, material_path
 
-def run(output, *, tier="quick", write_vtu=False):
-    """Solve fixed-stroke elasticity and fixed-conductivity DC on the deformed geometry."""
+
+def _material_path(bundle, displacement_m, electrodes, stroke_m, rates):
+    """Reuse the existing shape/material DC comparisons on one explicit path."""
+    from fibernet.sim.tet4_resistance_attribution import (
+        compare_tet4_resistance, tet4_resistance_sensitivity,
+    )
+
+    ref = _CONDUCTIVITIES["contrast"]
+    altered = {tag: value * exp(rates[tag]) for tag, value in ref.items()}
+    controls = dict(node_ids=bundle.node_ids,electrode_voltage_V_by_id=electrodes,solver="cg")
+    tangent = tet4_resistance_sensitivity(
+        bundle, displacement_m, conductivity_S_per_m_by_material=ref,
+        log_conductivity_derivative_by_material=rates, **controls,
+    )
+    finite = compare_tet4_resistance(
+        bundle, displacement_m, reference_conductivity_S_per_m_by_material=ref,
+        changed_conductivity_S_per_m_by_material=altered, **controls,
+    )
+    return dict(reference_case="contrast", full_grip_stroke_m=stroke_m,
+                log_conductivity_rates_by_material=rates,
+                reference_conductivity_S_per_m_by_material=ref,
+                loaded_conductivity_S_per_m_by_material=altered,
+                tangent=dict(**asdict(tangent), total_log_resistance_derivative=tangent.log_derivative),
+                finite=asdict(finite))
+
+
+def run(output, *, tier="quick", write_vtu=False, log_conductivity_rate_by_material=None):
+    """Solve fixed-stroke elasticity and DC with optional prescribed material rates.
+
+    The rates are d(log(sigma))/dt for the same load fraction t, where
+    t=1 is the full 1.5 µm grip stroke. They are not a local strain law.
+    """
     if tier not in _TIERS:
         raise ValueError("Choose quick, reference or finer")
+    rates = log_conductivity_rate_by_material
+    if rates is not None:
+        if not isinstance(rates, Mapping):
+            raise TypeError("log_conductivity_rate_by_material must be a mapping")
+        from fibernet.sim.tet4_dc import _table
+
+        rates = _table(rates, {7, 19}, -.1, .1, "log conductivity rate", True)
     try:
         import gmsh
     except (ImportError,OSError) as exc:
@@ -195,6 +236,9 @@ def run(output, *, tier="quick", write_vtu=False):
     bundle,grips_sha=prepare(msh,output,length_unit="mm",axis="x",stroke_m=1.5e-6)
     mechanical=solve(bundle,output/"grips.json",output,prepared_grip_sha256=grips_sha,
                      write_vtu=write_vtu,material_sensitivities=True)
+    resistance, prescribed_path = _electrical(
+        output, geometry["volume_mm3"], tolerance, material_rates=rates,
+    )
     result={
         "straight_path_control": {
             "contrast_over_uniform_resistance_ratio": 1.75,
@@ -204,9 +248,12 @@ def run(output, *, tier="quick", write_vtu=False):
         "tier":tier,
         "geometry":geometry,
         "mechanical":mechanical,
-        "resistance":_electrical(output,geometry["volume_mm3"],tolerance),
+        "resistance":resistance,
         "model":"small-strain mechanics; one-way DC geometry, fixed conductivity",
     }
+    if prescribed_path is not None:
+        result["prescribed_conductivity_path"] = prescribed_path
+        result["model"] += " for baseline cases; optional prescribed regional conductivity path"
     (output/"round-mechanoelectric.json").write_text(json.dumps(result,indent=2)+"\n",encoding="utf-8")
     return result
 
@@ -216,8 +263,26 @@ def main():
     parser.add_argument("--output",type=Path,required=True)
     parser.add_argument("--tier",choices=_TIERS,default="quick")
     parser.add_argument("--write-vtu",action="store_true")
+    parser.add_argument("--log-conductivity-rate", action="append", metavar="TAG=RATE",
+                        help="set d(log(sigma))/dt for both tags 7 and 19 (t=1 at full stroke)")
     args=parser.parse_args()
-    result=run(args.output,tier=args.tier,write_vtu=args.write_vtu)
+    material_rates = None
+    if args.log_conductivity_rate is not None:
+        from fibernet.sim.tet4_dc import _table
+
+        material_rates = {}
+        try:
+            for entry in args.log_conductivity_rate:
+                tag, val = entry.split("=", 1)
+                tag = int(tag)
+                if tag in material_rates:
+                    raise ValueError("material tags must not repeat")
+                material_rates[tag] = float(val)
+            material_rates = _table(material_rates, {7, 19}, -.1, .1, "log conductivity rate", True)
+        except (ValueError, TypeError) as exc:
+            parser.error(str(exc))
+    result=run(args.output,tier=args.tier,write_vtu=args.write_vtu,
+               log_conductivity_rate_by_material=material_rates)
     print(json.dumps(result,indent=2))
 
 
