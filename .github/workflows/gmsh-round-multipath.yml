@@ -59,6 +59,7 @@ jobs:
         shell: python
         run: |
           import json, os, platform, shutil, subprocess, sys, tempfile
+          from math import fsum, isclose
           from pathlib import Path
           from zipfile import ZipFile
           assert platform.machine().lower() == os.environ["FIBERNET_EXPECTED_ARCH"]
@@ -163,7 +164,6 @@ jobs:
               assert mixed["finite_geometry_power"]["closure_relative_to_state_power"] < 1e-9
               import meshio
               import numpy as np
-              from math import fsum, isclose
               with ZipFile(force_archive) as saved:
                   assert json.loads(saved.read("manifest.json"))["summary"] == force
                   undeformed_grid = meshio.read(saved.extract("reference-solid.vtu", work))
