@@ -1,3 +1,9 @@
+## [4.58.0]
+
+- Add interlayer fiber contact with a matched two-grid example.
+- Add a material frequency response that reports storage and loss moduli.
+- See the [4.58.0 release notes](docs/RELEASE_4_58_0.md).
+
 ## [4.57.0]
 
 - Add fiber–sphere contact and reversible adhesion dynamics with a generated web benchmark.
