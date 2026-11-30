@@ -121,3 +121,80 @@ def test_nonstandard_arithmetic_refuses_without_mutating_runtime(monkeypatch):
     for w in (0., cfg["work_per_length_J_per_m"]):
         with pytest.raises(ValueError, match="gradual binary64 underflow.*fresh Python process"):
             module.simulate_fiber_sphere_adhesion(g, **{**cfg, "work_per_length_J_per_m": w})
+
+
+def test_passive_fiber_loss_matches_analytic_controls():
+    import math
+
+    g=StructureGraph(dimension=3,tolerance=1e-12)
+    a,b=[g.add_node(p) for p in ((0.,0.,0.),(.01,0.,0.))]
+    g.add_edge(a,b,radius=.00008)
+    m=2e-6;L=.01;ea=.002;drag=100.;dt=2e-6;steps=1500;t=np.arange(steps+1)*dt
+    base=dict(graph=g,nodal_masses_kg={a:m,b:m},fixed_node_ids=(),axial_EA_N=ea,
+      sphere_center_m=(0,0,.050),sphere_velocity_m_per_s=(.03,0,0),sphere_mass_kg=3e-6,
+      sphere_radius_m=.001,contact_kappa_N_per_m2=137.,work_per_length_J_per_m=0.,
+      interaction_range_m=.0004,time_step_s=dt,steps=steps,save_every=1)
+    r=simulate_fiber_sphere_adhesion(**base,fiber_drag_rate_per_s=drag,nodal_velocities_m_per_s={a:(.02,0,0),b:(.02,0,0)})
+    K0=.5*(2*m)*.02**2
+    np.testing.assert_allclose(r.fiber_dissipation_J[:,0],K0*(1-np.exp(-2*drag*t)),atol=5e-22,rtol=1e-11)
+    assert not np.any(r.fiber_dissipation_J[:,1])
+    assert set(r.sphere_velocities_m_per_s[:,0])=={.03}
+    np.testing.assert_allclose(r.sphere_centers_m[:,0],.03*t,atol=1e-18,rtol=1e-12)
+    print('ambient drag analytic, free sphere velocity untouched')
+
+    for eta in (0.,2e-8,1e-7):
+        sn=simulate_fiber_sphere_adhesion(**base,fiber_axial_eta_A_N_s=eta,
+            nodal_velocities_m_per_s={a:(-.01,0,0),b:(.01,0,0)})
+        damping=eta/(m*L)
+        omega=math.sqrt(2*ea/(m*L)-damping*damping)
+        e=sn.fiber_positions_m[:,1,0]-sn.fiber_positions_m[:,0,0]-L
+        ref=.02*np.exp(-damping*t)*np.sin(omega*t)/omega
+        np.testing.assert_allclose(e,ref,atol=2e-12,rtol=8e-8)
+        assert not np.any(sn.fiber_dissipation_J[:,0])
+        assert np.all(np.diff(sn.fiber_dissipation_J[:,1])>=0)
+        np.testing.assert_allclose(sn.energy_J[:,3]+sn.fiber_dissipation_J.sum(axis=1),sn.energy_J[0,3],rtol=4e-8)
+        assert set(sn.sphere_velocities_m_per_s[:,0])=={.03}
+        print("axial ηA",eta,"dissipation",sn.fiber_dissipation_J[-1,1],"max displacement error",max(abs(e-ref)))
+
+    assert not sn.fiber_dissipation_J.flags.writeable
+    for name,v in (('fiber_axial_eta_A_N_s',-1.),('fiber_drag_rate_per_s',float('inf')),
+                   ('fiber_axial_eta_A_N_s',1.),('fiber_drag_rate_per_s',1e6)):
+        try: simulate_fiber_sphere_adhesion(**base,**{name:v})
+        except ValueError as err: assert 'fiber' in str(err)
+        else: raise AssertionError((name,v))
+
+
+def test_shared_node_viscous_split_converges_to_independent_matrix_flow():
+    from fibernet.sim._fiber_dissipation import FiberDissipation
+
+    first, second = np.array([0, 1]), np.array([1, 2])
+    lengths = np.array([.01, .016])
+    positions = np.array([[0., 0., 0.], [.01, 0., 0.], [.026, 0., 0.], [.05, 0., .03]])
+    masses = np.array([2e-6, 3e-6, 5e-6, 4e-6])
+    initial = np.array([[.03, .02, 0.], [-.01, .04, 0.], [.02, .06, 0.], [.08, 0., 0.]])
+    eta_A = 1e-4
+    duration = .002
+    # Build the unsplit reference by diagonalizing the symmetric drag matrix
+    # in mass-weighted coordinates. No assumptions about endpoint coloring.
+    G = np.array([[-1., 1., 0.], [0., -1., 1.]])
+    root = np.sqrt(masses[:-1])
+    D = (G.T @ np.diag(eta_A / lengths) @ G) / (root[:, None] * root[None, :])
+    lam, V = np.linalg.eigh(D)
+    want = (V @ (np.exp(-lam*duration) * (V.T @ (root * initial[:-1, 0])))) / root
+    errors = []
+    for count in (32, 64, 128):
+        old = initial.copy()
+        effects = FiberDissipation(first, second, lengths, masses, np.array([], dtype=int),
+                                   duration/count, 0., eta_A)
+        for _ in range(count):
+            effects.apply(positions, old)
+            effects.apply(positions, old, reverse=True)
+        np.testing.assert_array_equal(old[:, 1:], initial[:, 1:])
+        np.testing.assert_array_equal(old[-1], initial[-1])
+        assert np.dot(masses[:-1], old[:-1, 0]) == pytest.approx(
+            np.dot(masses[:-1], initial[:-1, 0]), abs=1e-21, rel=1e-13)
+        net_loss = .5 * np.sum(masses[:, None] * (initial**2 - old**2))
+        assert effects.axial_work == pytest.approx(net_loss, abs=1e-21, rel=1e-12)
+        errors.append(np.linalg.norm(old[:-1, 0]-want))
+    assert 3.9 < errors[0] / errors[1] < 4.1
+    assert 3.9 < errors[1] / errors[2] < 4.1

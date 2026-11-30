@@ -9,8 +9,21 @@ contact force, minimum surface gap and energy.
 Use `work_per_length_J_per_m=0` for the repulsive control. Positive values
 add a reversible, finite-range cohesive potential. The axial springs
 carry tension and compression. The model does not include bending,
-fiber–fiber contact, friction or damping. A negative gap denotes soft
+fiber–fiber contact, friction or fracture. A negative gap denotes soft
 contact overlap, not an impenetrability constraint.
+
+## Fiber dissipation
+
+To dissipate energy through the fibers, set either or both optional controls
+on `simulate_fiber_sphere_adhesion`:
+
+- `fiber_drag_rate_per_s` adds mass-proportional drag to fiber nodes.
+- `fiber_axial_eta_A_N_s` sets the axial viscosity times area. The dashpot
+  coefficient on a straight segment is this value divided by its rest length.
+
+Both default to zero and neither acts directly on the sphere. The returned
+`fiber_dissipation_J` gives cumulative drag and axial losses in that order.
+Add both columns to the mechanical total for the energy balance.
 
 ## Generated benchmark
 
@@ -27,7 +40,7 @@ summary; `--until 0.006` runs the shorter impact-onset case.
 Interpret the signed energy trace as kinetic, axial, contact and total
 energy. The force and motion are advanced with an explicit timestep;
 compare gap events and energy drift when refining it. Runs exceeding
-0.1% drift relative to the sum of absolute initial energy components are
+0.1% ledger drift relative to the sum of absolute initial energy components are
 refused; reduce the timestep. Large per-step motion relative to the
 contact radius or adhesive range is also refused. This is not continuous
 collision detection; check grazing events with a smaller step. A transient

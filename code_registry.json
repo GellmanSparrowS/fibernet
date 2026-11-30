@@ -7491,9 +7491,12 @@
   "status": "active",
   "symbols": [
    "FiberSphereAdhesionResult",
+   "_keys",
+   "_count",
+   "_sealed",
    "simulate_fiber_sphere_adhesion"
   ],
-  "sha256": "4c63558e9fac56a225c3f2021f86127654d0a93f1946037d74da1ea3f59c9597"
+  "sha256": "9d04b23b1d422562170ac5b0e75ee79c34a549bafe496c99f69ac52cde78fe20"
  },
  "tests/test_fiber_adhesion.py": {
   "purpose": "Run the contact cases with the native core's standard arithmetic environment.",
@@ -7514,9 +7517,11 @@
    "test_stiff_contact_cannot_return_numerically_created_energy",
    "test_cli_only_publishes_after_both_cases_pass",
    "test_resolved_timestep_rejects_complete_contact_tunneling",
-   "test_nonstandard_arithmetic_refuses_without_mutating_runtime"
+   "test_nonstandard_arithmetic_refuses_without_mutating_runtime",
+   "test_passive_fiber_loss_matches_analytic_controls",
+   "test_shared_node_viscous_split_converges_to_independent_matrix_flow"
   ],
-  "sha256": "2c1b02ca215c4c473a119004d16afd22bdda92b8f71f2457f46ec7df490abd90"
+  "sha256": "362a6496c2d5b333f8d3915e1572e66ad7eb4db728e3efc7870590279bff4778"
  },
  "fibernet/sim/interlayer_fiber_contact.py": {
   "purpose": "Interlayer fiber contact by a smooth reference-length pair potential.",
@@ -7589,5 +7594,13 @@
    "test_multiple_individually_unrepresentable_losses_accumulate_first"
   ],
   "sha256": "f17f22c6dc7321a28cb1effeafc634504e34f6b318baa1cf937a1eb836f96ab5"
+ },
+ "fibernet/sim/_fiber_dissipation.py": {
+  "purpose": "Private split flows for fiber-only drag and axial dashpots.",
+  "status": "active",
+  "symbols": [
+   "FiberDissipation"
+  ],
+  "sha256": "7b4b17f16c38f66f4a0f8030d71db6afa9a44e983119299a195bae1260596803"
  }
 }

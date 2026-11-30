@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: MIT
-"""Conservative sphere/fiber contact dynamics on a 3D fiber network."""
+"""Sphere/fiber contact dynamics on a 3D fiber network."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
 import math
 from numbers import Integral
+from typing import Optional
 
 import numpy as np
 
@@ -37,6 +38,7 @@ class FiberSphereAdhesionResult:
     minimum_surface_gap_m: np.ndarray
     energy_J: np.ndarray
     time_step_s: float
+    fiber_dissipation_J: Optional[np.ndarray] = None
 
 
 def _keys(mapping, keys, name):
@@ -64,17 +66,24 @@ def simulate_fiber_sphere_adhesion(
     sphere_radius_m, contact_kappa_N_per_m2, work_per_length_J_per_m,
     interaction_range_m, time_step_s, steps, save_every=10,
     nodal_velocities_m_per_s=None,
+    fiber_drag_rate_per_s=0., fiber_axial_eta_A_N_s=0.,
 ):
-    """Advance axial fibers and a free sphere under conservative soft contact.
+    """Advance axial fibers and a free sphere under soft contact.
 
     Graph coordinates and radii are metres. Fibers are straight axial springs
     with tensile/compressive force, no bending, and rest lengths taken from the
     input graph. Zero work per length disables attraction, not repulsion.
-    Fiber anchors do no work. There is no gravity, damping, friction, or
-    fiber–fiber contact. An energy residual is numerical, not dissipation.
-    Returned energy columns are kinetic, axial, contact, and their sum.
-    The solver refuses a trajectory if drift exceeds 0.1% of the sum of
-    the absolute initial energy components; a smaller step may be needed.
+    Fiber anchors do no work. Optional mass-proportional fiber drag (s⁻¹)
+    and axial Kelvin–Voigt viscosity ηA (N·s) act only on the fibers.
+    The dashpot coefficient on each edge is ηA divided by its rest length.
+    Both coefficients default to zero; neither damps the sphere directly.
+    There is no gravity, friction, fiber–fiber contact, or fracture.
+    Energy columns remain kinetic, axial, contact, and their mechanical sum.
+    The two cumulative fiber_dissipation_J columns are drag and axial loss
+    per step. Mechanical energy plus those losses is the numerical ledger.
+    The solver refuses residuals above 0.1% of the initial absolute energy
+    components and overly coarse dissipative substeps; refine the time step
+    to check trajectory accuracy.
     Relative sphere/fiber movement per drift is bounded by 20% of the
     smallest contact scale (the effective radius, or the shorter cohesive
     range when active). This is not continuous collision detection; refine
@@ -96,6 +105,8 @@ def simulate_fiber_sphere_adhesion(
     ms = _number(sphere_mass_kg, "sphere_mass_kg", lower=1e-12, upper=1.)
     w = _number(work_per_length_J_per_m, "work_per_length_J_per_m", lower=0, upper=1.)
     ell = _number(interaction_range_m, "interaction_range_m", lower=1e-9, upper=.01)
+    drag = _number(fiber_drag_rate_per_s, "fiber_drag_rate_per_s", lower=0., upper=1e6)
+    eta_A = _number(fiber_axial_eta_A_N_s, "fiber_axial_eta_A_N_s", lower=0., upper=1.)
     ids = tuple(graph.nodes)
     edge_ids = tuple(graph.edges)
     masses = _keys(nodal_masses_kg, ids, "nodal_masses_kg")
@@ -143,6 +154,12 @@ def simulate_fiber_sphere_adhesion(
     if h * math.sqrt(float(np.max(2*incidence/mass[:-1]))) > .35:
         raise ValueError("time step exceeds the axial stiffness/inertia preflight bound")
 
+    damping = None
+    if drag or eta_A:
+        from ._fiber_dissipation import FiberDissipation
+
+        damping = FiberDissipation(a, b, rest, mass, anchored, h, drag, eta_A)
+
     def evaluate(points):
         delta=points[b]-points[a]
         span=np.linalg.norm(delta,axis=1)
@@ -164,6 +181,7 @@ def simulate_fiber_sphere_adhesion(
     saved=np.empty((len(steps_saved),n,3))
     centers,velocities,contact_force=(np.empty((steps+1,3)) for _ in range(3))
     gap,energies=np.empty(steps+1),np.empty((steps+1,4))
+    losses = np.zeros((steps + 1, 2))
     accel,elastic,contact,f,d=evaluate(x)
     j=0
     for k in range(steps+1):
@@ -172,14 +190,20 @@ def simulate_fiber_sphere_adhesion(
         centers[k],velocities[k],contact_force[k],gap[k]=x[-1],v[-1],f,d
         kinetic=.5*float(np.sum(mass[:,None]*v*v))
         total=math.fsum((kinetic,elastic,contact))
+        ledger = total
+        if damping is not None:
+            losses[k] = damping.drag_work, damping.axial_work
+            ledger = math.fsum((total, damping.drag_work, damping.axial_work))
         if k==0:
             initial_total=total
             budget=MAX_RELATIVE_ENERGY_DRIFT*math.fsum((kinetic,abs(elastic),abs(contact)))
-        elif not math.isfinite(total) or abs(total-initial_total)>budget:
+        elif not math.isfinite(ledger) or abs(ledger-initial_total)>budget:
             raise ValueError("contact energy drift exceeds the integration budget; reduce time_step_s")
         energies[k]=(kinetic,elastic,contact,total)
         if k==steps:
             break
+        if damping is not None:
+            damping.apply(x, v)
         half=v+.5*h*accel
         shift=h*half
         endpoint_limit=float(np.max(np.linalg.norm(shift[:-1],axis=1)))
@@ -191,7 +215,9 @@ def simulate_fiber_sphere_adhesion(
         accel,elastic,contact,f,d=evaluate(x)
         v=half+.5*h*accel
         v[anchored]=0.
+        if damping is not None:
+            damping.apply(x, v, reverse=True)
     if not all(np.isfinite(a).all() for a in (centers,velocities,contact_force,gap,energies,saved)):
         raise ValueError("contact dynamics returned nonfinite results")
     arrays=[np.asarray(steps_saved),saved,centers,velocities,contact_force,gap,energies]
-    return FiberSphereAdhesionResult(ids,edge_ids,*map(_sealed,arrays),h)
+    return FiberSphereAdhesionResult(ids,edge_ids,*map(_sealed,arrays),h,_sealed(losses))
