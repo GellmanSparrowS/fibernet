@@ -113,7 +113,7 @@
   "integrations/networkx_integration.py": "72207fd467feeea3dc66e62676b54db8f05e146802a6b6cf894a1ab65bb2a728",
   "integrations/ovito_integration.py": "9cbe3ce7cc64ee0da5dc707c41f8a655c2813b21b3970e6d2587486b1d7b4d9a",
   "io/__init__.py": "766831945d4797bcf816b5c96c2bb8a53a8ed7ce23f2391e59c81b7dc7eb9643",
-  "io/_tet4_stokes_velocity_vtu.py": "1c3d2df9f4f48c71c66f54dccc839e1cf1e4657e1b4ab4b764b793f7a8a40dfe",
+  "io/_tet4_stokes_velocity_vtu.py": "88f6f92eb76226457888a099322de960e1d57832195e8db3fae96e4b334518e6",
   "io/fea_export.py": "ab3e259d706d4159729de40b606529b568ae548eff23d5050c1a463dbb65dd34",
   "io/gmsh.py": "8992640c03b019d9dc98a5c09d0364dadfcfee3eb7b2b94dcb016c0b5ff60438",
   "io/lammps.py": "34f383bbe8ac86728d2251b882d04171b0c42897d2aeede823f1929131c7e249",
@@ -296,7 +296,7 @@
   "viz/renderer.py": "1f07093ebf1e73ecdccd43a27bb12297f302de03729a67ce92b6e2d15a9be34f",
   "viz/showcase.py": "86d861c861f49bc640873bbdd6effc6e37d098e294089ca11ea0aa0477b4962a",
   "viz/showcase_renderer.py": "de06a378026c3f3fce6b4f5d87b578225ce438166f5e7d2e1c456fce3b4d58d4",
-  "viz/stokes_browser.py": "cd0e84c36da3805f32db03eb090c3ad3879d9f317eda94681917a34237b4716b",
+  "viz/stokes_browser.py": "fe0e2aeae93839e90da0f775834081b370860d7b83acf8c304733c6d248bbfbd",
   "viz/tet4_browser.py": "b72776af8f94282363c5f984f2f91e5f916ebeebc10e2db917932733c38ac639",
   "viz/visualization.py": "54c98ad80c16ffce9ac520aecb523f30637786537b5e1a78a32bad6d64f740e9"
 }

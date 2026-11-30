@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-from fibernet.viz._stokes_velocity_vtu import read_own_quadratic_vtu
+from fibernet.io._tet4_stokes_velocity_vtu import _read_own_quadratic_vtu
 from fibernet.viz.tet4_browser import _restrict_to_local_origin
 
 try:
@@ -14,9 +14,9 @@ try:
     from trame.widgets import html,vtk
     from vtkmodules.util.numpy_support import numpy_to_vtk,numpy_to_vtkIdTypeArray,vtk_to_numpy
     from vtkmodules.vtkCommonCore import vtkPoints
-    from vtkmodules.vtkCommonDataModel import vtkCellArray,vtkPolyData,vtkStaticCellLocator,vtkUnstructuredGrid,VTK_TETRA,VTK_QUADRATIC_TETRA
+    from vtkmodules.vtkCommonDataModel import vtkCellArray,vtkPlane,vtkPolyData,vtkStaticCellLocator,vtkUnstructuredGrid,VTK_TETRA,VTK_QUADRATIC_TETRA
     from vtkmodules.vtkCommonMath import vtkRungeKutta45
-    from vtkmodules.vtkFiltersCore import vtkTubeFilter
+    from vtkmodules.vtkFiltersCore import vtkCutter, vtkTubeFilter
     from vtkmodules.vtkFiltersGeometry import vtkDataSetSurfaceFilter
 except ImportError as exc:
     raise ImportError("The Stokes browser requires the optional FiberNet browser-viz extra") from exc
@@ -133,8 +133,44 @@ def tracks(poly,seeds):
     return records
 
 
-def _scenes(path, reverse=False, *, cap_components=False):
-    points_m,nodes,velocity_m_s=read_own_quadratic_vtu(path)
+def _pressure_slice(linear, xyz, corners, pressure, fraction):
+    """Cut the P1 pore pressure on an interior constant-x plane."""
+    if not 0. < fraction < 1.:
+        raise ValueError("Pressure slice fraction must be strictly between 0 and 1")
+    if pressure is None:
+        raise ValueError("This VTU has no pressure_Pa field. Export pressure and try again.")
+    # Restrict the cut and colour scale to actual tetrahedral vertices.
+    # P2 edge nodes carry interpolated pressure for external readers.
+    used = np.unique(corners)
+    corner_pressure = pressure[used]
+    grid_pressure = np.zeros(len(xyz), dtype=pressure.dtype)
+    grid_pressure[used] = corner_pressure
+    cut_grid = vtkUnstructuredGrid()
+    cut_grid.ShallowCopy(linear)
+    cut_grid.GetPointData().SetScalars(
+        attach(cut_grid.GetPointData(), "pressure_Pa", grid_pressure)
+    )
+    lo, hi = float(xyz[:, 0].min()), float(xyz[:, 0].max())
+    plane = vtkPlane()
+    plane.SetNormal(1, 0, 0)
+    plane.SetOrigin(lo + fraction * (hi - lo), 0, 0)
+    cut = vtkCutter()
+    cut.SetInputData(cut_grid)
+    cut.SetCutFunction(plane)
+    cut.Update()
+    out = cut.GetOutput()
+    if out.GetNumberOfPolys() == 0:
+        raise ValueError("The requested pressure plane does not intersect the pore volume")
+    return out, (float(corner_pressure.min()), float(corner_pressure.max()))
+
+
+def _scenes(path, reverse=False, *, cap_components=False, pressure_slice=None):
+    points_m,nodes,velocity_m_s,pressure=_read_own_quadratic_vtu(path)
+    if pressure_slice is not None:
+        if not 0. < pressure_slice < 1.:
+            raise ValueError("Pressure slice fraction must be strictly between 0 and 1")
+        if pressure is None:
+            raise ValueError("This VTU has no pressure_Pa field. Export pressure and try again.")
     npnt,ne=len(points_m),len(nodes)
     if not np.max(abs(velocity_m_s))>0.:
         raise ValueError("No nonzero flow for streamline tracing")
@@ -195,18 +231,27 @@ def _scenes(path, reverse=False, *, cap_components=False):
     report=dict(cells=ne,traces=len(traced),point_count=npnt,span=span,**stats)
     if seed_groups is not None:
         report["cap_traces"]=np.bincount(seed_groups[list(traced)],minlength=len(areas)).tolist()
+    if pressure_slice is not None:
+        section, values = _pressure_slice(linear, xyz, nodes[:, :4], pressure, pressure_slice)
+        report["pressure_section"] = section
+        report["pressure_range_Pa"] = values
     return tube.GetOutput(),skin,report,(lo,hi)
 
 
-def _serve(path,port,reverse,*,cap_components=False):
-    tube,skin,r,bounds=_scenes(path,reverse,cap_components=cap_components)
+def _serve(path,port,reverse,*,cap_components=False,pressure_slice=None):
+    tube,skin,r,bounds=_scenes(path,reverse,cap_components=cap_components,pressure_slice=pressure_slice)
+    section=r.get("pressure_section")
+    if section is not None:
+        pmax=max(abs(v) for v in r["pressure_range_Pa"])
+        pressure_range=[-pmax,pmax] if pmax else [-1.,1.]
+        pressure_legend=f"{-pmax:.4g} to {pmax:.4g} Pa" if pmax else "0 Pa (constant)"
     span=r["span"]
     lo,hi=bounds
     mid=(lo+hi)/2
     width=max(hi-lo)
     pos=(mid+np.array([.85,-1.3,1.07])*width).tolist()
     server=get_server("fibernet-flow-file",client_type="vue3")
-    server.state.update(dict(showShell=False))
+    server.state.update(dict(showShell=False, showPressure=False))
     shell_anim="{visibility: showShell}"
     button="background:#e9f2ef;border:1px solid #7eaaa6;border-radius:5px;color:#194b48;margin:5px 0;padding:6px 9px;cursor:pointer"
     with DivLayout(server):
@@ -217,10 +262,20 @@ def _serve(path,port,reverse,*,cap_components=False):
             with html.Div(style="flex:1;min-height:0;position:relative;isolation:isolate"):
                 with vtk.VtkView(ref="view",background=("bg",[.925,.941,.921]),
                                  style="position:absolute;inset:0;width:100%;height:100%;z-index:0") as view:
-                    with vtk.VtkGeometryRepresentation(id="speed-traces",color_map_preset="Viridis (matplotlib)",
+                    with vtk.VtkGeometryRepresentation(id="speed-traces",actor=("{visibility: !showPressure}",),color_map_preset="Viridis (matplotlib)",
                            color_data_range=("speedRange",[0.,span]),mapper=("velocityMapper",{
                                "scalarVisibility":True,"scalarMode":3,"colorMode":1,"colorByArrayName":"speed_um_s"})):
                         vtk.VtkMesh("stokesStreamlines",dataset=tube,point_arrays=["speed_um_s"])
+                    if section is not None:
+                        with vtk.VtkGeometryRepresentation(
+                            id="pressure-section", actor=("{visibility: showPressure}",),
+                            color_map_preset="Cool to Warm",
+                            color_data_range=("pressureRange",pressure_range),
+                            mapper=("pressureMapper",{"scalarVisibility":True,"scalarMode":3,
+                                "colorMode":1,"colorByArrayName":"pressure_Pa",
+                                "interpolateScalarsBeforeMapping":True}),
+                        ):
+                            vtk.VtkMesh("stokesPressureSection",dataset=section,point_arrays=["pressure_Pa"])
                     with vtk.VtkGeometryRepresentation(id="wall",actor=(shell_anim,),property=("shellMat",{
                            "color":[.24,.46,.55],"opacity":.24})):
                         vtk.VtkMesh("fluidDomainBoundary",dataset=skin)
@@ -229,9 +284,19 @@ def _serve(path,port,reverse,*,cap_components=False):
                     if cap_components:
                         covered=sum(c>0 for c in r["cap_traces"])
                         html.Div(f"{covered} / {len(r['cap_traces'])} cap components traced",id="cap-coverage")
-                    html.Div("Speed on streamlines (µm/s)",style="margin-top:9px;font-size:12px")
-                    html.Div(style="height:7px;margin:5px 0;background:linear-gradient(to right,#440154,#3b528b,#21918c,#5ec962,#fde725);border-radius:4px")
-                    html.Div(f"0 – {span:.1f} (clips above the 99.5th percentile)",style="font-size:11px")
+                    with html.Div(v_show="!showPressure",id="speed-legend"):
+                        html.Div("Speed on streamlines (µm/s)",style="margin-top:9px;font-size:12px")
+                        html.Div(style="height:7px;margin:5px 0;background:linear-gradient(to right,#440154,#3b528b,#21918c,#5ec962,#fde725);border-radius:4px")
+                        html.Div(f"0 – {span:.1f} (clips above the 99.5th percentile)",style="font-size:11px")
+                    if section is not None:
+                        with html.Div(v_show="showPressure",id="pressure-legend"):
+                            html.Div(f"Pore pressure at {pressure_slice:.0%} of x extent",
+                                     style="margin-top:9px;font-size:12px")
+                            html.Div(style="height:7px;margin:5px 0;background:linear-gradient(to right,#3b4cc0,#dddddd,#b40426);border-radius:4px")
+                            html.Div(pressure_legend,style="font-size:11px")
+                        html.Button("Pressure section",id="pressure-toggle",style=button+";margin-right:5px",
+                                    click="showPressure = !showPressure",
+                                    raw_attrs=[":aria-pressed=\"showPressure ? 'true' : 'false'\""])
                     html.Button("Domain boundary",id="wall-toggle",style=button,click="showShell = !showShell",
                                 raw_attrs=[":aria-pressed=\"showShell ? 'true' : 'false'\""])
                     html.Button("Fit view",id="set-view",style=button+";margin-left:5px",
@@ -250,10 +315,14 @@ def main():
     p.add_argument("--from-max-x",action="store_true",help="seed from the high-x cap")
     p.add_argument("--cap-components",action="store_true",
                    help="seed each opening of a planar extreme-x cap (49 seeds total)")
+    p.add_argument("--pressure-slice",type=float, metavar="FRACTION",
+                   help="add a pressure section at an interior fraction of the x extent (requires saved pressure)")
     a=p.parse_args()
     if not 1024<=a.port<=65535:
         p.error("port must be 1024 through 65535")
-    _serve(a.input,a.port,a.from_max_x,cap_components=a.cap_components)
+    if a.pressure_slice is not None and not 0. < a.pressure_slice < 1.:
+        p.error("--pressure-slice must be strictly between 0 and 1")
+    _serve(a.input,a.port,a.from_max_x,cap_components=a.cap_components,pressure_slice=a.pressure_slice)
 
 
 if __name__=="__main__":

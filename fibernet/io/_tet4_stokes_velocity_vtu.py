@@ -50,6 +50,13 @@ def _blocks(raw, expected, endian):
 
 
 def read_own_quadratic_vtu(path):
+    """Return coordinates, tetra10 connectivity and velocity in SI units."""
+    return _read_own_quadratic_vtu(path)[:3]
+
+
+def _read_own_quadratic_vtu(path):
+    """Decode only the supported archive schema; include optional pressure."""
+
     path=Path(path).resolve(strict=True)
     if path.suffix.lower()!=".vtu":
         raise ValueError("Expected a locally generated FiberNet .vtu file")
@@ -115,4 +122,4 @@ def read_own_quadratic_vtu(path):
     name="geometry_pumping_power_change_W"
     if name in result and not np.isfinite(result[name]).all():
         raise ValueError("Non-finite pore pumping attribution array")
-    return pts,cells,v
+    return pts,cells,v,result.get("pressure_Pa")

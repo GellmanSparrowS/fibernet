@@ -7114,7 +7114,7 @@
    "_serve",
    "main"
   ],
-  "sha256": "cd0e84c36da3805f32db03eb090c3ad3879d9f317eda94681917a34237b4716b"
+  "sha256": "fe0e2aeae93839e90da0f775834081b370860d7b83acf8c304733c6d248bbfbd"
  },
  "scripts/smoke_stokes_browser.py": {
   "purpose": "Exercise installed native pressure solve, VTU writer and local browser.",
@@ -7172,7 +7172,7 @@
    "_blocks",
    "read_own_quadratic_vtu"
   ],
-  "sha256": "1c3d2df9f4f48c71c66f54dccc839e1cf1e4657e1b4ab4b764b793f7a8a40dfe"
+  "sha256": "88f6f92eb76226457888a099322de960e1d57832195e8db3fae96e4b334518e6"
  },
  "tests/test_stokes_cap_flux.py": {
   "purpose": "Independent exact cap integrals and topology for a quadratic velocity field.",

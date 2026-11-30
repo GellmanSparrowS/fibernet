@@ -214,6 +214,11 @@ the stored velocity. The boundary button shows the entire fluid-domain
 boundary, including the outer duct. Lines are computed steady streamlines;
 use integrated cap flow from the solver for quantitative comparisons.
 The speed colors clip above the 99.5th percentile of the displayed lines.
+For a VTU saved with `include_pressure=True` or exported with the paired
+solid-to-pore example's `--fields`, add `--pressure-slice 0.47`. The **Pressure section**
+button switches to a cut 47% of the way along x. It interpolates the
+saved linear pressure in Pa inside the pore volume and uses a zero-centered
+scale for that file.
 
 For a planar extreme-x boundary with several separate openings, add
 `--cap-components`. The 49-seed budget reserves at least one seed for each
