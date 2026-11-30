@@ -280,7 +280,8 @@ def _solve_grip(solid, held, pulled, target_force_N):
 def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=False,
                        graph_variant=None, field_archive=None, material_profile=None, grip_force_N=None,
                        attribute_dc=False, conductivity_S_per_m_by_material=None,
-                       conductivity_response=False, pressure_drop_Pa=.0035, viscosity_Pa_s=.001):
+                       conductivity_response=False, pressure_drop_Pa=.0035, viscosity_Pa_s=.001,
+                       attribute_flow=False):
     """Compare flow and optional DC before and after grip loading.
 
     If field_archive is a new ZIP path, export matched SI VTU fields as well.
@@ -293,6 +294,8 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
     )
 
     mu, dp = _flow_conditions(viscosity_Pa_s, pressure_drop_Pa)
+    if not isinstance(attribute_flow, bool):
+        raise TypeError("attribute_flow must be a boolean")
 
     if not isinstance(include_dc, bool) or not isinstance(attribute_dc, bool):
         raise TypeError("include_dc and attribute_dc must be booleans")
@@ -338,7 +341,7 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
     new_pore = wall.deform(mechanics.displacement_m, node_ids=mechanics.node_ids)
 
     options = dict(viscosity_Pa_s=mu, pressure_drop_Pa=dp)
-    if field_archive is not None:
+    if field_archive is not None or attribute_flow:
         options["include_quadratic_velocity"] = True
     if reuse_initial_guess:
         results = solve_matched_open_pressure_stokes(pore, new_pore, **options)
@@ -362,6 +365,12 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
                 relative_flow_change=after["flow_m3_s"]/before["flow_m3_s"]-1.)
     if grip_force_N is not None:
         summary["target_grip_force_N"] = grip_force_N
+    if attribute_flow:
+        from fibernet.sim._tet4_stokes_geometry_attribution import _attribute_stokes_geometry
+
+        summary["flow_geometry_power"] = _attribute_stokes_geometry(
+            *results, viscosity_Pa_s=mu, pressure_drop_Pa=dp,
+        )
     electric = [] if field_archive is not None or attribute_dc else None
     geometry_power = None
     if include_dc:
@@ -418,6 +427,8 @@ def main(argv=None):
     parser.add_argument("--fields", metavar="OUTPUT.zip", help="save the paired SI VTU fields in a new ZIP")
     parser.add_argument("--materials", choices=tuple(_MATERIAL_PROFILES),
                         help="use a two-region solid with the selected elastic contrast")
+    parser.add_argument("--attribute-flow", action="store_true",
+                        help="attribute the change in pumping work to the pore geometry")
     parser.add_argument("--pressure-drop-pa", type=float, default=.0035, metavar="Pa",
                         help="signed pressure difference across the pore")
     parser.add_argument("--viscosity-pa-s", type=float, default=.001, metavar="Pa.s",
@@ -460,7 +471,8 @@ def main(argv=None):
                                 material_profile=args.materials, grip_force_N=args.grip_force_n,
                                 attribute_dc=args.attribute_dc, conductivity_S_per_m_by_material=conductivity,
                                 conductivity_response=args.conductivity_response,
-                                pressure_drop_Pa=args.pressure_drop_pa, viscosity_Pa_s=args.viscosity_pa_s)
+                                pressure_drop_Pa=args.pressure_drop_pa, viscosity_Pa_s=args.viscosity_pa_s,
+                                attribute_flow=args.attribute_flow)
     print(json.dumps(result, allow_nan=False))
 
 

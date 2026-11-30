@@ -109,6 +109,12 @@ Set the shared pore conditions with `--pressure-drop-pa 0.0035 --viscosity-pa-s 
 value reverses flow, not the solid grip load. In this one-way Stokes model,
 both flows scale with pressure drop divided by viscosity.
 
+Add `--attribute-flow` to split the change in signed-pressure pumping power
+between the viscous and pressure–divergence terms of the matched geometry
+change. It reuses the two solved states with fixed caps and driving conditions.
+These terms are not local dissipation. Closure is measured against the larger
+state's pumping power; it does not certify a near-zero difference.
+
 Add `--fields result.zip` to save the unloaded and loaded meshes with
 solid displacement, quadratic pore velocity, and pressure in pascals. The
 signed pressure is linear on each tetrahedron. Its reference is zero applied

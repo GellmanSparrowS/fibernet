@@ -59,6 +59,7 @@ jobs:
         shell: python
         run: |
           import json, os, platform, shutil, subprocess, sys, tempfile
+          from math import fsum, isclose
           from pathlib import Path
           from zipfile import ZipFile
           assert platform.machine().lower() == os.environ["FIBERNET_EXPECTED_ARCH"]
@@ -147,17 +148,22 @@ jobs:
               force_archive = Path(work) / "contrast-force-fields.zip"
               force = graph_case("reference", "--materials", "soft-left", "--grip-force-n", ".06",
                                  "--conductivity", "1=500", "--conductivity", "2=1000",
-                                 "--attribute-dc", "--conductivity-response", "--fields", str(force_archive))
+                                 "--attribute-dc", "--conductivity-response", "--attribute-flow", "--fields", str(force_archive))
               assert abs(force["grip_reaction_N"] / .06 - 1.) < 1e-8
               assert force["target_grip_force_N"] == .06 and 2.2e-6 < force["grip_stroke_m"] < 2.8e-6
               mixed = force["solid_dc"]
+              pump = force["flow_geometry_power"]
+              fluid_work_delta = force["pressure_drop_Pa"] * (force["after"]["flow_m3_s"] - force["before"]["flow_m3_s"])
+              assert isclose(pump["change_W"], fluid_work_delta, rel_tol=1e-7)
+              assert pump["closure_relative_to_state_work"] < 1e-8
+              assert isclose(pump["cell_sum_W"], pump["viscous_operator_change_W"] +
+                             pump["pressure_divergence_change_W"], rel_tol=1e-9)
               assert mixed["relative_resistance_change"] > soft["solid_dc"]["relative_resistance_change"]
               assert mixed["conductivity_S_per_m_by_material"] == {"1": 500., "2": 1000.}
               assert 1.4 < mixed["before"]["resistance_ohm"] / soft["solid_dc"]["before"]["resistance_ohm"] < 1.6
               assert mixed["finite_geometry_power"]["closure_relative_to_state_power"] < 1e-9
               import meshio
               import numpy as np
-              from math import fsum, isclose
               with ZipFile(force_archive) as saved:
                   assert json.loads(saved.read("manifest.json"))["summary"] == force
                   undeformed_grid = meshio.read(saved.extract("reference-solid.vtu", work))

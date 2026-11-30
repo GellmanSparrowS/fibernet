@@ -93,8 +93,14 @@ def test_round_field_archive_native(tmp_path, capsys):
     meshio = import_module("meshio")
     target = tmp_path / "matched.zip"
     example.main(["--graph", "extra-crosslink", "--dc", "--attribute-dc",
-                  "--reuse-initial-guess", "--fields", str(target)])
+                  "--reuse-initial-guess", "--attribute-flow", "--fields", str(target)])
     summary = json.loads(capsys.readouterr().out)
+    work = summary["flow_geometry_power"]
+    assert work["closure_relative_to_state_work"] < 1e-8
+    expect = summary["pressure_drop_Pa"] * (summary["after"]["flow_m3_s"] - summary["before"]["flow_m3_s"])
+    assert math.isclose(work["change_W"], expect, rel_tol=1e-7)
+    assert math.isclose(work["viscous_operator_change_W"] + work["pressure_divergence_change_W"],
+                        work["cell_sum_W"], rel_tol=1e-10)
     with ZipFile(target) as archive:
         manifest = json.loads(archive.read("manifest.json"))
         assert (manifest["schema_version"], manifest["coordinate_unit"]) == (1, "m")
@@ -380,3 +386,10 @@ def test_round_pore_fluid_conditions_before_meshing(monkeypatch, capsys):
             example.main(flags)
         assert exc.value.code == 2
         assert "error:" in capsys.readouterr().err
+
+
+
+def test_flow_attribution_type_checked_before_meshing(monkeypatch):
+    monkeypatch.setattr(example, "_make_domains", lambda *a, **kw: pytest.fail("invalid request meshed"))
+    with pytest.raises(TypeError, match="attribute_flow"):
+        example.compare_round_pore(attribute_flow=1)
