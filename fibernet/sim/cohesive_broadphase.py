@@ -13,7 +13,7 @@ from .affine_sphere_contact import _id, _require, _vector, MIN_LENGTH, ContactRe
 from .cohesive_interface import (
     ConservativeCohesiveInterface, CohesiveSegment, CohesiveGraph,
     evaluate_cohesive_segment, MAX_GRAPH_EVALUATIONS, REL_DIAGNOSTIC,
-    _safe, _scaled,
+    _safe, _scaled, _as_cohesive_result,
 )
 
 ACCELERATOR = 'cohesive_scalar_outward_broadphase/1'
@@ -127,11 +127,14 @@ class BroadphaseCohesiveInterface:
     """
     def __init__(self, graph, *, sphere_radius, kappa, reference_lengths, units,
                  work_per_length, interaction_range):
-        self._scalar = ConservativeCohesiveInterface(graph,
+        self._initialize(ConservativeCohesiveInterface(graph,
             sphere_radius=sphere_radius, kappa=kappa,
             reference_lengths=reference_lengths, units=units,
-            work_per_length=work_per_length, interaction_range=interaction_range)
-        ref = self._scalar.reference
+            work_per_length=work_per_length, interaction_range=interaction_range))
+
+    def _initialize(self, scalar):
+        self._scalar = scalar
+        ref = scalar.reference
         self._binding = (self._scalar, ref, ref.node_ids, ref.physical_edges,
                          self._parameter_bits(), ref.units)
         self._cache = None
@@ -176,7 +179,7 @@ class BroadphaseCohesiveInterface:
     def evaluate(self, positions, center):
         self.last_call_statistics = None
         self._verify_binding()
-        if self.work_per_length == 0:
+        if not self._scalar._has_adhesion():
             return self._scalar.evaluate(positions, center)
         try:
             np, interval = _backend()
@@ -213,16 +216,20 @@ class BroadphaseCohesiveInterface:
         remaining = [MAX_GRAPH_EVALUATIONS]
         results = {}
         contributions = {nid: [[], [], []] for nid in ref.node_ids}
+        skipped = 0
         for j, edge in enumerate(ref.physical_edges):
-            if zeros[j]:
+            work = self._scalar._work_for_edge(edge.edge_id)
+            if zeros[j] and work > 0.:
                 _reserve_zero(remaining, int(charges[j]))
-                result = _zero_result(self.work_per_length, edge.reference_length, self.interaction_range)
+                result = _zero_result(work, edge.reference_length, self.interaction_range)
+                skipped += 1
             else:
                 result = evaluate_cohesive_segment(points[edge.node_i], points[edge.node_j], center,
                     sphere_radius=ref.sphere_radius, fiber_radius=edge.fiber_radius,
                     kappa=ref.kappa, reference_length=edge.reference_length,
-                    work_per_length=self.work_per_length, interaction_range=self.interaction_range,
+                    work_per_length=work, interaction_range=self.interaction_range,
                     _remaining=remaining)
+            result = _as_cohesive_result(result)
             results[edge.edge_id] = result
             for nid, force in ((edge.node_i, result.first_force), (edge.node_j, result.second_force)):
                 for k, value in enumerate(force):
@@ -233,7 +240,6 @@ class BroadphaseCohesiveInterface:
         self._verify_binding()
         interval._assert_ieee_platform()
         _require(_nearest_mode(np), 'arithmetic rounding mode changed during evaluation')
-        skipped = int(np.count_nonzero(zeros))
         self.last_call_statistics = MappingProxyType(dict(
             accelerator=ACCELERATOR, total_edges=len(results), proven_zero_edges=skipped,
             scalar_edges=len(results)-skipped, actual_quadrature_evaluations=sum(

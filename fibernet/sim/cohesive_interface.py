@@ -209,6 +209,16 @@ def evaluate_cohesive_segment(a,b,center,*,sphere_radius,fiber_radius,kappa,
         add(baseline.second_force,second),sphere,first,second,count,error)
 
 
+def _as_cohesive_result(result):
+    """Lift a purely repulsive edge without changing its energy or force."""
+    if isinstance(result, CohesiveSegment):
+        return result
+    zero = (0., 0., 0.)
+    return CohesiveSegment(result.energy, result.energy, 0.,
+                           result.sphere_force, result.first_force, result.second_force,
+                           zero, zero, zero, 0, 0.)
+
+
 class ConservativeCohesiveInterface:
     """Own an existing immutable graph snapshot; no duplicate graph/integrator."""
     def __init__(self,graph,*,sphere_radius,kappa,reference_lengths,units,
@@ -216,8 +226,14 @@ class ConservativeCohesiveInterface:
         self.work_per_length,self.interaction_range=_parameters(work_per_length,interaction_range)
         self.reference=AffineSphereContact(graph,sphere_radius=sphere_radius,kappa=kappa,
             reference_lengths=reference_lengths,units=units)
+    def _has_adhesion(self):
+        return self.work_per_length > 0.
+
+    def _work_for_edge(self, edge_id):
+        return self.work_per_length
+
     def evaluate(self,positions,center):
-        if self.work_per_length == 0:
+        if not self._has_adhesion():
             return self.reference.evaluate(positions,center)
         # Reuse the complete baseline input/ID validation before collecting output.
         _require(isinstance(positions, Mapping), "positions must be a stable integer node-ID mapping")
@@ -233,7 +249,9 @@ class ConservativeCohesiveInterface:
             result=evaluate_cohesive_segment(points[e.node_i],points[e.node_j],center,
                 sphere_radius=self.reference.sphere_radius,fiber_radius=e.fiber_radius,
                 kappa=self.reference.kappa,reference_length=e.reference_length,
-                work_per_length=self.work_per_length,interaction_range=self.interaction_range,_remaining=remaining)
+                work_per_length=self._work_for_edge(e.edge_id),
+                interaction_range=self.interaction_range,_remaining=remaining)
+            result = _as_cohesive_result(result)
             results[e.edge_id]=result
             for nid,force in ((e.node_i,result.first_force),(e.node_j,result.second_force)):
                 for k,value in enumerate(force):contributions[nid][k].append(value)
