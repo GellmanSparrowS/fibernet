@@ -1,3 +1,10 @@
+## [4.55.0]
+
+- Report regional conductivity sensitivity of the loaded/unloaded resistance ratio.
+- Set pressure drop and viscosity for the matched round-fiber pore example.
+- Streamline Stokes velocity preconditioning.
+- See the [4.55.0 release notes](docs/RELEASE_4_55_0.md).
+
 ## [4.54.0]
 
 - Assign conductivity per material region in the matched solid/pore example.
