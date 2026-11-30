@@ -7359,7 +7359,7 @@
    "compare_round_pore",
    "main"
   ],
-  "sha256": "635438e42774e79e3523e764aae93b5f640c6f2f2c0ba06b460d265d58892bbc"
+  "sha256": "7aa812bc111db2b04d3a45b0f3eb026e0da06ef960c23f5f21d38c58bae017dc"
  },
  "tests/test_tet4_round_pore_example.py": {
   "purpose": "Test native conforming round pore flow and optional DC on the same loaded solid.",
@@ -7382,9 +7382,10 @@
    "test_regional_joule_ratio_response",
    "test_conductivity_response_requires_dc",
    "test_conductivity_response_matches_small_dc_perturbation_without_extra_solves",
-   "test_round_pore_fluid_conditions_before_meshing"
+   "test_round_pore_fluid_conditions_before_meshing",
+   "test_flow_attribution_type_checked_before_meshing"
   ],
-  "sha256": "aeab94af6e5c9ea27e37b4e0d847bc24cb9443c462d4a803264309d0c8d259e4"
+  "sha256": "5a94a2b326b88eb87ad5163ad1138dd6369b84bcae501e578608f00bd9f576d2"
  },
  "tests/test_open_stokes_matched.py": {
   "purpose": "Verify warm Stokes initialization and bounded cold fallback against real providers.",
@@ -7404,5 +7405,27 @@
    "write_field_archive"
   ],
   "sha256": "d381edfe797b2ee6d2cca98ae729e3bd27eb00fb4272972c3917d18b26bd61a2"
+ },
+ "fibernet/sim/_tet4_stokes_geometry_attribution.py": {
+  "purpose": "Signed fixed-traction pumping-work attribution for matched Stokes fields.",
+  "status": "active",
+  "symbols": [
+   "_form_by_tet",
+   "_State",
+   "_validated",
+   "_caps",
+   "_attribute_stokes_geometry",
+   "_from_solved"
+  ],
+  "sha256": "a8b27a7dfdafb442277515b87a403d691695308aec07dd42a2e40ccbfa11218d"
+ },
+ "tests/test_stokes_geometry_attribution.py": {
+  "purpose": "test_stokes_geometry_attribution",
+  "status": "active",
+  "symbols": [
+   "test_exact_quadratic_gradient_and_linear_pressure",
+   "test_identical_operators_zero_and_translated_gradients_equivalent"
+  ],
+  "sha256": "384d1d3dbe8cfd08ff451b3c286f0a3321d123cdde0d6eba3ca5ab0f00ed3162"
  }
 }
