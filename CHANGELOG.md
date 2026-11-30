@@ -1,3 +1,10 @@
+## [4.56.0]
+
+- Export pressure and per-cell pumping-power attribution for 3D pore flow.
+- View saved pressure sections alongside streamlines.
+- Compare pumping power at the reference flow without an extra solve.
+- See the [4.56.0 release notes](docs/RELEASE_4_56_0.md).
+
 ## [4.55.0]
 
 - Report regional conductivity sensitivity of the loaded/unloaded resistance ratio.
