@@ -7496,7 +7496,7 @@
    "_sealed",
    "simulate_fiber_sphere_adhesion"
   ],
-  "sha256": "9d04b23b1d422562170ac5b0e75ee79c34a549bafe496c99f69ac52cde78fe20"
+  "sha256": "ba95174d1721823153dfbb2734ac8777c387e5006d2dd8b4423f5c0a8d16483e"
  },
  "tests/test_fiber_adhesion.py": {
   "purpose": "Run the contact cases with the native core's standard arithmetic environment.",
@@ -7519,9 +7519,22 @@
    "test_resolved_timestep_rejects_complete_contact_tunneling",
    "test_nonstandard_arithmetic_refuses_without_mutating_runtime",
    "test_passive_fiber_loss_matches_analytic_controls",
-   "test_shared_node_viscous_split_converges_to_independent_matrix_flow"
+   "test_shared_node_viscous_split_converges_to_independent_matrix_flow",
+   "_checked_fixture",
+   "_checked_outputs",
+   "test_positive_checked_trajectory_matches_reference_and_reports_path",
+   "test_inactive_or_outside_domain_returns_exact_native",
+   "test_unknown_backend_is_rejected",
+   "test_checked_to_reference_switch_preserves_native_motion",
+   "test_unresolved_checked_evaluation_reuses_reference",
+   "test_optional_screening_refusal_falls_through_to_reference",
+   "test_cohesive_support_boundary_near_endpoint_is_not_guessed",
+   "_tiled_fixture",
+   "_measure_tiled",
+   "test_contact_tile_budget_and_reference_match",
+   "test_unresolved_last_tile_abandons_full_frame"
   ],
-  "sha256": "362a6496c2d5b333f8d3915e1572e66ad7eb4db728e3efc7870590279bff4778"
+  "sha256": "5f018ceaf2052740563a00457061efa45db26b68be6fb6e00b2a06c0398edf16"
  },
  "fibernet/sim/interlayer_fiber_contact.py": {
   "purpose": "Interlayer fiber contact by a smooth reference-length pair potential.",
@@ -7602,5 +7615,14 @@
    "FiberDissipation"
   ],
   "sha256": "7b4b17f16c38f66f4a0f8030d71db6afa9a44e983119299a195bae1260596803"
+ },
+ "fibernet/sim/_guarded_sphere_contact.py": {
+  "purpose": "Private provider for checked, opt-in support-split contact quadrature.",
+  "status": "active",
+  "symbols": [
+   "_BatchContact",
+   "GuardedContact"
+  ],
+  "sha256": "ebaed22f40dfe740fc580c317b523d29947854d818b898f054f976319b3838d4"
  }
 }
