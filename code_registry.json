@@ -7074,9 +7074,10 @@
    "solve_open_pressure_stokes",
    "solve_matched_open_pressure_stokes",
    "_compatible_seed",
+   "_flow_conditions",
    "_solve_open_pressure_stokes"
   ],
-  "sha256": "2404ac5e830b65b5de1a3e809e5dc6ec613e56b014350fabeca36741204914df"
+  "sha256": "8f3ee0bbbbcb96aa11c1e1ec93f3a5c0f3e32c71ec1af51fcb688f1937d9a0ad"
  },
  "scripts/smoke_tet4_open_stokes.py": {
   "purpose": "Reproduce a square duct and a generated three-path pore, using the load API.",
@@ -7358,7 +7359,7 @@
    "compare_round_pore",
    "main"
   ],
-  "sha256": "9d7b68abaab31d1640cd41e63ad262d0c783f82a89927e608ed42f0f5e6ff087"
+  "sha256": "635438e42774e79e3523e764aae93b5f640c6f2f2c0ba06b460d265d58892bbc"
  },
  "tests/test_tet4_round_pore_example.py": {
   "purpose": "Test native conforming round pore flow and optional DC on the same loaded solid.",
@@ -7380,9 +7381,10 @@
    "test_conductivity_errors_do_not_mesh",
    "test_regional_joule_ratio_response",
    "test_conductivity_response_requires_dc",
-   "test_conductivity_response_matches_small_dc_perturbation_without_extra_solves"
+   "test_conductivity_response_matches_small_dc_perturbation_without_extra_solves",
+   "test_round_pore_fluid_conditions_before_meshing"
   ],
-  "sha256": "f875567465acb9d429f62fc190481df8807c500fbaa1c0d0c8e47ac04cb5052d"
+  "sha256": "dca906e7c302a28c436bf6ce5f8d936d0e43b0d2039489a9c6b2f646681e6c07"
  },
  "tests/test_open_stokes_matched.py": {
   "purpose": "Verify warm Stokes initialization and bounded cold fallback against real providers.",

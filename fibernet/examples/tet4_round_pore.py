@@ -280,14 +280,19 @@ def _solve_grip(solid, held, pulled, target_force_N):
 def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=False,
                        graph_variant=None, field_archive=None, material_profile=None, grip_force_N=None,
                        attribute_dc=False, conductivity_S_per_m_by_material=None,
-                       conductivity_response=False):
+                       conductivity_response=False, pressure_drop_Pa=.0035, viscosity_Pa_s=.001):
     """Compare flow and optional DC before and after grip loading.
 
     If field_archive is a new ZIP path, export matched SI VTU fields as well.
     An explicit conductivity table sets the scalar conductivity of each region,
-    unchanged between the reference and loaded states.
+    unchanged between the reference and loaded states. Pressure drop (signed Pa)
+    and dynamic viscosity (Pa s) are shared by both pore states.
     """
-    from fibernet.sim.tet4_open_stokes import solve_matched_open_pressure_stokes, solve_open_pressure_stokes
+    from fibernet.sim.tet4_open_stokes import (
+        _flow_conditions, solve_matched_open_pressure_stokes, solve_open_pressure_stokes,
+    )
+
+    mu, dp = _flow_conditions(viscosity_Pa_s, pressure_drop_Pa)
 
     if not isinstance(include_dc, bool) or not isinstance(attribute_dc, bool):
         raise TypeError("include_dc and attribute_dc must be booleans")
@@ -331,7 +336,6 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
         raise ValueError("The fused solid grip node sets are missing")
     mechanics, stroke, reaction = _solve_grip(solid, held, pulled, grip_force_N)
     new_pore = wall.deform(mechanics.displacement_m, node_ids=mechanics.node_ids)
-    dp, mu = .0035, .001
 
     options = dict(viscosity_Pa_s=mu, pressure_drop_Pa=dp)
     if field_archive is not None:
@@ -414,6 +418,10 @@ def main(argv=None):
     parser.add_argument("--fields", metavar="OUTPUT.zip", help="save the paired SI VTU fields in a new ZIP")
     parser.add_argument("--materials", choices=tuple(_MATERIAL_PROFILES),
                         help="use a two-region solid with the selected elastic contrast")
+    parser.add_argument("--pressure-drop-pa", type=float, default=.0035, metavar="Pa",
+                        help="signed pressure difference across the pore")
+    parser.add_argument("--viscosity-pa-s", type=float, default=.001, metavar="Pa.s",
+                        help="dynamic viscosity of the pore fluid")
     parser.add_argument("--grip-force-n", type=float, metavar="N",
                         help="set the total tensile reaction on the translating grip")
     parser.add_argument("--attribute-dc", action="store_true",
@@ -423,6 +431,12 @@ def main(argv=None):
     parser.add_argument("--conductivity-response", action="store_true",
                         help="report regional sensitivity of the loaded/unloaded resistance ratio (requires --dc)")
     args = parser.parse_args(argv)
+    from fibernet.sim.tet4_open_stokes import _flow_conditions
+
+    try:
+        _flow_conditions(args.viscosity_pa_s, args.pressure_drop_pa)
+    except (TypeError, ValueError) as exc:
+        parser.error(str(exc))
     if args.conductivity_response and not args.dc:
         parser.error("--conductivity-response requires --dc")
     if args.attribute_dc and not args.dc:
@@ -445,7 +459,8 @@ def main(argv=None):
                                 include_dc=args.dc, graph_variant=args.graph, field_archive=args.fields,
                                 material_profile=args.materials, grip_force_N=args.grip_force_n,
                                 attribute_dc=args.attribute_dc, conductivity_S_per_m_by_material=conductivity,
-                                conductivity_response=args.conductivity_response)
+                                conductivity_response=args.conductivity_response,
+                                pressure_drop_Pa=args.pressure_drop_pa, viscosity_Pa_s=args.viscosity_pa_s)
     print(json.dumps(result, allow_nan=False))
 
 

@@ -104,6 +104,11 @@ calibrates its movement with linear elasticity, then checks the reaction
 before solving flow and DC. Admitted movement is 0.02 to 5 µm; without this
 flag the movement stays fixed at 2 µm.
 
+Set the shared pore conditions with `--pressure-drop-pa 0.0035 --viscosity-pa-s 0.001`
+(the defaults). Use a nonzero difference p(x-min) minus p(x-max). A negative
+value reverses flow, not the solid grip load. In this one-way Stokes model,
+both flows scale with pressure drop divided by viscosity.
+
 Add `--fields result.zip` to save the unloaded and loaded meshes with
 solid displacement and quadratic pore velocity. With `--dc`, the solid files
 also contain voltage, current density and integrated Joule watts per cell.

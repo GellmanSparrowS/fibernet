@@ -418,6 +418,15 @@ def _compatible_seed(previous, bundle, xyz, mesh, native_vertex):
     return seed, motion <= .01*scale
 
 
+def _flow_conditions(viscosity_Pa_s, pressure_drop_Pa):
+    """Normalize the supported SI driving conditions before allocating a mesh."""
+    mu=core._float64(viscosity_Pa_s,"dynamic viscosity in Pa s")
+    dp=core._float64(pressure_drop_Pa,"signed pressure drop in Pa")
+    if not 1e-9<=mu<=1e5 or not 1e-9<=abs(dp)<=1e9:
+        raise ValueError("Open Stokes viscosity or pressure drop outside the supported range")
+    return mu, dp
+
+
 def _solve_open_pressure_stokes(bundle, *, viscosity_Pa_s, pressure_drop_Pa, solver="amg",
                                 include_quadratic_velocity=False, hint=None):
     if not isinstance(include_quadratic_velocity, bool):
@@ -431,10 +440,7 @@ def _solve_open_pressure_stokes(bundle, *, viscosity_Pa_s, pressure_drop_Pa, sol
         raise ValueError("Open Stokes vertex or tetrahedral admission limit")
     if solver=="direct" and ne>8000:
         raise ValueError("Open Stokes direct solver admits at most 8,000 tetrahedra; use amg")
-    mu=core._float64(viscosity_Pa_s,"dynamic viscosity in Pa s")
-    dp=core._float64(pressure_drop_Pa,"signed pressure drop in Pa")
-    if not 1e-9<=mu<=1e5 or not 1e-9<=abs(dp)<=1e9:
-        raise ValueError("Open Stokes viscosity or pressure drop outside the supported range")
+    mu, dp = _flow_conditions(viscosity_Pa_s, pressure_drop_Pa)
     b=core._validate(bundle.points,bundle.tetrahedra,bundle.node_ids,bundle.cell_ids,
                      bundle.material_ids,bundle.materials,bundle.length_unit)
     if len(b.materials)!=1:
