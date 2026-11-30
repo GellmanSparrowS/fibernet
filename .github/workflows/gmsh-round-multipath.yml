@@ -162,6 +162,15 @@ jobs:
                   assert json.loads(saved.read("manifest.json"))["summary"] == force
                   undeformed_grid = meshio.read(saved.extract("reference-solid.vtu", work))
                   grid = meshio.read(saved.extract("deformed-solid.vtu", work))
+                  for name in ("reference-pore.vtu", "deformed-pore.vtu"):
+                      flow_mesh = meshio.read(saved.extract(name, work))
+                      pressure = flow_mesh.point_data["pressure_Pa"]
+                      tets = flow_mesh.cells[0].data
+                      pairs = np.array([[0,1], [1,2], [2,0], [0,3], [1,3], [2,3]])
+                      assert pressure.shape == (len(flow_mesh.points),) and np.ptp(pressure) > 0.
+                      np.testing.assert_allclose(pressure[tets[:, 4:]],
+                                                 pressure[tets[:, pairs]].mean(axis=2),
+                                                 rtol=0., atol=1e-15)
               regional = mixed["regional_conductivity_response"]
               assert [r["material_id"] for r in regional] == [1, 2]
               for row in regional:

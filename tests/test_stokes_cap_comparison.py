@@ -94,7 +94,7 @@ def test_cancellation_dominated_candidate_is_not_nonzero(monkeypatch):
 
 
 def test_strict_native_vtu_replay(tmp_path):
-    pytest.importorskip("meshio")
+    meshio = pytest.importorskip("meshio")
     from fibernet.sim.tet4_open_stokes import (
         OpenStokesQuadraticVelocity, write_open_stokes_velocity_vtu,
     )
@@ -111,8 +111,19 @@ def test_strict_native_vtu_replay(tmp_path):
         # A negative velocity in both runs exercises reverse-direction pairs.
         u = velocity(p, lambda y, z: -(1. + i*(.02+.06*(y*y-z*z))))
         field = OpenStokesQuadraticVelocity(p, t, u, source, np.arange(len(t), dtype=np.uint64))
+        from dataclasses import replace
+        pressure = 2. * p[:, 0] - p[:, 1]
         files.append(tmp_path / f"state-{i}.vtu")
-        write_open_stokes_velocity_vtu(files[-1], field)
+        if i:
+            with pytest.raises(ValueError, match="one finite value per"):
+                write_open_stokes_velocity_vtu(files[-1], field, include_pressure=True)
+            field = replace(field, pressure_Pa=pressure)
+        write_open_stokes_velocity_vtu(files[-1], field, include_pressure=bool(i))
+        fields = meshio.read(files[-1]).point_data
+        if i:
+            np.testing.assert_array_equal(fields["pressure_Pa"], pressure)
+        else:
+            assert "pressure_Pa" not in fields
     comparison = compare_saved_stokes_caps(*files)
 
     from json import loads

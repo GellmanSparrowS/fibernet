@@ -136,6 +136,13 @@ def test_round_field_archive_native(tmp_path, capsys):
                 assert mesh.cells[0].type == "tetra10"
                 assert mesh.point_data["velocity_m_s"].shape == mesh.points.shape
                 assert np.any(mesh.point_data["velocity_m_s"])
+                pressure = mesh.point_data["pressure_Pa"]
+                assert pressure.shape == (len(mesh.points),) and np.ptp(pressure) > 0.
+                cells = mesh.cells[0].data
+                pairs = np.array([[0,1], [1,2], [2,0], [0,3], [1,3], [2,3]])
+                np.testing.assert_allclose(pressure[cells[:, 4:]],
+                                           pressure[cells[:, pairs]].mean(axis=2),
+                                           rtol=0, atol=1e-15)
             np.testing.assert_array_equal(a.point_data["source_node_ids"], b.point_data["source_node_ids"])
             np.testing.assert_array_equal(a.cell_data["source_cell_id"][0], b.cell_data["source_cell_id"][0])
 
@@ -146,7 +153,8 @@ def test_round_field_archive_failed_write_leaves_no_file(tmp_path, monkeypatch):
     from fibernet.examples._round_pore_fields import write_field_archive
     from fibernet.sim import tet4_open_stokes
 
-    def stop(path, field):
+    def stop(path, field, *, include_pressure=False):
+        assert include_pressure
         path.write_bytes(b"incomplete output")
         raise OSError("injected write failure")
 
