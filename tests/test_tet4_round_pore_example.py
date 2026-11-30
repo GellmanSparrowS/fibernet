@@ -41,7 +41,7 @@ def test_round_pore_native_standard_remesh_and_solve(capsys):
             import_module(name)
         except (OSError, ImportError):
             pytest.skip("optional Gmsh, NGSolve and PyAMG providers required")
-    example.main(["--dc"])
+    example.main(["--dc", "--match-reference-flow"])
     r = json.loads(capsys.readouterr().out)
     assert r["tier"] == "standard"
     assert r["shared_cad_surfaces"] == 14
@@ -53,6 +53,12 @@ def test_round_pore_native_standard_remesh_and_solve(capsys):
     assert -4e-4 < r["relative_flow_change"] < -1e-4
     a,b=r["before"],r["after"]
     assert math.isclose(r["relative_flow_change"],b["flow_m3_s"]/a["flow_m3_s"]-1.)
+    equal_flow = r["matched_reference_flow"]
+    assert equal_flow["target_axial_flow_m3_s"] == a["flow_m3_s"]
+    assert equal_flow["loaded"]["pressure_drop_Pa"] > r["pressure_drop_Pa"]
+    assert equal_flow["loaded"]["pumping_power_W"] > equal_flow["reference"]["pumping_power_W"]
+    assert math.isclose(equal_flow["relative_pumping_power_change"],
+                        a["flow_m3_s"] / b["flow_m3_s"] - 1., rel_tol=1e-10)
     for q in (a,b):
         assert q["cap_outward_flow_m3_s"][0] < 0. < q["cap_outward_flow_m3_s"][1]
         assert q["cap_mass_relative_error"] < 1e-7
@@ -422,3 +428,34 @@ def test_mismatched_flow_ids_fail_before_archive_write(tmp_path, monkeypatch):
         write_field_archive(tmp_path / "wrong.zip", None, None, None, (flow, flow), None, {},
                             flow_geometry=geometry)
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("sign", (1., -1.))
+def test_match_reference_flow_preserves_sign_and_positive_power(sign):
+    report = example._match_reference_flow(sign * .008, sign * 3e-12, sign * 2e-12)
+    assert report["target_axial_flow_m3_s"] == sign * 3e-12
+    assert report["reference"]["pressure_drop_Pa"] == sign * .008
+    assert report["loaded"]["pressure_drop_Pa"] == pytest.approx(sign * .012)
+    assert report["reference"]["pumping_power_W"] == pytest.approx(2.4e-14, abs=1e-24)
+    assert report["loaded"]["pumping_power_W"] == pytest.approx(3.6e-14, abs=1e-24)
+    assert report["reference"]["hydraulic_resistance_Pa_s_per_m3"] == pytest.approx(.008 / 3e-12)
+    assert report["loaded"]["hydraulic_resistance_Pa_s_per_m3"] == pytest.approx(4e9)
+    assert report["relative_pumping_power_change"] == pytest.approx(.5)
+
+
+@pytest.mark.parametrize("dp,q0,q1", (
+    (float("nan"), 1., 1.), (0., 1., 1.), (1., 0., 1.), (1., 1., 0.),
+    (1., -1., 1.), (-1., -1., 1.), (1., 1., float("inf")),
+    (1e308, 1e-308, 1e-308), (1e-308, 1e-308, 1e-308),
+))
+def test_match_reference_flow_rejects_out_of_range_response(dp, q0, q1):
+    with pytest.raises(ValueError, match="Matched"):
+        example._match_reference_flow(dp, q0, q1)
+
+
+def test_match_reference_flow_cli_is_opt_in(capsys, monkeypatch):
+    monkeypatch.setattr(example, "compare_round_pore", lambda **kw: kw)
+    example.main([])
+    assert json.loads(capsys.readouterr().out)["match_reference_flow"] is False
+    example.main(["--match-reference-flow"])
+    assert json.loads(capsys.readouterr().out)["match_reference_flow"] is True

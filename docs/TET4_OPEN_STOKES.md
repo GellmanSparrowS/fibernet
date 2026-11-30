@@ -107,7 +107,12 @@ flag the movement stays fixed at 2 µm.
 Set the shared pore conditions with `--pressure-drop-pa 0.0035 --viscosity-pa-s 0.001`
 (the defaults). Use a nonzero difference p(x-min) minus p(x-max). A negative
 value reverses flow, not the solid grip load. In this one-way Stokes model,
-both flows scale with pressure drop divided by viscosity.
+both flows scale with pressure drop divided by viscosity. Add
+`--match-reference-flow` to report the signed pressure drop and pumping
+power the loaded geometry needs to maintain the reference flow. This
+uses the same two linear Stokes solves. Any saved fields retain their
+original, equal-pressure load. Use the solver’s accepted pressure range if
+you rerun at the predicted load.
 
 Add `--attribute-flow` to split the change in signed-pressure pumping power
 between the viscous and pressure–divergence terms of the matched geometry

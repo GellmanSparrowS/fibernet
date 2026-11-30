@@ -212,8 +212,19 @@ jobs:
                              mixed["finite_geometry_power"]["change_W"], rel_tol=1e-6)
               reverse = graph_case("reference", "--materials", "soft-left", "--grip-force-n", ".06",
                                    "--conductivity", "1=500", "--conductivity", "2=1000",
-                                   "--pressure-drop-pa", "-.007", "--viscosity-pa-s", ".004")
+                                   "--pressure-drop-pa", "-.007", "--viscosity-pa-s", ".004",
+                                   "--match-reference-flow")
               assert reverse["pressure_drop_Pa"] == -.007 and reverse["viscosity_Pa_s"] == .004
+              same_flow = reverse["matched_reference_flow"]
+              q0, q1 = (reverse[state]["flow_m3_s"] for state in ("before", "after"))
+              assert same_flow["target_axial_flow_m3_s"] == q0 < 0.
+              assert same_flow["loaded"]["pressure_drop_Pa"] < -.007
+              expected = -.007 * q0
+              assert isclose(same_flow["reference"]["pumping_power_W"], expected, rel_tol=1e-14)
+              assert isclose(same_flow["loaded"]["pumping_power_W"] / expected,
+                             q0 / q1, rel_tol=1e-14)
+              assert isclose(same_flow["relative_pumping_power_change"],
+                             q0 / q1 - 1., rel_tol=1e-9)
               assert isclose(reverse["grip_reaction_N"], force["grip_reaction_N"], rel_tol=1e-8)
               assert isclose(reverse["solid_dc"]["relative_resistance_change"],
                              mixed["relative_resistance_change"], rel_tol=1e-8)

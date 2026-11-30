@@ -277,17 +277,44 @@ def _solve_grip(solid, held, pulled, target_force_N):
     return motion, stroke, reaction
 
 
+def _match_reference_flow(pressure_drop_Pa, reference_flow_m3_s, loaded_flow_m3_s):
+    """Predict the pressure and terminal pump work at the reference flow."""
+    dp, q0, q1 = pressure_drop_Pa, reference_flow_m3_s, loaded_flow_m3_s
+    if (not all(isfinite(x) for x in (dp, q0, q1))
+            or dp == 0. or q0 == 0. or q1 == 0.
+            or (q0 > 0.) != (dp > 0.) or (q1 > 0.) != (dp > 0.)):
+        raise ValueError("Matched flow needs finite, nonzero flow in the imposed pressure direction")
+    resistance0, resistance1 = dp / q0, dp / q1
+    pressure_factor = q0 / q1
+    dp1 = dp * pressure_factor
+    power0, power1 = dp * q0, dp1 * q0
+    if (not all(isfinite(x) and x > 0. for x in
+                (resistance0, resistance1, pressure_factor, power0, power1))
+            or not isfinite(dp1) or dp1 == 0.):
+        raise ValueError("Matched-flow quantities are outside the representable range")
+    return dict(
+        target_axial_flow_m3_s=q0,
+        reference=dict(pressure_drop_Pa=dp, hydraulic_resistance_Pa_s_per_m3=resistance0,
+                       pumping_power_W=power0),
+        loaded=dict(pressure_drop_Pa=dp1, hydraulic_resistance_Pa_s_per_m3=resistance1,
+                    pumping_power_W=power1),
+        relative_pumping_power_change=(q0 - q1) / q1,
+    )
+
+
 def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=False,
                        graph_variant=None, field_archive=None, material_profile=None, grip_force_N=None,
                        attribute_dc=False, conductivity_S_per_m_by_material=None,
                        conductivity_response=False, pressure_drop_Pa=.0035, viscosity_Pa_s=.001,
-                       attribute_flow=False):
+                       attribute_flow=False, match_reference_flow=False):
     """Compare flow and optional DC before and after grip loading.
 
     If field_archive is a new ZIP path, export matched SI VTU fields as well.
     An explicit conductivity table sets the scalar conductivity of each region,
     unchanged between the reference and loaded states. Pressure drop (signed Pa)
-    and dynamic viscosity (Pa s) are shared by both pore states.
+    and dynamic viscosity (Pa s) are shared by both pore states. Optionally
+    use linear Stokes scaling to predict loaded pumping at the reference
+    axial flow without another solve; saved fields keep their solved load.
     """
     from fibernet.sim.tet4_open_stokes import (
         _flow_conditions, solve_matched_open_pressure_stokes, solve_open_pressure_stokes,
@@ -296,6 +323,8 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
     mu, dp = _flow_conditions(viscosity_Pa_s, pressure_drop_Pa)
     if not isinstance(attribute_flow, bool):
         raise TypeError("attribute_flow must be a boolean")
+    if not isinstance(match_reference_flow, bool):
+        raise TypeError("match_reference_flow must be a boolean")
 
     if not isinstance(include_dc, bool) or not isinstance(attribute_dc, bool):
         raise TypeError("include_dc and attribute_dc must be booleans")
@@ -363,6 +392,10 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
                 grip_stroke_m=stroke, grip_reaction_N=reaction, pressure_drop_Pa=dp,
                 viscosity_Pa_s=mu, before=before, after=after,
                 relative_flow_change=after["flow_m3_s"]/before["flow_m3_s"]-1.)
+    if match_reference_flow:
+        summary["matched_reference_flow"] = _match_reference_flow(
+            dp, before["flow_m3_s"], after["flow_m3_s"],
+        )
     if grip_force_N is not None:
         summary["target_grip_force_N"] = grip_force_N
     flow_geometry = None
@@ -431,6 +464,8 @@ def main(argv=None):
                         help="use a two-region solid with the selected elastic contrast")
     parser.add_argument("--attribute-flow", action="store_true",
                         help="attribute the change in pumping work to the pore geometry")
+    parser.add_argument("--match-reference-flow", action="store_true",
+                        help="predict pressure and pumping power at the reference flow")
     parser.add_argument("--pressure-drop-pa", type=float, default=.0035, metavar="Pa",
                         help="signed pressure difference across the pore")
     parser.add_argument("--viscosity-pa-s", type=float, default=.001, metavar="Pa.s",
@@ -474,7 +509,8 @@ def main(argv=None):
                                 attribute_dc=args.attribute_dc, conductivity_S_per_m_by_material=conductivity,
                                 conductivity_response=args.conductivity_response,
                                 pressure_drop_Pa=args.pressure_drop_pa, viscosity_Pa_s=args.viscosity_pa_s,
-                                attribute_flow=args.attribute_flow)
+                                attribute_flow=args.attribute_flow,
+                                match_reference_flow=args.match_reference_flow)
     print(json.dumps(result, allow_nan=False))
 
 
