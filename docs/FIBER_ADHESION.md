@@ -32,3 +32,7 @@ refused; reduce the timestep. Large per-step motion relative to the
 contact radius or adhesive range is also refused. This is not continuous
 collision detection; check grazing events with a smaller step. A transient
 positive gap followed by recontact is not escape.
+
+Run the example in a fresh Python process if another native backend has
+enabled flush-to-zero arithmetic. The solver does not change thread
+arithmetic settings.

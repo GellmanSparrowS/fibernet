@@ -9,6 +9,7 @@ from numbers import Integral
 import numpy as np
 
 from ..core.structure_graph import StructureGraph
+from ._roundoff import _SubnormalRoundoffError, _require_gradual_underflow
 from .affine_sphere_contact import _id, _number, _vector
 from .affine_sphere_contact_numpy import NumpyAffineSphereContact
 from .cohesive_broadphase import BroadphaseCohesiveInterface
@@ -122,6 +123,13 @@ def simulate_fiber_sphere_adhesion(
                   reference_lengths=dict(zip(edge_ids,rest)))
     if np.any(rest < 1e-9):
         raise ValueError("fiber reference length is below the supported minimum")
+    try:
+        _require_gradual_underflow()
+    except _SubnormalRoundoffError as exc:
+        raise ValueError(
+            "fiber adhesion requires gradual binary64 underflow; "
+            "run in a fresh Python process if another native backend changed it"
+        ) from exc
     if w:
         model = BroadphaseCohesiveInterface(graph,work_per_length=w,interaction_range=ell,**common)
     else:
