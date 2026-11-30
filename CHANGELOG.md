@@ -1,3 +1,8 @@
+## [4.59.0]
+
+- Add optional fiber drag and axial viscosity to sphere adhesion dynamics.
+- See the [4.59.0 release notes](docs/RELEASE_4_59_0.md).
+
 ## [4.58.0]
 
 - Add interlayer fiber contact with a matched two-grid example.
