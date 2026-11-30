@@ -14,7 +14,7 @@ python -m fibernet.examples.basic_usage --output-dir fibernet_demo
 
 ## 接下来可以做什么
 
-- **建模与模拟：**[二维/三维生成](docs/METHODS_3D_GENERATION_PARAMETERS.md) · [三维力学](docs/TET4_STATIC.md)。
+- **建模与模拟：**[二维/三维生成](docs/METHODS_3D_GENERATION_PARAMETERS.md) · [三维力学](docs/TET4_STATIC.md) · [纤维黏附](docs/FIBER_ADHESION.md)。
 - **变形与输运：**[纤维网络电阻](docs/DEFORMED_TRANSPORT_PREPARATION.md) · [三维实体电阻](examples/README.md#predicting-strain-induced-resistance-in-a-fused-solid-lattice) · [孔隙流动](examples/README.md#how-solid-deformation-changes-pore-flow)。
 - **用 `StructureGraph` 学习与制造：**[模型训练](examples/physical_learning_workflow.py) · [闭合路径](docs/MANUFACTURING_GRAPH_MAPPING.md) · [多段路径](docs/MULTISTROKE_MANUFACTURING.md)。
 
@@ -23,7 +23,7 @@ python -m fibernet.examples.basic_usage --output-dir fibernet_demo
 <details>
 <summary>从源码运行仓库算例</summary>
 
-**开发版源码：4.56.0**
+**开发版源码：4.57.0**
 
 ```bash
 git clone https://github.com/GellmanSparrowS/fibernet.git
