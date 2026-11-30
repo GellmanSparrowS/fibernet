@@ -4,9 +4,7 @@ This constitutive law is distinct from numerical damping, fluid viscosity and
 adhesion. A trial update is pure: callers own and commit the returned state.
 """
 from dataclasses import dataclass
-from fractions import Fraction
 import math
-import struct
 import numpy as np
 
 
@@ -17,58 +15,6 @@ def _number(value, name, *, positive=False):
     if not math.isfinite(result) or (result <= 0 if positive else result < 0):
         raise ValueError(f'{name} must be finite and {"positive" if positive else "nonnegative"}')
     return result
-
-
-_SMALLEST_SUBNORMAL = struct.unpack(">d", bytes.fromhex("0000000000000001"))[0]
-
-
-def _require_frequency_underflow():
-    # Passively check the calling thread. Do not change numerical settings.
-    x = _SMALLEST_SUBNORMAL
-    if not (x > 0.0 and x + x > 0.0):
-        raise FloatingPointError("subnormal frequency arithmetic requires gradual underflow")
-
-
-def _frequency_operand(value):
-    bits = struct.unpack(">Q", struct.pack(">d", value))[0]
-    magnitude = bits & 0x7fffffffffffffff
-    if magnitude and bits >> 63:
-        raise ValueError("frequency response requires nonnegative stored operands")
-    if 0 < magnitude < 0x0010000000000000:
-        _require_frequency_underflow()
-
-
-class _SmallFrequencyTerm(ArithmeticError):
-    pass
-
-
-def _frequency_scaled(value, multiplier, power):
-    if value == 0.0:
-        return 0.0
-    m, e = math.frexp(value)
-    m, correction = math.frexp(m * multiplier)
-    exponent = e + power + correction
-    if exponent < -1021:
-        raise _SmallFrequencyTerm
-    return math.ldexp(m, exponent)
-
-
-def _frequency_exact(material, omega):
-    """Accumulate rare underflow-sensitive terms before binary64 rounding."""
-    _require_frequency_underflow()
-    if len(material.branches) > 64:
-        raise FloatingPointError("subnormal frequency accumulation supports up to 64 branches")
-    exact = Fraction.from_float
-    w = exact(omega)
-    real = exact(material.equilibrium_modulus)
-    imaginary = exact(material.parallel_viscosity) * w
-    for modulus, tau in material.branches:
-        e = exact(modulus)
-        z = w * exact(tau)
-        den = 1 + z * z
-        real += e * z * z / den
-        imaginary += e * z / den
-    return complex(float(real), float(imaginary))
 
 
 @dataclass(frozen=True)
@@ -250,3 +196,62 @@ class LinearViscoelasticMaterial:
         if not all(np.isfinite(x).all() for x in values.values()):
             raise FloatingPointError('nonfinite material trial')
         return values
+
+
+def _stored_smallest_subnormal():
+    import struct
+    return struct.unpack(">d", bytes.fromhex("0000000000000001"))[0]
+
+
+_SMALLEST_SUBNORMAL = _stored_smallest_subnormal()
+
+
+def _require_frequency_underflow():
+    # Passively check the calling thread. Do not change numerical settings.
+    x = _SMALLEST_SUBNORMAL
+    if not (x > 0.0 and x + x > 0.0):
+        raise FloatingPointError("subnormal frequency arithmetic requires gradual underflow")
+
+
+def _frequency_operand(value):
+    import struct
+    bits = struct.unpack(">Q", struct.pack(">d", value))[0]
+    magnitude = bits & 0x7fffffffffffffff
+    if magnitude and bits >> 63:
+        raise ValueError("frequency response requires nonnegative stored operands")
+    if 0 < magnitude < 0x0010000000000000:
+        _require_frequency_underflow()
+
+
+class _SmallFrequencyTerm(ArithmeticError):
+    pass
+
+
+def _frequency_scaled(value, multiplier, power):
+    if value == 0.0:
+        return 0.0
+    m, e = math.frexp(value)
+    m, correction = math.frexp(m * multiplier)
+    exponent = e + power + correction
+    if exponent < -1021:
+        raise _SmallFrequencyTerm
+    return math.ldexp(m, exponent)
+
+
+def _frequency_exact(material, omega):
+    """Accumulate rare underflow-sensitive terms before binary64 rounding."""
+    from fractions import Fraction
+    _require_frequency_underflow()
+    if len(material.branches) > 64:
+        raise FloatingPointError("subnormal frequency accumulation supports up to 64 branches")
+    exact = Fraction.from_float
+    w = exact(omega)
+    real = exact(material.equilibrium_modulus)
+    imaginary = exact(material.parallel_viscosity) * w
+    for modulus, tau in material.branches:
+        e = exact(modulus)
+        z = w * exact(tau)
+        den = 1 + z * z
+        real += e * z * z / den
+        imaginary += e * z / den
+    return complex(float(real), float(imaginary))
