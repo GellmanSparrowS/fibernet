@@ -45,6 +45,120 @@ electrodes, and transient heating. A small two-material bar verifies
 integrated electrode and cap balances; it does not validate pointwise
 temperature peaks on coarse or arbitrary meshes.
 
+Set `solver="cg"` for one-way Joule transfer on up to 16,000 nodes and
+60,000 Tet4 cells. Both solves use the same mesh and cell heat must
+match exactly. The convection API continues to use the banded path.
+
+## Save voltage, temperature and Joule power
+
+Call `fibernet.io.tet4_results.solve_dc_thermal_tet4_to_vtu("heated.vtu",
+bundle, **inputs)` with the same inputs as `solve_dc_thermal_tet4`.
+It returns the simulation result and saves coordinates in metres, nodal
+voltage and temperature, and cell Joule power in watts with stable IDs.
+The diagnostic requires Meshio and a new output path.
+
+## Solve DC on a larger solid
+
+Choose the iterative solver for standalone DC conduction on a larger
+tetrahedral mesh. It accepts the same bundle and physical inputs as the
+default solver.
+
+~~~python
+from fibernet.sim.tet4_dc import solve_dc_tet4
+
+result = solve_dc_tet4(
+    bundle,
+    conductivity_S_per_m_by_material=electrical_conductivity,
+    electrode_voltage_V_by_id=electrodes,
+    solver="cg",
+)
+~~~
+
+The default remains `solver="banded"` (up to 1,024 nodes and 8,000 cells).
+`solver="cg"` admits up to 60,000 nodes, 200,000 tetrahedra and 64 connected
+components. It evaluates cell geometry in bounded batches, then independently
+equilibrates and solves each component with a nonconstant boundary voltage. It allows up to 2,500 iterations per
+active component with free nodes, and raises `ValueError` if convergence,
+current balance, or power closure cannot be verified. Aim for a
+well-shaped mesh and check the quantity of interest under refinement.
+
+Stable IDs, field units and sign conventions are the same for both solvers.
+`result.solver` names the selected method; `result.iterations` sums the
+CG iterations across components, and `result.factor_entries` is zero for
+CG because it uses no band factorization. In coupled Joule heating, the
+same option uses the smaller limits above. The MCP interface does not expose it.
+
+## Check a geometric resistance sensitivity
+
+The fused three-path solid example holds scalar conductivity and electrode
+membership fixed while moving the ends. To obtain the small-stroke
+geometric resistance slope, run:
+
+~~~sh
+python -m pip install "fibernet[solid-iterative]"
+python -m fibernet.examples.tet4_iterative_mechanoelectric_sweep --refinement 5 --initial-slope
+~~~
+
+For this specimen, refining from 67,584 to 132,000 tetrahedra changed the
+zero-stroke slope by 0.011%, the reference resistance by 0.16% and the
+end reaction by 0.35%. The slope components changed by 0.12% and 0.24% in
+magnitude; check them separately if you use the decomposition. These are
+mesh-to-mesh differences, not absolute error estimates.
+
+A second control prescribes uniform dilation on the same network instead
+of a grip load. For a geometric length scale (s), the resistance ratio
+is (1/s) under fixed voltages. The normalized infinitesimal terms are
++1 along current and −2 transverse; rigid translation contributes zero.
+
+### Choose the electrode direction independently of loading
+
+~~~sh
+python -m fibernet.examples.tet4_iterative_mechanoelectric_sweep --electrode-axes
+~~~
+
+Grip displacement along x is scaled in linear elasticity to give ±0.5 N
+of reaction. The example measures resistance
+between opposite x, y or z boundary electrodes. At +0.5 N on the default
+mesh, resistance rises along x but falls along y and z. This is a
+two-terminal result for these contacts, not a material tensor.
+
+### Use your own Tet4 mesh and displacement field
+
+~~~python
+from fibernet.sim.tet4_resistance_attribution import tet4_geometric_resistance_sensitivity
+
+sensitivity = tet4_geometric_resistance_sensitivity(
+    reference_bundle, mechanics.displacement_m, node_ids=mechanics.node_ids,
+    conductivity_S_per_m_by_material=electrical_conductivity,
+    electrode_voltage_V_by_id=electrodes, solver="cg",
+)
+print(sensitivity.reference_ohm, sensitivity.log_derivative)
+~~~
+
+This returns the derivative of (log R) at (t=0) for (x(t)=x_0+t u).
+The direction (u) is in metres, even for a mesh stored in millimetres;
+(t) is dimensionless. Multiply the sum of the two terms by
+`reference_ohm` for ohms per unit (t). To report a slope per µm, divide
+by the known grip amplitude in µm rather than by the largest nodal motion.
+
+The function solves reference DC internally at two fixed voltage levels.
+It keeps conductivity and electrode membership fixed and requires local
+cell conditioning no worse than (10^6). Use
+`compare_tet4_resistance` for a finite move or a prescribed conductivity change.
+
+### Include a prescribed conductivity direction
+
+Use `tet4_resistance_sensitivity` from the same module and add
+`log_conductivity_derivative_by_material`, including a zero for each
+unchanged material. The rate is the derivative of log conductivity along
+the same dimensionless path. At fixed electrode voltages, each material's
+contribution to log resistance is minus its rate times its share of
+reference Joule power. A phase carrying no current contributes zero.
+
+The result separates geometry and material terms; the sum is the
+first-order change. Supply material rates from your model or experiment.
+This calculation does not fit a material law or predict finite changes.
+
 ## Include heat exchange with an ambient
 
 Use the same-mesh DC and thermal entry point with a convective boundary:

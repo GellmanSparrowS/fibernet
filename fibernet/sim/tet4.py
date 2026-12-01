@@ -259,9 +259,40 @@ def _validate_topology(cells):
                 raise ValueError(f'non-manifold Tet4 face with more than two cells at row {row}')
     return faces
 
-def _check_rigid_modes(mesh, fixed):
+
+def _packed_topology_face_keys(cells):
+    """Pack faces for a validated mesh whose point rows are below 60000."""
+    a, b, c, d = np.sort(cells.astype(np.uint64), axis=1).T
+    keys = (a << 48) | (b << 32) | (c << 16) | d
+    keys.sort()
+    if np.any(keys[:-1] == keys[1:]):
+        # Preserve the reference error and first invalid input row.
+        _validate_topology(cells)
+    return np.column_stack(((a << 32) | (b << 16) | c,
+                            (a << 32) | (b << 16) | d,
+                            (a << 32) | (c << 16) | d,
+                            (b << 32) | (c << 16) | d)).ravel()
+
+
+def _packed_topology_shared_faces(sorted_faces, cells):
+    shared = sorted_faces[:-1] == sorted_faces[1:]
+    if np.any(shared[:-1] & shared[1:]):
+        _validate_topology(cells)
+    return shared
+
+
+def _validate_packed_topology(cells):
+    # A count-only caller does not need face owners or a union forest.
+    faces = _packed_topology_face_keys(cells)
+    faces.sort()
+    _packed_topology_shared_faces(faces, cells)
+
+
+def _check_rigid_modes(mesh, fixed, *, parent=None):
     cells = mesh.tetrahedra.tolist()
-    parent = list(range(len(cells)))
+    build_parents = parent is None
+    if build_parents:
+        parent = list(range(len(cells)))
 
     def find(i):
         while i != parent[i]:
@@ -269,13 +300,14 @@ def _check_rigid_modes(mesh, fixed):
             i = parent[i]
         return i
 
-    faces = {}
-    for i, tet in enumerate(cells):
-        for face in combinations(sorted(tet), 3):
-            if face in faces:
-                parent[find(i)] = find(faces[face])
-            else:
-                faces[face] = i
+    if build_parents:
+        faces = {}
+        for i, tet in enumerate(cells):
+            for face in combinations(sorted(tet), 3):
+                if face in faces:
+                    parent[find(i)] = find(faces[face])
+                else:
+                    faces[face] = i
     node_components = {}
     rows = defaultdict(list)
     for i, tet in enumerate(cells):
@@ -582,7 +614,7 @@ def _factor_band(a, floor, plan):
 
     return apply
 
-def _prepare_fixed_solve(stiffness, plan):
+def _prepare_fixed_solve(stiffness, plan, *, iterative_factor=None):
     free = plan.free
     if not len(free):
         return None
@@ -597,18 +629,20 @@ def _prepare_fixed_solve(stiffness, plan):
     norm_khat = float(np.asarray(abs(khat).sum(axis=1)).max(initial=0.))
     eps = np.finfo(np.float64).eps
     tolerance = 64. * eps * len(free)
-    solve = _factor_band(khat, tolerance, plan)
+    factor = _factor_band if iterative_factor is None else iterative_factor
+    solve = factor(khat, tolerance, plan)
     return kscale, khat, norm_khat, eps, tolerance, solve
 
 
-def _fixed_solve(stiffness, force, plan, prepared=None):
+def _fixed_solve(stiffness, force, plan, prepared=None, *, iterative_factor=None):
     free = plan.free
     u = np.zeros(force.size)
     if not len(free):
         return u, free, 0., 0., 0., 0.
     rhs = force.ravel()[free]
     if prepared is None:
-        prepared = _prepare_fixed_solve(stiffness, plan)
+        factor_kwargs = {} if iterative_factor is None else {"iterative_factor": iterative_factor}
+        prepared = _prepare_fixed_solve(stiffness, plan, **factor_kwargs)
     kscale, khat, norm_khat, eps, tolerance, solve = prepared
     fscale = float(np.max(np.abs(rhs)))
     if fscale == 0.:
@@ -702,7 +736,7 @@ def _prescribed_element_response(mesh, u):
     return internal.ravel(), math.fsum(terms)
 
 
-def _prescribed_solve(mesh, k, force, fixed, values, plan):
+def _prescribed_solve(mesh, k, force, fixed, values, plan, *, iterative_factor=None, recovery=None):
     u = values.copy()
     free = plan.free
     eps = np.finfo(np.float64).eps
@@ -718,7 +752,13 @@ def _prescribed_solve(mesh, k, force, fixed, values, plan):
         if not np.isfinite(kscale) or kscale <= 0.:
             raise ValueError('underconstrained Tet4 system: free stiffness has zero scale')
         _check_normal_or_zero(kscale, 'free stiffness scale')
-        solve = _factor_band(reduced / kscale, tolerance, plan)
+        factor = _factor_band if iterative_factor is None else iterative_factor
+        # The normalized free block replaces the unscaled copy. Keep the
+        # sparse factor or AMG hierarchy only for the solve that uses it.
+        scaled = reduced / kscale
+        del reduced
+        solve = factor(scaled, tolerance, plan)
+        del scaled
         scale = float(np.max(np.abs(rhs), initial=0.))
         if scale:
             fhat = rhs / scale
@@ -728,6 +768,7 @@ def _prescribed_solve(mesh, k, force, fixed, values, plan):
             fm, fe = math.frexp(scale)
             km, ke = math.frexp(kscale)
             u[free] = _checked_normal_rescale(solve(fhat), fm/km, fe-ke, 'displacement')
+        del solve
         model_free = _checked_action(kf, u)
         scale = max(float(np.max(np.abs(force[free]), initial=0.)),
                     float(np.max(_checked_action(abs(kf), abs(u)), initial=0.)))
@@ -735,26 +776,45 @@ def _prescribed_solve(mesh, k, force, fixed, values, plan):
             backward = float(np.max(np.abs(model_free - force[free]), initial=0.) / scale)
         if not 0. <= backward <= tolerance:
             raise ValueError('Tet4 prescribed solve did not meet normalized backward residual criterion')
-    internal, energy = _prescribed_element_response(mesh, u.reshape(-1,3))
-    if len(free) and scale:
-        element_backward = float(np.max(np.abs(internal[free] - force[free]), initial=0.) / scale)
-        if not 0. <= element_backward <= tolerance:
-            raise ValueError('Tet4 prescribed cell forces did not meet normalized backward residual criterion')
-        backward = max(backward, element_backward)
-    # On a driven axis F_c and (Ku-F)_c share the same displacement. Combine
-    # them into (Ku)_c * u_c before multiplying; adding independently rounded
-    # reaction and load work can erase the real mechanical work.
-    terms = [*_checked_products(force[free], u[free], 'prescribed free-force work'),
-             *_checked_products(internal[fixed], u[fixed], 'prescribed held-axis work')]
-    # Sum signed contributions first, then halve the combined work.
-    work = math.fsum(terms)
-    half_work = float(_checked_normal_rescale(np.array([work]), 1., -1,
-                                             'prescribed half external work')[0])
-    denominator = max(energy, abs(half_work))
-    relative = abs(energy-half_work)/denominator if denominator else 0.
-    if not (0. <= relative <= 4096. * eps * u.size and half_work >= 0.):
-        raise ValueError('Tet4 prescribed energy and half external work do not agree')
-    return u, internal, energy, half_work, backward, relative
+        # Recovery uses element matrices, not the residual's sparse slice.
+        del kf
+    displacement = u.reshape(-1, 3)
+
+    def certify(response):
+        internal, energy = response
+        element_checked = backward
+        if len(free) and scale:
+            element_backward = float(np.max(np.abs(internal[free] - force[free]), initial=0.) / scale)
+            if not 0. <= element_backward <= tolerance:
+                raise ValueError('Tet4 prescribed cell forces did not meet normalized backward residual criterion')
+            element_checked = max(backward, element_backward)
+        # On a driven axis F_c and (Ku-F)_c share the same displacement. Combine
+        # them into (Ku)_c * u_c before multiplying; adding independently rounded
+        # reaction and load work can erase the real mechanical work.
+        terms = [*_checked_products(force[free], u[free], 'prescribed free-force work'),
+                 *_checked_products(internal[fixed], u[fixed], 'prescribed held-axis work')]
+        # Sum signed contributions first, then halve the combined work.
+        work = math.fsum(terms)
+        half_work = float(_checked_normal_rescale(np.array([work]), 1., -1,
+                                                 'prescribed half external work')[0])
+        denominator = max(energy, abs(half_work))
+        relative = abs(energy-half_work)/denominator if denominator else 0.
+        if not (0. <= relative <= 4096. * eps * u.size and half_work >= 0.):
+            raise ValueError('Tet4 prescribed energy and half external work do not agree')
+        return u, internal, energy, half_work, element_checked, relative
+
+    if recovery is not None:
+        return certify(recovery(mesh, displacement))
+    from ._tet4_recovery import guarded_banded_response
+    try:
+        candidate = guarded_banded_response(mesh, displacement)
+        if candidate is not None:
+            return certify(candidate)
+    except (FloatingPointError, ValueError):
+        # Unexpected numerical trouble in the vector estimate cannot change
+        # banded admission. Certify a new independent scalar recovery.
+        pass
+    return certify(_prescribed_element_response(mesh, displacement))
 
 
 def inspect_static_tet4_admission(bundle: Tet4Bundle, *, fixed_dofs_by_id: Mapping,
@@ -791,7 +851,8 @@ def inspect_static_tet4_admission(bundle: Tet4Bundle, *, fixed_dofs_by_id: Mappi
 def solve_static_tet4(bundle: Tet4Bundle, *, forces_by_id: Mapping,
                       fixed_dofs_by_id: Mapping,
                       return_cell_fields: bool = False,
-                      prescribed_displacements_m_by_id: Mapping | None = None) -> Tet4StaticResult:
+                      prescribed_displacements_m_by_id: Mapping | None = None,
+                      solver: str = "banded") -> Tet4StaticResult:
     """Solve first-order isotropic static elasticity with Cartesian displacement constraints.
 
     Supply nodal forces in N as three-component vectors keyed by stable node
@@ -806,15 +867,66 @@ def solve_static_tet4(bundle: Tet4Bundle, *, forces_by_id: Mapping,
     poorly conditioned equations, or an exceeded resource limit raise
     ValueError. Does not solve beam, nonlinear, or time-dependent mechanics.
 
+    The default solver="banded" preserves the direct solver and its limits.
+    Choose solver="amg-cg" for one larger face-connected solid with the
+    optional solid-iterative extra. This path checks the restraints,
+    residual and work/energy, including independent cell-force recovery
+    for prescribed motion. It does not use the direct solver's
+    shifted-band conditioning test.
+
     With return_cell_fields=True, also recover one constant strain tensor,
     tensile-positive Cauchy stress tensor (Pa) and volume (m³) per validated
     cell. This is an element-wise diagnostic, not a peak stress estimate.
     """
     if not isinstance(return_cell_fields, bool):
         raise TypeError('return_cell_fields must be a bool')
+    if not isinstance(solver, str) or solver not in ('banded','amg-cg'):
+        raise ValueError('Tet4 static solver must be banded or amg-cg')
+    if solver == 'amg-cg':
+        return _solve_static_amg(bundle, forces_by_id, fixed_dofs_by_id,
+                                 return_cell_fields, prescribed_displacements_m_by_id)
     mesh = _validate_static_mesh(bundle)
     return _solve_static_validated(mesh, forces_by_id, fixed_dofs_by_id,
                                    return_cell_fields, prescribed_displacements_m_by_id)
+
+
+def _owned_amg_mesh(bundle):
+    from fibernet.sim._tet4_amg import topology_parents
+    if not isinstance(bundle, Tet4Bundle):
+        raise TypeError('expected a Tet4Bundle')
+    if (_row_count(bundle.points, 'points') > 60_000 or
+            _row_count(bundle.tetrahedra, 'tetrahedra') > 200_000):
+        raise ValueError('iterative Tet4 mechanics mesh limits')
+    mesh = _validate(bundle.points, bundle.tetrahedra, bundle.node_ids, bundle.cell_ids,
+                     bundle.material_ids, bundle.materials, bundle.length_unit)
+    return mesh, topology_parents(mesh.tetrahedra)
+
+
+def _assemble_amg_system(mesh, fixed, parent):
+    from fibernet.sim._tet4_amg import IterativePlan, chunked_assembly, factor_constructor
+    if _check_rigid_modes(mesh, fixed, parent=parent) != 1:
+        raise ValueError('iterative Tet4 mechanics requires one face-connected solid')
+    if any(not (1e3 <= m['young_modulus_pa'] <= 1e13 and -.95 <= m['poisson_ratio'] <= .495)
+           for m in mesh.materials.values()):
+        raise ValueError('material is outside the iterative Tet4 mechanics range')
+    plan = IterativePlan(np.flatnonzero(~fixed.ravel()))
+    try:
+        with np.errstate(divide='raise', over='raise', invalid='raise'):
+            factor = factor_constructor(mesh.points, plan.free)
+            stiffness = chunked_assembly(mesh)
+    except (FloatingPointError, OverflowError, np.linalg.LinAlgError) as exc:
+        raise ValueError('could not safely prepare iterative Tet4 mechanics') from exc
+    return plan, stiffness, factor
+
+
+def _solve_static_amg(bundle, forces, fixed_axes, return_cell_fields, prescribed):
+    from fibernet.sim._tet4_amg import batched_response
+    mesh, parent = _owned_amg_mesh(bundle)
+    force, fixed, imposed = _loads_and_constraints(mesh, forces, fixed_axes, prescribed)
+    plan, stiffness, factor = _assemble_amg_system(mesh, fixed, parent)
+    return _solve_assembled_static(
+        mesh, force, fixed, imposed, return_cell_fields, plan, stiffness,
+        iteration_options={'iterative_factor': factor, 'recovery': batched_response})
 
 
 def _owned_static_mesh(bundle):
@@ -853,15 +965,18 @@ def _solve_static_validated(mesh, forces_by_id, fixed_dofs_by_id, return_cell_fi
 
 
 def _solve_assembled_static(mesh, force, fixed, prescribed, return_cell_fields, plan, k,
-                            *, prepared=None, detach_shared=False):
+                            *, prepared=None, detach_shared=False, iteration_options=None):
+    iteration_options = {} if iteration_options is None else iteration_options
+    factor_kwargs = ({'iterative_factor': iteration_options['iterative_factor']}
+                     if iteration_options else {})
     try:
         with np.errstate(divide='raise', over='raise', invalid='raise'):
             if prescribed is None:
-                u, free, energy, half_work, backward, relative = _fixed_solve(k, force, plan, prepared)
+                u, free, energy, half_work, backward, relative = _fixed_solve(k, force, plan, prepared, **factor_kwargs)
                 internal = k @ u
             else:
                 u, internal, energy, half_work, backward, relative = _prescribed_solve(
-                    mesh, k, force.ravel(), fixed.ravel(), prescribed, plan)
+                    mesh, k, force.ravel(), fixed.ravel(), prescribed, plan, **iteration_options)
                 free = plan.free
             if not np.isfinite(internal).all():
                 raise ValueError('internal nodal forces are outside supported numerical range')
@@ -892,7 +1007,8 @@ def _solve_assembled_static(mesh, force, fixed, prescribed, return_cell_fields, 
 
 
 def solve_static_tet4_load_cases(bundle: Tet4Bundle, *, force_cases: Union[list, tuple],
-                                fixed_dofs_by_id: Mapping) -> tuple[Tet4StaticResult, ...]:
+                                fixed_dofs_by_id: Mapping,
+                                solver: str = 'banded') -> tuple[Tet4StaticResult, ...]:
     """Solve 1–8 ordered nodal force cases on one unchanged Tet4 system.
 
     Each case is a stable-node-ID mapping of Cartesian (Fx, Fy, Fz) in N.
@@ -901,17 +1017,25 @@ def solve_static_tet4_load_cases(bundle: Tet4Bundle, *, force_cases: Union[list,
     Unlisted loads are zero, and unlisted axes are free.
 
     Return a tuple of detached results in case order. Validate every force
-    mapping before assembly, and return no partial results on failure. Keep
-    the single-case mesh, band-factor and numerical limits; perform one
-    system setup, with no retained factor or cache. Prescribed motion, cell
-    fields and file export are not supported by this entry point.
+    mapping before assembly, and return no partial results on failure.
+    Perform one system setup, with no retained factor or cache. The default
+    banded solver keeps its single-case limits. Opt in to solver="amg-cg"
+    for larger solids with the solid-iterative extra; all nonzero free-load
+    cases have individual CG and numerical checks with one shared hierarchy.
+    Prescribed motion, cell fields and file export are not supported here.
     """
+    if not isinstance(solver, str) or solver not in ('banded','amg-cg'):
+        raise ValueError('Tet4 static solver must be banded or amg-cg')
     if type(force_cases) not in (tuple, list):
         raise ValueError('force_cases must be an ordered list or tuple of 1 to 8 mappings')
     cases = tuple(force_cases[:9])
     if not 1 <= len(cases) <= 8:
         raise ValueError('force_cases must be an ordered list or tuple of 1 to 8 mappings')
-    mesh = _validate_static_mesh(bundle)
+    iterative = solver == 'amg-cg'
+    if iterative:
+        mesh, parent = _owned_amg_mesh(bundle)
+    else:
+        mesh = _validate_static_mesh(bundle)
     rows = {int(key): row for row, key in enumerate(mesh.node_ids)}
     fixed = _fixed_axes(rows, fixed_dofs_by_id)
     forces = []
@@ -919,11 +1043,16 @@ def solve_static_tet4_load_cases(bundle: Tet4Bundle, *, force_cases: Union[list,
         force = _nodal_forces(rows, mapping)
         _check_normal_or_zero(force, 'nodal force')
         forces.append(force)
+    if iterative:
+        plan, k, factor = _assemble_amg_system(mesh, fixed, parent)
     try:
         with np.errstate(divide='raise', over='raise', invalid='raise'):
-            plan = _static_topology_plan(mesh, fixed)
-            k = _assemble(mesh)
-            prepared = _prepare_fixed_solve(k, plan)
+            if iterative:
+                prepared = _prepare_fixed_solve(k, plan, iterative_factor=factor)
+            else:
+                plan = _static_topology_plan(mesh, fixed)
+                k = _assemble(mesh)
+                prepared = _prepare_fixed_solve(k, plan)
     except (FloatingPointError, OverflowError, np.linalg.LinAlgError) as exc:
         raise ValueError('Tet4 numerical solve could not be safely evaluated') from exc
     return tuple(_solve_assembled_static(mesh, force, fixed, None, False, plan, k,

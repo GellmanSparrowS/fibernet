@@ -1,6 +1,40 @@
 # FiberNet Examples
 
-Examples have different support status. Historical scripts may depend on unavailable APIs; the index is not a blanket claim that every example runs.
+Start with the installed [PyPI demo](../README.md#quick-start) for a complete
+network-generation and small-deformation run. Most workflows below use a
+**source checkout**. The two commands in the next section also run from an
+installation of this checkout, with no separate example archive.
+
+### Run the one-way 3D examples from any directory
+
+Install this checkout into a Python 3.10+ environment, then run either example
+from outside the repository:
+
+```sh
+python -m pip install ".[solid-iterative,pore-flow]"
+python -m fibernet.examples.tet4_iterative_mechanoelectric_sweep
+python -m fibernet.examples.tet4_solid_to_pore_flow --matched-force
+```
+
+The first returns the electrical resistance at five grip displacements on a
+28,512-tetrahedron network; add `--refinement 5` for 132,000 tetrahedra. The
+second compares pore flow through a single scaffold at matched grip forces
+with two different elastic moduli. Both print JSON to standard output. Install
+only `solid-iterative` for the first or `pore-flow` for the second.
+
+## Choose a 3D simulation
+
+| What you want to calculate | Start here | What you get |
+| --- | --- | --- |
+| Load an existing Gmsh solid and inspect its deformation | [Tagged mesh with rigid grips](#solve-a-tagged-gmsh-mesh-with-rigid-grips) | Grip reaction, nodal fields and optional ParaView output |
+| Compare stiffness changes at a given force on the same network | [Resistance in a fused solid lattice](#predicting-strain-induced-resistance-in-a-fused-solid-lattice) | Computed grip reaction and geometric resistance response for each material layout |
+| Compare many loading locations without solving for every full field | [Small-force resistance by load location](#compare-where-a-small-force-changes-resistance) | Ranked initial resistance slope for each patch |
+| Measure how loading changes flow through a pore | [Solid deformation and pore flow](#how-solid-deformation-changes-pore-flow) | Steady reference and deformed flow at the same pressure gradient |
+
+For a finite electrical response at specific grip strokes, use the
+[five-point sweep](#predicting-strain-induced-resistance-in-a-fused-solid-lattice).
+For steady flow without a mechanical solve, start with the
+[periodic-pore example](#steady-periodic-flow-through-a-3d-pore).
 
 ## Start here: explicit linear mechanics
 
@@ -77,6 +111,13 @@ one at a time. Rod area and conductivity are fixed. The recovered quantities
 are prescribed small boundary strains, not local strains or measured sensor
 resolution.
 
+## Solve a tagged Gmsh mesh with rigid grips
+
+Use [the named-grip example](../docs/TET4_VTU_BUNDLE.md#run-a-tagged-mesh-above-the-banded-solver-limits)
+to import a one- or two-material solid, prescribe a grip stroke and write nodal
+results with stable IDs. Add `--write-vtu` to open the deformation in ParaView,
+or omit the mesh input to run on a generated 28,512-cell fixture.
+
 ## Predicting strain-induced resistance in a fused solid lattice
 
 From a source checkout:
@@ -108,6 +149,60 @@ contributions, not an intrinsic change in conductivity.
 This example uses the bounded Tet4 solvers, a 387-node synthetic lattice,
 and a small prescribed grip displacement. It does not model intrinsic
 piezoresistivity, contact resistance, or electrical feedback into mechanics.
+
+For a finer connected lattice and a five-point clamped stroke sweep,
+install `fibernet[solid-iterative]` from a checkout and run:
+
+~~~sh
+python -m examples.tet4_iterative_mechanoelectric_sweep
+~~~
+
+The example does one elastic solve and reuses its displacement shape under
+proportional strokes, with a separate DC solve on all five geometries.
+Use this shortcut only for the same linear material, fixed grips and no preload.
+
+The default uses 28,512 tetrahedra. Pass `--refinement 4` or
+`--refinement 5` to run the same geometry, grip strokes, materials, and
+electrodes on 67,584 or 132,000 tetrahedra. The meshes are generated locally;
+no mesh download is needed. Use the default for a smoke test and the larger
+tiers to measure runtime or check sensitivity to mesh resolution. All tiers
+report node and tetrahedron counts in the JSON.
+
+If you only need the initial slope, run:
+
+~~~sh
+python -m examples.tet4_iterative_mechanoelectric_sweep --initial-slope
+~~~
+
+This variant uses one undeformed DC solve to get the slope of relative
+resistance per micrometre of grip travel. It also reports the signed
+current-aligned stretch and transverse contraction contributions at fixed
+conductivity and electrode voltages. The same refinement option works for
+the initial slope. Use the five-point sweep for resistance values at finite
+displacements.
+
+## Compare where a small force changes resistance
+
+From a checkout with the `solid-iterative` dependencies:
+
+~~~sh
+python -m examples.tet4_mechanoelectric_patch_screen --verify
+~~~
+
+The example ranks twelve equal-area exterior patches of a synthetic
+three-dimensional lattice. Each candidate uses the same total force
+direction with uniform Cartesian traction over its own patch. Geometry,
+elasticity, electrode voltages and conductivity stay fixed. The output is
+the initial relative resistance slope per newton. Patch locations change
+the moment about the held face, which is reported along with the
+centroid and area.
+
+One electrical reference solve and one mechanical adjoint give all the
+initial scalar slopes. The optional check replays three patches with
+independent mechanical solutions and two deformed electrical states each.
+For full displacement fields or finite resistance curves use forward
+solves. This example does not model contact or a material conductivity
+change.
 
 ## 3D porosity before and after loading
 
@@ -143,7 +238,59 @@ tetrahedral fluid mesh, separately from the geometric porosity example.
 For a matching package and checkout, see the
 [4.25.0 release guide](../docs/RELEASE_4_25_0.md#solve-a-small-periodic-pore-flow-problem).
 
+## Separate geometry and conductivity effects
+
+From this checkout, run a fused solid with three current paths and two
+materials. The command writes JSON with four resistances in ohms and a
+uniform-conductivity check, whose interaction should be zero.
+
+```sh
+python -m fibernet.examples.tet4_mechanoelectric_looped_network --resistance-attribution
+```
+
+The conductivity changes are prescribed for comparison, not measured
+material properties.
+
+On a two-terminal Tet4 mesh, take the displacement and node IDs from a
+mechanics solve and supply both conductivity tables in S/m:
+
+```python
+from fibernet.sim.tet4_resistance_attribution import compare_tet4_resistance
+
+parts = compare_tet4_resistance(
+    mesh, mechanics.displacement_m, node_ids=mechanics.node_ids,
+    reference_conductivity_S_per_m_by_material=sigma_before,
+    changed_conductivity_S_per_m_by_material=sigma_after,
+    electrode_voltage_V_by_id=electrodes,
+)
+```
+
+The result contains four resistances in ohms. The shape, material and
+interaction log ratios sum to the combined log ratio. The supplied scalar
+conductivities are a material input; the mesh topology and electrodes stay fixed.
+
 ## How solid deformation changes pore flow
+
+For up to eight deformed meshes compared with the same pore, call
+`fibernet.sim.tet4_pore.solve_matched_pore_geometry_cases` with an ordered
+list or tuple of `Tet4Bundle` instances. Use the same stable IDs, ordered
+tetrahedra, material labels, viscosity and pressure-gradient driver.
+The routine solves the reference geometry once and solves each deformed
+geometry independently. Each still needs the supported periodic caps
+and a cell volume ratio between 0.75 and 1.25 relative to the reference.
+
+For a solid enclosed by a pore with an exactly matching wall triangulation,
+prepare the transfer once and apply each solid displacement in meters:
+
+```python
+from fibernet.sim.tet4_pore_interface import prepare_conforming_pore_wall
+
+wall = prepare_conforming_pore_wall(solid, pore)
+reshaped = [wall.deform(u.displacement_m, node_ids=u.node_ids) for u in solid_results]
+```
+
+Both input meshes use the same coordinate unit. The pore's outer box stays
+fixed, and the harmonic extension factorization is reused across the loads.
 
 Using the same Python 3.10+ source checkout and `pore-flow` extra:
 

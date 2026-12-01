@@ -1,26 +1,21 @@
-# FiberNet 4.25.0
+# FiberNet 4.66.0
 
 **Generate fiber-network graphs, measure their structure, and run reproducible small-deformation simulations in Python.**
 
 FiberNet connects native graph generation, topology and planar snapshot analysis, beam-FEM simulation, and JSON persistence. FiberScope is the separate desktop application in the same [repository](https://github.com/GellmanSparrowS/fibernet).
 
-## Changes in 4.25.0
+## Changes in 4.66.0
 
-- Solve steady periodic Stokes flow on a small connected Tet4 pore with
-  no-slip walls. Report bulk and cap fluxes separately. Install the
-  `pore-flow` extra on Python 3.10 or later; core dependencies are unchanged.
-- Compare resistance on a complete three-path welded solid under the same
-  axial strain, with stable mesh and electrode IDs; report each reaction force.
+- Sweep up to 32 pressure and viscosity pairs in a fixed 3D pore with one Stokes solve.
 
-See the [4.25.0 release notes](https://github.com/GellmanSparrowS/fibernet/blob/main/docs/RELEASE_4_25_0.md)
-for runnable examples and the boundary conditions each one uses.
+See the [4.66.0 release notes](https://github.com/GellmanSparrowS/fibernet/blob/main/docs/RELEASE_4_66_0.md).
 
 ## Install
 
 Python 3.9 or newer is required. The core dependencies are NumPy, SciPy, NetworkX, and Matplotlib.
 
 ```bash
-python -m pip install "fibernet==4.25.0"
+python -m pip install "fibernet==4.66.0"
 ```
 
 Run the installed example from any directory:
@@ -32,14 +27,42 @@ python -m fibernet.examples.basic_usage --output-dir fibernet_demo
 It generates its own network and writes `network.json`, `network.png`,
 `fem_result.json`, and `summary.json`. No source checkout or input data is needed.
 
+### Compare materials on one 3D solid mesh
+
+Try the generated two-material case first:
+
+```bash
+python -m pip install "fibernet[solid-iterative]==4.66.0" "meshio==5.3.5"
+python -m fibernet.examples.tet4_tagged_grip_iterative --output solid-demo --write-vtu --material-sensitivities
+```
+
+Then use an existing ASCII Gmsh mesh and a JSON file that maps its named physical
+volumes to material properties. See the [Gmsh input recipe](https://github.com/GellmanSparrowS/fibernet/blob/main/docs/RELEASE_4_32_0.md) for the format and commands.
+
+### Run the installed 3D force–resistance and pore-flow examples
+
+Use Python 3.10 or newer:
+
+```bash
+python -m pip install "fibernet[solid-iterative,pore-flow]==4.66.0"
+python -m fibernet.examples.tet4_iterative_mechanoelectric_sweep
+python -m fibernet.examples.tet4_solid_to_pore_flow --matched-force
+```
+
+The first command runs a 28,512-tetrahedron force–resistance sweep; add
+`--refinement 5` for 132,000 tetrahedra. The second compares pore flow through
+one scaffold at matched grip forces and two elastic moduli. Both examples write
+JSON to standard output. The force–resistance sweep only needs
+`solid-iterative`; the pore example only needs `pore-flow`.
+
 ### Run the welded Tet4 junction example from a released version
 
 From an empty directory, download the matching source distribution to get the
 standalone example without cloning the repository:
 
 ```bash
-python -m pip download --no-deps --no-binary=fibernet "fibernet==4.25.0"
-python -c "import pathlib, tarfile; p='examples/tet4_static_welded_junction.py'; t=tarfile.open('fibernet-4.25.0.tar.gz'); pathlib.Path(p.rsplit('/', 1)[-1]).write_bytes(t.extractfile('fibernet-4.25.0/' + p).read()); t.close()"
+python -m pip download --no-deps --no-binary=fibernet "fibernet==4.66.0"
+python -c "import pathlib, tarfile; p='examples/tet4_static_welded_junction.py'; t=tarfile.open('fibernet-4.66.0.tar.gz'); pathlib.Path(p.rsplit('/', 1)[-1]).write_bytes(t.extractfile('fibernet-4.66.0/' + p).read()); t.close()"
 python tet4_static_welded_junction.py --tier quick
 python tet4_static_welded_junction.py --tier reference
 ```
@@ -68,11 +91,12 @@ published individually without overwrite; the pair is not transactional.
 The example below needs no Torch, Taichi, GPU, or desktop application. Install optional dependencies for the workflow you choose:
 
 ```bash
-python -m pip install "fibernet[pore-flow]==4.25.0"      # periodic Tet4 pore flow
-python -m pip install "fibernet[ml]==4.25.0"             # scikit-learn, pandas, tqdm
-python -m pip install "fibernet[manufacturing]==4.25.0"  # solid geometry tools
-python -m pip install "fibernet[fracture]==4.25.0"       # experimental fracture backend
-python -m pip install "fibernet==4.25.0" "meshio==5.3.5" # Tet4 mesh I/O and result export
+python -m pip install "fibernet[solid-iterative]==4.66.0"  # AMG-CG for larger solids
+python -m pip install "fibernet[pore-flow]==4.66.0"      # periodic Tet4 pore flow (Python 3.10+)
+python -m pip install "fibernet[ml]==4.66.0"             # scikit-learn, pandas, tqdm
+python -m pip install "fibernet[manufacturing]==4.66.0"  # solid geometry tools
+python -m pip install "fibernet[fracture]==4.66.0"       # experimental fracture backend
+python -m pip install "fibernet==4.66.0" "meshio==5.3.5" # Tet4 mesh I/O and result export
 ```
 
 Installing an extra supplies dependencies; model definitions and input requirements are in the corresponding methods documentation.

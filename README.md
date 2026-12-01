@@ -1,14 +1,54 @@
+# FiberNet
+
+Generate, simulate, and design fiber networks in Python.
+
+[Quick start](#quick-start) · [Examples](examples/README.md) · [Animations](#animations) · [Gallery](docs/MEDIA_GALLERY.md) · [中文](#fibernet-zh)
+
+<a name="animations"></a>
+
+### [Same network, new shape](docs/MEDIA_GALLERY.md#one-topology-two-shapes)
+
 <table>
 <tr><td align="center">
-<img src="docs/media/ui/homepage-cover-v2.svg" alt="FiberNet and FiberScope" width="820">
+<img src="docs/media/homepage/network-morph.webp" alt="A square fiber lattice changes shape while retaining its traversal order" width="960">
 </td></tr>
 </table>
 
-# FiberNet
+### [A tear opens under tension](docs/MEDIA_GALLERY.md#tensile-fracture-of-a-notched-weave)
 
-A Python library for generating fiber networks and studying how their architecture affects deformation and transport. Reuse the same network for analysis, learning, and fabrication planning.
+<img src="docs/media/homepage/woven-fracture.webp" alt="A notched weave stretches and tears" width="960">
 
-[Quick start](#quick-start) · [Examples](examples/README.md) · [中文](#fibernet-zh)
+### [From orientation to fibers](docs/MEDIA_GALLERY.md#from-orientation-field-to-fibers)
+
+<img src="docs/media/homepage/orientation-to-bundle.webp" alt="A planar orientation field grows into a three-dimensional fiber bundle" width="960">
+
+### [From leaf veins to a graph neural network](docs/MEDIA_GALLERY.md#from-leaf-venation-to-a-graph-neural-network)
+
+<img src="docs/media/homepage/leaf-venation-gnn.webp" alt="A leaf vein network becomes a graph that passes messages" width="960">
+
+### [Flow through a 3D fiber network](docs/MEDIA_GALLERY.md#flow-through-a-3d-fiber-network)
+
+<img src="docs/media/homepage/porous-fiber-flow.webp" alt="Tracer pulses split and rejoin through a changing fiber scaffold" width="960">
+
+### [Current reroutes when fibers touch](docs/MEDIA_GALLERY.md#electric-current-reroutes-under-compression)
+
+<img src="docs/media/homepage/woven-contact-current.webp" alt="Compression brings fibers into contact and opens a shorter electrical route" width="960">
+
+### [Learning where to brace a bridge](docs/MEDIA_GALLERY.md#learning-where-to-brace-a-bridge)
+
+<img src="docs/media/homepage/reinforcement-bridge.webp" alt="A learning agent scores different brace placements on the same bridge" width="960">
+
+### [Twisting reveals helical load paths](docs/MEDIA_GALLERY.md#from-a-cylindrical-mesh-to-helical-load-paths)
+
+<img src="docs/media/homepage/helical-recruitment.webp" alt="A patterned cylindrical network recruits three helical paths in sequence" width="960">
+
+### [Current stops, heat lingers](docs/MEDIA_GALLERY.md#current-stops-heat-lingers)
+
+<img src="docs/media/homepage/electrothermal-switch.webp" alt="A switch cuts the blue current while the warm center of a fiber network cools" width="960">
+
+### [A spiderweb catches a sphere](docs/MEDIA_GALLERY.md#a-spiderweb-catches-a-sphere)
+
+<img src="docs/media/homepage/spiderweb-adhesion.gif" alt="A sphere hits a dense spiderweb, which sags and rebounds while the sphere stays in contact" width="960">
 
 <a name="fibernet-zh"></a>
 
@@ -18,29 +58,27 @@ A Python library for generating fiber networks and studying how their architectu
 <!-- locale:zh:start -->
 ## 快速开始
 
-用 Python 3.9 或更高版本，从 [PyPI](https://pypi.org/project/fibernet/) 安装。内置算例会生成一个网络，计算小变形响应，并把结构、图和结果存到 `fibernet_demo/`。
+Python 3.9+ · [PyPI](https://pypi.org/project/fibernet/) · 算例输出：`fibernet_demo/`
 
 ```bash
 python -m pip install fibernet
 python -m fibernet.examples.basic_usage --output-dir fibernet_demo
 ```
 
-不想在本机安装？[在 Colab 运行三维力电入门](https://colab.research.google.com/github/GellmanSparrowS/fibernet/blob/main/tutorials/FiberNet_3D_quickstart.ipynb)。
-
-<img src="docs/media/three_dimensional_topologies.gif" alt="从不同角度观察固定的 octet、diamond 和 gyroid 三维纤维网络" width="750">
-
-*三种固定拓扑的旋转预览。[打开动图画廊](docs/MEDIA_GALLERY.md)*
+[在 Colab 试跑三维力电算例](https://colab.research.google.com/github/GellmanSparrowS/fibernet/blob/main/tutorials/FiberNet_3D_quickstart.ipynb)
 
 ## 接下来可以做什么
 
-- **建立与加载网络：**生成[二维或三维网络](docs/METHODS_3D_GENERATION_PARAMETERS.md)，在[三维实体网格](docs/TET4_STATIC.md)上计算小变形响应。
-- **看受力后电阻怎么变：**[360 杆网络](docs/DEFORMED_TRANSPORT_PREPARATION.md)和[含熔合节点的三通路实体网络](examples/README.md#predicting-strain-induced-resistance-in-a-fused-solid-lattice)都在变形后的几何上重算电阻。孔隙流动另见[稳态 Stokes 算例](docs/RELEASE_4_25_0.md#solve-a-small-periodic-pore-flow-problem)。
-- **继续分析、学习或制造：**用同一个 `StructureGraph` [训练模型](examples/physical_learning_workflow.py)，或生成[闭合路径](docs/MANUFACTURING_GRAPH_MAPPING.md)和[多段路径](docs/MULTISTROKE_MANUFACTURING.md)。
+- **建模与模拟：**[二维/三维生成](docs/METHODS_3D_GENERATION_PARAMETERS.md) · [三维力学](docs/TET4_STATIC.md) · [纤维黏附](docs/FIBER_ADHESION.md)。
+- **变形与输运：**[纤维网络电阻](docs/DEFORMED_TRANSPORT_PREPARATION.md) · [三维实体电阻](examples/README.md#predicting-strain-induced-resistance-in-a-fused-solid-lattice) · [孔隙流动](examples/README.md#how-solid-deformation-changes-pore-flow)。
+- **用 `StructureGraph` 学习与制造：**[模型训练](examples/physical_learning_workflow.py) · [闭合路径](docs/MANUFACTURING_GRAPH_MAPPING.md) · [多段路径](docs/MULTISTROKE_MANUFACTURING.md)。
+
+[动图画廊](docs/MEDIA_GALLERY.md) · [本地 MCP（Linux）](adapters/mcp/README.md)
 
 <details>
 <summary>从源码运行仓库算例</summary>
 
-**开发版源码：4.25.0**
+**开发版源码：4.66.0**
 
 ```bash
 git clone https://github.com/GellmanSparrowS/fibernet.git
@@ -64,29 +102,27 @@ python -m examples.open_source_workflow --output-dir demo_output
 <!-- locale:en:start -->
 ## Quick start
 
-Install from [PyPI](https://pypi.org/project/fibernet/) with Python 3.9 or newer. The built-in example generates a network, computes its small-deformation response, and saves the structure, a figure, and results in `fibernet_demo/`.
+Python 3.9+ · [PyPI](https://pypi.org/project/fibernet/) · Example output: `fibernet_demo/`
 
 ```bash
 python -m pip install fibernet
 python -m fibernet.examples.basic_usage --output-dir fibernet_demo
 ```
 
-Prefer the browser? [Run the 3D mechanoelectric quickstart in Colab](https://colab.research.google.com/github/GellmanSparrowS/fibernet/blob/main/tutorials/FiberNet_3D_quickstart.ipynb).
-
-<img src="docs/media/three_dimensional_topologies.gif" alt="Rotating views of fixed octet, diamond, and gyroid fiber networks" width="750">
-
-*Camera views of three fixed topologies. [Open the animation gallery](docs/MEDIA_GALLERY.md).*
+[Run the 3D mechanics-to-resistance notebook in Colab](https://colab.research.google.com/github/GellmanSparrowS/fibernet/blob/main/tutorials/FiberNet_3D_quickstart.ipynb)
 
 ## Choose a workflow
 
-- **Build and load a network:** generate a [2D or 3D network](docs/METHODS_3D_GENERATION_PARAMETERS.md), or compute small-deformation response on a [3D solid mesh](docs/TET4_STATIC.md).
-- **See how loading changes resistance:** recompute resistance on the deformed geometry of a [360-member network](docs/DEFORMED_TRANSPORT_PREPARATION.md) or a [three-path solid network with fused joints](examples/README.md#predicting-strain-induced-resistance-in-a-fused-solid-lattice). For fluid transport, see the [steady pore-flow example](docs/RELEASE_4_25_0.md#solve-a-small-periodic-pore-flow-problem).
-- **Reuse the network:** use the same `StructureGraph` to [train models](examples/physical_learning_workflow.py) or plan [closed](docs/MANUFACTURING_GRAPH_MAPPING.md) and [multi-stroke routes](docs/MULTISTROKE_MANUFACTURING.md).
+- **Build and simulate:** [2D/3D generation](docs/METHODS_3D_GENERATION_PARAMETERS.md) · [3D mechanics](docs/TET4_STATIC.md) · [Fiber adhesion](docs/FIBER_ADHESION.md).
+- **Deformation and transport:** [Fiber resistance](docs/DEFORMED_TRANSPORT_PREPARATION.md) · [Solid resistance](examples/README.md#predicting-strain-induced-resistance-in-a-fused-solid-lattice) · [Pore flow](examples/README.md#how-solid-deformation-changes-pore-flow).
+- **Learn and fabricate with `StructureGraph`:** [Model training](examples/physical_learning_workflow.py) · [Closed routes](docs/MANUFACTURING_GRAPH_MAPPING.md) · [Multi-stroke routes](docs/MULTISTROKE_MANUFACTURING.md).
+
+[Gallery](docs/MEDIA_GALLERY.md) · [Local MCP (Linux)](adapters/mcp/README.md)
 
 <details>
 <summary>Run repository examples from source</summary>
 
-**Development checkout: 4.25.0**
+**Development checkout: 4.66.0**
 
 ```bash
 git clone https://github.com/GellmanSparrowS/fibernet.git

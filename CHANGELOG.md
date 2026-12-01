@@ -1,3 +1,253 @@
+## [4.66.0]
+
+- Sweep pressure and viscosity in a fixed 3D pore with one Stokes solve.
+- See the [4.66.0 release notes](docs/RELEASE_4_66_0.md).
+
+## [4.65.0]
+
+- Record the signed net cohesive force on a sphere separately from repulsion.
+- Run small-strain compression or tension at a specified grip force in the fused round-fiber flow and DC example.
+- See the [4.65.0 release notes](docs/RELEASE_4_65_0.md).
+
+## [4.64.0]
+
+- Report the minimum surface gap to coated fibers during sphere contact.
+- Extend checked quadrature to mixed fiber coatings and add a reproducible, equal-nominal-work orb-web comparison.
+- See the [4.64.0 release notes](docs/RELEASE_4_64_0.md).
+
+## [4.63.0]
+
+- Model rupture at declared fiber strand sites and retain both halves in sphere contact.
+- Run the orb-web benchmark with a guarded contact option and an 18 ms window.
+- See the [4.63.0 release notes](docs/RELEASE_4_63_0.md).
+
+## [4.62.0]
+
+- Add optional breakable web crossings and a selective-coating comparison.
+- See the [4.62.0 release notes](docs/RELEASE_4_62_0.md).
+
+## [4.61.0]
+
+- Allow per-edge work of adhesion during fiber–sphere contact.
+- See the [4.61.0 release notes](docs/RELEASE_4_61_0.md).
+
+## [4.60.0]
+
+- Add opt-in checked quadrature for fiber–sphere contact. The original reference method stays the default.
+- See the [4.60.0 release notes](docs/RELEASE_4_60_0.md).
+
+## [4.59.0]
+
+- Add optional fiber drag and axial viscosity to sphere adhesion dynamics.
+- See the [4.59.0 release notes](docs/RELEASE_4_59_0.md).
+
+## [4.58.0]
+
+- Add interlayer fiber contact with a matched two-grid example.
+- Add a material frequency response that reports storage and loss moduli.
+- See the [4.58.0 release notes](docs/RELEASE_4_58_0.md).
+
+## [4.57.0]
+
+- Add fiber–sphere contact and reversible adhesion dynamics with a generated web benchmark.
+- Separate 3D geometry effects from conductivity changes specified along the grip stroke.
+- See the [4.57.0 release notes](docs/RELEASE_4_57_0.md).
+
+## [4.56.0]
+
+- Export pressure and per-cell pumping-power attribution for 3D pore flow.
+- View saved pressure sections alongside streamlines.
+- Compare pumping power at the reference flow without an extra solve.
+- See the [4.56.0 release notes](docs/RELEASE_4_56_0.md).
+
+## [4.55.0]
+
+- Report regional conductivity sensitivity of the loaded/unloaded resistance ratio.
+- Set pressure drop and viscosity for the matched round-fiber pore example.
+- Streamline Stokes velocity preconditioning.
+- See the [4.55.0 release notes](docs/RELEASE_4_55_0.md).
+
+## [4.54.0]
+
+- Assign conductivity per material region in the matched solid/pore example.
+- Open already-deformed solid VTUs and color signed electrical contributions.
+- See the [4.54.0 release notes](docs/RELEASE_4_54_0.md).
+
+## [4.53.0]
+
+- Compare round-fiber networks at equal grip force or displacement.
+- Map geometry-driven terminal power changes back to solid mesh cells.
+- See the [4.53.0 release notes](docs/RELEASE_4_53_0.md).
+
+## [4.52.0]
+
+- Compare three elastic layouts on one conforming round-fiber mesh.
+- Export before-and-after solid displacement, pore velocity, and optional DC fields as VTU.
+- See the [4.52.0 release notes](docs/RELEASE_4_52_0.md).
+
+## [4.51.0]
+
+- Compare resistance through the solid and flow around it using one deformation.
+- Reuse the unloaded flow to initialize a compatible deformed mesh solve.
+- Compare two round scaffolds built from explicit StructureGraph connectivity.
+- See the [4.51.0 release notes](docs/RELEASE_4_51_0.md).
+
+## [4.50.0]
+
+- Add a fused round-fiber solid-to-pore flow example.
+- Admit finer solid meshes for CG pore wall transfer.
+- Save coupled voltage, temperature, and cell Joule power as VTU.
+- See the [4.50.0 release notes](docs/RELEASE_4_50_0.md).
+
+## [4.49.0]
+
+- Add sparse Tet4 conduction and DC-to-Joule heating.
+- Export quadratic pore velocity before and after solid loading.
+- See the [4.49.0 release notes](docs/RELEASE_4_49_0.md).
+
+## [4.48.0]
+
+- Export original fiber polylines to VTU with source lineage.
+- Reduce Gmsh line export memory without changing files.
+- Run open-pressure solid-to-pore and directional solid-to-resistance examples.
+- See the [4.48.0 release notes](docs/RELEASE_4_48_0.md).
+
+## [4.47.0]
+
+- Report axial Darcy permeability and superficial velocity from periodic pore flow.
+- Transfer wall motion on larger conforming pore meshes with a bounded iterative solver.
+- Optionally preserve original polyline segments in Gmsh export.
+- See the [4.47.0 release notes](docs/RELEASE_4_47_0.md).
+
+## [4.46.0]
+
+- Report geometry and per-material conductivity contributions to two-terminal resistance sensitivity from one reference DC solve.
+- Defer cubic interpolation until fiber resampling is requested.
+- See the [4.46.0 release notes](docs/RELEASE_4_46_0.md).
+
+## [4.45.0]
+
+- Compute first-order two-terminal geometric resistance sensitivity from a Tet4 mesh and an ID-aligned displacement direction.
+- See the [4.45.0 release notes](docs/RELEASE_4_45_0.md).
+
+## [4.44.1]
+
+- Speed up bounded JSON size checks for full LAMMPS histories.
+- Build the same mesh faster for the bundled three-dimensional mechanoelectric sweep.
+- See the [4.44.1 release notes](docs/RELEASE_4_44_1.md).
+
+## [4.44.0]
+
+- Compare matched Tet4 pore meshes under the same pressure drop or pressure gradient.
+- Warm-start closely matched periodic Stokes solves from the reference geometry.
+- See the [4.44.0 release notes](docs/RELEASE_4_44_0.md).
+
+## [4.43.0]
+
+- Accelerate independent reaction and strain-energy recovery for banded Tet4 prescribed motion.
+- Run a three-dimensional resistance-attribution example from the installed package.
+- See the [4.43.0 release notes](docs/RELEASE_4_43_0.md).
+
+## [4.42.1]
+
+- Match Tet4 resistance-attribution displacements by exact node ID, including IDs above 2⁵³.
+- See the [4.42.1 release notes](docs/RELEASE_4_42_1.md).
+
+## [4.42.0]
+
+- Reuse a conforming solid-to-pore wall transfer across repeated displacement cases.
+- Separate geometry and conductivity effects on two-terminal Tet4 resistance.
+- See the [4.42.0 release notes](docs/RELEASE_4_42_0.md).
+
+## [4.41.0]
+
+- Recover the default open-pressure Stokes solve when global liquid continuity needs another iteration, without relaxing cap or energy acceptance.
+- Run the signed throughput and velocity-profile comparison from the command line.
+- Reproduce a common-inlet, three-dimensional flow redistribution example with the existing bounded direct solver.
+- See the [4.41.0 release notes](docs/RELEASE_4_41_0.md).
+
+## [4.40.0]
+
+- Compare two saved quadratic Stokes velocity fields on matching inlet and outlet caps, separating signed throughput from normal-velocity redistribution.
+- Gather cap geometry and velocities in batches without changing comparison results.
+- See the [4.40.0 release notes](docs/RELEASE_4_40_0.md).
+
+## [4.39.0]
+
+- Add an explicit 3D transport-geometry preparation API for prescribed XYZ translations and fixed-area chord conductance.
+- Reduce repeated roundoff budget admission cost without changing numerical bounds or exceptional-value handling.
+- See the [4.39.0 release notes](docs/RELEASE_4_39_0.md).
+
+## [4.38.0]
+
+- Report signed flow separately for each connected opening in a saved quadratic Stokes field.
+- Optionally seed streamlines on each opening of the inlet cap in the native browser, including smaller, offset openings.
+- See the [4.38.0 release notes](docs/RELEASE_4_38_0.md).
+
+## [4.37.0]
+- Export an optional complete quadratic pressure-flow velocity field to VTK tetra10 with original mesh IDs.
+- Add a local viewer and an installed example to generate, solve, and view a fixed-pressure three-dimensional pore.
+- See the [4.37.0 release notes](docs/RELEASE_4_37_0.md).
+
+## [4.36.0]
+- Add an experimental NGSolve open-pressure Stokes solver for connected Tet4 pores, with integrated cap flow and conservation checks.
+- See the [4.36.0 release notes](docs/RELEASE_4_36_0.md).
+
+## [4.35.0]
+- Color the Tet4 browser viewer by signed physical displacement and inspect its vector at the selected point.
+- Generate and solve the two-material round-fiber network from an installed FiberNet package.
+- See the [4.35.0 release notes](docs/RELEASE_4_35_0.md).
+
+## [4.34.0]
+- Inspect material regions in a solved three-dimensional Tet4 mesh using a local browser.
+- See the [4.34.0 release notes](docs/RELEASE_4_34_0.md).
+
+## [4.33.0]
+- Add an optional Rustworkx topology backend with the same FiberNet result schema.
+- Lower peak memory of prescribed-displacement Tet4 solves without changing physical outputs.
+- See the [4.33.0 release notes](docs/RELEASE_4_33_0.md).
+
+## [4.32.0]
+- Run the tagged three-dimensional material example from the installed package, including imported Gmsh meshes and ParaView export.
+- Set Young modulus and Poisson ratio by named physical volume without remeshing.
+- Report local signed grip-reaction sensitivities by material region from one fixed-stroke solve.
+- See the [4.32.0 release notes](docs/RELEASE_4_32_0.md).
+
+## [4.31.0]
+- Run the installed 3D force–resistance and matched-force pore-flow examples from any directory without a source archive.
+- Reuse a scalar velocity factor in the periodic Stokes solver, retaining both full-system LU fallbacks and the same input and physics checks.
+- See the [4.31.0 release notes](docs/RELEASE_4_31_0.md).
+
+## [4.30.0]
+- Reduce sparse LU fill for periodic Stokes, retaining the original solver settings as fallback after rejection.
+- Use inverse-residual certification for well-conditioned iterative Tet4 DC geometry.
+- Add a fixed-voltage physical scaling and unit-conversion regression.
+- See the [4.30.0 release notes](docs/RELEASE_4_30_0.md).
+
+## [4.29.0]
+- Add three mesh resolutions and a load-position sensitivity example for 3D force–resistance.
+- Reuse packed connectivity checks in the iterative Tet4 DC solver.
+- Reuse the undeformed Stokes reference across matched deformed pore geometries.
+- Support single-material Gmsh input and nodal result VTU export.
+- See the [4.29.0 release notes](docs/RELEASE_4_29_0.md).
+
+## [4.28.0]
+- Reuse the AMG system across up to eight fixed-restraint static Tet4 force cases, with independent result checks.
+- Batch stiffness assembly and reuse face connectivity in the optional iterative Tet4 mechanics solver.
+- Add a tagged Gmsh grip example with optional custom physical group names and an initial geometric resistance slope option for the fused-lattice sweep.
+- See the [4.28.0 release notes](docs/RELEASE_4_28_0.md).
+
+## [4.27.0]
+- Add optional AMG-CG for larger standalone static Tet4 elastic solids, keeping the direct solver as the default.
+- Batch cell geometry evaluation in iterative DC solves; add a five-point proportional-stroke mechanics-to-DC example.
+- Accelerate exact nonzero-volume admission through bounded intervals, keeping the exact fallback for ambiguous cells.
+- See the [4.27.0 release notes](docs/RELEASE_4_27_0.md).
+
+## [4.26.0]
+- Add opt-in iterative standalone DC conduction for larger fused Tet4 solids with the same input and output contracts.
+- Add a conforming solid-deformation to periodic pore-flow example with matched displacement or grip force.
+- See the [4.26.0 release notes](docs/RELEASE_4_26_0.md).
+
 ## [4.25.0]
 
 - Add an opt-in, bounded Stokes solver for periodically driven Tet4 pores.

@@ -1,4 +1,4 @@
-"""Optional, straight-line VTU interoperability; not a solver or project format.
+"""Optional line VTU interoperability; not a solver or project format.
 
 Import directly from this module. ``meshio`` is loaded only when exporting.
 Geometric units are declared, never inferred or rescaled. Material properties
@@ -11,6 +11,7 @@ from collections.abc import Mapping, Sequence
 
 import hashlib
 import json
+from math import hypot
 import os
 from pathlib import Path
 import shutil
@@ -21,6 +22,7 @@ import numpy as np
 
 _RESERVED = {'node_id', 'edge_id', 'radius', 'material_index'}
 _UNITS = {'m', 'mm', 'um', 'nm', 'cm'}
+_POLYLINE_SEGMENT_LIMIT = 100_000
 
 
 def _json_copy(value):
@@ -72,7 +74,7 @@ def _unmasked_field(value, label):
             pending.extend(item)
 
 
-def _source_inputs(graph, node_ids, edge_ids):
+def _source_inputs(graph, node_ids, edge_ids, *, validate_curves=True):
     """Validate raw observations before numeric/bool/JSON conversion."""
     _unmasked_field(graph.dimension, 'geometry dimension')
     _unmasked_field(graph.box_size, 'box_size')
@@ -91,7 +93,8 @@ def _source_inputs(graph, node_ids, edge_ids):
         _unmasked_field(edge.node_i, f'edge {int(eid)} endpoint')
         _unmasked_field(edge.node_j, f'edge {int(eid)} endpoint')
         _unmasked_field(edge.radius, f'edge {int(eid)} radius')
-        _unmasked_field(edge.internal_points, f'edge {int(eid)} internal points')
+        if validate_curves:
+            _unmasked_field(edge.internal_points, f'edge {int(eid)} internal points')
 
 
 def _field_array(value, label):
@@ -188,6 +191,74 @@ def to_meshio(graph, *, length_unit, point_data=None, cell_data=None,
     points are accepted. Parallel edges and isolated nodes are retained.
     Units are one of m, cm, mm, um, nm; no conversion is performed.
     """
+    return _to_meshio(graph, length_unit=length_unit, point_data=point_data,
+                      cell_data=cell_data, field_metadata=field_metadata,
+                      provenance=provenance, point_data_by_id=point_data_by_id,
+                      cell_data_by_id=cell_data_by_id)
+
+
+def _sample_count(samples):
+    """Inspect only the outer shape without walking or converting rows."""
+    if samples is None:
+        return 0
+    if np.ma.isMaskedArray(samples):
+        raise ValueError('polyline internal points: masked arrays are unsupported')
+    if isinstance(samples, np.ndarray):
+        if samples.shape != (0,) and (samples.ndim != 2 or samples.shape[1] != 3):
+            raise ValueError('polyline internal points must have shape (N, 3)')
+    elif not isinstance(samples, (list, tuple)):
+        raise ValueError('polyline internal points must have shape (N, 3)')
+    return len(samples)
+
+
+def _exact_coordinate_row(row, label):
+    """Preserve raw vector components before a common dtype can round them."""
+    if np.ma.isMaskedArray(row):
+        raise ValueError(f'{label}: masked coordinates are unsupported')
+    if (not isinstance(row, (list, tuple, np.ndarray)) or
+            (isinstance(row, np.ndarray) and row.shape != (3,)) or len(row) != 3):
+        raise ValueError(f'{label} must have shape (N, 3)')
+    converted = []
+    for number in row:
+        if np.ma.isMaskedArray(number):
+            raise ValueError(f'{label}: masked coordinates are unsupported')
+        if (isinstance(number, (bool, np.bool_, np.timedelta64)) or
+                not isinstance(number, (float, int, np.floating, np.integer))):
+            raise ValueError(f'{label} must contain finite real coordinates')
+        try:
+            scalar = float(number)
+        except OverflowError as exc:
+            raise ValueError(f'{label} cannot be represented as finite float64') from exc
+        if not np.isfinite(scalar):
+            raise ValueError(f'{label} cannot be represented as finite float64')
+        if isinstance(number, (int, np.integer)):
+            exact = int(scalar) == int(number)
+        else:
+            exact = scalar == number
+        if not exact:
+            raise ValueError(f'{label} cannot be represented exactly as float64')
+        converted.append(scalar)
+    return converted
+
+
+def to_polyline_meshio(graph, *, length_unit, provenance=None):
+    """Export the original ordered samples as line cells with source lineage.
+
+    Stored samples are neither fitted nor welded. New mesh-local IDs are
+    assigned above the respective existing ID maxima; source nodes and
+    straight edge IDs stay unchanged. Fields `parent_edge_id` and
+    `subsegment_index` identify the source edge and segment within its path.
+    Curved children retain radius and material but not edge metadata or
+    solver fields. This geometry export does not change the input graph.
+    Coordinates must be exactly representable as VTU float64 values.
+    At most 100,000 line cells may be emitted from sampled edges.
+    """
+    return _to_meshio(graph, length_unit=length_unit, provenance=provenance, polylines=True)
+
+
+def _to_meshio(graph, *, length_unit, point_data=None, cell_data=None,
+               field_metadata=None, provenance=None, point_data_by_id=None,
+               cell_data_by_id=None, polylines=False):
     if point_data is not None and point_data_by_id is not None:
         raise ValueError('point_data and point_data_by_id are mutually exclusive')
     if cell_data is not None and cell_data_by_id is not None:
@@ -197,24 +268,45 @@ def to_meshio(graph, *, length_unit, point_data=None, cell_data=None,
     node_ids = _ids(graph.nodes, 'node IDs')
     node_ids.sort()
     edge_ids = _ids(graph.edges, 'edge IDs')
-    _source_inputs(graph, node_ids, edge_ids)
+    if polylines:
+        expanded_segments = 0
+        for edge in graph.edges.values():
+            count = _sample_count(edge.internal_points)
+            if count:
+                expanded_segments += count + 1
+                if expanded_segments > _POLYLINE_SEGMENT_LIMIT:
+                    raise ValueError('polyline export exceeds expanded segment limit')
+    _source_inputs(graph, node_ids, edge_ids, validate_curves=not polylines)
     if not len(node_ids) or not len(edge_ids):
         raise ValueError('line export requires at least one edge and its nodes')
     rows = {int(nid): i for i, nid in enumerate(node_ids)}
-    positions = np.array([graph.nodes[int(nid)].position for nid in node_ids], dtype=np.float64)
+    original_positions = [graph.nodes[int(nid)].position for nid in node_ids]
+    if polylines:
+        original_positions = [_exact_coordinate_row(row, 'node positions') for row in original_positions]
+    positions = np.array(original_positions, dtype=np.float64)
     if positions.shape != (len(node_ids), 3) or not np.isfinite(positions).all():
         raise ValueError('node positions must be finite (N,3) coordinates')
     connectivity, radii, materials, material_indices = [], [], [], []
     material_lookup = {}
+    if polylines:
+        point_ids, output_edge_ids = node_ids.tolist(), []
+        next_node_id, next_edge_id = int(node_ids[-1]) + 1, int(max(edge_ids)) + 1
+        int64_max = np.iinfo(np.int64).max
+        extra_positions, parents, ordinals, output_edges = [], [], [], []
     for eid in edge_ids:
         edge = graph.edges[int(eid)]
-        if edge.internal_points is not None and np.asarray(edge.internal_points).size:
+        if polylines:
+            samples = edge.internal_points
+        elif edge.internal_points is not None and np.asarray(edge.internal_points).size:
             raise ValueError('unsupported geometry: internal-point edges require explicit subdivision')
+        else:
+            samples = None
+        curved = samples is not None and len(samples) != 0
         ends = _ids([edge.node_i, edge.node_j], 'edge endpoints')
         if any(int(nid) not in rows for nid in ends):
             raise ValueError('edge endpoints must reference existing nodes')
         a, b = [rows[int(nid)] for nid in ends]
-        if a == b or np.linalg.norm(positions[b] - positions[a]) == 0:
+        if a == b or (not curved and np.linalg.norm(positions[b] - positions[a]) == 0):
             raise ValueError('line edges must have nonzero length')
         radius = float(edge.radius)
         if not np.isfinite(radius) or radius <= 0:
@@ -224,9 +316,36 @@ def to_meshio(graph, *, length_unit, point_data=None, cell_data=None,
         if key not in material_lookup:
             material_lookup[key] = len(materials)
             materials.append(material)
-        connectivity.append([a, b])
-        radii.append(radius)
-        material_indices.append(material_lookup[key])
+        if curved:
+            count = len(samples) + 1
+            if next_node_id + len(samples) - 1 > int64_max or next_edge_id + count - 1 > int64_max:
+                raise ValueError('polyline subdivision exceeds signed int64 VTU ID domain')
+            samples = [_exact_coordinate_row(row, 'polyline internal points') for row in samples]
+            path = np.vstack((positions[a], samples, positions[b]))
+            if any(not 0 < hypot(*(float(u) - float(v) for u, v in zip(left, right))) < float('inf')
+                   for left, right in zip(path, path[1:])):
+                raise ValueError('each original polyline segment must have finite positive length')
+            start = len(node_ids) + len(extra_positions)
+            chain = [a, *range(start, start + len(samples)), b]
+            connectivity.extend(zip(chain, chain[1:]))
+            extra_positions.extend(samples)
+            point_ids.extend(range(next_node_id, next_node_id + len(samples)))
+            output_edge_ids.extend(range(next_edge_id, next_edge_id + count))
+            next_node_id += len(samples)
+            next_edge_id += count
+            parents.extend([int(eid)] * count)
+            ordinals.extend(range(count))
+            output_edges.extend([None] * count)
+        else:
+            connectivity.append([a, b])
+            if polylines:
+                output_edge_ids.append(int(eid))
+                parents.append(int(eid))
+                ordinals.append(0)
+                output_edges.append(edge)
+            count = 1
+        radii.extend([radius] * count)
+        material_indices.extend([material_lookup[key]] * count)
     specs = _json_copy(field_metadata or {})
     if not isinstance(specs, dict):
         raise ValueError('field_metadata must be a dictionary')
@@ -236,23 +355,41 @@ def to_meshio(graph, *, length_unit, point_data=None, cell_data=None,
         cell_data = _fields_by_id(cell_data_by_id, edge_ids, 'cell')
     pd = _fields(point_data, len(node_ids), specs, 'point')
     cd = _fields(cell_data, len(edge_ids), specs, 'cell')
-    pd['node_id'] = node_ids.copy()
-    cd.update(edge_id=edge_ids.copy(), radius=np.array(radii, dtype=np.float64),
+    if polylines:
+        specs['cell'] = {
+            'parent_edge_id': {'units': '1', 'meaning': 'stable source graph edge ID'},
+            'subsegment_index': {'units': '1', 'meaning': 'zero-based order along source edge'},
+        }
+        cd['parent_edge_id'] = np.asarray(parents, dtype=np.int64)
+        cd['subsegment_index'] = np.asarray(ordinals, dtype=np.int64)
+        if extra_positions:
+            positions = np.vstack((positions, extra_positions))
+        exported_nodes = np.asarray(point_ids, dtype=np.int64)
+        exported_edges = np.asarray(output_edge_ids, dtype=np.int64)
+    else:
+        exported_nodes, exported_edges = node_ids, edge_ids
+    pd['node_id'] = exported_nodes.copy()
+    cd.update(edge_id=exported_edges.copy(), radius=np.array(radii, dtype=np.float64),
               material_index=np.array(material_indices, dtype=np.int64))
     manifest = _json_copy({
         'schema': 'fibernet-line-vtu-1', 'geometry_dimension': graph.dimension,
         'length_unit': length_unit, 'coordinate_conversion': 'none',
         'material_units': 'SI per fibernet.core.material.Material; extra fields user-defined',
-        'node_ids': node_ids.tolist(), 'edge_ids': edge_ids.tolist(),
+        'node_ids': exported_nodes.tolist(), 'edge_ids': exported_edges.tolist(),
         'cell_type': 'line', 'materials': materials, 'field_metadata': specs,
         'graph_metadata': graph.metadata,
-        'node_metadata': [graph.nodes[int(i)].metadata for i in node_ids],
-        'node_boundary': [[bool(v) for v in graph.nodes[int(i)].boundary] for i in node_ids],
-        'edge_metadata': [graph.edges[int(i)].metadata for i in edge_ids],
-        'edge_segments': [graph.edges[int(i)].segments for i in edge_ids],
+        'node_metadata': [graph.nodes[int(i)].metadata for i in node_ids] +
+                         ([{}] * len(extra_positions) if polylines else []),
+        'node_boundary': [[bool(v) for v in graph.nodes[int(i)].boundary] for i in node_ids] +
+                         ([[False] * 6] * len(extra_positions) if polylines else []),
+        'edge_metadata': ([edge.metadata if edge is not None else {} for edge in output_edges]
+                          if polylines else [graph.edges[int(i)].metadata for i in edge_ids]),
+        'edge_segments': ([edge.segments if edge is not None else 1 for edge in output_edges]
+                          if polylines else [graph.edges[int(i)].segments for i in edge_ids]),
         'box_size': None if graph.box_size is None else graph.box_size.tolist(),
         'provenance': provenance or {},
-        'scope': 'straight line interchange; no beam law, joint law or volume mesh',
+        'scope': ('original polyline segment interchange; no beam law, joint law or volume mesh'
+                  if polylines else 'straight line interchange; no beam law, joint law or volume mesh'),
     })
     try:
         import meshio
@@ -271,10 +408,24 @@ def write_vtu_bundle(directory, graph, **kwargs):
     removed on failure. Directory publication assumes ordinary local filesystem
     rename semantics; concurrent writers to the same destination are unsupported.
     """
+    return _write_bundle(directory, lambda: to_meshio(graph, **kwargs))
+
+
+def write_polyline_vtu_bundle(directory, graph, *, length_unit, provenance=None):
+    """Write ordered original polyline geometry and lineage to a new VTU bundle.
+
+    See :func:`to_polyline_meshio` for field semantics and :func:`write_vtu_bundle`
+    for the publication contract. Neither function overwrites an existing bundle.
+    """
+    return _write_bundle(directory, lambda: to_polyline_meshio(
+        graph, length_unit=length_unit, provenance=provenance))
+
+
+def _write_bundle(directory, prepare):
     target = Path(directory)
     if target.exists():
         raise FileExistsError(f'export destination already exists: {target}')
-    mesh, manifest = to_meshio(graph, **kwargs)
+    mesh, manifest = prepare()
     staging = Path(tempfile.mkdtemp(prefix=f'.{target.name}-', dir=target.parent))
     try:
         vtu = staging / 'network.vtu'
