@@ -1,3 +1,9 @@
+## [4.65.0]
+
+- Record the signed net cohesive force on a sphere separately from repulsion.
+- Run small-strain compression or tension at a specified grip force in the fused round-fiber flow and DC example.
+- See the [4.65.0 release notes](docs/RELEASE_4_65_0.md).
+
 ## [4.64.0]
 
 - Report the minimum surface gap to coated fibers during sphere contact.
