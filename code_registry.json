@@ -7510,7 +7510,7 @@
    "_sealed",
    "simulate_fiber_sphere_adhesion"
   ],
-  "sha256": "18967cec3f5be94df89fe24ddac21ccb3af0336b7a40affc1fb02a76efed113b"
+  "sha256": "23fbf667c76216edcd33a20593feff1838947177cdc7ab1ad93ccfa16418754b"
  },
  "tests/test_fiber_adhesion.py": {
   "purpose": "Run the contact cases with the native core's standard arithmetic environment.",
@@ -7518,7 +7518,7 @@
   "symbols": [
    "test_adhesion_contract_in_fresh_process"
   ],
-  "sha256": "25eac182650ac9ae1774bd8fb5fab6ba486d2dd37d1fba0c3ac2618eda283165"
+  "sha256": "5f71d4cd96d417b99c3e56372ce25a12756ce658251cd73f1798a785ee3cb912"
  },
  "tests/_fiber_adhesion_cases.py": {
   "purpose": "Native contact dynamics regression cases.",
@@ -7669,5 +7669,36 @@
    "test_native_web_mixed_material_support_preserves_forces"
   ],
   "sha256": "1f8323fd0bdde6323c50306e79ffa475f1e565b1db07b58df32ac338a97c851a"
+ },
+ "fibernet/examples/fiber_junction_web.py": {
+  "purpose": "Run a synthetic sphere impact on an orb web with separable crossings.",
+  "status": "active",
+  "symbols": [
+   "build_separable_web",
+   "run",
+   "main"
+  ],
+  "sha256": "3166fa921181ef22ea3097fbeba272f8376e635f3808080e0ee4844b5df2e0e6"
+ },
+ "fibernet/sim/_cohesive_junction.py": {
+  "purpose": "Pure trial response for irreversible, isotropic point junctions in SI.",
+  "status": "active",
+  "symbols": [
+   "BilinearPointJunction",
+   "PointJunctions"
+  ],
+  "sha256": "dc045908301b425ae894274ed7f17a1139286031e9e4ce1dfad17a6105682744"
+ },
+ "tests/_fiber_adhesion_junction_cases.py": {
+  "purpose": "Check paired-junction energy and topology via the actual sphere integrator.",
+  "status": "active",
+  "symbols": [
+   "fixture",
+   "test_bond_break_integrated_energy_and_unchanged_graph",
+   "test_reject_incompatible_pairs_and_dt",
+   "test_refuse_skipping_cohesive_softening_range",
+   "test_separable_benchmark_retains_original_physical_edges"
+  ],
+  "sha256": "d19f2f2402b38398265e9b89db8ea1f12190e41ce9eb3ca8fe4f284ca4510c10"
  }
 }

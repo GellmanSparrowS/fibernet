@@ -14,6 +14,7 @@ from ._roundoff import _SubnormalRoundoffError, _require_gradual_underflow
 from .affine_sphere_contact import _id, _number, _vector
 from .affine_sphere_contact_numpy import NumpyAffineSphereContact
 from .cohesive_broadphase import BroadphaseCohesiveInterface
+from ._cohesive_junction import BilinearPointJunction, PointJunctions
 
 MAX_NODES = 2000
 MAX_EDGES = 2500
@@ -44,6 +45,9 @@ class FiberSphereAdhesionResult:
     time_step_s: float
     fiber_dissipation_J: Optional[np.ndarray] = None
     contact_evaluation_counts: tuple = ()
+    junction_pairs: tuple = ()
+    junction_failure_steps: Optional[np.ndarray] = None
+    junction_energy_J: Optional[np.ndarray] = None
 
 
 def _keys(mapping, keys, name):
@@ -73,6 +77,7 @@ def simulate_fiber_sphere_adhesion(
     nodal_velocities_m_per_s=None,
     fiber_drag_rate_per_s=0., fiber_axial_eta_A_N_s=0.,
     contact_integration="reference", edge_work_overrides_J_per_m=None,
+    junction_pairs=None, junction_material=None,
 ):
     """Advance axial fibers and a free sphere under soft contact.
 
@@ -83,7 +88,14 @@ def simulate_fiber_sphere_adhesion(
     and axial Kelvin–Voigt viscosity ηA (N·s) act only on the fibers.
     The dashpot coefficient on each edge is ηA divided by its rest length.
     Both coefficients default to zero; neither damps the sphere directly.
-    There is no gravity, friction, fiber–fiber contact, or fracture.
+    There is no gravity, friction, fiber–fiber contact or fiber-body fracture.
+    Optional point junctions connect distinct stable graph nodes initially at
+    the same position. Each obeys a shared BilinearPointJunction material. The
+    same input graph is never mutated. Junctions irreversibly lose force as
+    the pair separates and do not reattach. Junction traces contain stored
+    energy and cumulative fracture work, and failure steps use -1 if intact.
+    The existing energy columns still describe the same three terms. Both
+    junction columns must be included separately in the full energy ledger.
     Energy columns remain kinetic, axial, contact, and their mechanical sum.
     The two cumulative fiber_dissipation_J columns are drag and axial loss
     per step. Mechanical energy plus those losses is the numerical ledger.
@@ -152,6 +164,11 @@ def simulate_fiber_sphere_adhesion(
     x = np.asarray([_vector(graph.nodes[i].position, "fiber position") for i in ids]+[
                    _vector(sphere_center_m, "sphere center")])
     row = {k:i for i,k in enumerate(ids)}
+    junctions = None
+    if junction_pairs is not None or junction_material is not None:
+        junctions = PointJunctions(junction_pairs, row, x, junction_material)
+        if (e + len(junctions.ids))*steps > MAX_STEP_EDGES:
+            raise ValueError("requested edge and junction work exceeds the supported budget")
     fixed = tuple(_id(k, "fixed node ID") for k in fixed_node_ids)
     if not set(fixed).issubset(row) or len(set(fixed)) != len(fixed):
         raise ValueError("fixed_node_ids must contain distinct graph node IDs")
@@ -196,6 +213,8 @@ def simulate_fiber_sphere_adhesion(
         contact_scale = min(contact_scale, ell)
     maximum_drift = MAX_RELATIVE_CONTACT_DRIFT * contact_scale
     incidence = np.bincount(a,weights=ea/rest,minlength=n)+np.bincount(b,weights=ea/rest,minlength=n)
+    if junctions is not None:
+        incidence += junctions.incidence(n)
     if h * math.sqrt(float(np.max(2*incidence/mass[:-1]))) > .35:
         raise ValueError("time step exceeds the axial stiffness/inertia preflight bound")
 
@@ -205,7 +224,7 @@ def simulate_fiber_sphere_adhesion(
 
         damping = FiberDissipation(a, b, rest, mass, anchored, h, drag, eta_A)
 
-    def evaluate(points):
+    def evaluate(points, step):
         delta=points[b]-points[a]
         span=np.linalg.norm(delta,axis=1)
         if not np.isfinite(points).all() or np.any(span < .5*rest):
@@ -222,17 +241,19 @@ def simulate_fiber_sphere_adhesion(
             energy, sphere_force, nodal = guarded.evaluate(points[:-1],points[-1])
         f[-1]=sphere_force
         f[:-1]+=nodal
+        joint_elastic = 0. if junctions is None else junctions.accept(points, f, step)
         f[anchored]=0.
         q=np.clip(np.sum((points[-1]-points[a])*delta,axis=1)/(span**2),0.,1.)
         gap=float(np.min(np.linalg.norm(points[-1]-points[a]-q[:,None]*delta,axis=1)-radius-radii))
-        return f/mass[:,None], .5*ea*float(np.dot(inc,inc/rest)), energy, sphere_force, gap
+        return f/mass[:,None], .5*ea*float(np.dot(inc,inc/rest)), energy, sphere_force, gap, joint_elastic
 
     steps_saved=sorted({*range(0,steps+1,save_every),steps})
     saved=np.empty((len(steps_saved),n,3))
     centers,velocities,contact_force=(np.empty((steps+1,3)) for _ in range(3))
     gap,energies=np.empty(steps+1),np.empty((steps+1,4))
     losses = np.zeros((steps + 1, 2))
-    accel,elastic,contact,f,d=evaluate(x)
+    joint_energy = None if junctions is None else np.empty((steps+1,2))
+    accel,elastic,contact,f,d,joint_elastic=evaluate(x,0)
     j=0
     for k in range(steps+1):
         if k==steps_saved[j]:
@@ -244,9 +265,13 @@ def simulate_fiber_sphere_adhesion(
         if damping is not None:
             losses[k] = damping.drag_work, damping.axial_work
             ledger = math.fsum((total, damping.drag_work, damping.axial_work))
+        if junctions is not None:
+            joint_energy[k] = joint_elastic,junctions.spent
+            ledger = math.fsum((ledger,joint_elastic,junctions.spent))
         if k==0:
             initial_total=total
-            budget=MAX_RELATIVE_ENERGY_DRIFT*math.fsum((kinetic,abs(elastic),abs(contact)))
+            budget=MAX_RELATIVE_ENERGY_DRIFT*math.fsum((kinetic,abs(elastic),abs(contact)) if junctions is None else
+                   (kinetic,abs(elastic),abs(contact),joint_elastic))
         elif not math.isfinite(ledger) or abs(ledger-initial_total)>budget:
             raise ValueError("contact energy drift exceeds the integration budget; reduce time_step_s")
         energies[k]=(kinetic,elastic,contact,total)
@@ -262,7 +287,7 @@ def simulate_fiber_sphere_adhesion(
             raise ValueError("relative contact movement exceeds the timestep budget; reduce time_step_s")
         x=x+shift
         x[anchored]=support
-        accel,elastic,contact,f,d=evaluate(x)
+        accel,elastic,contact,f,d,joint_elastic=evaluate(x,k+1)
         v=half+.5*h*accel
         v[anchored]=0.
         if damping is not None:
@@ -274,4 +299,7 @@ def simulate_fiber_sphere_adhesion(
         counts = (("native:edge-material", steps + 1),)
     else:
         counts = (("reference", steps + 1),) if guarded is None else tuple(sorted(guarded.routes.items()))
-    return FiberSphereAdhesionResult(ids,edge_ids,*map(_sealed,arrays),h,_sealed(losses),counts)
+    tail = () if junctions is None else (
+        junctions.ids, _sealed(junctions.failure_step), _sealed(joint_energy),
+    )
+    return FiberSphereAdhesionResult(ids,edge_ids,*map(_sealed,arrays),h,_sealed(losses),counts,*tail)

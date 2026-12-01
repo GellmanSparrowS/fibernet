@@ -9,7 +9,7 @@ contact force, minimum surface gap and energy.
 Use `work_per_length_J_per_m=0` for the repulsive control. Positive values
 add a reversible, finite-range cohesive potential. The axial springs
 carry tension and compression. The model does not include bending,
-fiber–fiber contact, friction or fracture. A negative gap denotes soft
+fiber–fiber contact, friction or fiber-body fracture. A negative gap denotes soft
 contact overlap, not an impenetrability constraint.
 
 ## Fiber dissipation
@@ -53,6 +53,31 @@ python -m fibernet.examples.fiber_adhesion_web --output coating-pair --until 0.0
 The comparison writes `uniform.npz`, `spiral_only.npz` and `summary.json`.
 Equal nominal work is a material-budget control, not equal force or actual
 energy transferred during impact.
+
+## Breakable crossings
+
+Use two distinct, coincident graph nodes (add the second with `merge=False`)
+and pass their stable IDs in `junction_pairs=[(node_a, node_b)]`. Set
+`junction_material=BilinearPointJunction(stiffness_N_per_m=..., peak_N=...,
+fracture_work_J=...)` from `fibernet.sim.fiber_adhesion`. Opening is the
+distance between the two nodes. The isotropic point bond softens
+irreversibly, and after failure it neither carries force nor reattaches.
+It is separate from sphere adhesion and does not break the strands.
+
+`junction_pairs` in the result gives the entry order for
+`junction_failure_steps` (-1 means not fully failed). The two
+`junction_energy_J` columns are stored energy and cumulative rupture work.
+Add both, and any fiber dissipation, to `energy_J[:, -1]` for the full
+balance. Without point bonds the new traces are absent.
+
+```sh
+python -m fibernet.examples.fiber_junction_web --output crossing-dry
+python -m fibernet.examples.fiber_junction_web --output crossing-fine --time-step 0.000001
+```
+
+The synthetic example separates 97 crossings in the generated orb web.
+Choose a new output directory. Add `--coating spiral` to turn on sphere
+attraction to spiral strands.
 
 ## Generated benchmark
 
