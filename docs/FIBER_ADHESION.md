@@ -43,6 +43,17 @@ override removes attraction on that edge, not repulsion or fiber stiffness.
 The interaction range is shared. For a mixed field the solver uses reference
 quadrature (reported as `native:edge-material` when checked Gauss was requested).
 
+On the generated web below, compare a uniform coating with spiral-only
+coating at the same length-integrated nominal work:
+
+```sh
+python -m fibernet.examples.fiber_adhesion_web --output coating-pair --until 0.006 --compare-coatings
+```
+
+The comparison writes `uniform.npz`, `spiral_only.npz` and `summary.json`.
+Equal nominal work is a material-budget control, not equal force or actual
+energy transferred during impact.
+
 ## Generated benchmark
 
 ```sh

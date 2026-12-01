@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Compare sphere contact with and without adhesion on a generated orb web."""
+"""Compare sphere contact and adhesion patterns on a generated orb web."""
 
 import argparse
 import json
@@ -41,14 +41,16 @@ def build_web():
                 graph.add_edge(a, middle, radius=.000075)
                 a = middle
             graph.add_edge(a, b, radius=.000075)
+    spiral_ids = []
     for k, (a, b) in enumerate(zip(crossings[:-1], crossings[1:])):
         pieces = math.ceil((inner + (k + 1) * radius_step) * dtheta / step)
         for j in range(1, pieces):
             t = k + j / pieces
             middle = graph.add_node(point(inner + radius_step * t, dtheta * t))
-            graph.add_edge(a, middle, radius=.00005)
+            spiral_ids.append(graph.add_edge(a, middle, radius=.00005))
             a = middle
-        graph.add_edge(a, b, radius=.00005)
+        spiral_ids.append(graph.add_edge(a, b, radius=.00005))
+    graph.metadata["spiral_edge_ids"] = tuple(spiral_ids)
     masses = dict.fromkeys(graph.nodes, 0.)
     for e in graph.edges.values():
         ell = float(np.linalg.norm(graph.nodes[e.node_j].position - graph.nodes[e.node_i].position))
@@ -80,7 +82,26 @@ def summarize(result, time_step):
                 final_sphere_velocity_m_per_s=result.sphere_velocities_m_per_s[-1].tolist())
 
 
-def run(output, *, time_step=6e-6, until=.024):
+def _coating_cases(graph, compare_coatings):
+    if not compare_coatings:
+        return (("without_adhesion", 0., None), ("with_adhesion", 1e-7, None)), None
+    spiral_ids = graph.metadata["spiral_edge_ids"]
+    length = {i: float(np.linalg.norm(graph.nodes[e.node_j].position - graph.nodes[e.node_i].position))
+              for i, e in graph.edges.items()}
+    total_length = math.fsum(length.values())
+    spiral_length = math.fsum(length[i] for i in spiral_ids)
+    scale = total_length / spiral_length
+    uniform = 1e-7
+    per_spiral = uniform * scale
+    cases = (("uniform", uniform, None),
+             ("spiral_only", 0., dict.fromkeys(spiral_ids, per_spiral)))
+    return cases, dict(total_fiber_length_m=total_length, spiral_fiber_length_m=spiral_length,
+                       uniform_work_per_length_J_per_m=uniform,
+                       spiral_work_per_length_J_per_m=per_spiral,
+                       nominal_work_J=uniform * total_length)
+
+
+def run(output, *, time_step=6e-6, until=.024, compare_coatings=False):
     graph, anchors, masses = build_web()
     out = Path(output)
     if time_step not in (6e-6, 3e-6) or until not in (.006, .024):
@@ -96,10 +117,14 @@ def run(output, *, time_step=6e-6, until=.024):
     report = dict(model="synthetic conservative axial web with a free sphere",
                   nodes=graph.num_nodes, edges=graph.num_edges, time_step_s=time_step,
                   duration_s=settings["steps"] * time_step)
+    cases, coating = _coating_cases(graph, compare_coatings)
+    if coating is not None:
+        report["coating"] = coating
     with TemporaryDirectory(prefix=".fiber-adhesion-", dir=out.parent) as tmp:
         stage = Path(tmp)
-        for key, w in (("without_adhesion", 0.), ("with_adhesion", 1e-7)):
-            r = simulate_fiber_sphere_adhesion(graph, **settings, work_per_length_J_per_m=w)
+        for key, w, overrides in cases:
+            r = simulate_fiber_sphere_adhesion(graph, **settings, work_per_length_J_per_m=w,
+                                                edge_work_overrides_J_per_m=overrides)
             report[key] = summarize(r, time_step)
             np.savez_compressed(stage / f"{key}.npz", node_ids=np.array(r.node_ids),
                 edges=np.array([(e.node_i,e.node_j) for e in graph.edges.values()]),
@@ -109,7 +134,7 @@ def run(output, *, time_step=6e-6, until=.024):
                 energy_J=r.energy_J)
         (stage / "summary.json").write_text(json.dumps(report, indent=2, allow_nan=False)+"\n", encoding="utf-8")
         out.mkdir()
-        for name in ("without_adhesion.npz", "with_adhesion.npz", "summary.json"):
+        for name in (*(f"{key}.npz" for key, _, _ in cases), "summary.json"):
             (stage / name).replace(out / name)
     return report
 
@@ -119,8 +144,11 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--time-step", choices=(6e-6, 3e-6), default=6e-6, type=float)
     parser.add_argument("--until", choices=(.006, .024), default=.024, type=float)
+    parser.add_argument("--compare-coatings", action="store_true",
+                        help="Compare uniform and spiral-only coatings at equal nominal work.")
     a = parser.parse_args()
-    print(json.dumps(run(a.output,time_step=a.time_step,until=a.until),indent=2,allow_nan=False))
+    report = run(a.output, time_step=a.time_step, until=a.until, compare_coatings=a.compare_coatings)
+    print(json.dumps(report, indent=2, allow_nan=False))
 
 
 if __name__ == "__main__":
