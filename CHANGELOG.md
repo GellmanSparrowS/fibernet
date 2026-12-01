@@ -1,3 +1,8 @@
+## [4.66.0]
+
+- Sweep pressure and viscosity in a fixed 3D pore with one Stokes solve.
+- See the [4.66.0 release notes](docs/RELEASE_4_66_0.md).
+
 ## [4.65.0]
 
 - Record the signed net cohesive force on a sphere separately from repulsion.
