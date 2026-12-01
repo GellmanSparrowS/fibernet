@@ -120,6 +120,20 @@ python -m fibernet.examples.fiber_strand_web --output strand-long --coating unif
 The reference remains the default. The summary records the evaluation routes.
 A sphere still in contact at the last frame is not necessarily captured.
 
+### Same coating budget, different placement
+
+Compare `uniform-low`, `spiral-matched` and `radial-matched` with the same
+length-integrated nominal coating work. Hold the duration, time step and
+integration method fixed across the three runs. For example:
+
+```sh
+python -m fibernet.examples.fiber_strand_web --output strand-radial --coating radial-matched --contact-integration checked_gauss
+```
+
+The two regional modes record the work per edge and the gap to coated
+fibers in `trajectory.npz`. Nominal coating work is a property of the
+assigned field, not the work done in the impact.
+
 ## Generated benchmark
 
 ```sh
