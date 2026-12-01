@@ -258,7 +258,7 @@ def _solve_grip(solid, held, pulled, target_force_N):
             raise ValueError("Mechanical result node order did not match its input")
         reaction = float(motion.reaction_N[pulled, 0].sum())
         held_reaction = float(motion.reaction_N[held, 0].sum())
-        if not isfinite(reaction) or not isfinite(held_reaction) or reaction <= 0. or abs(reaction + held_reaction) > 1e-8 * reaction:
+        if not isfinite(reaction) or not isfinite(held_reaction) or reaction * stroke <= 0. or abs(reaction + held_reaction) > 1e-8 * abs(reaction):
             raise ValueError("Solid grip reaction is unbalanced")
         return motion, reaction
 
@@ -269,7 +269,7 @@ def _solve_grip(solid, held, pulled, target_force_N):
             # Linear elasticity at fixed grip direction; measure the calibrated
             # reaction again before transferring the displacement to the pore.
             stroke *= target_force_N / reaction
-            if not 2e-8 <= stroke <= 5e-6:
+            if not 2e-8 <= abs(stroke) <= 5e-6:
                 raise ValueError("Grip force would require a stroke outside 0.02 to 5 micrometres")
             motion, reaction = solve(stroke)
         if abs(reaction / target_force_N - 1.) > 1e-8:
@@ -351,8 +351,8 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
     if grip_force_N is not None:
         if isinstance(grip_force_N, bool) or not isinstance(grip_force_N, Real):
             raise TypeError("grip_force_N must be a real number")
-        if not 0. < grip_force_N <= 1. or not float(grip_force_N):
-            raise ValueError("grip_force_N must be positive and at most 1 N")
+        if not 0. < abs(grip_force_N) <= 1. or not float(grip_force_N):
+            raise ValueError("grip_force_N must be nonzero with magnitude at most 1 N")
         grip_force_N = float(grip_force_N)
     if field_archive is not None:
         from ._round_pore_fields import prepare_field_destination, write_field_archive
@@ -471,7 +471,7 @@ def main(argv=None):
     parser.add_argument("--viscosity-pa-s", type=float, default=.001, metavar="Pa.s",
                         help="dynamic viscosity of the pore fluid")
     parser.add_argument("--grip-force-n", type=float, metavar="N",
-                        help="set the total tensile reaction on the translating grip")
+                        help="set the signed translating-grip reaction (negative for compression)")
     parser.add_argument("--attribute-dc", action="store_true",
                         help="attribute the finite terminal power change to solid mesh cells (requires --dc)")
     parser.add_argument("--conductivity", action="append", metavar="TAG=S/m",

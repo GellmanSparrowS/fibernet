@@ -231,7 +231,7 @@ def test_grip_force_input_validation(monkeypatch):
     for x in (True, "0.06", []):
         with pytest.raises(TypeError, match="grip_force_N"):
             example.compare_round_pore(grip_force_N=x)
-    for x in (-.01, 0., 2., float("nan"), float("inf")):
+    for x in (0., -2., 2., float("nan"), float("inf"), -float("inf")):
         with pytest.raises(ValueError, match="grip_force_N"):
             example.compare_round_pore(grip_force_N=x)
 
@@ -459,3 +459,56 @@ def test_match_reference_flow_cli_is_opt_in(capsys, monkeypatch):
     assert json.loads(capsys.readouterr().out)["match_reference_flow"] is False
     example.main(["--match-reference-flow"])
     assert json.loads(capsys.readouterr().out)["match_reference_flow"] is True
+
+
+def test_signed_grip_calibration_and_force_balance(monkeypatch):
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    ids = np.array([1, 2], dtype=np.uint64)
+    held = np.array([True, False])
+    pulled = ~held
+    solid = SimpleNamespace(node_ids=ids)
+    factor = [1.]
+
+    def solve(solid, **kw):
+        stroke = kw["prescribed_displacements_m_by_id"][2]["x"]
+        reaction = 40000. * stroke
+        opposing = -reaction if stroke > 0 else -reaction * factor[0]
+        return SimpleNamespace(node_ids=ids, reaction_N=np.array([[opposing, 0, 0], [reaction, 0, 0]]))
+
+    monkeypatch.setattr(example, "solve_static_tet4", solve)
+    for load in (-.06, .06):
+        _, stroke, actual = example._solve_grip(solid, held, pulled, load)
+        assert math.isclose(stroke, load / 40000., rel_tol=1e-13)
+        assert math.isclose(actual, load, rel_tol=1e-13)
+    factor[0] = .9
+    with pytest.raises(ValueError, match="unbalanced"):
+        example._solve_grip(solid, held, pulled, -.06)
+
+
+def test_signed_grip_round_network_native(capsys):
+    for name in ("gmsh", "ngsolve", "pyamg"):
+        try:
+            import_module(name)
+        except (OSError, ImportError):
+            pytest.skip(f"optional provider {name} required")
+    rows = []
+    for force in ("-.06", ".06"):
+        example.main(["--graph", "reference", "--dc", "--reuse-initial-guess",
+                      "--pressure-drop-pa", ".0035", "--grip-force-n", force])
+        row = json.loads(capsys.readouterr().out)
+        assert math.isclose(row["grip_reaction_N"], float(force), rel_tol=1e-8)
+        assert math.copysign(1., row["grip_stroke_m"]) == math.copysign(1., float(force))
+        for state in ("before", "after"):
+            assert row[state]["flow_m3_s"] > 0.
+            assert row[state]["cap_mass_relative_error"] < 1e-8
+            assert row[state]["pressure_work_relative_error"] < 1e-8
+            assert row["solid_dc"][state]["terminal_current_relative_error"] < 1e-8
+        rows.append(row)
+    c, t = rows
+    assert math.isclose(c["grip_stroke_m"], -t["grip_stroke_m"], rel_tol=1e-8)
+    assert c["before"]["flow_m3_s"] == pytest.approx(t["before"]["flow_m3_s"], rel=1e-7)
+    assert c["relative_flow_change"] > 0. > t["relative_flow_change"]
+    assert c["solid_dc"]["relative_resistance_change"] < 0. < t["solid_dc"]["relative_resistance_change"]
