@@ -7510,7 +7510,7 @@
    "_sealed",
    "simulate_fiber_sphere_adhesion"
   ],
-  "sha256": "b9210479b20999e59a5e3345d63454d6632db916d1ef39bc44d17aad2d243365"
+  "sha256": "5c3d10d0dc5792ca6dd43cb887e15e4f42f00ff257ca5bcc8f52eb7ea74145d8"
  },
  "tests/test_fiber_adhesion.py": {
   "purpose": "Run the contact cases with the native core's standard arithmetic environment.",
@@ -7658,9 +7658,11 @@
    "equal",
    "test_uniform_legacy_bit_exact",
    "test_affine_families_and_governed_fallback",
-   "test_reject_bad_fields"
+   "test_reject_bad_fields",
+   "test_coated_geometric_gap_tracks_only_positive_effective_work",
+   "test_uniform_coated_gap_matches_full_network_gap"
   ],
-  "sha256": "1cf6e633224f18cc84f7717bc3e617a12a489540eff6d98cf9bb4acbec47181f"
+  "sha256": "42d41ccd1aee4bc99c648597388d632385304c9611e7b277155d5b5f4a506192"
  },
  "tests/_fiber_adhesion_broadphase_cases.py": {
   "purpose": "Mixed-work culling is compared directly against bounded scalar contact.",

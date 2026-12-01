@@ -31,6 +31,8 @@ class FiberSphereAdhesionResult:
 
     Contact evaluation counts are sorted (route, count) pairs, including the
     initial state. Routes are diagnostics, not physics or contact-edge counts.
+    The optional minimum_coated_surface_gap_m trace uses only edges with
+    positive work of adhesion. It is None when no edges are coated.
     """
 
     node_ids: tuple
@@ -51,6 +53,7 @@ class FiberSphereAdhesionResult:
     body_seam_stencils: tuple = ()
     body_seam_failure_steps: Optional[np.ndarray] = None
     body_seam_energy_J: Optional[np.ndarray] = None
+    minimum_coated_surface_gap_m: Optional[np.ndarray] = None
 
 
 def _keys(mapping, keys, name):
@@ -93,7 +96,9 @@ def simulate_fiber_sphere_adhesion(
     and axial Kelvin–Voigt viscosity ηA (N·s) act only on the fibers.
     The dashpot coefficient on each edge is ηA divided by its rest length.
     Both coefficients default to zero; neither damps the sphere directly.
-    There is no gravity, friction, fiber–fiber contact or fiber-body fracture.
+    There is no gravity, friction, or fiber–fiber contact. Optional strand
+    seams allow fracture at preselected sites, not arbitrary fiber-body
+    fracture.
     Optional point junctions connect distinct stable graph nodes initially at
     the same position. Each obeys a shared BilinearPointJunction material. The
     same input graph is never mutated. Junctions irreversibly lose force as
@@ -239,6 +244,10 @@ def simulate_fiber_sphere_adhesion(
 
         damping = FiberDissipation(a, b, rest, mass, anchored, h, drag, eta_A)
 
+    coated = None if material_work is None else np.array(
+        [material_work[i] > 0. for i in edge_ids], dtype=bool)
+    coated_gap = None if coated is None else np.empty(steps + 1)
+
     def evaluate(points, step):
         delta=points[b]-points[a]
         span=np.linalg.norm(delta,axis=1)
@@ -260,7 +269,10 @@ def simulate_fiber_sphere_adhesion(
         body_elastic = 0. if body_seams is None else body_seams.accept(points,f,step)
         f[anchored]=0.
         q=np.clip(np.sum((points[-1]-points[a])*delta,axis=1)/(span**2),0.,1.)
-        gap=float(np.min(np.linalg.norm(points[-1]-points[a]-q[:,None]*delta,axis=1)-radius-radii))
+        surface_gaps = np.linalg.norm(points[-1]-points[a]-q[:,None]*delta,axis=1)-radius-radii
+        gap = float(np.min(surface_gaps))
+        if coated_gap is not None:
+            coated_gap[step] = np.min(surface_gaps, where=coated, initial=np.inf)
         return f/mass[:,None], .5*ea*float(np.dot(inc,inc/rest)), energy, sphere_force, gap, joint_elastic, body_elastic
 
     steps_saved=sorted({*range(0,steps+1,save_every),steps})
@@ -316,12 +328,19 @@ def simulate_fiber_sphere_adhesion(
             damping.apply(x, v, reverse=True)
     if not all(np.isfinite(a).all() for a in (centers,velocities,contact_force,gap,energies,saved)):
         raise ValueError("contact dynamics returned nonfinite results")
-    arrays=[np.asarray(steps_saved),saved,centers,velocities,contact_force,gap,energies]
+    sealed_gap = _sealed(gap)
+    arrays = map(_sealed, (np.asarray(steps_saved), saved, centers, velocities, contact_force))
     if material_work is not None and contact_integration == "checked_gauss":
         counts = (("native:edge-material", steps + 1),)
     else:
         counts = (("reference", steps + 1),) if guarded is None else tuple(sorted(guarded.routes.items()))
     extras = {}
+    if coated_gap is not None:
+        if not np.isfinite(coated_gap).all():
+            raise ValueError("contact dynamics returned a nonfinite coated gap trace")
+        extras["minimum_coated_surface_gap_m"] = _sealed(coated_gap)
+    elif w > 0.:
+        extras["minimum_coated_surface_gap_m"] = sealed_gap
     if junctions is not None:
         extras.update(junction_pairs=junctions.ids,
                       junction_failure_steps=_sealed(junctions.failure_step),
@@ -330,4 +349,5 @@ def simulate_fiber_sphere_adhesion(
         extras.update(body_seam_stencils=body_seams.stencils,
                       body_seam_failure_steps=_sealed(body_seams.steps),
                       body_seam_energy_J=_sealed(body_energy))
-    return FiberSphereAdhesionResult(ids,edge_ids,*map(_sealed,arrays),h,_sealed(losses),counts,**extras)
+    return FiberSphereAdhesionResult(ids, edge_ids, *arrays, sealed_gap, _sealed(energies),
+                                    h, _sealed(losses), counts, **extras)

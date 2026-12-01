@@ -43,6 +43,12 @@ override removes attraction on that edge, not repulsion or fiber stiffness.
 The interaction range is shared. For a mixed field the solver uses reference
 quadrature (reported as `native:edge-material` when checked Gauss was requested).
 
+`minimum_coated_surface_gap_m` is the signed minimum surface gap to an
+edge with positive adhesion work, at each of the `steps + 1` states. A value below the
+interaction range means a coated edge is inside the cohesive potential's
+geometric support, not that the sphere is captured. The trace is `None`
+when no edge is coated.
+
 On the generated web below, compare a uniform coating with spiral-only
 coating at the same length-integrated nominal work:
 

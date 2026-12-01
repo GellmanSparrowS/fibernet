@@ -44,3 +44,30 @@ def test_affine_families_and_governed_fallback():
 def test_reject_bad_fields(mapping,cls):
     g,_,d=fixture()
     with pytest.raises(cls):sim(g,edge_work_overrides_J_per_m=mapping,**d)
+
+
+def test_coated_geometric_gap_tracks_only_positive_effective_work():
+    g, edges, d = fixture()
+    d.update(sphere_center_m=(0.,0.,.00104), sphere_velocity_m_per_s=(0.,0.,0.),
+             steps=8, save_every=8)
+    ends = [g.add_node((x,0.,-.00032)) for x in (-.00075,.00075)]
+    offset = g.add_edge(*ends, radius=5e-5)
+    d['nodal_masses_kg'].update(dict.fromkeys(ends,1e-7))
+    d['fixed_node_ids'] = (*d['fixed_node_ids'], *ends)
+    r = sim(g, **d, edge_work_overrides_J_per_m=dict.fromkeys(edges,0.))
+    z = r.sphere_centers_m[:,2]
+    np.testing.assert_allclose(r.minimum_surface_gap_m, z-.00105, rtol=0., atol=1e-18)
+    np.testing.assert_allclose(r.minimum_coated_surface_gap_m, z-.00073, rtol=0., atol=1e-18)
+    assert r.minimum_surface_gap_m[0] < 0. < r.minimum_coated_surface_gap_m[0] < .0004
+    assert r.minimum_coated_surface_gap_m.shape == (9,)
+    with pytest.raises(ValueError):
+        r.minimum_coated_surface_gap_m.setflags(write=True)
+    dry = sim(g, **d, edge_work_overrides_J_per_m=dict.fromkeys((*edges,offset),0.))
+    assert dry.minimum_coated_surface_gap_m is None
+
+
+@pytest.mark.parametrize('mode',('reference','checked_gauss'))
+def test_uniform_coated_gap_matches_full_network_gap(mode):
+    g, _, d = fixture()
+    r = sim(g, **d, contact_integration=mode)
+    np.testing.assert_array_equal(r.minimum_coated_surface_gap_m, r.minimum_surface_gap_m)
