@@ -131,3 +131,48 @@ def test_tangent_dry_edge_does_not_skip_an_active_coated_neighbor():
     assert dict(checked.contact_evaluation_counts).get('native:boundary',0)>=1
     np.testing.assert_allclose(checked.sphere_contact_force_N,native.sphere_contact_force_N,
                                atol=1e-17,rtol=1e-12)
+
+
+@pytest.mark.parametrize("mode",("reference","checked_gauss"))
+def test_optional_cohesive_force_is_separate_readonly_and_does_not_change_default_path(mode):
+    g,edges,d=fixture()
+    # Hold the sphere outside the repulsive radius but inside the cohesive tail.
+    d.update(sphere_center_m=(8e-5,0.,.00108),sphere_velocity_m_per_s=(0.,0.,0.),steps=4)
+    field={edges[0]:0.}
+    initial=sim(g,**d,contact_integration=mode,edge_work_overrides_J_per_m=field)
+    r=sim(g,**d,contact_integration=mode,edge_work_overrides_J_per_m=field,record_cohesive_force=True)
+    assert initial.sphere_cohesive_force_N is None
+    equal(initial,r)
+    assert r.sphere_cohesive_force_N.shape==(5,3)
+    assert r.sphere_cohesive_force_N[0,2]<0
+    np.testing.assert_allclose(r.sphere_cohesive_force_N,r.sphere_contact_force_N,rtol=1e-10,atol=1e-16)
+    with pytest.raises(ValueError):
+        r.sphere_cohesive_force_N.setflags(write=True)
+    dry=sim(g,**d,edge_work_overrides_J_per_m=dict.fromkeys(edges,0.),record_cohesive_force=True)
+    assert np.all(dry.sphere_cohesive_force_N==0.)
+
+
+def test_cohesive_force_stays_available_on_static_fallback():
+    g,edges,d=fixture()
+    r=sim(g,**d,edge_work_overrides_J_per_m={edges[0]:1e-13},
+        record_cohesive_force=True,contact_integration="checked_gauss")
+    assert r.contact_evaluation_counts == (("native:static-domain",33),)
+    assert r.sphere_cohesive_force_N[0,2]<0
+
+
+@pytest.mark.parametrize("mode",("reference","checked_gauss"))
+def test_opposing_attractive_forces_cancel_without_erasing_cohesive_energy(mode):
+    g=StructureGraph(dimension=3,tolerance=1e-12)
+    pairs=[tuple(g.add_node((x,0.,z)) for x in (-.00075,.00075))
+           for z in (-.00115,.00115)]
+    for pair in pairs:
+        g.add_edge(*pair,radius=5e-5)
+    nodes=tuple(g.nodes)
+    r=sim(g,nodal_masses_kg=dict.fromkeys(nodes,1e-7),fixed_node_ids=nodes,
+          axial_EA_N=.001,sphere_center_m=(0.,0.,0.),sphere_velocity_m_per_s=(0.,0.,0.),
+          sphere_mass_kg=1e-6,sphere_radius_m=.001,contact_kappa_N_per_m2=137.,
+          work_per_length_J_per_m=2e-7,interaction_range_m=.0004,
+          time_step_s=1e-6,steps=2,contact_integration=mode,record_cohesive_force=True)
+    assert np.all(r.minimum_surface_gap_m > 0.)
+    assert np.all(r.energy_J[:,2] < 0.)
+    np.testing.assert_allclose(r.sphere_cohesive_force_N,0.,atol=1e-19,rtol=0.)

@@ -7498,7 +7498,7 @@
    "_as_cohesive_result",
    "ConservativeCohesiveInterface"
   ],
-  "sha256": "655ab66803d7e2d77b1ea22f3e6a3ef6afa1c762645533cb79aa808275f7d5c1"
+  "sha256": "7e611524c9846df3526e579597639f3beb19baa2129de9c785627f10d5f3123b"
  },
  "fibernet/sim/fiber_adhesion.py": {
   "purpose": "Conservative sphere/fiber contact dynamics on a 3D fiber network.",
@@ -7510,7 +7510,7 @@
    "_sealed",
    "simulate_fiber_sphere_adhesion"
   ],
-  "sha256": "0d94e73e25e54bd1bc18d9eaf8bc3898c9cd3f786a7860481f428f18ba284441"
+  "sha256": "3cce95e3ce6aee767cd67a4244d2a251aa22d90c42e7e6807d57c5af910eebdb"
  },
  "tests/test_fiber_adhesion.py": {
   "purpose": "Run the contact cases with the native core's standard arithmetic environment.",
@@ -7639,7 +7639,7 @@
    "_BatchContact",
    "GuardedContact"
   ],
-  "sha256": "7a3b602bac79a1de9e5daf1313f175646470cadf550b3ab841cc81b0840b9a5e"
+  "sha256": "2f2e6f99810ea433e0803fc4c94af6a7763144adf7c82f6737eea7d6689bbcd8"
  },
  "fibernet/sim/_edge_adhesion_material.py": {
   "purpose": "Per-edge work of adhesion for fiber–sphere contact.",
@@ -7664,9 +7664,12 @@
    "test_small_positive_work_uses_mixed_reference_fallback",
    "test_uncoated_edge_outside_overlap_is_not_in_cohesive_support",
    "test_mixed_two_positive_work_values_without_dry_edges",
-   "test_tangent_dry_edge_does_not_skip_an_active_coated_neighbor"
+   "test_tangent_dry_edge_does_not_skip_an_active_coated_neighbor",
+   "test_optional_cohesive_force_is_separate_readonly_and_does_not_change_default_path",
+   "test_cohesive_force_stays_available_on_static_fallback",
+   "test_opposing_attractive_forces_cancel_without_erasing_cohesive_energy"
   ],
-  "sha256": "50cef52156803b1ce06db715cae93d93a295fc13e884b626f6b83a6e4c759405"
+  "sha256": "0b249471a183c4fb6a22eaa213c2f3ca13ce31d881385458405b009fb4ea9c6b"
  },
  "tests/_fiber_adhesion_broadphase_cases.py": {
   "purpose": "Mixed-work culling is compared directly against bounded scalar contact.",
@@ -7717,7 +7720,7 @@
    "run",
    "main"
   ],
-  "sha256": "c9d097e8366d5b291490e9e23c425557c81a09ad434fb6ba8a78e0391a37d42b"
+  "sha256": "166e33af2df68a1f28ab22734de3558e9c0210866132d89a2a1e471f6d883e70"
  },
  "fibernet/sim/_cohesive_strand.py": {
   "purpose": "Candidate axial-fiber seam for distinct coincident tips with retained halves.",
@@ -7756,9 +7759,10 @@
    "test_topology_guard_rejects_bypass_and_overlapping_interface",
    "test_refuses_inversion_hidden_between_valid_verlet_endpoints",
    "test_strand_example_depth_and_method_are_explicit",
-   "test_matched_coating_partitions_lengths_and_inherits_both_seam_halves"
+   "test_matched_coating_partitions_lengths_and_inherits_both_seam_halves",
+   "test_strand_example_passes_optional_cohesive_force"
   ],
-  "sha256": "e902819e5d5f74ce92bd1f8bce590f505c5d7e67b664fc76045f86c0ed821829"
+  "sha256": "f2d5ba96f5b6250b9c06cb405faaed98a2bf9d1a8533bad5f64c9a96e7059656"
  },
  "tests/_strand_law_cases.py": {
   "purpose": "Test the objective cohesive force and energy law.",

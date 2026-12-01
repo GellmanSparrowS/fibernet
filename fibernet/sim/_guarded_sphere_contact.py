@@ -15,10 +15,11 @@ MAX_ACTIVE_EDGES = 256
 
 
 class _BatchContact:
-    def __init__(self,a,b,radii,length,sphere_radius,kappa,work,reach,n,order=16,*,edge_work=None):
+    def __init__(self,a,b,radii,length,sphere_radius,kappa,work,reach,n,order=16,*,edge_work=None,record_cohesive_force=False):
         self.a,self.b,self.r,self.length,self.k,self.w,self.reach,self.n=(
             a,b,radii+sphere_radius,length,kappa,work,reach,n)
         self.edge_work=edge_work
+        self.record_cohesive_force=record_cohesive_force
         x,w=leggauss(order)
         self.xi=(1+x)/2
         self.wi=w/2
@@ -59,10 +60,14 @@ class _BatchContact:
         energy=.5*self.k*pen**2
         pull=self.k*pen
         edge_work = self.w if self.edge_work is None else self.edge_work[mask,None,None]
+        cohesive_pull=None
         if (self.w if self.edge_work is None else np.any(edge_work)):
             u=np.clip(gap/self.reach,0.,1.)
             energy-=edge_work*(1-u)**3*(1+3*u+6*u*u)
-            pull-=30*edge_work/self.reach*u*u*(1-u)**2
+            attraction=30*edge_work/self.reach*u*u*(1-u)**2
+            pull-=attraction
+            if self.record_cohesive_force:
+                cohesive_pull=-attraction
         force=(pull*weight/dist)[:,:,:,None]*dx
         ai,bi=self.a[mask],self.b[mask]
         f0=-np.sum(force*(1-s)[:,:,:,None],axis=(1,2))
@@ -70,17 +75,25 @@ class _BatchContact:
         nodal=np.stack([np.bincount(ai,weights=f0[:,k],minlength=self.n)+
                         np.bincount(bi,weights=f1[:,k],minlength=self.n) for k in range(3)],axis=1)
         edge_energy=np.sum(energy*weight,axis=(1,2))
-        return float(np.sum(edge_energy)),-np.sum(nodal,axis=0),nodal,(edge_energy,f0,f1)
+        result=float(np.sum(edge_energy)),-np.sum(nodal,axis=0),nodal,(edge_energy,f0,f1)
+        if not self.record_cohesive_force:
+            return result
+        cohesive_edge=np.zeros_like(f0) if cohesive_pull is None else np.sum(
+            (cohesive_pull*weight/dist)[:,:,:,None]*dx,axis=(1,2))
+        return (*result,cohesive_edge)
 
 
 class GuardedContact:
-    def __init__(self,native,ids,a,b,r,L,sphere,k,w,ell,*,edge_work=None):
+    def __init__(self,native,ids,a,b,r,L,sphere,k,w,ell,*,edge_work=None,record_cohesive_force=False):
         self.native=native;self.ids=ids
         self.a,self.b,self.r,self.L=a,b,r,L
         self.sphere,self.ell,self.w=sphere,ell,w
         self.coated=None if edge_work is None else edge_work>0.
-        self.fast=_BatchContact(a,b,r,L,sphere,k,w,ell,len(ids),12,edge_work=edge_work)
-        self.estimate=_BatchContact(a,b,r,L,sphere,k,w,ell,len(ids),20,edge_work=edge_work)
+        self.record_cohesive_force=record_cohesive_force
+        self.last_cohesive_force=None
+        common=dict(edge_work=edge_work,record_cohesive_force=record_cohesive_force)
+        self.fast=_BatchContact(a,b,r,L,sphere,k,w,ell,len(ids),12,**common)
+        self.estimate=_BatchContact(a,b,r,L,sphere,k,w,ell,len(ids),20,**common)
         work_domain=(1e-12<=w<=1e-2 if edge_work is None else
                      self.coated.any() and (edge_work[self.coated]>=1e-12).all() and
                      (edge_work[self.coated]<=1e-2).all())
@@ -92,6 +105,8 @@ class GuardedContact:
     def fallback(self,xyz,c,reason):
         self.routes['native:'+reason]=self.routes.get('native:'+reason,0)+1
         b=self.native.evaluate(dict(zip(self.ids,xyz)),c)
+        if self.record_cohesive_force:
+            self.last_cohesive_force=b.cohesive_sphere_force
         return b.energy,np.asarray(b.sphere_force),np.asarray([b.node_forces[i] for i in self.ids])
     def evaluate(self,xyz,c):
         if not self.static or not np.isfinite(xyz).all() or not np.isfinite(c).all() or np.max(abs(xyz))>.25 or np.max(abs(c))>.25:
@@ -123,6 +138,8 @@ class GuardedContact:
         count=np.count_nonzero(active)
         if not count:
             self.routes['proven-zero']=self.routes.get('proven-zero',0)+1
+            if self.record_cohesive_force:
+                self.last_cohesive_force=(0.,0.,0.)
             return 0.,np.zeros(3),np.zeros_like(xyz)
         if count>MAX_ACTIVE_EDGES:
             return self.fallback(xyz,c,'active-budget')
@@ -148,6 +165,7 @@ class GuardedContact:
             return self.fallback(xyz,c,'boundary')
         indices=np.flatnonzero(active)
         low=[]; high=[]
+        cohesive_low=[]; cohesive_high=[]
         try:
             with np.errstate(divide="raise", over="raise", invalid="raise"):
                 for start in range(0,count,TILE_EDGES):
@@ -161,6 +179,9 @@ class GuardedContact:
                     if not self._agrees(first, second):
                         raise FloatingPointError("Gauss results disagree in a tile")
                     low.append(first[:3]); high.append(second[:3])
+                    if self.record_cohesive_force:
+                        cohesive_low.append(first[4])
+                        cohesive_high.append(second[4])
         except FloatingPointError:
             return self.fallback(xyz,c,'quadrature')
         if len(low)==1:
@@ -171,6 +192,12 @@ class GuardedContact:
             if not self._agrees(result,self._merge_tiles(high)):
                 return self.fallback(xyz,c,'quadrature')
             route='guarded-gauss-tiled'
+        if self.record_cohesive_force:
+            clo=np.sum(np.concatenate(cohesive_low),axis=0)
+            chi=np.sum(np.concatenate(cohesive_high),axis=0)
+            if not self._agrees((0.,clo,np.zeros(3)),(0.,chi,np.zeros(3))):
+                return self.fallback(xyz,c,'cohesive-force')
+            self.last_cohesive_force=clo
         self.routes[route]=self.routes.get(route,0)+1
         return result
 
@@ -186,6 +213,8 @@ class GuardedContact:
         if len(first)>3:
             checks.extend((first[3][i],second[3][i],floor)
                           for i,floor in enumerate((1e-19,1e-14,1e-14)))
+        if len(first)>4:
+            checks.append((first[4],second[4],1e-14))
         # Check each tile's contact and endpoint terms, plus the combined
         # iterate. Cancellation across tiles cannot make a tile pass.
         return all(np.isfinite(x).all() and np.isfinite(y).all()

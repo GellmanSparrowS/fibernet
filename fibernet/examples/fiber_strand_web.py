@@ -62,7 +62,8 @@ def _matched_coating(graph, spiral, choice):
 
 
 def run(output, *, time_step_s=1.5e-6, coating="dry",
-        contact_integration="reference", duration_s=DURATION_S):
+        contact_integration="reference", duration_s=DURATION_S,
+        record_cohesive_force=False):
     """Write per-step energies and break events plus sampled fiber frames."""
     if time_step_s not in (1.5e-6, .75e-6) or coating not in (*WORK, *MATCHED):
         raise ValueError("use a supported benchmark time step and coating")
@@ -88,6 +89,7 @@ def run(output, *, time_step_s=1.5e-6, coating="dry",
         edge_work_overrides_J_per_m=overrides,
         time_step_s=time_step_s, steps=round(duration_s/time_step_s), save_every=80,
         contact_integration=contact_integration,
+        record_cohesive_force=record_cohesive_force,
         junction_pairs=pairs, junction_material=BilinearPointJunction(.5, 1e-6, 5e-12),
         body_seam_stencils=tuple(site.stencil for site in seams),
         body_seam_material=BilinearPointJunction(1.5, 3e-6, 2e-11),
@@ -105,14 +107,16 @@ def run(output, *, time_step_s=1.5e-6, coating="dry",
         final_gap_m=float(result.minimum_surface_gap_m[-1]),
         peak_absolute_energy_residual_J=float(np.max(np.abs(ledger - ledger[0]))),
     )
-    coating_arrays = {}
+    optional_arrays = {}
+    if result.sphere_cohesive_force_N is not None:
+        optional_arrays["sphere_cohesive_force_N"] = result.sphere_cohesive_force_N
     if overrides is not None:
         summary.update(
             nominal_coating_work_J=nominal, coated_edges=len(overrides),
             coated_edge_work_per_length_J_per_m=local_work,
             final_coated_gap_m=float(result.minimum_coated_surface_gap_m[-1]),
         )
-        coating_arrays.update(
+        optional_arrays.update(
             edge_work_per_length_J_per_m=np.array([overrides.get(i, 0.) for i in result.edge_ids]),
             minimum_coated_surface_gap_m=result.minimum_coated_surface_gap_m,
         )
@@ -133,7 +137,7 @@ def run(output, *, time_step_s=1.5e-6, coating="dry",
             body_seam_half_edge_ids=[site.physical_edges for site in seams],
             body_seam_energy_J=result.body_seam_energy_J,
             body_seam_failure_steps=result.body_seam_failure_steps,
-            **coating_arrays,
+            **optional_arrays,
         )
         (stage/"summary.json").write_text(json.dumps(summary, indent=2, allow_nan=False)+"\n", encoding="utf-8")
         output.mkdir()
@@ -149,11 +153,14 @@ def main():
     parser.add_argument("--coating", choices=(*WORK, *MATCHED), default="dry")
     parser.add_argument("--contact-integration", choices=("reference", "checked_gauss"), default="reference")
     parser.add_argument("--duration", type=float, choices=(.009, .018), default=DURATION_S)
+    parser.add_argument("--record-cohesive-force", action="store_true",
+                        help="save the signed force on the sphere due to adhesion")
     args = parser.parse_args()
     if args.duration == .018 and args.time_step == .75e-6:
         parser.error("--duration 0.018 requires --time-step 0.0000015")
     summary = run(args.output, time_step_s=args.time_step, coating=args.coating,
-                  contact_integration=args.contact_integration, duration_s=args.duration)
+                  contact_integration=args.contact_integration, duration_s=args.duration,
+                  record_cohesive_force=args.record_cohesive_force)
     print(json.dumps(summary, indent=2))
 
 

@@ -54,6 +54,7 @@ class FiberSphereAdhesionResult:
     body_seam_failure_steps: Optional[np.ndarray] = None
     body_seam_energy_J: Optional[np.ndarray] = None
     minimum_coated_surface_gap_m: Optional[np.ndarray] = None
+    sphere_cohesive_force_N: Optional[np.ndarray] = None
 
 
 def _keys(mapping, keys, name):
@@ -85,7 +86,7 @@ def simulate_fiber_sphere_adhesion(
     contact_integration="reference", edge_work_overrides_J_per_m=None,
     junction_pairs=None, junction_material=None,
     body_seam_stencils=None, body_seam_material=None, body_seam_shear_weight=.38,
-    body_seam_compression_ratio=1.,
+    body_seam_compression_ratio=1., record_cohesive_force=False,
 ):
     """Advance axial fibers and a free sphere under soft contact.
 
@@ -123,7 +124,12 @@ def simulate_fiber_sphere_adhesion(
     edge_work_overrides_J_per_m overrides attraction by stable edge ID.
     Missing edges use work_per_length_J_per_m; zero on an edge only
     disables attraction. The optional quadrature respects each edge coating.
+    Set record_cohesive_force=True for the signed force on the sphere due
+    to the cohesive potential alone. The combined force stays available
+    in sphere_contact_force_N. This is not a capture metric.
     """
+    if not isinstance(record_cohesive_force,bool):
+        raise TypeError("record_cohesive_force must be a boolean")
     if not isinstance(contact_integration,str) or contact_integration not in ("reference","checked_gauss"):
         raise ValueError("contact_integration must be 'reference' or 'checked_gauss'")
     if not isinstance(graph, StructureGraph) or graph.dimension != 3:
@@ -226,7 +232,8 @@ def simulate_fiber_sphere_adhesion(
         edge_work = None if material_work is None else np.array(
             [material_work[i] for i in edge_ids])
         guarded = GuardedContact(model, ids, a, b, radii, rest, radius,
-                                 model.reference.kappa, w, ell, edge_work=edge_work)
+                                 model.reference.kappa, w, ell, edge_work=edge_work,
+                                 record_cohesive_force=record_cohesive_force)
 
     contact_scale = radius + float(np.min(radii))
     if w or material_work is not None:
@@ -249,6 +256,7 @@ def simulate_fiber_sphere_adhesion(
     coated = None if material_work is None else np.array(
         [material_work[i] > 0. for i in edge_ids], dtype=bool)
     coated_gap = None if coated is None else np.empty(steps + 1)
+    cohesive_force = np.zeros((steps + 1,3)) if record_cohesive_force else None
 
     def evaluate(points, step):
         delta=points[b]-points[a]
@@ -263,8 +271,12 @@ def simulate_fiber_sphere_adhesion(
             contact=model.evaluate(dict(zip(ids,points[:-1])),points[-1])
             energy, sphere_force = contact.energy, contact.sphere_force
             nodal = np.asarray([contact.node_forces[i] for i in ids])
+            if cohesive_force is not None and (w > 0. or material_work is not None):
+                cohesive_force[step] = contact.cohesive_sphere_force
         else:
             energy, sphere_force, nodal = guarded.evaluate(points[:-1],points[-1])
+            if cohesive_force is not None:
+                cohesive_force[step] = guarded.last_cohesive_force
         f[-1]=sphere_force
         f[:-1]+=nodal
         joint_elastic = 0. if junctions is None else junctions.accept(points, f, step)
@@ -334,6 +346,10 @@ def simulate_fiber_sphere_adhesion(
     arrays = map(_sealed, (np.asarray(steps_saved), saved, centers, velocities, contact_force))
     counts = (("reference", steps + 1),) if guarded is None else tuple(sorted(guarded.routes.items()))
     extras = {}
+    if cohesive_force is not None:
+        if not np.isfinite(cohesive_force).all():
+            raise ValueError("contact dynamics returned a nonfinite cohesive force")
+        extras["sphere_cohesive_force_N"] = _sealed(cohesive_force)
     if coated_gap is not None:
         if not np.isfinite(coated_gap).all():
             raise ValueError("contact dynamics returned a nonfinite coated gap trace")
