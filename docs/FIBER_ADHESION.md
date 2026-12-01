@@ -102,7 +102,15 @@ python -m fibernet.examples.fiber_strand_web --output strand-coated --coating un
 The synthetic 1,090-node web has 48 declared strand seams and 97
 separable crossings. The two files record both rupture types and the
 retained pieces. Use `--time-step 0.00000075` to check the same 9 ms
-impact at finer resolution.
+impact at finer resolution. For an 18 ms comparison with guarded
+quadrature, run:
+
+```sh
+python -m fibernet.examples.fiber_strand_web --output strand-long --coating uniform-high --duration 0.018 --contact-integration checked_gauss
+```
+
+The reference remains the default. The summary records the evaluation routes.
+A sphere still in contact at the last frame is not necessarily captured.
 
 ## Generated benchmark
 

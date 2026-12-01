@@ -75,3 +75,31 @@ def test_refuses_inversion_hidden_between_valid_verlet_endpoints():
             nodal_velocities_m_per_s={l:(.004,0.,0.),r:(-.004,0.,0.),
                                     a:(0.,0.,0.),b:(0.,0.,0.)},
         )
+
+
+def test_strand_example_depth_and_method_are_explicit(monkeypatch, tmp_path):
+    import pytest
+    from fibernet.examples import fiber_strand_web as example
+
+    output = tmp_path / "trajectory"
+    with pytest.raises(ValueError, match="requires"):
+        example.run(output, duration_s=.018, time_step_s=.75e-6)
+    with pytest.raises(ValueError, match="checked_gauss"):
+        example.run(output, contact_integration="arbitrary")
+    assert not output.exists()
+    g, pins, mass, pairs, seams = example.build_strand_web()
+    assert g.num_nodes == 1090 and len(pairs) == 97 and len(seams) == 48
+
+    class StagedStop(Exception):
+        pass
+
+    def capture(*args, **kwargs):
+        assert kwargs["steps"] == 12000
+        assert kwargs["contact_integration"] == "checked_gauss"
+        assert kwargs["work_per_length_J_per_m"] == 1e-6
+        raise StagedStop
+
+    monkeypatch.setattr(example, "simulate_fiber_sphere_adhesion", capture)
+    with pytest.raises(StagedStop):
+        example.run(output, duration_s=.018, contact_integration="checked_gauss", coating="uniform-high")
+    assert not output.exists()

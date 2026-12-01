@@ -40,10 +40,17 @@ def build_strand_web():
     return graph, anchors, mass, pairs, seams
 
 
-def run(output, *, time_step_s=1.5e-6, coating="dry"):
+def run(output, *, time_step_s=1.5e-6, coating="dry",
+        contact_integration="reference", duration_s=DURATION_S):
     """Write per-step energies and break events plus sampled fiber frames."""
     if time_step_s not in (1.5e-6, .75e-6) or coating not in WORK:
         raise ValueError("use a supported benchmark time step and coating")
+    if duration_s not in (DURATION_S, .018):
+        raise ValueError("benchmark duration must be 0.009 or 0.018 s")
+    if duration_s == .018 and time_step_s == .75e-6:
+        raise ValueError("the 0.018 s benchmark requires a 1.5e-6 s step")
+    if contact_integration not in ("reference", "checked_gauss"):
+        raise ValueError("choose reference or checked_gauss contact integration")
     output = Path(output)
     if output.exists() or output.is_symlink():
         raise FileExistsError(output)
@@ -53,7 +60,8 @@ def run(output, *, time_step_s=1.5e-6, coating="dry"):
         sphere_center_m=(*IMPACT_XY, .0016), sphere_velocity_m_per_s=(0., 0., -.22),
         sphere_mass_kg=1e-6, sphere_radius_m=.001, contact_kappa_N_per_m2=137.,
         work_per_length_J_per_m=WORK[coating], interaction_range_m=.0004,
-        time_step_s=time_step_s, steps=round(DURATION_S/time_step_s), save_every=80,
+        time_step_s=time_step_s, steps=round(duration_s/time_step_s), save_every=80,
+        contact_integration=contact_integration,
         junction_pairs=pairs, junction_material=BilinearPointJunction(.5, 1e-6, 5e-12),
         body_seam_stencils=tuple(site.stencil for site in seams),
         body_seam_material=BilinearPointJunction(1.5, 3e-6, 2e-11),
@@ -62,7 +70,9 @@ def run(output, *, time_step_s=1.5e-6, coating="dry"):
     ledger = (result.energy_J[:, -1] + result.junction_energy_J.sum(axis=1)
               + result.body_seam_energy_J.sum(axis=1))
     summary = dict(
-        coating=coating, work_per_length_J_per_m=WORK[coating], duration_s=DURATION_S,
+        coating=coating, work_per_length_J_per_m=WORK[coating], duration_s=duration_s,
+        contact_integration=contact_integration,
+        contact_evaluation_counts=dict(result.contact_evaluation_counts),
         time_step_s=time_step_s, nodes=graph.num_nodes, edges=graph.num_edges,
         junctions=len(pairs), failed_junctions=int(np.count_nonzero(result.junction_failure_steps >= 0)),
         strand_seams=len(seams), failed_strand_seams=int(np.count_nonzero(result.body_seam_failure_steps >= 0)),
@@ -99,8 +109,14 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--time-step", type=float, choices=(1.5e-6, .75e-6), default=1.5e-6)
     parser.add_argument("--coating", choices=tuple(WORK), default="dry")
+    parser.add_argument("--contact-integration", choices=("reference", "checked_gauss"), default="reference")
+    parser.add_argument("--duration", type=float, choices=(.009, .018), default=DURATION_S)
     args = parser.parse_args()
-    print(json.dumps(run(args.output, time_step_s=args.time_step, coating=args.coating), indent=2))
+    if args.duration == .018 and args.time_step == .75e-6:
+        parser.error("--duration 0.018 requires --time-step 0.0000015")
+    summary = run(args.output, time_step_s=args.time_step, coating=args.coating,
+                  contact_integration=args.contact_integration, duration_s=args.duration)
+    print(json.dumps(summary, indent=2))
 
 
 if __name__ == "__main__":

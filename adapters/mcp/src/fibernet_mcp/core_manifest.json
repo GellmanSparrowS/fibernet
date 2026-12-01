@@ -49,7 +49,7 @@
   "examples/basic_usage.py": "92c33e7dc8c1a13f6594437c78f100cd9f5c4edab5cebe265b5d867e6db81fdb",
   "examples/fiber_adhesion_web.py": "69a2445f6e2864f5cbd4813f01e29678fa67f232adc1e67ebe44064f7b151ea4",
   "examples/fiber_junction_web.py": "3166fa921181ef22ea3097fbeba272f8376e635f3808080e0ee4844b5df2e0e6",
-  "examples/fiber_strand_web.py": "f4cb215a78e6cc282e2adc46fdaf2296b98aa266b7906d01e40dab9e62faa4a9",
+  "examples/fiber_strand_web.py": "73d6e635b6cefa8735bac58875574d25a9392d48ffea667176c28b71b505d77c",
   "examples/interlayer_fiber_adhesion_demo.py": "2b05f9327e948c327ad716a54e0bf74032de8145653de33eb970e62e13a3ec2b",
   "examples/linear_static_network.py": "fa7d5758e95b106f0e057507ef32c22151173420ae7b08b87080fceeedefba1d",
   "examples/tet4_iterative_mechanoelectric_sweep.py": "8cc47d2259a4f530f0aa92bc0e2afca64f4e785aee1dc6fbd0f3fdb6492cca04",
