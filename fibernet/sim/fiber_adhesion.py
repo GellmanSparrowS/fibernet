@@ -122,7 +122,7 @@ def simulate_fiber_sphere_adhesion(
     diagnostic, not a rigorous error bound. An optional mapping
     edge_work_overrides_J_per_m overrides attraction by stable edge ID.
     Missing edges use work_per_length_J_per_m; zero on an edge only
-    disables attraction. Mixed material uses the reference for every frame.
+    disables attraction. The optional quadrature respects each edge coating.
     """
     if not isinstance(contact_integration,str) or contact_integration not in ("reference","checked_gauss"):
         raise ValueError("contact_integration must be 'reference' or 'checked_gauss'")
@@ -220,11 +220,13 @@ def simulate_fiber_sphere_adhesion(
         model = NumpyAffineSphereContact(graph,**common)
     radii = np.asarray([float(e.radius) for e in edges])
     guarded = None
-    if contact_integration == "checked_gauss" and material_work is None and w > 0.:
+    if contact_integration == "checked_gauss" and (w > 0. or material_work is not None):
         from ._guarded_sphere_contact import GuardedContact
 
+        edge_work = None if material_work is None else np.array(
+            [material_work[i] for i in edge_ids])
         guarded = GuardedContact(model, ids, a, b, radii, rest, radius,
-                                 model.reference.kappa, w, ell)
+                                 model.reference.kappa, w, ell, edge_work=edge_work)
 
     contact_scale = radius + float(np.min(radii))
     if w or material_work is not None:
@@ -330,10 +332,7 @@ def simulate_fiber_sphere_adhesion(
         raise ValueError("contact dynamics returned nonfinite results")
     sealed_gap = _sealed(gap)
     arrays = map(_sealed, (np.asarray(steps_saved), saved, centers, velocities, contact_force))
-    if material_work is not None and contact_integration == "checked_gauss":
-        counts = (("native:edge-material", steps + 1),)
-    else:
-        counts = (("reference", steps + 1),) if guarded is None else tuple(sorted(guarded.routes.items()))
+    counts = (("reference", steps + 1),) if guarded is None else tuple(sorted(guarded.routes.items()))
     extras = {}
     if coated_gap is not None:
         if not np.isfinite(coated_gap).all():

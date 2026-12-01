@@ -15,9 +15,10 @@ MAX_ACTIVE_EDGES = 256
 
 
 class _BatchContact:
-    def __init__(self,a,b,radii,length,sphere_radius,kappa,work,reach,n,order=16):
+    def __init__(self,a,b,radii,length,sphere_radius,kappa,work,reach,n,order=16,*,edge_work=None):
         self.a,self.b,self.r,self.length,self.k,self.w,self.reach,self.n=(
             a,b,radii+sphere_radius,length,kappa,work,reach,n)
+        self.edge_work=edge_work
         x,w=leggauss(order)
         self.xi=(1+x)/2
         self.wi=w/2
@@ -33,6 +34,8 @@ class _BatchContact:
         near=c-np.clip(where,0.,1.)[:,None]*v
         q2=np.einsum('ij,ij->i',near,near)
         reach=self.reach if self.w else 0.
+        if self.edge_work is not None:
+            reach=np.where(self.edge_work>0.,self.reach,0.)
         mask=np.flatnonzero(intact & (q2<(self.r+reach)**2))
         if not np.array_equal(mask, np.flatnonzero(intact)):
             raise FloatingPointError("active set changed inside quadrature")
@@ -40,6 +43,8 @@ class _BatchContact:
         if np.any(q2[mask]<(r/2)**2):
             raise FloatingPointError("unresolved deep overlap")
         d0=np.sqrt(np.maximum(0.,(r*r-h2)/den))
+        if self.edge_work is not None:
+            reach=reach[mask]
         d1=np.sqrt(np.maximum(0.,((r+reach)**2-h2)/den))
         roots=np.sort(np.clip(np.c_[h*0,h-d1,h-d0,h,h+d0,h+d1,h*0+1],0.,1.),axis=1)
         lo=roots[:,:-1]; step=np.diff(roots,axis=1)
@@ -53,10 +58,11 @@ class _BatchContact:
         pen=np.maximum(0.,-gap)
         energy=.5*self.k*pen**2
         pull=self.k*pen
-        if self.w:
+        edge_work = self.w if self.edge_work is None else self.edge_work[mask,None,None]
+        if (self.w if self.edge_work is None else np.any(edge_work)):
             u=np.clip(gap/self.reach,0.,1.)
-            energy-=self.w*(1-u)**3*(1+3*u+6*u*u)
-            pull-=30*self.w/self.reach*u*u*(1-u)**2
+            energy-=edge_work*(1-u)**3*(1+3*u+6*u*u)
+            pull-=30*edge_work/self.reach*u*u*(1-u)**2
         force=(pull*weight/dist)[:,:,:,None]*dx
         ai,bi=self.a[mask],self.b[mask]
         f0=-np.sum(force*(1-s)[:,:,:,None],axis=(1,2))
@@ -68,13 +74,17 @@ class _BatchContact:
 
 
 class GuardedContact:
-    def __init__(self,native,ids,a,b,r,L,sphere,k,w,ell):
+    def __init__(self,native,ids,a,b,r,L,sphere,k,w,ell,*,edge_work=None):
         self.native=native;self.ids=ids
         self.a,self.b,self.r,self.L=a,b,r,L
         self.sphere,self.ell,self.w=sphere,ell,w
-        self.fast=_BatchContact(a,b,r,L,sphere,k,w,ell,len(ids),12)
-        self.estimate=_BatchContact(a,b,r,L,sphere,k,w,ell,len(ids),20)
-        self.static=bool(1e-12<=w<=1e-2 and 1e-8<=k<=1e5 and .0002<=sphere<=.003 and
+        self.coated=None if edge_work is None else edge_work>0.
+        self.fast=_BatchContact(a,b,r,L,sphere,k,w,ell,len(ids),12,edge_work=edge_work)
+        self.estimate=_BatchContact(a,b,r,L,sphere,k,w,ell,len(ids),20,edge_work=edge_work)
+        work_domain=(1e-12<=w<=1e-2 if edge_work is None else
+                     self.coated.any() and (edge_work[self.coated]>=1e-12).all() and
+                     (edge_work[self.coated]<=1e-2).all())
+        self.static=bool(work_domain and 1e-8<=k<=1e5 and .0002<=sphere<=.003 and
             (r>=.000018).all() and (r<=.00018).all() and
             (L>=.0001).all() and (L<=.02).all() and
             (ell/(sphere+r)>=.03).all() and (ell/(sphere+r)<=.5).all())
@@ -96,7 +106,17 @@ class GuardedContact:
         A,B=xyz[self.a],xyz[self.b]
         try:
             with np.errstate(over="ignore", under="ignore", divide="ignore", invalid="ignore"):
-                proven,_=_zero_candidates(np_,interval,A,B,c,self.sphere,self.r,self.ell)
+                if self.coated is None:
+                    proven,_=_zero_candidates(np_,interval,A,B,c,self.sphere,self.r,self.ell)
+                else:
+                    # Dry fibers have no attractive tail; use the affine
+                    # provider's outward-rounded repulsive support proof.
+                    coated=self.coated
+                    proven=np.zeros(len(A),dtype=bool)
+                    proven[coated],_=_zero_candidates(
+                        np_,interval,A[coated],B[coated],c,self.sphere,self.r[coated],self.ell)
+                    proven[~coated]=interval._geometry(
+                        A[~coated],B[~coated],c,self.sphere,self.r[~coated])[0]
         except (ArithmeticError, ContactRefusal):
             return self.fallback(xyz,c,'arithmetic')
         active=~proven
@@ -123,7 +143,8 @@ class GuardedContact:
         if (dist<.55*rho).any() or (abs(t)>32.).any():
             return self.fallback(xyz,c,'geometry')
         # A zero not proven by the existing provider never enters a zero path.
-        if (dist>=rho+self.ell-numerical_margin).any() or (abs(dist-rho)<=numerical_margin).any():
+        reach=self.ell if self.coated is None else np.where(self.coated[active],self.ell,0.)
+        if (dist>=rho+reach-numerical_margin).any() or (abs(dist-rho)<=numerical_margin).any():
             return self.fallback(xyz,c,'boundary')
         indices=np.flatnonzero(active)
         low=[]; high=[]
