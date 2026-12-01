@@ -65,6 +65,12 @@ Two fibers share each grid edge. Five interior control points shape each fiber, 
 
 In this fixed-geometry example, Joule heating concentrates near the narrowed section, and the network keeps cooling after the current stops.
 
+## A spiderweb catches a sphere
+
+![A sphere hits a dense spiderweb, which sags and rebounds while the sphere stays in contact](media/homepage/spiderweb-adhesion.gif)
+
+A simulated 0.93 m/s impact shows the web deflecting and rebounding. The sphere remains in contact through the displayed interval. [Fiber adhesion model](FIBER_ADHESION.md).
+
 ## Geometry and response hero
 
 ![A fixed 3D network camera orbit beside recorded kagome deformation](media/network_workflow_hero.gif)

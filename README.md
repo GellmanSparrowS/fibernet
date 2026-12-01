@@ -46,6 +46,10 @@ Generate, simulate, and design fiber networks in Python.
 
 <img src="docs/media/homepage/electrothermal-switch.webp" alt="A switch cuts the blue current while the warm center of a fiber network cools" width="960">
 
+### [A spiderweb catches a sphere](docs/MEDIA_GALLERY.md#a-spiderweb-catches-a-sphere)
+
+<img src="docs/media/homepage/spiderweb-adhesion.gif" alt="A sphere hits a dense spiderweb, which sags and rebounds while the sphere stays in contact" width="960">
+
 <a name="fibernet-zh"></a>
 
 <details>
