@@ -7359,7 +7359,7 @@
    "compare_round_pore",
    "main"
   ],
-  "sha256": "83bc58e3e41abbb4ab0417bbe3e735a88d0e1f052cc6f3a82ec824d153bf4e61"
+  "sha256": "38544dca22155fe5d64f0cb2e1e0b6694f34f994bc2a1156a55f1a4c1464524e"
  },
  "tests/test_tet4_round_pore_example.py": {
   "purpose": "Test native conforming round pore flow and optional DC on the same loaded solid.",
@@ -7384,9 +7384,11 @@
    "test_conductivity_response_matches_small_dc_perturbation_without_extra_solves",
    "test_round_pore_fluid_conditions_before_meshing",
    "test_flow_attribution_type_checked_before_meshing",
-   "test_mismatched_flow_ids_fail_before_archive_write"
+   "test_mismatched_flow_ids_fail_before_archive_write",
+   "test_signed_grip_calibration_and_force_balance",
+   "test_signed_grip_round_network_native"
   ],
-  "sha256": "c4c87ca42c23523e5d2a8e6783245142cd6d3cf90663e19377addb8428fb961d"
+  "sha256": "0dc61b12856a4531e52891659fe8590107e4cdd8f58775fa5cf68a611d46b104"
  },
  "tests/test_open_stokes_matched.py": {
   "purpose": "Verify warm Stokes initialization and bounded cold fallback against real providers.",

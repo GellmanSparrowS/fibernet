@@ -101,8 +101,10 @@ Without `--materials` the example uses its original one-region mesh.
 For an equal-force comparison, pass `--grip-force-n 0.06`. This sets
 the total axial reaction on a grip that translates as one piece. The example
 calibrates its movement with linear elasticity, then checks the reaction
-before solving flow and DC. Admitted movement is 0.02 to 5 µm; without this
-flag the movement stays fixed at 2 µm.
+before solving flow and DC. Use `--grip-force-n -0.06` for matched compression
+on the same scaffold. The movement magnitude must be 0.02 to 5 µm. Without
+this flag the extension stays fixed at 2 µm. This small-strain comparison
+does not model compressive buckling or newly formed contacts.
 
 Set the shared pore conditions with `--pressure-drop-pa 0.0035 --viscosity-pa-s 0.001`
 (the defaults). Use a nonzero difference p(x-min) minus p(x-max). A negative
