@@ -119,6 +119,17 @@ class InlineGifParserTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'Expected all previews in order'):
                     CHECK.check_locale_structure(reverse, chinese)
 
+    def test_spiderweb_gif_immediately_follows_electrothermal(self):
+        readme = (ROOT / 'README.md').read_text(encoding='utf-8')
+        chinese = (ROOT / 'README_CN.md').read_text(encoding='utf-8')
+        prelude = readme.split('<details', 1)[0]
+        self.assertEqual(CHECK.inline_images(prelude, ('.webp', '.gif'))[-2:],
+                         ['docs/media/homepage/electrothermal-switch.webp', CHECK.SPIDERWEB_GIF])
+        first, last = CHECK.inline_images(prelude, ('.webp', '.gif'))[-2:]
+        reordered = readme.replace(first, '__swap__').replace(last, first).replace('__swap__', last)
+        with self.assertRaisesRegex(ValueError, 'Expected all previews in order'):
+            CHECK.check_locale_structure(reordered, chinese)
+
     def test_no_preview_is_hidden_inside_language_disclosure(self):
         readme = (ROOT / 'README.md').read_text(encoding='utf-8')
         chinese = (ROOT / 'README_CN.md').read_text(encoding='utf-8')
@@ -203,7 +214,7 @@ class PublicHomepageTests(unittest.TestCase):
         self.assertEqual(len(originals), 19)
         self.assertTrue(all((ROOT / path).is_file() for path in originals))
         homepage = (ROOT / 'README.md').read_text(encoding='utf-8')
-        self.assertEqual(CHECK.inline_images(homepage.split('<details', 1)[0], '.webp'),
+        self.assertEqual(CHECK.inline_images(homepage.split('<details', 1)[0], ('.webp', '.gif')),
                          [CHECK.HOMEPAGE_HERO, *CHECK.VISIBLE_MOTION])
         for language in ('en', 'zh'):
             body = CHECK.locale_block(homepage, language)

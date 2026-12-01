@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MEDIA = ROOT / "docs" / "media"
 HISTORICAL_HOMEPAGE_GIFS = ("docs/media/three_dimensional_topologies.gif",)
 HOMEPAGE_HERO = "docs/media/homepage/network-morph.webp"
+SPIDERWEB_GIF = "docs/media/homepage/spiderweb-adhesion.gif"
 VISIBLE_MOTION = ("docs/media/homepage/woven-fracture.webp",
                  "docs/media/homepage/orientation-to-bundle.webp",
                  "docs/media/homepage/leaf-venation-gnn.webp",
@@ -28,7 +29,8 @@ VISIBLE_MOTION = ("docs/media/homepage/woven-fracture.webp",
                   "docs/media/homepage/woven-contact-current.webp",
                   "docs/media/homepage/reinforcement-bridge.webp",
                   "docs/media/homepage/helical-recruitment.webp",
-                  "docs/media/homepage/electrothermal-switch.webp")
+                  "docs/media/homepage/electrothermal-switch.webp",
+                  SPIDERWEB_GIF)
 
 
 def digest(path: Path) -> str:
@@ -131,28 +133,27 @@ class _InlineImageParser(HTMLParser):
 
     def __init__(self, extension: str) -> None:
         super().__init__(convert_charrefs=False)
-        self.extension = extension
-        self.html_images: list[str] = []
-        self.markdown_parts: list[str] = []
+        self.extensions = (extension,) if isinstance(extension, str) else extension
+        self.images: list[str] = []
+        suffixes = "|".join(map(re.escape, self.extensions))
+        self.markdown = re.compile(r"!\[[^\]]*\]\(([^)]+(?:" + suffixes + r"))\)", re.I)
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag == "img":
             src = next((value for name, value in attrs if name == "src"), None)
-            if src and urlsplit(src).path.lower().endswith(self.extension):
-                self.html_images.append(src)
+            if src and urlsplit(src).path.lower().endswith(self.extensions):
+                self.images.append(src)
 
     def handle_data(self, data: str) -> None:
-        self.markdown_parts.append(data)
+        self.images.extend(self.markdown.findall(data))
 
 
-def inline_images(text: str, extension: str) -> list[str]:
+def inline_images(text: str, extension: str | tuple[str, ...]) -> list[str]:
     """Count inline image references, excluding links, code and comments."""
     parser = _InlineImageParser(extension)
     parser.feed(_without_markdown_code(text))
     parser.close()
-    markdown = re.findall(r"!\[[^\]]*\]\(([^)]+" + re.escape(extension) + r")\)",
-                          "\n".join(parser.markdown_parts), re.I)
-    return markdown + parser.html_images
+    return parser.images
 
 
 def inline_gifs(text: str) -> list[str]:
@@ -322,8 +323,7 @@ def check_locale_structure(homepage: str, standalone: str) -> tuple[str, str]:
     english, chinese = locale_block(en_section, "en"), locale_block(zh_section, "zh")
     require(chinese == locale_block(standalone, "zh"), "Standalone Chinese differs from inline source")
     prelude = homepage.split("<details", 1)[0]
-    require(inline_images(prelude, ".webp") == [HOMEPAGE_HERO, *VISIBLE_MOTION] and
-            not inline_gifs(prelude),
+    require(inline_images(prelude, (".webp", ".gif")) == [HOMEPAGE_HERO, *VISIBLE_MOTION],
             "Expected all previews in order before the language sections")
     for section in (zh_section, en_section, homepage.rsplit("</details>", 1)[1]):
         require(not inline_images(section, ".webp") and not inline_gifs(section),
@@ -433,7 +433,8 @@ def main() -> None:
             "Hero decoded shape differs from manifest")
     require(hero_gif["duration_ms"] == hero["canvas"]["duration_ms"],
             "Hero decoded timing differs from manifest")
-    current_motion = [decode_gif(ROOT / path, "WEBP") for path in (HOMEPAGE_HERO, *VISIBLE_MOTION)]
+    current_motion = [decode_gif(ROOT / path, "GIF" if path.endswith(".gif") else "WEBP")
+                      for path in (HOMEPAGE_HERO, *VISIBLE_MOTION)]
     for media in current_motion:
         # Dense real venation and the zoom need a separate bound. More lossy
         # versions left trails around the graph-to-matrix transition.
@@ -443,7 +444,8 @@ def main() -> None:
                       "woven-contact-current.webp": 7_000_000,
                       "reinforcement-bridge.webp": 7_800_000,
                       "helical-recruitment.webp": 12_000_000,
-                      "electrothermal-switch.webp": 11_000_000}.get(media["asset"], 4_000_000)
+                      "electrothermal-switch.webp": 11_000_000,
+                      "spiderweb-adhesion.gif": 12_600_000}.get(media["asset"], 4_000_000)
         require(media["size"] == [1280, 720] and media["bytes"] < byte_limit,
                 f"Invalid homepage motion dimensions or size: {media['asset']}")
     report = {"status": "PASS", "documents": document_checks,
