@@ -16,6 +16,9 @@ def test_adhesion_contract_in_fresh_process(tmp_path):
         test_dir / "_fiber_adhesion_edge_work_cases.py",
         test_dir / "_fiber_adhesion_broadphase_cases.py",
         test_dir / "_fiber_adhesion_junction_cases.py",
+        test_dir / "_strand_law_cases.py",
+        test_dir / "_strand_graph_cases.py",
+        test_dir / "_strand_integrator_cases.py",
     ]
     env = os.environ.copy()
     env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"

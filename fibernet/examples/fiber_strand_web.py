@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: MIT
+"""Simulate sphere impact with separable crossings and declared strand seams."""
+
+import argparse
+import json
+import math
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import numpy as np
+
+from fibernet.examples.fiber_junction_web import build_separable_web
+from fibernet.sim.fiber_adhesion import BilinearPointJunction, simulate_fiber_sphere_adhesion
+from fibernet.sim.fiber_strand import split_straight_spans
+
+DURATION_S = .009
+WORK = {"dry": 0., "uniform-low": 2e-7, "uniform-high": 1e-6}
+IMPACT_XY = (.0002, .0007)
+
+
+def build_strand_web():
+    """Split the 48 straight spans nearest the declared impact point."""
+    base, anchors, _, pairs, _ = build_separable_web()
+    target = np.array([*IMPACT_XY, 0.])
+
+    def distance(item):
+        edge_id, edge = item
+        a, b = (base.nodes[i].position for i in (edge.node_i, edge.node_j))
+        return float(np.linalg.norm((a + b)*.5 - target)), edge_id
+
+    ids = sorted(base.edges.items(), key=distance)[:48]
+    graph, seams = split_straight_spans(base, {i: .5 for i, _ in ids})
+    mass = dict.fromkeys(graph.nodes, 0.)
+    for edge in graph.edges.values():
+        a, b = edge.node_i, edge.node_j
+        length = float(np.linalg.norm(graph.nodes[b].position - graph.nodes[a].position))
+        half = .5*1200*math.pi*edge.radius**2*length
+        mass[a] += half
+        mass[b] += half
+    return graph, anchors, mass, pairs, seams
+
+
+def run(output, *, time_step_s=1.5e-6, coating="dry"):
+    """Write per-step energies and break events plus sampled fiber frames."""
+    if time_step_s not in (1.5e-6, .75e-6) or coating not in WORK:
+        raise ValueError("use a supported benchmark time step and coating")
+    output = Path(output)
+    if output.exists() or output.is_symlink():
+        raise FileExistsError(output)
+    graph, anchors, mass, pairs, seams = build_strand_web()
+    result = simulate_fiber_sphere_adhesion(
+        graph, nodal_masses_kg=mass, fixed_node_ids=anchors, axial_EA_N=.001,
+        sphere_center_m=(*IMPACT_XY, .0016), sphere_velocity_m_per_s=(0., 0., -.22),
+        sphere_mass_kg=1e-6, sphere_radius_m=.001, contact_kappa_N_per_m2=137.,
+        work_per_length_J_per_m=WORK[coating], interaction_range_m=.0004,
+        time_step_s=time_step_s, steps=round(DURATION_S/time_step_s), save_every=80,
+        junction_pairs=pairs, junction_material=BilinearPointJunction(.5, 1e-6, 5e-12),
+        body_seam_stencils=tuple(site.stencil for site in seams),
+        body_seam_material=BilinearPointJunction(1.5, 3e-6, 2e-11),
+        body_seam_compression_ratio=0.,
+    )
+    ledger = (result.energy_J[:, -1] + result.junction_energy_J.sum(axis=1)
+              + result.body_seam_energy_J.sum(axis=1))
+    summary = dict(
+        coating=coating, work_per_length_J_per_m=WORK[coating], duration_s=DURATION_S,
+        time_step_s=time_step_s, nodes=graph.num_nodes, edges=graph.num_edges,
+        junctions=len(pairs), failed_junctions=int(np.count_nonzero(result.junction_failure_steps >= 0)),
+        strand_seams=len(seams), failed_strand_seams=int(np.count_nonzero(result.body_seam_failure_steps >= 0)),
+        final_gap_m=float(result.minimum_surface_gap_m[-1]),
+        peak_absolute_energy_residual_J=float(np.max(np.abs(ledger - ledger[0]))),
+    )
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".fiber-strand-", dir=output.parent) as temporary:
+        stage = Path(temporary)
+        np.savez_compressed(
+            stage/"trajectory.npz", node_ids=result.node_ids, edge_ids=result.edge_ids,
+            edges=np.array([(graph.edges[i].node_i, graph.edges[i].node_j) for i in result.edge_ids]),
+            saved_steps=result.saved_steps, fiber_positions_m=result.fiber_positions_m,
+            sphere_centers_m=result.sphere_centers_m,
+            sphere_velocities_m_per_s=result.sphere_velocities_m_per_s,
+            minimum_surface_gap_m=result.minimum_surface_gap_m, energy_J=result.energy_J,
+            junction_pairs=result.junction_pairs, junction_energy_J=result.junction_energy_J,
+            junction_failure_steps=result.junction_failure_steps,
+            body_seam_stencils=result.body_seam_stencils,
+            body_seam_parent_edge_ids=[site.parent_edge_id for site in seams],
+            body_seam_half_edge_ids=[site.physical_edges for site in seams],
+            body_seam_energy_J=result.body_seam_energy_J,
+            body_seam_failure_steps=result.body_seam_failure_steps,
+        )
+        (stage/"summary.json").write_text(json.dumps(summary, indent=2, allow_nan=False)+"\n", encoding="utf-8")
+        output.mkdir()
+        for name in ("trajectory.npz", "summary.json"):
+            (stage/name).replace(output/name)
+    return summary
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--time-step", type=float, choices=(1.5e-6, .75e-6), default=1.5e-6)
+    parser.add_argument("--coating", choices=tuple(WORK), default="dry")
+    args = parser.parse_args()
+    print(json.dumps(run(args.output, time_step_s=args.time_step, coating=args.coating), indent=2))
+
+
+if __name__ == "__main__":
+    main()

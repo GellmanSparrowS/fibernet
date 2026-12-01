@@ -79,6 +79,31 @@ The synthetic example separates 97 crossings in the generated orb web.
 Choose a new output directory. Add `--coating spiral` to turn on sphere
 attraction to spiral strands.
 
+## Breakable strands
+
+`fibernet.sim.fiber_strand.split_straight_spans(graph, {edge_id: fraction})`
+copies straight spans into two physical halves. Pass each returned
+`stencil` as a four-node entry in `body_seam_stencils`, and set
+`body_seam_material` with a separate bilinear stiffness, peak force, and
+fracture work. Transfer edge fields and recompute nodal masses on the new
+graph. Both halves stay in sphere contact after the seam fails.
+
+The seam opens in tension and weighted shear. Optional compression is
+elastic; the example disables it. This is a model for declared rupture
+sites, not automatic crack nucleation or fiber–fiber self-contact.
+`body_seam_energy_J` stores reversible energy and cumulative fracture
+work; add both columns to the existing energy ledger.
+
+```sh
+python -m fibernet.examples.fiber_strand_web --output strand-dry
+python -m fibernet.examples.fiber_strand_web --output strand-coated --coating uniform-high
+```
+
+The synthetic 1,090-node web has 48 declared strand seams and 97
+separable crossings. The two files record both rupture types and the
+retained pieces. Use `--time-step 0.00000075` to check the same 9 ms
+impact at finer resolution.
+
 ## Generated benchmark
 
 ```sh
