@@ -103,3 +103,27 @@ def test_strand_example_depth_and_method_are_explicit(monkeypatch, tmp_path):
     with pytest.raises(StagedStop):
         example.run(output, duration_s=.018, contact_integration="checked_gauss", coating="uniform-high")
     assert not output.exists()
+
+
+def test_matched_coating_partitions_lengths_and_inherits_both_seam_halves():
+    import math
+    from fibernet.examples import fiber_strand_web as example
+    from fibernet.examples.fiber_junction_web import build_separable_web
+
+    g, _, _, _, seams, spiral = example._build_strand_web()
+    i = example._matched_coating(g, spiral, "spiral-matched")
+    j = example._matched_coating(g, spiral, "radial-matched")
+    assert set(i[0]).isdisjoint(j[0])
+    assert set(i[0]).union(j[0]) == set(g.edges)
+    def length(e):
+        edge=g.edges[e]
+        return float(np.linalg.norm(g.nodes[edge.node_i].position - g.nodes[edge.node_j].position))
+    uniform=math.fsum(length(e) for e in g.edges)*example.WORK["uniform-low"]
+    for field,budget,work in (i,j):
+        assert budget == uniform
+        assert set(field.values()) == {work}
+        assert math.isclose(math.fsum(length(e)*w for e,w in field.items()), uniform, rel_tol=3e-16)
+    original_spiral=set(build_separable_web()[4])
+    for s in seams:
+        expected=i[0] if s.parent_edge_id in original_spiral else j[0]
+        assert all(e in expected for e in s.physical_edges)

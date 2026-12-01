@@ -7712,10 +7712,12 @@
   "status": "active",
   "symbols": [
    "build_strand_web",
+   "_build_strand_web",
+   "_matched_coating",
    "run",
    "main"
   ],
-  "sha256": "73d6e635b6cefa8735bac58875574d25a9392d48ffea667176c28b71b505d77c"
+  "sha256": "c9d097e8366d5b291490e9e23c425557c81a09ad434fb6ba8a78e0391a37d42b"
  },
  "fibernet/sim/_cohesive_strand.py": {
   "purpose": "Candidate axial-fiber seam for distinct coincident tips with retained halves.",
@@ -7753,9 +7755,10 @@
    "test_body_seam_rupture_retains_both_physical_segments",
    "test_topology_guard_rejects_bypass_and_overlapping_interface",
    "test_refuses_inversion_hidden_between_valid_verlet_endpoints",
-   "test_strand_example_depth_and_method_are_explicit"
+   "test_strand_example_depth_and_method_are_explicit",
+   "test_matched_coating_partitions_lengths_and_inherits_both_seam_halves"
   ],
-  "sha256": "d918a2b1a0082574a61201390666299c3bc4629bd415b6bcf5848957dcfb94de"
+  "sha256": "e902819e5d5f74ce92bd1f8bce590f505c5d7e67b664fc76045f86c0ed821829"
  },
  "tests/_strand_law_cases.py": {
   "purpose": "Test the objective cohesive force and energy law.",
