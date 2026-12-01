@@ -24,6 +24,25 @@ size; the direct option admits at most 8,000 cells. These caps do not
 guarantee a peak-memory limit. This does not change
 existing periodic-flow or core dependency behavior.
 
+## Sweep pressure and viscosity on a fixed pore
+
+```python
+from fibernet.examples.tet4_solid_to_pore_flow import bundle
+from fibernet.sim.tet4_open_stokes import sweep_open_pressure_stokes
+
+pore_bundle = bundle()
+# Each pair is (pressure drop in Pa, dynamic viscosity in Pa·s).
+for case in sweep_open_pressure_stokes(pore_bundle, [(0.0035, 0.001), (-0.007, 0.002)]):
+    print(case.pressure_drop_Pa, case.axial_flow_m3_s, case.dissipated_power_W)
+```
+
+One native solve supplies the integral flow rates and dissipated power for
+up to 32 cases. Cap flow is outward-positive, in `(x_min, x_max)` order.
+On an unchanged Stokes domain, flow scales as Δp/μ and
+power as Δp²/μ; reversing Δp reverses flow, not dissipation. Use a separate
+solve for each new geometry or wall condition and use the single-case API
+if you need the velocity field.
+
 ## Recompute flow after solid loading
 
 For a conforming solid and pore mesh, transfer the solid displacement to a

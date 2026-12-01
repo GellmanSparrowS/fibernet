@@ -7072,18 +7072,20 @@
    "_quadratic_velocity_field",
    "write_open_stokes_velocity_vtu",
    "solve_open_pressure_stokes",
+   "OpenStokesDriveSummary",
+   "sweep_open_pressure_stokes",
    "solve_matched_open_pressure_stokes",
    "_compatible_seed",
    "_flow_conditions",
    "_solve_open_pressure_stokes"
   ],
-  "sha256": "01ab94920eb68c8c1a1cfd6e4b8ec73da1502a161b2710ccb97fe2544a081329"
+  "sha256": "f1c6894eb794c49a257c1138aef762a6a4cf10220dd48336deaec0be6e2f4969"
  },
  "scripts/smoke_tet4_open_stokes.py": {
   "purpose": "Reproduce a square duct and a generated three-path pore, using the load API.",
   "status": "active",
   "symbols": [],
-  "sha256": "7dbf6473da7d3ad1c962eebcd1842cdb6c02bf5deb8c733de1890b91e35567fb"
+  "sha256": "8106890784e8e89ee24a4bf15f230e3c2473dafb6f385ecd7de16a995cdc2e58"
  },
  "scripts/smoke_tet4_open_stokes_quadratic.py": {
   "purpose": "Validate the opt-in complete P2 field through native solve and VTU readers.",
@@ -7389,6 +7391,16 @@
    "test_signed_grip_round_network_native"
   ],
   "sha256": "0dc61b12856a4531e52891659fe8590107e4cdd8f58775fa5cf68a611d46b104"
+ },
+ "tests/test_open_stokes_drive.py": {
+  "purpose": "Verify fixed-pore signed Stokes drive sweeps against native solutions.",
+  "status": "active",
+  "symbols": [
+   "test_pressure_viscosity_sweep_keeps_case_order_and_solves_once",
+   "test_pressure_viscosity_sweep_checks_all_drives_before_solving",
+   "test_pressure_viscosity_sweep_native_signed_reference"
+  ],
+  "sha256": "40daeffa419608e5a1d69755dcffd24672e391fcb9ddd8370e0e6872ff1eae23"
  },
  "tests/test_open_stokes_matched.py": {
   "purpose": "Verify warm Stokes initialization and bounded cold fallback against real providers.",
