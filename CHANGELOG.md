@@ -1,3 +1,9 @@
+## [4.63.0]
+
+- Model rupture at declared fiber strand sites and retain both halves in sphere contact.
+- Run the orb-web benchmark with a guarded contact option and an 18 ms window.
+- See the [4.63.0 release notes](docs/RELEASE_4_63_0.md).
+
 ## [4.62.0]
 
 - Add optional breakable web crossings and a selective-coating comparison.
