@@ -51,6 +51,18 @@ interaction range means a coated edge is inside the cohesive potential's
 geometric support, not that the sphere is captured. The trace is `None`
 when no edge is coated.
 
+To separate attraction from the combined sphere contact force, set
+`record_cohesive_force=True`. The read-only `sphere_cohesive_force_N`
+array holds the signed cohesive force vector for every state. Subtract it
+from `sphere_contact_force_N` for the repulsive part. A dry network
+reports a zero vector; the optional field is otherwise `None` when
+recording is off. Checked quadrature can fall back when the component
+itself fails the numerical agreement check. A force trace does not
+classify permanent capture. Opposing cohesive forces can also cancel
+without removing the underlying interaction.
+The strand-web CLI saves the same array to `trajectory.npz` when
+`--record-cohesive-force` is passed.
+
 On the generated web below, compare a uniform coating with spiral-only
 coating at the same length-integrated nominal work:
 

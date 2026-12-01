@@ -127,3 +127,21 @@ def test_matched_coating_partitions_lengths_and_inherits_both_seam_halves():
     for s in seams:
         expected=i[0] if s.parent_edge_id in original_spiral else j[0]
         assert all(e in expected for e in s.physical_edges)
+
+
+def test_strand_example_passes_optional_cohesive_force(monkeypatch,tmp_path):
+    import pytest
+    from fibernet.examples import fiber_strand_web as example
+    seen=[]
+    class StagedStop(Exception):
+        pass
+    def capture(*args,**kwargs):
+        seen.append(kwargs["record_cohesive_force"])
+        raise StagedStop
+    monkeypatch.setattr(example,"simulate_fiber_sphere_adhesion",capture)
+    output=tmp_path/"trajectory"
+    with pytest.raises(StagedStop):
+        example.run(output)
+    with pytest.raises(StagedStop):
+        example.run(output,record_cohesive_force=True)
+    assert seen==[False,True] and not output.exists()

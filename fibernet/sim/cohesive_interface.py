@@ -94,6 +94,12 @@ class CohesiveGraph:
     def cohesive_energy(self):
         return math.fsum(edge.cohesive_energy for edge in self.edge_results.values())
 
+    @property
+    def cohesive_sphere_force(self):
+        """Net signed cohesive force vector, excluding soft repulsion."""
+        return tuple(math.fsum(e.cohesive_sphere_force[k] for e in self.edge_results.values())
+                     for k in range(3))
+
 
 def _partition(a, b, center, sphere_radius, fiber_radius, ell):
     geometry = _geometry(a, b, center, sphere_radius, fiber_radius)
