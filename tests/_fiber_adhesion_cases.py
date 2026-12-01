@@ -371,3 +371,71 @@ def test_unresolved_last_tile_abandons_full_frame(monkeypatch):
     np.testing.assert_array_equal(exact.sphere_centers_m,tiled.sphere_centers_m)
     np.testing.assert_array_equal(exact.sphere_contact_force_N,tiled.sphere_contact_force_N)
     np.testing.assert_array_equal(exact.energy_J,tiled.energy_J)
+
+
+def test_web_coating_material_budget_and_continuous_spiral():
+    from fibernet.examples import fiber_adhesion_web as demo
+
+    graph, _, _ = demo.build_web()
+    cases, comparison = demo._coating_cases(graph, True)
+    assert tuple(key for key, _, _ in cases) == ("uniform", "spiral_only")
+    _, uniform, uniform_overrides = cases[0]
+    _, default_spiral_work, spiral = cases[1]
+    assert uniform > 0 and uniform_overrides is None and default_spiral_work == 0
+    assert set(spiral) == {i for i, edge in graph.edges.items() if edge.radius == .00005}
+    assert 0 < len(spiral) < graph.num_edges
+    ordered = [graph.edges[i] for i in spiral]
+    assert all(a.node_j == b.node_i for a, b in zip(ordered[:-1], ordered[1:]))
+
+    lengths = {i: np.linalg.norm(graph.nodes[e.node_j].position -
+                                  graph.nodes[e.node_i].position)
+               for i, e in graph.edges.items()}
+    assert comparison["nominal_work_J"] == pytest.approx(
+        sum(spiral[i] * lengths[i] for i in spiral), rel=1e-13)
+    assert comparison["nominal_work_J"] == pytest.approx(
+        uniform * sum(lengths.values()), rel=1e-13)
+
+
+@pytest.mark.parametrize("compare,names", [
+    (False, ("without_adhesion", "with_adhesion")),
+    (True, ("uniform", "spiral_only")),
+])
+def test_web_coating_cli_output_contract(monkeypatch, tmp_path, compare, names):
+    import json
+    import sys
+
+    from fibernet.examples import fiber_adhesion_web as demo
+
+    graph, settings = fixture()
+    result = simulate_fiber_sphere_adhesion(graph, **settings)
+    calls = []
+
+    def simulate(web, *, work_per_length_J_per_m, edge_work_overrides_J_per_m, **other):
+        calls.append((web, work_per_length_J_per_m, edge_work_overrides_J_per_m, other))
+        return result
+
+    monkeypatch.setattr(demo, "simulate_fiber_sphere_adhesion", simulate)
+    directory = tmp_path / "web"
+    argv = ["fiber_adhesion_web", "--output", str(directory), "--until", "0.006"]
+    if compare:
+        argv.append("--compare-coatings")
+    monkeypatch.setattr(sys, "argv", argv)
+    demo.main()
+
+    assert {p.name for p in directory.iterdir()} == {*(f"{name}.npz" for name in names),
+                                                    "summary.json"}
+    summary = json.loads((directory / "summary.json").read_text(encoding="utf-8"))
+    assert set(summary) == {"model", "nodes", "edges", "time_step_s", "duration_s", *names,
+                            *({"coating"} if compare else set())}
+    first, second = calls
+    assert first[0] is second[0] and first[3] == second[3]
+    assert first[2] is None
+    if compare:
+        assert first[1] == 1e-7 and second[1] == 0
+        assert set(second[2]) == set(first[0].metadata["spiral_edge_ids"])
+        assert set(second[2].values()) == {summary["coating"]["spiral_work_per_length_J_per_m"]}
+    else:
+        assert (first[1], second[1], second[2]) == (0., 1e-7, None)
+    for name in names:
+        with np.load(directory / f"{name}.npz", allow_pickle=False) as archive:
+            np.testing.assert_array_equal(archive["sphere_centers_m"], result.sphere_centers_m)
