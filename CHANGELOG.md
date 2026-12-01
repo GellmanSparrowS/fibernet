@@ -1,3 +1,8 @@
+## [4.62.0]
+
+- Add optional breakable web crossings and a selective-coating comparison.
+- See the [4.62.0 release notes](docs/RELEASE_4_62_0.md).
+
 ## [4.61.0]
 
 - Allow per-edge work of adhesion during fiber–sphere contact.
