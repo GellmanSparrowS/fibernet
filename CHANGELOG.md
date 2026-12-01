@@ -1,3 +1,9 @@
+## [4.64.0]
+
+- Report the minimum surface gap to coated fibers during sphere contact.
+- Extend checked quadrature to mixed fiber coatings and add a reproducible, equal-nominal-work orb-web comparison.
+- See the [4.64.0 release notes](docs/RELEASE_4_64_0.md).
+
 ## [4.63.0]
 
 - Model rupture at declared fiber strand sites and retain both halves in sphere contact.

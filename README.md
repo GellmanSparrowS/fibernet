@@ -76,7 +76,7 @@ python -m fibernet.examples.basic_usage --output-dir fibernet_demo
 <details>
 <summary>从源码运行仓库算例</summary>
 
-**开发版源码：4.63.0**
+**开发版源码：4.64.0**
 
 ```bash
 git clone https://github.com/GellmanSparrowS/fibernet.git
@@ -118,7 +118,7 @@ python -m fibernet.examples.basic_usage --output-dir fibernet_demo
 <details>
 <summary>Run repository examples from source</summary>
 
-**Development checkout: 4.63.0**
+**Development checkout: 4.64.0**
 
 ```bash
 git clone https://github.com/GellmanSparrowS/fibernet.git
