@@ -6,7 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from inspect import signature
 from itertools import combinations
-from math import isclose
+from math import isclose, isfinite
 
 import numpy as np
 
@@ -18,6 +18,7 @@ __all__ = [
     "OpenStokesResult", "OpenStokesQuadraticVelocity", "solve_open_pressure_stokes",
     "write_open_stokes_velocity_vtu",
     "solve_matched_open_pressure_stokes",
+    "OpenStokesDriveSummary", "sweep_open_pressure_stokes",
 ]
 _NODES = 8000
 _TETS = 22000
@@ -399,6 +400,53 @@ def solve_open_pressure_stokes(bundle, *, viscosity_Pa_s, pressure_drop_Pa, solv
         bundle, viscosity_Pa_s=viscosity_Pa_s, pressure_drop_Pa=pressure_drop_Pa,
         solver=solver, include_quadratic_velocity=include_quadratic_velocity,
     )
+
+
+
+@dataclass(frozen=True)
+class OpenStokesDriveSummary:
+    """Integral quantities from one fixed-geometry Stokes drive in SI units."""
+
+    pressure_drop_Pa: float
+    viscosity_Pa_s: float
+    axial_flow_m3_s: float
+    outward_cap_flow_m3_s: tuple[float, float]
+    dissipated_power_W: float
+
+
+def sweep_open_pressure_stokes(bundle, drives, *, solver="amg"):
+    """Return integral results for 1–32 (pressure drop Pa, viscosity Pa s) pairs.
+
+    The first drive is solved with the native solver and provides the verified
+    basis for linear rescaling of the remaining cases. All values are normalized
+    before the solve. The mesh, caps, wall conditions and fluid region must be
+    fixed. This is steady linear Stokes flow, not a sweep over geometry changes
+    or a model of inertia. A positive pressure drop drives positive x flow.
+    Case order is preserved. Nodal fields are not retained or returned.
+    """
+    if not isinstance(drives, (list, tuple)) or not 1 <= len(drives) <= 32:
+        raise ValueError("Provide 1 to 32 Open Stokes drive pairs as a list or tuple")
+    cases = []
+    for case in drives:
+        if not isinstance(case, (list, tuple)) or len(case) != 2:
+            raise ValueError("Each Open Stokes drive needs (pressure drop Pa, viscosity Pa s)")
+        mu, dp = _flow_conditions(case[1], case[0])
+        cases.append((dp, mu))
+    dp0, mu0 = cases[0]
+    basis = solve_open_pressure_stokes(bundle, pressure_drop_Pa=dp0, viscosity_Pa_s=mu0,
+                                      solver=solver)
+    results = []
+    for dp, mu in cases:
+        pressure_factor = dp / dp0
+        flux_factor = pressure_factor * (mu0 / mu)
+        flux = basis.axial_flow_m3_s * flux_factor
+        xmin, xmax = (q * flux_factor for q in basis.outward_cap_flow_m3_s)
+        power = basis.dissipated_power_W * flux_factor * pressure_factor
+        if (not all(map(isfinite, (flux, xmin, xmax, power))) or
+                not (power > 0 and flux / dp > 0 and xmax / dp > 0 and xmin / dp < 0)):
+            raise ValueError("Open Stokes drive produced inadmissible integral quantities")
+        results.append(OpenStokesDriveSummary(dp, mu, flux, (xmin, xmax), power))
+    return tuple(results)
 
 
 def solve_matched_open_pressure_stokes(reference, deformed, *, viscosity_Pa_s,

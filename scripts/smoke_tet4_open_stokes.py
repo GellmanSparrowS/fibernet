@@ -7,6 +7,7 @@ from fibernet.io.tet4_meshio import Tet4Bundle
 from fibernet.examples.tet4_periodic_pore import _scaffold_voxels,_voxel_bundle
 
 from fibernet.sim.tet4_open_stokes import solve_open_pressure_stokes as solve
+from fibernet.sim.tet4_open_stokes import sweep_open_pressure_stokes
 
 delta_p=.0035
 mu=.001
@@ -33,6 +34,18 @@ width_mm=.2*6
 length_mm=.2*16
 expect=factor*(width_mm*1e-3)**4*(delta_p/(length_mm*1e-3))/mu
 assert abs(blank.axial_flow_m3_s/expect-1)<.005
+# The reversed drive changes cap direction and preserves the sign of dissipation.
+restored, reversed_drive = sweep_open_pressure_stokes(
+    square, [(delta_p, mu), (-delta_p, 2 * mu)], solver="direct",
+)
+for reference, observed, factor in (
+    (blank.axial_flow_m3_s, restored.axial_flow_m3_s, 1.),
+    (blank.axial_flow_m3_s, reversed_drive.axial_flow_m3_s, -.5),
+    (blank.dissipated_power_W, reversed_drive.dissipated_power_W, .5),
+):
+    assert math.isclose(observed, reference * factor, rel_tol=1e-8)
+for observed, reference in zip(reversed_drive.outward_cap_flow_m3_s, blank.outward_cap_flow_m3_s):
+    assert math.isclose(observed, -.5 * reference, rel_tol=1e-8)
 r=2
 voxels=set(product(range(8),range(7),range(7)))-_scaffold_voxels()
 dense={tuple(r*i+j for i,j in zip(v,d)) for v in voxels for d in product(range(r),repeat=3)}
