@@ -7510,7 +7510,7 @@
    "_sealed",
    "simulate_fiber_sphere_adhesion"
   ],
-  "sha256": "5c3d10d0dc5792ca6dd43cb887e15e4f42f00ff257ca5bcc8f52eb7ea74145d8"
+  "sha256": "0d94e73e25e54bd1bc18d9eaf8bc3898c9cd3f786a7860481f428f18ba284441"
  },
  "tests/test_fiber_adhesion.py": {
   "purpose": "Run the contact cases with the native core's standard arithmetic environment.",
@@ -7639,7 +7639,7 @@
    "_BatchContact",
    "GuardedContact"
   ],
-  "sha256": "ebaed22f40dfe740fc580c317b523d29947854d818b898f054f976319b3838d4"
+  "sha256": "7a3b602bac79a1de9e5daf1313f175646470cadf550b3ab841cc81b0840b9a5e"
  },
  "fibernet/sim/_edge_adhesion_material.py": {
   "purpose": "Per-edge work of adhesion for fiber–sphere contact.",
@@ -7657,12 +7657,16 @@
    "fixture",
    "equal",
    "test_uniform_legacy_bit_exact",
-   "test_affine_families_and_governed_fallback",
+   "test_mixed_parallel_edges_match_checked_quadrature_and_half_work",
    "test_reject_bad_fields",
    "test_coated_geometric_gap_tracks_only_positive_effective_work",
-   "test_uniform_coated_gap_matches_full_network_gap"
+   "test_uniform_coated_gap_matches_full_network_gap",
+   "test_small_positive_work_uses_mixed_reference_fallback",
+   "test_uncoated_edge_outside_overlap_is_not_in_cohesive_support",
+   "test_mixed_two_positive_work_values_without_dry_edges",
+   "test_tangent_dry_edge_does_not_skip_an_active_coated_neighbor"
   ],
-  "sha256": "42d41ccd1aee4bc99c648597388d632385304c9611e7b277155d5b5f4a506192"
+  "sha256": "50cef52156803b1ce06db715cae93d93a295fc13e884b626f6b83a6e4c759405"
  },
  "tests/_fiber_adhesion_broadphase_cases.py": {
   "purpose": "Mixed-work culling is compared directly against bounded scalar contact.",

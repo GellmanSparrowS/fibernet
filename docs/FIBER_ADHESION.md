@@ -40,8 +40,10 @@ Pass `edge_work_overrides_J_per_m={edge_id: work}` to
 `simulate_fiber_sphere_adhesion`. Keys are stable edge IDs from the input
 `StructureGraph`; omitted edges use `work_per_length_J_per_m`. A zero
 override removes attraction on that edge, not repulsion or fiber stiffness.
-The interaction range is shared. For a mixed field the solver uses reference
-quadrature (reported as `native:edge-material` when checked Gauss was requested).
+The interaction range is shared. The checked Gauss option accounts for
+each edge's coating and uses the reference solver for poses outside its
+supported domain. Route counts report the actual fast or fallback route,
+replacing the old `native:edge-material` label for mixed coatings.
 
 `minimum_coated_surface_gap_m` is the signed minimum surface gap to an
 edge with positive adhesion work, at each of the `steps + 1` states. A value below the
