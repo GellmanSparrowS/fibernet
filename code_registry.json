@@ -7510,7 +7510,7 @@
    "_sealed",
    "simulate_fiber_sphere_adhesion"
   ],
-  "sha256": "23fbf667c76216edcd33a20593feff1838947177cdc7ab1ad93ccfa16418754b"
+  "sha256": "b9210479b20999e59a5e3345d63454d6632db916d1ef39bc44d17aad2d243365"
  },
  "tests/test_fiber_adhesion.py": {
   "purpose": "Run the contact cases with the native core's standard arithmetic environment.",
@@ -7518,7 +7518,7 @@
   "symbols": [
    "test_adhesion_contract_in_fresh_process"
   ],
-  "sha256": "5f71d4cd96d417b99c3e56372ce25a12756ce658251cd73f1798a785ee3cb912"
+  "sha256": "b7b3a68a9c23e1801b6d6b6291bc96c4587aceb3a0cb09e657ecbf577046da75"
  },
  "tests/_fiber_adhesion_cases.py": {
   "purpose": "Native contact dynamics regression cases.",
@@ -7700,5 +7700,65 @@
    "test_separable_benchmark_retains_original_physical_edges"
   ],
   "sha256": "d19f2f2402b38398265e9b89db8ea1f12190e41ce9eb3ca8fe4f284ca4510c10"
+ },
+ "fibernet/examples/fiber_strand_web.py": {
+  "purpose": "Simulate sphere impact with separable crossings and declared strand seams.",
+  "status": "active",
+  "symbols": [
+   "build_strand_web",
+   "run",
+   "main"
+  ],
+  "sha256": "f4cb215a78e6cc282e2adc46fdaf2296b98aa266b7906d01e40dab9e62faa4a9"
+ },
+ "fibernet/sim/_cohesive_strand.py": {
+  "purpose": "Candidate axial-fiber seam for distinct coincident tips with retained halves.",
+  "status": "active",
+  "symbols": [
+   "evaluate_strand_seams",
+   "BodySeams"
+  ],
+  "sha256": "e4193f0203735df9cdc7b8a8c13c3dd105eb75ef3985cbd9306c1b47f7005bb6"
+ },
+ "fibernet/sim/fiber_strand.py": {
+  "purpose": "Prepare selected straight fiber spans for cohesive strand rupture.",
+  "status": "active",
+  "symbols": [
+   "SeamSpan",
+   "split_straight_spans"
+  ],
+  "sha256": "2315555b45ab4c49cc1a36f2d2ea8d37521c85cc6b73b9f2074a72645b72bbe0"
+ },
+ "tests/_strand_graph_cases.py": {
+  "purpose": "Test stable edge and metadata transfer for cohesive strand splits.",
+  "status": "active",
+  "symbols": [
+   "example",
+   "test_retains_material_length_and_unaffected_id",
+   "test_invalid_fraction_refused_without_edit",
+   "test_copied_edge_keeps_even_reserved_metadata_without_aliasing"
+  ],
+  "sha256": "6ad97866a379c07c4397a18ea2f5e75ec5b6c94f04582892831c62c05c6bb899"
+ },
+ "tests/_strand_integrator_cases.py": {
+  "purpose": "Use the original sphere timestepper to verify retained tips and fracture work.",
+  "status": "active",
+  "symbols": [
+   "test_body_seam_rupture_retains_both_physical_segments",
+   "test_topology_guard_rejects_bypass_and_overlapping_interface",
+   "test_refuses_inversion_hidden_between_valid_verlet_endpoints"
+  ],
+  "sha256": "858982cbfab88408e58657a334aa8699657a2ce37dfe68da6d481fa230d74cc7"
+ },
+ "tests/_strand_law_cases.py": {
+  "purpose": "Test the objective cohesive force and energy law.",
+  "status": "active",
+  "symbols": [
+   "test_force_is_negative_energy_gradient_at_fixed_damage",
+   "test_objectivity_and_no_healing",
+   "test_axial_compression_stores_energy_not_damage",
+   "test_tension_only_control_has_no_compression_force"
+  ],
+  "sha256": "4c9c64b3620a5ab0a49d7301caeafb6318186f1a39c8ee142512436d2345bf9d"
  }
 }

@@ -48,6 +48,9 @@ class FiberSphereAdhesionResult:
     junction_pairs: tuple = ()
     junction_failure_steps: Optional[np.ndarray] = None
     junction_energy_J: Optional[np.ndarray] = None
+    body_seam_stencils: tuple = ()
+    body_seam_failure_steps: Optional[np.ndarray] = None
+    body_seam_energy_J: Optional[np.ndarray] = None
 
 
 def _keys(mapping, keys, name):
@@ -78,6 +81,8 @@ def simulate_fiber_sphere_adhesion(
     fiber_drag_rate_per_s=0., fiber_axial_eta_A_N_s=0.,
     contact_integration="reference", edge_work_overrides_J_per_m=None,
     junction_pairs=None, junction_material=None,
+    body_seam_stencils=None, body_seam_material=None, body_seam_shear_weight=.38,
+    body_seam_compression_ratio=1.,
 ):
     """Advance axial fibers and a free sphere under soft contact.
 
@@ -169,6 +174,14 @@ def simulate_fiber_sphere_adhesion(
         junctions = PointJunctions(junction_pairs, row, x, junction_material)
         if (e + len(junctions.ids))*steps > MAX_STEP_EDGES:
             raise ValueError("requested edge and junction work exceeds the supported budget")
+    body_seams = None
+    if body_seam_stencils is not None or body_seam_material is not None:
+        from ._cohesive_strand import BodySeams
+        body_seams = BodySeams(body_seam_stencils, row, x, body_seam_material,
+                               body_seam_shear_weight, body_seam_compression_ratio, graph,
+                               () if junctions is None else junctions.ids)
+        if (e + (0 if junctions is None else len(junctions.ids)) + len(body_seams.ids))*steps > MAX_STEP_EDGES:
+            raise ValueError("combined fracture work budget exceeded")
     fixed = tuple(_id(k, "fixed node ID") for k in fixed_node_ids)
     if not set(fixed).issubset(row) or len(set(fixed)) != len(fixed):
         raise ValueError("fixed_node_ids must contain distinct graph node IDs")
@@ -215,6 +228,8 @@ def simulate_fiber_sphere_adhesion(
     incidence = np.bincount(a,weights=ea/rest,minlength=n)+np.bincount(b,weights=ea/rest,minlength=n)
     if junctions is not None:
         incidence += junctions.incidence(n)
+    if body_seams is not None:
+        incidence += body_seams.stiffness(n)
     if h * math.sqrt(float(np.max(2*incidence/mass[:-1]))) > .35:
         raise ValueError("time step exceeds the axial stiffness/inertia preflight bound")
 
@@ -242,10 +257,11 @@ def simulate_fiber_sphere_adhesion(
         f[-1]=sphere_force
         f[:-1]+=nodal
         joint_elastic = 0. if junctions is None else junctions.accept(points, f, step)
+        body_elastic = 0. if body_seams is None else body_seams.accept(points,f,step)
         f[anchored]=0.
         q=np.clip(np.sum((points[-1]-points[a])*delta,axis=1)/(span**2),0.,1.)
         gap=float(np.min(np.linalg.norm(points[-1]-points[a]-q[:,None]*delta,axis=1)-radius-radii))
-        return f/mass[:,None], .5*ea*float(np.dot(inc,inc/rest)), energy, sphere_force, gap, joint_elastic
+        return f/mass[:,None], .5*ea*float(np.dot(inc,inc/rest)), energy, sphere_force, gap, joint_elastic, body_elastic
 
     steps_saved=sorted({*range(0,steps+1,save_every),steps})
     saved=np.empty((len(steps_saved),n,3))
@@ -253,7 +269,8 @@ def simulate_fiber_sphere_adhesion(
     gap,energies=np.empty(steps+1),np.empty((steps+1,4))
     losses = np.zeros((steps + 1, 2))
     joint_energy = None if junctions is None else np.empty((steps+1,2))
-    accel,elastic,contact,f,d,joint_elastic=evaluate(x,0)
+    body_energy = None if body_seams is None else np.empty((steps+1,2))
+    accel,elastic,contact,f,d,joint_elastic,body_elastic=evaluate(x,0)
     j=0
     for k in range(steps+1):
         if k==steps_saved[j]:
@@ -268,10 +285,13 @@ def simulate_fiber_sphere_adhesion(
         if junctions is not None:
             joint_energy[k] = joint_elastic,junctions.spent
             ledger = math.fsum((ledger,joint_elastic,junctions.spent))
+        if body_seams is not None:
+            body_energy[k] = body_elastic,body_seams.spent
+            ledger = math.fsum((ledger,body_elastic,body_seams.spent))
         if k==0:
-            initial_total=total
-            budget=MAX_RELATIVE_ENERGY_DRIFT*math.fsum((kinetic,abs(elastic),abs(contact)) if junctions is None else
-                   (kinetic,abs(elastic),abs(contact),joint_elastic))
+            initial_total=ledger
+            budget=MAX_RELATIVE_ENERGY_DRIFT*math.fsum((kinetic,abs(elastic),abs(contact),
+                                                        joint_elastic,body_elastic))
         elif not math.isfinite(ledger) or abs(ledger-initial_total)>budget:
             raise ValueError("contact energy drift exceeds the integration budget; reduce time_step_s")
         energies[k]=(kinetic,elastic,contact,total)
@@ -285,9 +305,11 @@ def simulate_fiber_sphere_adhesion(
         sphere_limit=float(np.linalg.norm(shift[-1]))
         if not math.isfinite(endpoint_limit+sphere_limit) or endpoint_limit+sphere_limit>maximum_drift:
             raise ValueError("relative contact movement exceeds the timestep budget; reduce time_step_s")
+        if body_seams is not None:
+            body_seams.check_drift(x,shift)
         x=x+shift
         x[anchored]=support
-        accel,elastic,contact,f,d,joint_elastic=evaluate(x,k+1)
+        accel,elastic,contact,f,d,joint_elastic,body_elastic=evaluate(x,k+1)
         v=half+.5*h*accel
         v[anchored]=0.
         if damping is not None:
@@ -299,7 +321,13 @@ def simulate_fiber_sphere_adhesion(
         counts = (("native:edge-material", steps + 1),)
     else:
         counts = (("reference", steps + 1),) if guarded is None else tuple(sorted(guarded.routes.items()))
-    tail = () if junctions is None else (
-        junctions.ids, _sealed(junctions.failure_step), _sealed(joint_energy),
-    )
-    return FiberSphereAdhesionResult(ids,edge_ids,*map(_sealed,arrays),h,_sealed(losses),counts,*tail)
+    extras = {}
+    if junctions is not None:
+        extras.update(junction_pairs=junctions.ids,
+                      junction_failure_steps=_sealed(junctions.failure_step),
+                      junction_energy_J=_sealed(joint_energy))
+    if body_seams is not None:
+        extras.update(body_seam_stencils=body_seams.stencils,
+                      body_seam_failure_steps=_sealed(body_seams.steps),
+                      body_seam_energy_J=_sealed(body_energy))
+    return FiberSphereAdhesionResult(ids,edge_ids,*map(_sealed,arrays),h,_sealed(losses),counts,**extras)
