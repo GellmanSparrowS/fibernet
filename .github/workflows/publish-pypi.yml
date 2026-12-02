@@ -70,39 +70,38 @@ jobs:
               if (ref.object.sha !== context.sha) throw new Error('Main advanced; release is stale');
               const checks = {};
               let waiting = false;
-              let recentRepositoryRuns;
               const exactRun = (run, workflow) =>
                 run.head_sha === context.sha && run.head_branch === 'main' && run.event === 'push' &&
                 run.path === `.github/workflows/${workflow}` &&
                 run.repository?.full_name === context.payload.repository.full_name;
+              // Compare both views: a filtered index can omit a run or return an older one.
+              const {data: recent} = await github.rest.actions.listWorkflowRunsForRepo({
+                ...repo, per_page: 100
+              });
               for (const [workflow, names] of Object.entries(required)) {
                 const {data} = await github.rest.actions.listWorkflowRuns({
                   ...repo, workflow_id: workflow, branch: 'main', event: 'push',
                   head_sha: context.sha, per_page: 100
                 });
                 if (data.total_count > 100) throw new Error('Too many matching runs; inspect manually');
-                let run = data.workflow_runs.sort((a, b) => b.id - a.id)[0];
-                if (!run) {
-                  // When the filtered Actions index lags, consult one bounded, unfiltered
-                  // repository page per poll. Apply the same identity checks before use.
-                  if (recentRepositoryRuns === undefined) {
-                    const {data: recent} = await github.rest.actions.listWorkflowRunsForRepo({
-                      ...repo, per_page: 100
-                    });
-                    recentRepositoryRuns = recent.workflow_runs;
-                  }
-                  run = recentRepositoryRuns.filter(item => exactRun(item, workflow))
-                                            .sort((a, b) => b.id - a.id)[0];
-                  if (run) core.info(`Found exact ${workflow} run ${run.id} in repository listing`);
-                }
+                if (data.workflow_runs.some(item => !exactRun(item, workflow)))
+                  throw new Error(`Unexpected identity for ${workflow}`);
+                const candidates = [...data.workflow_runs, ...recent.workflow_runs.filter(item => exactRun(item, workflow))];
+                if (candidates.some(item => !Number.isSafeInteger(item.id) || item.id < 1 ||
+                    !Number.isSafeInteger(item.run_attempt) || item.run_attempt < 1))
+                  throw new Error(`Invalid run identity for ${workflow}`);
+                const run = candidates.sort((a, b) => b.id - a.id || b.run_attempt - a.run_attempt)[0];
                 if (!run) {
                   if (Date.now() - started > 5 * 60 * 1000) throw new Error(`Missing exact-SHA ${workflow}`);
                   waiting = true;
                   continue;
                 }
-                if (!exactRun(run, workflow)) throw new Error(`Unexpected identity for ${workflow}`);
-                if (run.status !== 'completed') { waiting = true; continue; }
-                if (run.conclusion !== 'success') throw new Error(`${workflow}: ${run.conclusion}`);
+                const peers = candidates.filter(item => item.id === run.id && item.run_attempt === run.run_attempt);
+                const failed = peers.find(item => item.status === 'completed' && item.conclusion !== 'success');
+                if (failed) throw new Error(`${workflow}: ${failed.conclusion}`);
+                if (peers.some(item => item.status !== 'completed')) { waiting = true; continue; }
+                if (!data.workflow_runs.some(item => item.id === run.id && item.run_attempt === run.run_attempt))
+                  core.info(`Found latest exact ${workflow} run ${run.id}, attempt ${run.run_attempt}, in repository listing`);
                 const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
                   ...repo, run_id: run.id, filter: 'latest', per_page: 100
                 });

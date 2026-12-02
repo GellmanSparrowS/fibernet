@@ -76,10 +76,10 @@ function fixture({ filtered, recent = () => [], returnedJobs, ref = sha, advance
   return { outputs, reads, executeFixture };
 }
 
-test('filtered fast path verifies both CI suites without fallback', async () => {
+test('filtered and repository views verify both CI suites', async () => {
   const f = fixture();
   await f.executeFixture();
-  assert.equal(f.reads.recent.length, 0);
+  assert.equal(f.reads.recent.length, 1);
   assert.deepEqual(f.reads.jobs, [90, 91]);
   assert.equal(f.outputs.checks['ci.yml'].jobs.length, 13);
   assert.equal(f.outputs.checks['mcp.yml'].jobs.length, 1);
@@ -138,6 +138,43 @@ test('a matching run still needs exact test steps, not only a green status', asy
     returnedJobs: id => id === 90 ? jobs('ci.yml').map(job => job.name === focus ? { ...job, steps: [] } : job)
       : jobs('mcp.yml') });
   await assert.rejects(f.executeFixture, /Required test step did not succeed/);
+  assert.deepEqual(f.outputs, {});
+});
+
+test('an older exact filtered success cannot hide a newer repository failure', async () => {
+  const f = fixture({ recent: () => [
+    run('ci.yml', 93, { conclusion: 'failure' }), run('mcp.yml', 91)
+  ] });
+  await assert.rejects(f.executeFixture, /ci\.yml: failure/);
+  assert.deepEqual(f.reads.jobs, []);
+  assert.deepEqual(f.outputs, {});
+});
+
+test('a new attempt for the same run must finish, even when the filtered view is green', async () => {
+  const f = fixture({ recent: pass => [
+    run('ci.yml', 90, { run_attempt: 3,
+      ...(pass === 1 ? { status: 'in_progress', conclusion: null } : {}) }),
+    run('mcp.yml', 91)
+  ] });
+  await f.executeFixture();
+  assert.deepEqual(f.reads.jobs, [91, 90, 91]);
+  assert.equal(f.outputs.checks['ci.yml'].attempt, 3);
+});
+
+test('disagreeing status views for the same attempt cannot prematurely authorize', async () => {
+  const f = fixture({ recent: pass => [
+    run('ci.yml', 90, pass === 1 ? { status: 'in_progress', conclusion: null } : {}),
+    run('mcp.yml', 91)
+  ] });
+  await f.executeFixture();
+  assert.deepEqual(f.reads.jobs, [91, 90, 91]);
+  assert.equal(f.outputs.checks['ci.yml'].attempt, 2);
+});
+
+test('terminal failure in either view wins for the same exact attempt', async () => {
+  const f = fixture({ recent: () => [run('ci.yml', 90, { conclusion: 'cancelled' })] });
+  await assert.rejects(f.executeFixture, /ci\.yml: cancelled/);
+  assert.deepEqual(f.reads.jobs, []);
   assert.deepEqual(f.outputs, {});
 });
 
