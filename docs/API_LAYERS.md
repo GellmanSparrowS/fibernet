@@ -2,6 +2,28 @@
 
 [Feature availability and checked dataset selections](FEATURE_AVAILABILITY.md)
 
+## Maintain the API graph
+
+The [public workflow map](api/WORKFLOW_MAP.md) shows selected APIs and
+documented handoffs. Its nodes come from the existing module registry and
+navigation overlay. Run these commands from a checkout; no FiberNet
+installation or optional solver is needed:
+
+```sh
+python scripts/audit_api_graph.py --check
+python scripts/audit_api_graph.py --check-registry
+python scripts/audit_api_graph.py --impact fibernet.solve_linear_transport
+python scripts/audit_api_graph.py --json
+```
+
+The default check validates the graph and local source declarations and
+reports missing or stale registry bindings. Use `--check-registry` to make
+those findings fail the check. Source links use the overlay's pinned
+revision; the command does not fetch or verify that remote revision.
+
+The impact query follows documented handoffs, not runtime calls. A listed
+handoff does not automatically convert data or make contracts compatible.
+
 ## Preferred public imports
 
 | Model or task | Preferred entry |
