@@ -1353,10 +1353,10 @@
   "sha256": "2885173013d0175bac9bb6046a918447a24d9d5f5d889bb07614efa37ea96b87"
  },
  "fibernet/sim/__init__.py": {
-  "purpose": "Simulation APIs for fiber networks and solid meshes.",
+  "purpose": "Simulation engines for FiberNet.",
   "status": "active",
   "symbols": [],
-  "sha256": "5652c3abceb18921f9065d71662b43f2f0c943eefb9a1707762a71f638bc0457"
+  "sha256": "148434995951a1779488246dad2ba4196615c8fb2937a3e72324c9b998a78f01"
  },
  "fibernet/sim/_archived/acoustic.py": {
   "purpose": "Acoustic Wave Propagation Simulation",

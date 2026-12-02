@@ -10,8 +10,8 @@
 | Straight beam-frame FEM | `fibernet.sim.fem.BeamFrameFEM` |
 | Tetrahedral continuum mechanics | `fibernet.sim.tet4` |
 | Axial spring dynamics | `fibernet.sim.TaichiEngine` |
-| Stable-ID forces and supports | `fibernet.sim.prepare_nodal_controls` |
-| Stable-ID prescribed displacement | `fibernet.sim.prepare_taichi_schedule_by_id` |
+| Stable-ID forces and supports | `fibernet.sim.nodal_controls.prepare_nodal_controls` |
+| Stable-ID prescribed displacement | `fibernet.sim.nodal_controls.prepare_taichi_schedule_by_id` |
 
 The existing `fibernet.ml.BeamFrameFEM` and
 `fibernet.ml.beam_frame_fem.BeamFrameFEM` imports still refer to the same class. Choose the model first, then check the selected route's

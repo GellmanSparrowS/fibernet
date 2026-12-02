@@ -12,8 +12,8 @@ edge IDs. Use the solver's mesh type for solid analysis.
   Straight beam elements and explicit supports, loads, and material properties.
 * **Axial spring dynamics:** :class:`fibernet.sim.TaichiEngine`.
   Prepare ID-keyed forces and supports with
-  :func:`fibernet.sim.prepare_nodal_controls`, or prescribed displacement
-  with :func:`fibernet.sim.prepare_taichi_schedule_by_id`.
+  :func:`fibernet.sim.nodal_controls.prepare_nodal_controls`, or prescribed displacement
+  with :func:`fibernet.sim.nodal_controls.prepare_taichi_schedule_by_id`.
 * **Tetrahedral solid mechanics:** :mod:`fibernet.sim.tet4`.
   Volume elements, not a beam frame.
 * **Coupled fields and backend selection:** see the

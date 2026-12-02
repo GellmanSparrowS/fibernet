@@ -16,7 +16,8 @@ class NoProvider(importlib.abc.MetaPathFinder):
             raise AssertionError('unexpected optional provider import: ' + fullname)
 
 sys.meta_path.insert(0, NoProvider())
-from fibernet.sim import prepare_nodal_controls, prepare_taichi_schedule_by_id
+from fibernet.sim import prepare_nodal_controls as LegacyControls
+from fibernet.sim.nodal_controls import prepare_nodal_controls, prepare_taichi_schedule_by_id
 from fibernet.sim.fem import BeamFrameFEM
 from fibernet.ml import BeamFrameFEM as ShortLegacy
 from fibernet.ml.beam_frame_fem import BeamFrameFEM as Legacy
@@ -25,7 +26,7 @@ from fibernet.sim import fem, nodal_controls
 
 assert BeamFrameFEM is ShortLegacy is Legacy is BeamFrameFEM_v6
 assert BeamFrameFEM.__module__ == "fibernet.ml.beam_frame_fem"
-assert prepare_nodal_controls is nodal_controls.prepare_nodal_controls
+assert LegacyControls is prepare_nodal_controls is nodal_controls.prepare_nodal_controls
 assert prepare_taichi_schedule_by_id is nodal_controls.prepare_taichi_schedule_by_id
 assert not hasattr(fem, 'BeamFEM')
 assert all(name not in sys.modules for name in ('taichi', 'torch', 'meshio'))
@@ -35,7 +36,7 @@ assert all(name not in sys.modules for name in ('taichi', 'torch', 'meshio'))
 
 def test_beam_entry_solves_axial_bar_and_preserves_physical_node_ids():
     from fibernet import StructureGraph
-    from fibernet.sim import prepare_nodal_controls
+    from fibernet.sim.nodal_controls import prepare_nodal_controls
     from fibernet.sim.fem import BeamFrameFEM
     from fibernet.ml.beam_frame_fem import BeamFrameFEM as Legacy
 
