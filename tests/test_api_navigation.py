@@ -25,8 +25,8 @@ class APINavigationTests(unittest.TestCase):
 
     def test_selected_interfaces_and_handoffs(self):
         self.assertEqual(len(self.data['groups']), 7)
-        self.assertEqual(len(self.data['nodes']), 49)
-        self.assertEqual(sum(e['type'] == 'dataflow' for e in self.data['edges']), 50)
+        self.assertEqual(len(self.data['nodes']), 54)
+        self.assertEqual(sum(e['type'] == 'dataflow' for e in self.data['edges']), 59)
         self.assertEqual(self.overlay['canonicalRegistry'], 'code_registry.json')
         self.assertTrue(all(e['automatic'] is False for e in self.data['edges']
                             if e['type'] == 'dataflow'))
@@ -191,6 +191,26 @@ class APINavigationTests(unittest.TestCase):
             self.assertIn(phrase, by_id['reduced']['caveat'][language])
             self.assertIn(phrase, edges['graph', 'reduced']['label'][language])
 
+    def test_whole_network_mechanoelectric_handoffs_are_explicit(self):
+        nodes, handoffs, _, _ = NAV.relationships(self.data)
+        edges = {(e['source'], e['target']): e for e in handoffs}
+        self.assertNotIn(('tet4_static', 'transport'), edges)
+        self.assertNotIn(('edge_materials', 'tet4_static'), edges)
+        for key in (('edge_materials', 'fem'), ('sim_result', 'deformed_transport_3d'),
+                    ('deformed_transport_3d', 'transport'), ('tet4_bundle', 'tet4_static'),
+                    ('tet4_static', 'tet4_dc')):
+            self.assertIs(edges[key]['automatic'], False)
+        self.assertIn("material_mode='graph'", edges['edge_materials', 'fem']['label']['en'])
+        self.assertIn("material_mode='graph'", edges['edge_materials', 'fem']['label']['zh'])
+        for language in ('en', 'zh'):
+            self.assertIn('S/m', nodes['tet4_dc']['input'][language])
+            self.assertIn('in S;' if language == 'en' else '（S）', edges['deformed_transport_3d', 'transport']['label'][language])
+        self.assertNotIn(('edge_materials', 'simulate'), edges)
+        for language in ('en', 'zh'):
+            self.assertIn("length_unit='m'", edges['edge_materials', 'fem']['label'][language])
+        self.assertIn('orientation', edges['tet4_static', 'tet4_dc']['label']['en'])
+        self.assertIn('单元取向', edges['tet4_static', 'tet4_dc']['label']['zh'])
+
     def test_entry_anchors_and_relationship_destinations(self):
         by_id = {n['id']: n for n in self.data['nodes']}
         pattern = r'<a name="(api-(?:en|zh)-[a-z][a-z0-9_]*)"></a>'
@@ -218,7 +238,7 @@ class APINavigationTests(unittest.TestCase):
                     self.assertIn(suffix, entry)
                 actual_links = re.findall(r'\[`([^`]+)`\]\((#user-content-api-[^)]+)\)', entry)
                 self.assertCountEqual(actual_links, expected_links)
-        for path, count in ((NAV.GUIDE, 98), (NAV.GUIDE_ZH, 49)):
+        for path, count in ((NAV.GUIDE, 108), (NAV.GUIDE_ZH, 54)):
             anchors = re.findall(pattern, self.outputs[path])
             self.assertEqual(len(anchors), count)
             self.assertEqual(len(set(anchors)), count)
@@ -242,9 +262,9 @@ class APINavigationTests(unittest.TestCase):
             section = NAV.section(self.data, language)
             anchors = set(re.findall(r'<a name="(api-(?:en|zh)-[a-z][a-z0-9_]*)"></a>', section))
             links = re.findall(r'\]\((#user-content-api-[^)]+)\)', section)
-            # 50 table rows x two endpoints + 50 handoffs x two entries +
+            # 59 table rows x two endpoints + 59 handoffs x two entries +
             # two ownership rows x two endpoints. No raw or double-prefixed hrefs.
-            self.assertEqual(len(links), 204)
+            self.assertEqual(len(links), 240)
             self.assertNotRegex(section, r'\]\(#api-(?:en|zh)-')
             self.assertNotIn('#user-content-user-content-', section)
             self.assertNotIn('<a name="user-content-', section)
@@ -261,16 +281,16 @@ class APINavigationTests(unittest.TestCase):
         expected = Counter((nodes[e['source']]['group'], nodes[e['target']]['group'])
                            for e in self.data['edges'] if e['type'] == 'dataflow')
         self.assertEqual({(s, t): count for s, t, count in pairs}, dict(expected))
-        self.assertEqual(len(handoffs), 50)
-        self.assertEqual(sum(count for s, t, count in pairs if s != t), 36)
-        self.assertEqual(sum(count for s, t, count in pairs if s == t), 14)
+        self.assertEqual(len(handoffs), 59)
+        self.assertEqual(sum(count for s, t, count in pairs if s != t), 41)
+        self.assertEqual(sum(count for s, t, count in pairs if s == t), 18)
         self.assertEqual(sum(s != t for s, t, _ in pairs), 15)
         self.assertEqual(sum(s == t for s, t, _ in pairs), 6)
         self.assertEqual({(e['source'], e['target']) for e in ownership},
                          {('graph', 'snode'), ('graph', 'sedge')})
         memberships = [e for e in self.data['edges'] if e['type'] == 'containment'
                        and e['source'] not in nodes]
-        self.assertEqual(len(memberships), 49)
+        self.assertEqual(len(memberships), 54)
         self.assertEqual({(e['source'], e['target']) for e in memberships},
                          {(n['group'], n['id']) for n in nodes.values()})
         self.assertEqual(len(self.data['edges']), len(handoffs) + len(ownership) + len(memberships))
@@ -293,15 +313,15 @@ class APINavigationTests(unittest.TestCase):
                 within = int(expected.get((group['id'], group['id']), '0'))
                 phrase = f'组内 {within} 条' if language == 'zh' else f'{within} within'
                 self.assertIn(phrase, labels)
-            self.assertIn('50', labels)
-            self.assertIn('14', labels)
+            self.assertIn('59', labels)
+            self.assertIn('18', labels)
 
     def test_linear_handoff_list_has_one_row_per_edge_and_sources(self):
         nodes, handoffs, _, ownership = NAV.relationships(self.data)
         for language in ('en', 'zh'):
             block = NAV.handoff_list(self.data, language)
             rows = [line for line in block.splitlines() if line.startswith('| [`')]
-            self.assertEqual(len(rows), 50)
+            self.assertEqual(len(rows), 59)
             for row, edge in zip(rows, handoffs):
                 for key in ('source', 'target'):
                     node_id = edge[key]

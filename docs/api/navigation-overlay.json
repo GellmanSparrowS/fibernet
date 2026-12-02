@@ -382,8 +382,8 @@
         "zh": "可附于边或传入明确接口的 Material 记录。"
       },
       "caveat": {
-        "en": "Graph material records do not silently supply FEM modulus, spring coefficients or conductance.",
-        "zh": "图中的材料记录不会自动提供 FEM 模量、弹簧系数或边电导。"
+        "en": "Linear FEM reads supported edge properties only with material_mode='graph'; springs and DC have separate explicit inputs.",
+        "zh": "仅显式选择 material_mode='graph' 的线性 FEM 读取受支持的边材料属性；弹簧和直流使用各自显式输入。"
       },
       "docsPath": "docs/API_LAYERS.md",
       "availability": "source_documented_not_runtime_certified",
@@ -1636,6 +1636,166 @@
       "docsPath": "docs/architecture/result-identity-contract.md",
       "availability": "source_documented_not_runtime_certified",
       "exportPath": "fibernet/__init__.py"
+    },
+    {
+      "id": "edge_materials",
+      "group": "contracts",
+      "registryKey": "fibernet/core/structure_graph.py",
+      "sourceSymbol": "StructureGraph",
+      "publicNamespace": "fibernet.StructureGraph.with_edge_materials",
+      "kind": "method",
+      "label": "StructureGraph.with_edge_materials",
+      "title": {
+        "en": "Change selected fiber materials",
+        "zh": "修改选定纤维材料"
+      },
+      "description": {
+        "en": "Return a detached graph with material edits selected by stable edge ID.",
+        "zh": "按稳定边 ID 修改材料，返回独立的图。"
+      },
+      "input": {
+        "en": "Graph, optional edge_ids, a Material or named property overrides.",
+        "zh": "图、可选 edge_ids，以及完整 Material 或指定属性。"
+      },
+      "output": {
+        "en": "New StructureGraph; unchanged geometry, topology and IDs.",
+        "zh": "新的 StructureGraph；几何、拓扑和 ID 不变。"
+      },
+      "caveat": {
+        "en": "Omitting edge_ids edits all edges. Each solver decides which fields it consumes.",
+        "zh": "不指定 edge_ids 时更新所有边；具体读取哪些字段由求解器决定。"
+      },
+      "docsPath": "docs/API_LAYERS.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/__init__.py"
+    },
+    {
+      "id": "deformed_transport_3d",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/deformed_transport.py",
+      "sourceSymbol": "prepare_deformed_transport_3d",
+      "publicNamespace": "fibernet.sim.deformed_transport.prepare_deformed_transport_3d",
+      "kind": "function",
+      "label": "prepare_deformed_transport_3d",
+      "title": {
+        "en": "3D deformed transport preparation",
+        "zh": "三维变形导电预处理"
+      },
+      "description": {
+        "en": "Update straight-fiber lengths and conductance before a separate DC solve.",
+        "zh": "更新直纤维的长度和边电导，供独立直流求解。"
+      },
+      "input": {
+        "en": "3D StructureGraph, complete xyz translations in m by node ID, positive reference conductance in S by edge ID, and graph length unit.",
+        "zh": "三维 StructureGraph、按节点 ID 给出的完整 xyz 位移（m）、按边 ID 给出的正初始边电导（S），以及图长度单位。"
+      },
+      "output": {
+        "en": "Detached 3D graph, updated edge conductance and a geometric report.",
+        "zh": "独立的三维图、更新后的边电导及几何报告。"
+      },
+      "caveat": {
+        "en": "Fixed reference conductivity-area product; no changing contact, intrinsic piezoresistivity or mechanical feedback.",
+        "zh": "保持初始电导率与截面积的乘积不变，不包含接触变化、本征压阻或力学反馈。"
+      },
+      "docsPath": "docs/DEFORMED_TRANSPORT_PREPARATION.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/deformed_transport.py"
+    },
+    {
+      "id": "tet4_bundle",
+      "group": "contracts",
+      "registryKey": "fibernet/io/tet4_meshio.py",
+      "sourceSymbol": "Tet4Bundle",
+      "publicNamespace": "fibernet.io.tet4_meshio.Tet4Bundle",
+      "kind": "class",
+      "label": "Tet4Bundle",
+      "title": {
+        "en": "Volumetric Tet4 mesh",
+        "zh": "Tet4 实体网格"
+      },
+      "description": {
+        "en": "Carry tetrahedral geometry, stable node and cell IDs, and material assignment.",
+        "zh": "保存四面体几何、稳定节点和单元 ID 以及材料分配。"
+      },
+      "input": {
+        "en": "Points, tetrahedral connectivity, node and cell IDs, material IDs and table, length unit.",
+        "zh": "坐标、四面体连接、节点和单元 ID、材料 ID 与材料表、长度单位。"
+      },
+      "output": {
+        "en": "Tet4Bundle for supported solid-mesh solvers.",
+        "zh": "供支持的实体网格求解器使用的 Tet4Bundle。"
+      },
+      "caveat": {
+        "en": "Not a beam StructureGraph; material assignment and meshing require an explicit solid-model step.",
+        "zh": "不是梁模型的 StructureGraph；网格划分与材料分配需要明确的实体建模步骤。"
+      },
+      "docsPath": "docs/TET4_VTU_BUNDLE.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/io/tet4_meshio.py"
+    },
+    {
+      "id": "tet4_static",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4.py",
+      "sourceSymbol": "solve_static_tet4",
+      "publicNamespace": "fibernet.sim.tet4.solve_static_tet4",
+      "kind": "function",
+      "label": "solve_static_tet4",
+      "title": {
+        "en": "3D solid elasticity",
+        "zh": "三维实体弹性"
+      },
+      "description": {
+        "en": "Solve isotropic small-strain static elasticity on a conforming tetrahedral mesh.",
+        "zh": "在共形四面体网格上求解各向同性小应变静力弹性。"
+      },
+      "input": {
+        "en": "Tet4Bundle with elastic moduli in Pa, forces in N and held DOFs by node ID; optional prescribed displacements in m.",
+        "zh": "Tet4Bundle（弹性模量为 Pa），按节点 ID 施加力（N）和自由度约束，可选规定位移（m）。"
+      },
+      "output": {
+        "en": "Tet4StaticResult with SI displacement, reaction, energy and optional cell fields.",
+        "zh": "Tet4StaticResult，含 SI 位移、反力、能量及可选单元场。"
+      },
+      "caveat": {
+        "en": "Small-strain elasticity, not large deformation, buckling or fracture.",
+        "zh": "仅小应变弹性，不是大变形、屈曲或断裂模型。"
+      },
+      "docsPath": "docs/TET4_STATIC.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4.py"
+    },
+    {
+      "id": "tet4_dc",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4_dc.py",
+      "sourceSymbol": "solve_dc_tet4",
+      "publicNamespace": "fibernet.sim.tet4_dc.solve_dc_tet4",
+      "kind": "function",
+      "label": "solve_dc_tet4",
+      "title": {
+        "en": "3D solid DC conduction",
+        "zh": "三维实体直流导电"
+      },
+      "description": {
+        "en": "Solve fixed-voltage conduction on a solid mesh with an insulating exterior.",
+        "zh": "在外表面绝缘的实体网格上求解固定电压直流导电。"
+      },
+      "input": {
+        "en": "Tet4Bundle, explicit conductivity in S/m by material ID, electrode voltages in V by node ID.",
+        "zh": "Tet4Bundle、按材料 ID 指定电导率（S/m）、按节点 ID 指定电极电压（V）。"
+      },
+      "output": {
+        "en": "Tet4DCResult with recovered currents and power.",
+        "zh": "Tet4DCResult，含恢复得到的电流和功率。"
+      },
+      "caveat": {
+        "en": "Not edge conductance in S; no transfer of elastic material values into electrical conductivity.",
+        "zh": "不同于 S 单位的边电导；弹性材料参数不会自动转换为电导率。"
+      },
+      "docsPath": "docs/TET4_DC_JOULE.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_dc.py"
     }
   ],
   "edges": [
@@ -2599,7 +2759,142 @@
         "zh": "默认候选评估器"
       },
       "automatic": false
+    },
+    {
+      "source": "contracts",
+      "target": "edge_materials",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "deformed_transport_3d",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "contracts",
+      "target": "tet4_bundle",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_static",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_dc",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "edge_materials",
+      "type": "dataflow",
+      "label": {
+        "en": "Select physical edges on the authoritative graph",
+        "zh": "在共享结构图上按 ID 选物理边"
+      },
+      "automatic": false
+    },
+    {
+      "source": "material",
+      "target": "edge_materials",
+      "type": "dataflow",
+      "label": {
+        "en": "Supply a Material or override its named properties",
+        "zh": "传入 Material 或覆盖指定属性"
+      },
+      "automatic": false
+    },
+    {
+      "source": "edge_materials",
+      "target": "fem",
+      "type": "dataflow",
+      "label": {
+        "en": "Pass the updated graph to stretch_test(..., nonlinear=False, material_mode='graph', length_unit='m')",
+        "zh": "把修改后的图传入 stretch_test(..., nonlinear=False, material_mode='graph', length_unit='m')"
+      },
+      "automatic": false
+    },
+    {
+      "source": "graph",
+      "target": "deformed_transport_3d",
+      "type": "dataflow",
+      "label": {
+        "en": "Straight 3D reference geometry with an explicit length unit",
+        "zh": "三维直杆参考几何，明确长度单位"
+      },
+      "automatic": false
+    },
+    {
+      "source": "sim_result",
+      "target": "deformed_transport_3d",
+      "type": "dataflow",
+      "label": {
+        "en": "Explicitly map full xyz translations to reference node IDs in metres",
+        "zh": "将完整 xyz 位移转换为米，并显式按参考图节点 ID 建立映射"
+      },
+      "automatic": false
+    },
+    {
+      "source": "deformed_transport_3d",
+      "target": "transport",
+      "type": "dataflow",
+      "label": {
+        "en": "Pass the detached deformed graph and updated conductance in S; apply electrode voltages separately",
+        "zh": "传入变形图和更新的边电导（S），另行指定电极电压"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_bundle",
+      "target": "tet4_static",
+      "type": "dataflow",
+      "label": {
+        "en": "Validated reference solid with elastic material definitions",
+        "zh": "已校验的参考实体及其弹性材料定义"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_bundle",
+      "target": "tet4_dc",
+      "type": "dataflow",
+      "label": {
+        "en": "Validated solid with separate conductivity table keyed by material ID",
+        "zh": "已校验的实体网格，按材料 ID 提供独立电导率表"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_static",
+      "target": "tet4_dc",
+      "type": "dataflow",
+      "label": {
+        "en": "For one-way coupling, add displacements in the mesh unit to the same reference points, check element orientation, and solve DC on the updated solid",
+        "zh": "单向耦合：将位移换成网格单位后加到同一参考坐标，检查单元取向，再在变形实体上求解直流"
+      },
+      "automatic": false
     }
   ],
-  "sourceCommit": "ecc8b9896b68a35ab09ffb9b1ccd55b1d355a04a"
+  "sourceCommit": "1e72a13f34b209b0528ace778f358a60da522cd5"
 }
