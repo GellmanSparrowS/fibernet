@@ -650,7 +650,7 @@
       "group": "simulation",
       "registryKey": "fibernet/ml/beam_frame_fem.py",
       "sourceSymbol": "BeamFrameFEM",
-      "publicNamespace": "fibernet.ml.BeamFrameFEM",
+      "publicNamespace": "fibernet.sim.fem.BeamFrameFEM",
       "kind": "class",
       "label": "BeamFrameFEM",
       "title": {
@@ -675,7 +675,7 @@
       },
       "docsPath": "docs/METHODS_BEAM_FEM_CONTRACT.md",
       "availability": "source_documented_not_runtime_certified",
-      "exportPath": "fibernet/ml/__init__.py"
+      "exportPath": "fibernet/sim/fem.py"
     },
     {
       "id": "reduced",
@@ -2601,5 +2601,5 @@
       "automatic": false
     }
   ],
-  "sourceCommit": "e36aad7860824da08c404b8d068bdac94147468d"
+  "sourceCommit": "ecc8b9896b68a35ab09ffb9b1ccd55b1d355a04a"
 }
