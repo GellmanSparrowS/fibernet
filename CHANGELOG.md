@@ -1,3 +1,9 @@
+## [4.68.0]
+
+- Verify the solid reference mesh before static pore-wall transfer.
+- Run the checked transfer in the installed open-pressure flow example.
+- See the [4.68.0 release notes](docs/RELEASE_4_68_0.md).
+
 ## [4.67.0]
 
 - Import beam-frame FEM from the simulation API; existing imports still work.
