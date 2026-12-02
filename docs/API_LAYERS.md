@@ -27,7 +27,7 @@ dispatches a separate StructureGraph workflow.
 | Goal | Start with | Call or follow |
 | --- | --- | --- |
 | Force changes resistance in a network of straight fibers | `StructureGraph`, nodal translations from a mechanical solve, and reference edge conductance | [3D deformed-graph transport](DEFORMED_TRANSPORT_PREPARATION.md#prepare-a-3d-straight-member-network), then `solve_linear_transport`. The model keeps conductivity × area fixed and updates chord lengths. |
-| Force changes resistance in a meshed solid | Solid `Tet4Bundle`, mechanical loads and electrical electrodes | [3D force-to-resistance example](../tutorials/FiberNet_3D_quickstart.ipynb): solid elasticity, then DC on the displaced solid. |
+| Force changes resistance in a meshed solid | Solid `Tet4Bundle`, mechanical loads and electrical electrodes | Run `python -m fibernet.examples.tet4_mechanoelectric_looped_network --matched-force` for solid elasticity followed by DC on the displaced solid. The [Colab tutorial](../tutorials/FiberNet_3D_quickstart.ipynb) requires FiberNet 4.66.0; use a fresh kernel. |
 | Solid deformation changes flow through a pore | Reference and deformed pore meshes, dynamic viscosity, and pressure drop | [Recompute pressure-driven Stokes flow after loading](TET4_OPEN_STOKES.md#recompute-flow-after-solid-loading). Flow does not feed back into the solid. |
 | A moving sphere contacts a fibrous network | `StructureGraph`, free-sphere initial state, fiber properties and contact parameters | [Fiber–sphere adhesion](FIBER_ADHESION.md), including optional predefined breakable strand seams. |
 

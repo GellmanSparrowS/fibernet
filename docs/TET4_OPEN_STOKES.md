@@ -46,7 +46,12 @@ if you need the velocity field.
 ## Recompute flow after solid loading
 
 For a conforming solid and pore mesh, transfer the solid displacement to a
-new pore geometry before solving the open-pressure flow:
+new pore geometry before solving the open-pressure flow.
+
+Compute the displacements on the same solid reference mesh used to prepare the
+wall. Rows can be reordered if paired with the corresponding node IDs, but
+matching IDs alone do not verify reference coordinates or connectivity. You can
+reuse the prepared wall when only the material changes on the same solid mesh.
 
 ```python
 from fibernet.sim.tet4_open_stokes import solve_open_pressure_stokes
