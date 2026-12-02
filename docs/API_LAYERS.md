@@ -26,6 +26,14 @@ pinned revision; the audit does not fetch or verify that remote revision.
 The impact query follows documented handoffs, not runtime calls. A listed
 handoff does not automatically convert data or make contracts compatible.
 
+Examples of concrete boundaries checked by regression tests:
+
+| Route | Contract | Regression |
+| --- | --- | --- |
+| StructureGraph → straight beam-frame FEM | Nonempty edge internal points are rejected rather than silently projected to the chord. Represent the curve with intermediate graph nodes and straight spans. | [Beam geometry](../tests/test_fem_curved_geometry.py) |
+| Tiling → StructureGraph | Tiling retains independent physical parallel fibers, including multiple matching fibers in one cell. | [Physical multiedges](../tests/test_tiling_physical_multiedges.py) |
+| StructureGraph → historical feature schemas | The 94- and 60-feature extractors reject physical parallel fibers instead of merging them. | [94-feature contract](../tests/test_graph_feature_topology_contract.py), [60-feature contract](../tests/test_graph_feature_3d_topology_contract.py) |
+
 ## Preferred public imports
 
 | Model or task | Preferred entry |
