@@ -168,20 +168,63 @@ jobs:
           version = os.environ['VERSION']
           files = sorted(pathlib.Path('dist').iterdir())
           assert {p.name for p in files} == {f'fibernet-{version}-py3-none-any.whl', f'fibernet-{version}.tar.gz'}
+          adapter_root = pathlib.Path('adapters/mcp/src/fibernet_mcp')
+          # Approve only the runtime adapter. Do not ship its test data or a second distribution.
+          adapter_names = {
+              '__init__.py',
+              '__main__.py',
+              'core_manifest.json',
+              'doctor.py',
+              'electrical.py',
+              'preparation.py',
+              'projection.py',
+              'safety.py',
+              'server.py',
+              'tet4-simple-v1.json',
+              'tet4-welded-v1.json',
+              'tet4_contract.py',
+              'tet4_operator.py',
+              'thermoelastic.py',
+              'tool_schemas.json',
+              'translated_transport.py',
+              'worker.py',
+          }
+          adapter_bytes = {name: (adapter_root / name).read_bytes() for name in adapter_names}
+          assert {p.name for p in adapter_root.iterdir() if p.suffix in ('.py', '.json')} == adapter_names
+          core_bindings = json.loads(adapter_bytes['core_manifest.json'])
           manifest = {'sha': os.environ['GITHUB_SHA'], 'version': version, 'files': {}}
           for path in files:
               assert path.is_file() and not path.is_symlink()
               if path.suffix == '.whl':
                   with zipfile.ZipFile(path) as archive:
                       metadata = archive.read(f'fibernet-{version}.dist-info/METADATA')
-                      assert not any(n.startswith(('fibernet_mcp/', 'fibernet_mcp-')) for n in archive.namelist())
+                      names = archive.namelist()
+                      assert len(names) == len(set(names))
+                      assert not any(n.startswith('fibernet_mcp-') for n in names)
+                      prefix = 'fibernet_mcp/'
+                      assert {n[len(prefix):] for n in names if n.startswith(prefix)} == adapter_names
+                      assert all(archive.read(prefix + n) == raw for n, raw in adapter_bytes.items())
+                      core = {n.removeprefix('fibernet/'): hashlib.sha256(archive.read(n)).hexdigest()
+                              for n in names if n.startswith('fibernet/') and n.endswith('.py')}
+                      assert core == core_bindings
+                      entry_points = archive.read(f'fibernet-{version}.dist-info/entry_points.txt')
+                      assert b'fibernet-mcp = fibernet_mcp.__main__:main' in entry_points
               else:
                   with tarfile.open(path) as archive:
                       metadata = archive.extractfile(f'fibernet-{version}/PKG-INFO').read()
+                      prefix = f'fibernet-{version}/adapters/mcp/src/fibernet_mcp/'
+                      members = [m for m in archive.getmembers() if m.name.startswith(prefix)]
+                      assert len(members) == len(adapter_names) and all(m.isfile() for m in members)
+                      assert {m.name[len(prefix):] for m in members} == adapter_names
+                      assert all(archive.extractfile(prefix + n).read() == raw
+                                 for n, raw in adapter_bytes.items())
               message = email.message_from_bytes(metadata)
               assert message['Name'] == 'fibernet' and message['Version'] == version
               assert message.get_all('Author', []) == ['Yunhao Yang'], 'Release author mismatch'
               assert message.get_all('Author-email', []) == [], 'Unexpected release author email'
+              assert 'mcp' in message.get_all('Provides-Extra', [])
+              assert [r for r in message.get_all('Requires-Dist', []) if r.startswith('mcp')] == [
+                  'mcp==1.29.0; extra == "mcp"']
               manifest['files'][path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
               out.write('manifest=' + json.dumps(manifest, separators=(',', ':')) + '\n')
@@ -197,8 +240,9 @@ jobs:
             "$environment/bin/python" -m pip --isolated install --index-url https://pypi.org/simple "$package"
             "$environment/bin/python" -m pip check
             (cd "$RUNNER_TEMP" && "$environment/bin/python" -I - <<'PY'
-          import importlib.metadata, os, pathlib, sys
+          import importlib.metadata, importlib.util, os, pathlib, sys
           import fibernet
+          assert importlib.util.find_spec('mcp') is None, 'MCP SDK must remain an optional dependency'
           assert fibernet.__version__ == importlib.metadata.version('fibernet') == os.environ['VERSION']
           assert pathlib.Path(fibernet.__file__).resolve().is_relative_to(pathlib.Path(sys.prefix).resolve())
           graph = fibernet.pattern_2d(unit='square', box=(2, 2), grid=(1, 1))

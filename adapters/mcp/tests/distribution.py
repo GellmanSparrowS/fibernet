@@ -1,6 +1,7 @@
 """Inspect built notices/bindings and exercise an installed adapter over stdio."""
 import argparse
 import base64
+from email.parser import BytesParser
 from dataclasses import asdict
 import hashlib
 import json
@@ -25,14 +26,22 @@ license_bytes = (source / 'LICENSE').read_bytes()
 assert (root / 'LICENSE').read_bytes() == license_bytes
 adapter_wheels = list(args.wheels.glob('fibernet_mcp-*.whl'))
 core_wheels = list(args.wheels.glob('fibernet-*.whl'))
-assert len(adapter_wheels) == len(core_wheels) == 1
-with zipfile.ZipFile(adapter_wheels[0]) as wheel:
+assert len(core_wheels) == 1 and len(adapter_wheels) in (0, 1)
+assert set(args.wheels.glob('*.whl')) == set(core_wheels + adapter_wheels)
+with zipfile.ZipFile((adapter_wheels or core_wheels)[0]) as wheel:
     notices = [name for name in wheel.namelist()
                if '.dist-info/' in name and name.endswith('/LICENSE')]
     assert len(notices) == 1 and wheel.read(notices[0]) == license_bytes
     assert json.loads(wheel.read('fibernet_mcp/core_manifest.json')) == manifest
     metadata = next(name for name in wheel.namelist() if name.endswith('/METADATA'))
-    assert 'License-File: LICENSE' in wheel.read(metadata).decode()
+    raw_metadata = wheel.read(metadata)
+    assert 'License-File: LICENSE' in raw_metadata.decode()
+    if not adapter_wheels:
+        requirements = BytesParser().parsebytes(raw_metadata).get_all('Requires-Dist')
+        assert [r for r in requirements if r.startswith('mcp')] == [
+            'mcp==1.29.0; extra == "mcp"']
+        scripts = wheel.read(metadata.rsplit('/', 1)[0] + '/entry_points.txt')
+        assert b'fibernet-mcp = fibernet_mcp.__main__:main' in scripts
 with zipfile.ZipFile(core_wheels[0]) as wheel:
     for relative, expected in manifest.items():
         assert hashlib.sha256(wheel.read('fibernet/' + relative)).hexdigest() == expected
