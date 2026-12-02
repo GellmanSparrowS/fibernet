@@ -1737,10 +1737,10 @@
   "sha256": "cd8c99669b511bbdbbf1c913974ae739959103402119f910051e0e853554ff16"
  },
  "fibernet/sim/fem.py": {
-  "purpose": "BeamFEM has been removed. All simulation now uses TaichiEngine (mass-spring dynamics).",
+  "purpose": "Finite-element analysis of beam frames.",
   "status": "active",
   "symbols": [],
-  "sha256": "b9d29bbe958bcb25419991e5a35539336f91df5b0b5e81c75aedfd627e142119"
+  "sha256": "f738064e00c94ba5b25038c8ce32c836b46c428cdd25374fa62b0572c20aebf9"
  },
  "fibernet/sim/rl_env.py": {
   "purpose": "Reinforcement learning environment for fiber network optimization.",

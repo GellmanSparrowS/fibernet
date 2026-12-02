@@ -1,12 +1,12 @@
 # Prepare nodal controls by stable ID
 
-`from fibernet.sim import prepare_nodal_controls` is an additive adapter for the
+`from fibernet.sim.nodal_controls import prepare_nodal_controls` is an additive adapter for the
 existing ordinary Taichi dynamics and raw BeamFrameFEM row-control APIs. Existing
 solver signatures and legacy `fixed_nodes` row semantics do not change.
 
 ```python
 # graph is the authoritative StructureGraph. IDs need not be contiguous/sorted.
-from fibernet.sim import prepare_nodal_controls
+from fibernet.sim.nodal_controls import prepare_nodal_controls
 prepared = prepare_nodal_controls(
     graph, fixed_node_ids=[101, 8],
     forces_by_id={44: [0.001, 0, 0], 20: [0, -0.001, 0]},
@@ -24,7 +24,7 @@ parameters, timestep, duration and other engine controls.
 For a straight 2D frame with small displacement, use the existing FEM adapter:
 
 ```python
-from fibernet.ml.beam_frame_fem import BeamFrameFEM
+from fibernet.sim.fem import BeamFrameFEM
 prepared = prepare_nodal_controls(
     graph, fixed_node_ids=[101, 8],
     forces_by_id={44: [0.001, 0], 20: [0, -0.001]}, dimension=2,

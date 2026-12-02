@@ -17,7 +17,7 @@ def run(output_dir):
     import numpy as np
 
     import fibernet as fn
-    from fibernet.ml.beam_frame_fem import BeamFrameFEM
+    from fibernet.sim.fem import BeamFrameFEM
 
     # Caller declares SI units; FiberNet does not convert or infer these units.
     side_m, radius_m = 0.01, 0.0001
