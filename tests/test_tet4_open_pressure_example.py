@@ -13,13 +13,24 @@ def test_open_pressure_refinement_is_opt_in(capsys):
     assert '--refined requires --open-pressure' in capsys.readouterr().err
 
 
-def test_real_open_pressure_equal_grip_reaction():
+def test_real_open_pressure_equal_grip_reaction(monkeypatch):
     try:
         import_module('ngsolve')
         import_module('pyamg')
     except (ImportError, OSError):
         pytest.skip('optional NGSolve and PyAMG runtimes required')
+    from fibernet.sim.tet4_pore_interface import PoreWallMotion
+
+    checked = PoreWallMotion.solve_static_and_deform
+    walls = []
+
+    def track(wall, solid, **kwargs):
+        walls.append(wall)
+        return checked(wall, solid, **kwargs)
+
+    monkeypatch.setattr(PoreWallMotion, "solve_static_and_deform", track)
     response = example.compare_open_pressure()
+    assert len(walls) == 2 and walls[0] is walls[1]
     assert response['solid_tetrahedra'] == 84
     assert response['pore_tetrahedra'] == 2268
     assert response['pressure_drop_Pa'] == .0035

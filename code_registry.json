@@ -6956,6 +6956,8 @@
   "status": "active",
   "symbols": [
    "_extend_interface",
+   "_grip_case",
+   "_grip_reaction",
    "_mechanics",
    "_reshaped_pore",
    "_flow",
@@ -6964,7 +6966,7 @@
    "compare_open_pressure",
    "main"
   ],
-  "sha256": "67be016d1ef33667fe9332207ebbc2932e902b139a455b18c886c2a5ea663b8c"
+  "sha256": "bb393189de08244f9aed74dc3ca7bf12024e036021fc38dfe48239ec45842da3"
  },
  "fibernet/examples/tet4_tagged_grip_iterative.py": {
   "purpose": "Run iterative Tet4 mechanics on a Gmsh mesh with named grips and materials.",
@@ -7793,5 +7795,18 @@
    "test_tension_only_control_has_no_compression_force"
   ],
   "sha256": "4c9c64b3620a5ab0a49d7301caeafb6318186f1a39c8ee142512436d2345bf9d"
+ },
+ "tests/test_tet4_open_pressure_example.py": {
+  "purpose": "test_tet4_open_pressure_example",
+  "status": "active",
+  "symbols": [
+   "test_open_pressure_refinement_is_opt_in",
+   "test_real_open_pressure_equal_grip_reaction",
+   "test_velocity_export_requires_open_pressure",
+   "test_velocity_export_rejects_existing_destination",
+   "test_quadratic_velocity_exports_match_open_pressure_cases",
+   "test_velocity_writer_failure_removes_only_completed_outputs"
+  ],
+  "sha256": "b71af4bea659cbf7bb0d1017a003c78ccb1f0f2f0422bee5b4463297cfb1e509"
  }
 }
