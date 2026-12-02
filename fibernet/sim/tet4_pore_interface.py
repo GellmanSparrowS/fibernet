@@ -5,6 +5,7 @@ from __future__ import annotations
 from copy import deepcopy
 from dataclasses import replace
 from itertools import combinations
+from typing import Mapping, Optional
 from inspect import signature
 
 import numpy as np
@@ -37,6 +38,14 @@ def _mesh(bundle):
     return tet4._validate(bundle.points, bundle.tetrahedra, bundle.node_ids,
                           bundle.cell_ids, bundle.material_ids, bundle.materials,
                           bundle.length_unit)
+
+
+def _solid_geometry_key(mesh):
+    node_order = np.argsort(mesh.node_ids)
+    cell_order = np.argsort(mesh.cell_ids)
+    corners = np.sort(mesh.node_ids[mesh.tetrahedra[cell_order]], axis=1)
+    return (mesh.length_unit, mesh.node_ids[node_order], mesh.points[node_order],
+            mesh.cell_ids[cell_order], corners)
 
 
 class _IterativeHarmonicSolver:
@@ -84,7 +93,10 @@ class PoreWallMotion:
     unit, IDs, connectivity and labels. The outer box stays fixed.
     """
 
-    def __init__(self, reference, solid_ids, solid_rows, pore_rows, free, system, coupling, factor):
+    def __init__(self, reference, solid_ids, solid_rows, pore_rows, free, system, coupling, factor,
+                 *, solid_reference=None):
+        self._solid_geometry = (None if solid_reference is None else
+                                _solid_geometry_key(solid_reference))
         self._reference = reference
         self._solid_ids = solid_ids
         self._solid_rows = solid_rows
@@ -124,6 +136,39 @@ class PoreWallMotion:
                 raise ValueError('harmonic pore interior motion did not close')
             d[self._free] = solved
         return d
+
+    def solve_static_and_deform(
+            self, solid: Tet4Bundle, *, forces_by_id: Mapping, fixed_dofs_by_id: Mapping,
+            prescribed_displacements_m_by_id: Optional[Mapping] = None,
+            solver: str = "banded",
+    ) -> tuple[tet4.Tet4StaticResult, Tet4Bundle]:
+        """Solve static elasticity on the prepared solid geometry, then move the pore wall.
+
+        Node and cell row order may change, but stable IDs, reference coordinates,
+        connectivity and length unit must match exactly. Geometric tolerances,
+        unit conversion and ID renumbering are not applied. Materials may change.
+        Returns the mechanical result and deformed pore mesh without solving flow.
+        """
+        if not isinstance(solid, Tet4Bundle):
+            raise TypeError('solid must be a Tet4Bundle')
+        ref = self._solid_geometry
+        if ref is None:
+            raise ValueError('create the pore wall with prepare_conforming_pore_wall')
+        message = 'solid reference geometry, connectivity, IDs and length unit must match the prepared wall'
+        if (solid.length_unit != ref[0]
+                or tet4._row_count(solid.points, 'solid points') != len(ref[1])
+                or tet4._row_count(solid.tetrahedra, 'solid tetrahedra') != len(ref[3])):
+            raise ValueError(message)
+        mesh = _mesh(solid)
+        key = _solid_geometry_key(mesh)
+        if not all(np.array_equal(a, b) for a, b in zip(ref[1:], key[1:])):
+            raise ValueError(message)
+        result = tet4.solve_static_tet4(
+            mesh, forces_by_id=forces_by_id, fixed_dofs_by_id=fixed_dofs_by_id,
+            prescribed_displacements_m_by_id=prescribed_displacements_m_by_id,
+            solver=solver,
+        )
+        return result, self.deform(result.displacement_m, node_ids=result.node_ids)
 
     def deform(self, displacement_m, *, node_ids):
         """Return a detached pore mesh after applying one displacement field.
@@ -213,7 +258,8 @@ def prepare_conforming_pore_wall(solid, pore, *, solver="direct"):
     fixed[fixed_rows] = True
     free = np.flatnonzero(~fixed)
     if not len(free):
-        return PoreWallMotion(p, s.node_ids.astype(np.uint64), solid_rows, pore_rows, free, None, None, None)
+        return PoreWallMotion(p, s.node_ids.astype(np.uint64), solid_rows, pore_rows, free, None, None, None,
+                              solid_reference=s)
     cols = tuple(combinations(range(4), 2))
     edges = np.unique(np.sort(cells[:, cols].reshape(-1, 2), axis=1), axis=0)
     a, b = edges.T
@@ -238,4 +284,5 @@ def prepare_conforming_pore_wall(solid, pore, *, solver="direct"):
         except RuntimeError as exc:
             raise ValueError('pore interior must be connected to the prepared boundary') from exc
     coupling = laplace[free][:, pore_rows].tocsr()
-    return PoreWallMotion(p, s.node_ids.astype(np.uint64), solid_rows, pore_rows, free, system, coupling, factor)
+    return PoreWallMotion(p, s.node_ids.astype(np.uint64), solid_rows, pore_rows, free, system, coupling, factor,
+                          solid_reference=s)
