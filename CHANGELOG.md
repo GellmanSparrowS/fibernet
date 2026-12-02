@@ -1,3 +1,9 @@
+## [4.67.0]
+
+- Import beam-frame FEM from the simulation API; existing imports still work.
+- Choose a mechanics or transport workflow by its physical model.
+- See the [4.67.0 release notes](docs/RELEASE_4_67_0.md).
+
 ## [4.66.0]
 
 - Sweep pressure and viscosity in a fixed 3D pore with one Stokes solve.
