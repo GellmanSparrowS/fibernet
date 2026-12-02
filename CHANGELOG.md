@@ -1,3 +1,10 @@
+## [4.70.0]
+
+- Compute restrained elastic frequencies and mode shapes on conforming 3D Tet4 solids.
+- Give interactive PyVista fiber views a studio default with explicit white-background support.
+- Audit public API handoffs, including distinct 3D graph and solid force–electric paths.
+- See the [4.70.0 release notes](docs/RELEASE_4_70_0.md).
+
 ## [4.69.0]
 
 - Install the optional local MCP adapter from the FiberNet distribution.
