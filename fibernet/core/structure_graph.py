@@ -53,7 +53,7 @@ import json
 from fibernet._json import unique_object_pairs as _unique_json_object_pairs
 from numbers import Real
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -918,6 +918,66 @@ class StructureGraph:
             g._edges[eid] = new_edge
         g._next_edge_id = self._next_edge_id
         return g
+
+    def with_edge_materials(
+        self,
+        material: Optional[Material] = None,
+        *,
+        edge_ids: Optional[Iterable[int]] = None,
+        **properties: Any,
+    ) -> "StructureGraph":
+        """Return a detached graph with updated materials on stable edge IDs.
+
+        Omit edge_ids to edit the entire graph, or supply unique IDs (one ID
+        for a single edge). Keyword fields override each edge's existing
+        Material unless a replacement template is supplied. Field names and
+        units are those of Material. An empty selection returns a detached,
+        unchanged graph.
+
+        Editing Young's modulus or Poisson's ratio recomputes isotropic shear
+        modulus unless shear_modulus is supplied. Elastic-constant edits on
+        anisotropic materials require an explicit stiffness_tensor, or None
+        to remove it. Select a solver mode that reads graph materials.
+        """
+        if material is not None and not isinstance(material, Material):
+            raise TypeError("material must be a Material instance")
+        if material is None and not properties:
+            raise ValueError("supply a material or at least one Material field")
+        if "stiffness_tensor" in properties:
+            _reject_masked_coordinates(properties["stiffness_tensor"], "stiffness_tensor")
+        patches = _material_record(properties)
+        selected = tuple(self._edges) if edge_ids is None else tuple(
+            _graph_identifier(edge_id, "edge ID") for edge_id in edge_ids
+        )
+        if len(selected) != len(set(selected)):
+            raise ValueError("edge IDs must be unique")
+        for edge_id in selected:
+            if edge_id not in self._edges:
+                raise KeyError(f"Edge {edge_id} not found")
+
+        def record_for(base):
+            _reject_masked_coordinates(base.stiffness_tensor, "stiffness_tensor")
+            return _material_record(base.to_dict())
+
+        template = record_for(material) if material is not None else None
+        update_isotropic = bool({"youngs_modulus", "poissons_ratio"} & patches.keys())
+        update_elastic = update_isotropic or "shear_modulus" in patches
+        graph = self.copy()
+        for edge_id in selected:
+            edge = graph._edges[edge_id]
+            record = record_for(edge.material) if template is None else template.copy()
+            if update_elastic and record.get("stiffness_tensor") is not None and "stiffness_tensor" not in patches:
+                raise ValueError("elastic overrides on anisotropic materials require an explicit stiffness_tensor")
+            if update_isotropic:
+                record["shear_modulus"] = None
+            record.update(patches)
+            try:
+                edited = Material.from_dict(copy.deepcopy(record))
+            except ZeroDivisionError as exc:
+                raise ValueError("cannot derive shear_modulus when poissons_ratio is -1") from exc
+            _material_record(edited.to_dict())
+            edge.material = edited
+        return graph
 
     def merge(self, other: "StructureGraph") -> "StructureGraph":
         """Merge another graph into this one (union). Returns new graph."""
