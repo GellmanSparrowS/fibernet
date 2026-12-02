@@ -1,34 +1,36 @@
 # FiberNet MCP adapter
 
-A separate optional Linux stdio adapter exposing nine bounded native graph, electrical, prescribed-temperature mechanical, prepare-only and artifact tools. It uses Python SDK 1.29.0 and negotiated protocol 2025-11-25, with compatibility checks on Linux CPython 3.12; other SDK/protocol/platform combinations are not validated. The adapter is not published to PyPI; install it from the matching source checkout as shown below. Mechanical execution is limited to the experimental planar prescribed-temperature snapshot profile described below. The default tool set exposes no coupled electrothermal execution or generation. This adapter does not execute arbitrary code, fetch URLs, or serve remote HTTP.
+The optional stdio adapter exposes native graph analysis, electrical and
+prescribed-temperature mechanical tools to local MCP clients. Linux with
+CPython 3.12 and MCP SDK 1.29.0 is the tested configuration. It does not
+serve remote HTTP or fetch URLs.
 
-## Install with the matching native core
+## Install and check
 
-Use Linux with CPython 3.12, the tested configuration. Install the native core and adapter from the **same reviewed Git revision** in one virtual environment. A matching version number is not enough: startup checks the complete Python source inventory and the SHA256 of every runtime source file against `core_manifest.json`. Do not mix the core wheel from PyPI with an adapter from a different checkout.
-
-The v1 `producer.fibernet_version` value `4.3.0` and the operator manifest's `source_tree` value `6eabb154cd37d95c7c447a568b1b737c3ec883c8` are fixed historical wire values. They are not the installed version or current Git revision. Use [verified core provenance](#verified-core-provenance-resource-version-1) to identify the exact runtime binding. If startup rejects a mixed pair, reinstall the matching packages rather than editing the manifest.
-
-From your reviewed checkout, first verify the revision with `git rev-parse HEAD`:
+Use a fresh Linux CPython 3.12 virtual environment. For a release that
+provides the `mcp` extra:
 
 ```sh
 python3.12 -m venv .venv
 . .venv/bin/activate
-python -m pip install . ./adapters/mcp
+python -m pip install "fibernet[mcp]"
+fibernet-mcp doctor
 ```
 
-The command installs both source packages into the same environment. The adapter is not installed by `pip install fibernet` alone. Native optional physics/ML dependencies are not required. Use a matching Python interpreter for the MCP client process. No server tool installs dependencies. No base FiberNet dependency or Python-version requirement is changed.
+From a matching source checkout, use `python -m pip install ".[mcp]"` instead.
+The isolated server does not load user-site packages. Do not use `--user`
+or install the legacy standalone adapter in the same environment.
+Ordinary `pip install fibernet` does not install the MCP SDK. The doctor
+creates a small 3D graph locally, calls the installed server over stdio and
+checks the returned topology against Python. It needs no files or account.
 
-### Run a first topology analysis
-
-```sh
-python adapters/mcp/examples/quickstart.py
-```
-
-It launches the installed local adapter, verifies the bound FiberNet source inventory through MCP, asks for topology of a synthetic 4,340-node network, and checks that the downloaded result matches the native analysis. The command prints the graph size and result hash. It uses a temporary local manifest and output directory, and does not need an AI account or a hosted service.
-
-To connect your own client or graph, continue with the launch instructions below.
-
-Earlier adapter builds used snapshot labels `195494f987805cc14dcf66f4713565e2e5c53b08` and `d04536e2261c9898b8b1eca91cb33d887cab977d`. Those labels remain historical; they do not identify this core. Operator manifests must use the snapshot label for their matching adapter build. A label mismatch is an explicit compatibility error, not permission to bypass core hash verification.
+The adapter verifies the complete installed FiberNet Python source inventory
+against its packaged SHA-256 manifest. A matching version alone is not enough.
+The wire values `producer.fibernet_version = 4.3.0` and
+`source_tree = 6eabb154cd37d95c7c447a568b1b737c3ec883c8` remain historical
+protocol identifiers; use [core provenance](#verified-core-provenance-resource-version-1)
+for the binding. The repository also has a larger 4,340-node check,
+`python adapters/mcp/examples/quickstart.py`.
 
 ## Configure and launch locally
 
@@ -40,10 +42,10 @@ Create an operator-owned JSON file such as manifest.json. Paths must be absolute
 
 ```sh
 mkdir -p local-mcp-output
-OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m fibernet_mcp.server --manifest manifest.json --output-root local-mcp-output
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 fibernet-mcp --manifest manifest.json --output-root local-mcp-output
 ```
 
-This command speaks MCP over stdin/stdout; configure it as a local stdio server in an MCP client. Startup configuration is operator-controlled, not a tool argument. The included synthetic fixture has 4340 nodes and 5073 physical edges. No model-supplied filesystem paths are accepted. Export desired artifacts before disconnecting: sessions are ephemeral.
+This command speaks MCP over stdin/stdout; configure it as a local stdio server in an MCP client. Startup configuration is operator-controlled, not a tool argument. The included synthetic fixture has 4340 nodes and 5073 physical edges. The repository fixture is not bundled in the wheel. No model-supplied filesystem paths are accepted. Export desired artifacts before disconnecting: sessions are ephemeral.
 
 ## Wire contract
 
@@ -121,7 +123,7 @@ This is not an OS hostile-process sandbox or multi-tenant authentication boundar
 
 ## Reproduce acceptance checks
 
-Install test-only psutil with `python -m pip install './adapters/mcp[test]'`. Run from the repository root using the matching installed native core:
+In an environment installed with the MCP extra, add the test dependencies with `python -m pip install psutil pytest`. Run from the repository root using the matching installed native core:
 
 ```sh
 python adapters/mcp/tests/provenance_contract.py
@@ -140,9 +142,9 @@ The complete `bounded_suite.py` runner rejects runs exceeding180CPU seconds (ter
 
 ## Separate adapter CI and wheel checks
 
-The Linux Python 3.12 adapter workflow is configured to build and install separate core and adapter wheels, verify the complete source binding in the embedded core_manifest.json and exact MIT notice, and exercise installed SDK initialize/catalog and worker topology/chunk/native-parity calls. Those checks must pass for the matching source revision; a result for a previous source binding does not qualify a changed binding. It also runs the bounded source acceptance, binding-refusal, adversarial, transport and cleanup scripts. The main cross-platform core test workflow does not collect these standalone adapter scripts. The fixed SDK/protocol and Linux-only support limits still apply; this is not evidence for a graphical MCP client or another operating system.
+The Linux Python 3.12 adapter workflow is configured to build the bundled wheel from the source distribution, run the installed doctor, verify the complete source binding in the embedded core_manifest.json and exact MIT notice, and exercise installed SDK initialize/catalog and worker topology/chunk/native-parity calls. Those checks must pass for the matching source revision; a result for a previous source binding does not qualify a changed binding. It also runs the bounded source acceptance, binding-refusal, adversarial, transport and cleanup scripts. The main cross-platform core test workflow does not collect these standalone adapter scripts. The fixed SDK/protocol and Linux-only support limits still apply; this is not evidence for a graphical MCP client or another operating system.
 
-The standalone adapter wheel includes the repository MIT copyright and permission notice. To check an already built and installed pair, run `python adapters/mcp/tests/distribution.py --wheels /absolute/path/to/wheels` from the matching source checkout. An explicit `--installed-root /absolute/path/to/pip-target` can check a separate `pip --target` installation. The check refuses to treat the source checkout as the installed distribution.
+The combined wheel includes the repository MIT notice. To check a built and installed wheel, run `python adapters/mcp/tests/distribution.py --wheels /absolute/path/to/wheels` from the matching source checkout. An explicit `--installed-root /absolute/path/to/pip-target` can check a separate `pip --target` installation. The check refuses to treat the source checkout as the installed distribution.
 
 ## Historical native-core compatibility notes
 

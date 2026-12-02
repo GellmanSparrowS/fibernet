@@ -60,3 +60,7 @@ exclude tests/test_pypi_index_visibility.py
 
 # Verification example for the experimental open pressure solver.
 include scripts/smoke_tet4_open_stokes.py
+
+# The optional local MCP adapter uses the same installed FiberNet source.
+recursive-include adapters/mcp/src/fibernet_mcp *.py *.json
+include adapters/mcp/LICENSE
