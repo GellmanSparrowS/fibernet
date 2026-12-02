@@ -14,6 +14,8 @@ python -m fibernet.examples.basic_usage --output-dir fibernet_demo
 
 [在 Colab 试跑三维力电算例](https://colab.research.google.com/github/GellmanSparrowS/fibernet/blob/main/tutorials/FiberNet_3D_quickstart.ipynb)
 
+[查看三维可视化示例](tutorials/FiberNet_3D_visualization.ipynb)。
+
 ## 接下来可以做什么
 
 - **建模与模拟：**[二维/三维生成](docs/METHODS_3D_GENERATION_PARAMETERS.md) · [三维力学](docs/TET4_STATIC.md) · [纤维黏附](docs/FIBER_ADHESION.md)。
