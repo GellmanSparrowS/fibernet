@@ -2011,7 +2011,7 @@
    "render_structure_graph_3d",
    "render_stress_pyvista"
   ],
-  "sha256": "58d4a38c773e268b77fa7a9b50e293cc829129dd8c5237a3fbfef4f1083628a1"
+  "sha256": "73ee859ec263b6536d5898aa8e1b034a4ba0ec48e00849a4d84bf283747e5a4b"
  },
  "fibernet/viz/renderer.py": {
   "purpose": "FiberNet Publication-Quality Renderer",
