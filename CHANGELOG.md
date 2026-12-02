@@ -1,3 +1,10 @@
+## [4.69.0]
+
+- Install the optional local MCP adapter from the FiberNet distribution.
+- Make fiber material variants on the same graph using stable edge IDs.
+- Add a 3D studio plot default and rendered notebook examples.
+- See the [4.69.0 release notes](docs/RELEASE_4_69_0.md).
+
 ## [4.68.0]
 
 - Verify the solid reference mesh before static pore-wall transfer.
