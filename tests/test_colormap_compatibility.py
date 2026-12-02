@@ -24,11 +24,15 @@ from fibernet.viz import plot2d, render3d
 class RecordingPlotter:
     def __init__(self, **kwargs):
         self.meshes = []
+        self.gradient = None
 
     def add_mesh(self, mesh, **kwargs):
         self.meshes.append((mesh, kwargs))
 
-    def add_axes(self):
+    def set_background(self, color, *, top=None):
+        self.gradient = color, top
+
+    def add_axes(self, **kwargs):
         pass
 
 
@@ -118,11 +122,19 @@ class TestColormapCompatibility(unittest.TestCase):
                                   ('displacement', 'coolwarm'), ('orientation', 'hsv')]:
                 with self.subTest(mode=mode):
                     output = render3d.render_structure_graph_3d(graph, result, color_by=mode, show_nodes=False)
+                    white = render3d.render_structure_graph_3d(
+                        graph, result, color_by=mode, show_nodes=False, background='white'
+                    )
+                    self.assertEqual(output.gradient, ('#09121D', '#25394C'))
+                    self.assertIsNone(white.gradient)
+                    self.assertEqual(white.background_color, 'white')
                     self.assertEqual(len(output.meshes), 2)
+                    self.assertEqual(len(white.meshes), 2)
                     normalized = {'stress': [0., 1.], 'stretch': [0., 1.],
                                   'displacement': [.25, .75], 'orientation': [.5, .75]}[mode]
                     for index, (_, kwargs) in enumerate(output.meshes):
                         self.assertEqual(kwargs['color'], [int(c * 255) for c in plt.get_cmap(palette)(normalized[index])[:3]])
+                        self.assertEqual(kwargs, white.meshes[index][1])
 
     def test_network_invalid_palette_errors(self):
         adapter = SimpleNamespace(Plotter=RecordingPlotter, Spline=spline)
