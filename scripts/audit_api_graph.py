@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict, deque
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -81,6 +82,34 @@ class APIGraph:
         }
 
 
+def registry_issues(data, root):
+    """Audit the selected declarations, not the rest of the module inventory."""
+    registry = json.loads((root / "code_registry.json").read_text(encoding="utf-8"))
+    issues = []
+    hash_cache = {}
+    for node in data["nodes"]:
+        source = node["sourcePath"]
+        entry = registry.get(source)
+        api = node["namespace"]
+        if entry is None:
+            issues.append({"api": api, "source": source, "kind": "missing_entry"})
+            continue
+        if node["sourceSymbol"] not in entry.get("symbols", ()):
+            issues.append({"api": api, "source": source, "kind": "missing_symbol"})
+        expected = entry.get("sha256")
+        if source not in hash_cache:
+            # The registry records raw bytes. Also admit a Git checkout's
+            # reversible LF/CRLF translation, but no other byte differences.
+            raw = (root / source).read_bytes()
+            lf = raw.replace(b"\r\n", b"\n")
+            hash_cache[source] = {hashlib.sha256(raw).hexdigest(),
+                                  hashlib.sha256(lf).hexdigest(),
+                                  hashlib.sha256(lf.replace(b"\n", b"\r\n")).hexdigest()}
+        if expected not in hash_cache[source]:
+            issues.append({"api": api, "source": source, "kind": "source_hash_mismatch"})
+    return issues
+
+
 def load_graph(root):
     overlay = root / OVERLAY
     source = json.loads(overlay.read_text(encoding="utf-8"))["sourceCommit"]
@@ -93,7 +122,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     command = parser.add_mutually_exclusive_group(required=True)
-    command.add_argument("--check", action="store_true", help="Validate the graph and its source declarations.")
+    command.add_argument("--check", action="store_true", help="Check structure and local declarations; report registry drift.")
+    command.add_argument("--check-registry", action="store_true", help="Fail if a selected registry binding is stale.")
     command.add_argument("--json", action="store_true", help="Write all typed nodes and edges to stdout.")
     command.add_argument("--impact", metavar="API", help="Trace documented handoffs from an API ID or full name.")
     args = parser.parse_args()
@@ -102,10 +132,13 @@ def main():
         if args.impact is not None:
             output = graph.impact(args.impact)
         else:
-            output = graph.data if args.json else graph.summary()
+            issues = registry_issues(graph.data, args.root)
+            output = {**(graph.data if args.json else graph.summary()), "registryIssues": issues}
     except (ValueError, OSError, SyntaxError, KeyError) as exc:
         parser.exit(1, "API graph: " + str(exc) + "\n")
     print(json.dumps(output, indent=2))
+    if args.check_registry and issues:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

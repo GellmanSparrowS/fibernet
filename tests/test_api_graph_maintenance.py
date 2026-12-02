@@ -1,9 +1,11 @@
 """Test API graph maintenance via the actual command and synthetic graph mutations."""
 from copy import deepcopy
+import hashlib
 import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,7 +25,9 @@ class APIGraphMaintenance(unittest.TestCase):
         self.assertEqual(snapshot.returncode, 0, snapshot.stderr)
         self.assertEqual(check.returncode, 0, check.stderr)
         graph = json.loads(snapshot.stdout)
-        self.assertEqual(json.loads(check.stdout), {
+        observed = json.loads(check.stdout)
+        self.assertEqual(observed.pop("registryIssues"), graph["registryIssues"])
+        self.assertEqual(observed, {
             "groups": len(graph["groups"]), "publicAPIs": len(graph["nodes"]),
             "documentedHandoffs": sum(e["type"] == "dataflow" for e in graph["edges"]),
         })
@@ -44,6 +48,38 @@ class APIGraphMaintenance(unittest.TestCase):
         failure = invoke("--impact", "fibernet.unknown")
         self.assertEqual(failure.returncode, 1)
         self.assertIn("Unknown public API", failure.stderr)
+
+    def test_registry_drift_has_explicit_strict_exit_status(self):
+        regular = invoke("--check")
+        strict = invoke("--check-registry")
+        self.assertEqual(regular.returncode, 0, regular.stderr)
+        self.assertEqual(json.loads(regular.stdout), json.loads(strict.stdout))
+        self.assertEqual(strict.returncode, int(bool(json.loads(strict.stdout)["registryIssues"])))
+
+    def test_registry_binding_reports_missing_entry_symbol_and_stale_bytes(self):
+        sys.path.insert(0, str(SCRIPT.parent))
+        try:
+            from audit_api_graph import registry_issues
+        finally:
+            sys.path.pop(0)
+        data = {"nodes": [{"sourcePath": "demo.py", "sourceSymbol": "demo",
+                           "namespace": "example.demo"}]}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            code = b"def demo():\n    return 1\n"
+            digest = hashlib.sha256(code).hexdigest()
+            (root / "demo.py").write_bytes(code.replace(b"\n", b"\r\n"))
+            registry = root / "code_registry.json"
+            cases = [
+                ({}, ["missing_entry"]),
+                ({"demo.py": {"symbols": [], "sha256": "0" * 64}},
+                 ["missing_symbol", "source_hash_mismatch"]),
+                ({"demo.py": {"symbols": ["demo"], "sha256": digest}}, []),
+            ]
+            for entries, expected in cases:
+                with self.subTest(expected=expected):
+                    registry.write_text(json.dumps(entries), encoding="utf-8")
+                    self.assertEqual([item["kind"] for item in registry_issues(data, root)], expected)
 
     def test_strict_edges_and_finite_cycles(self):
         sys.path.insert(0, str(SCRIPT.parent))
