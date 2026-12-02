@@ -17,6 +17,24 @@ The existing `fibernet.ml.BeamFrameFEM` and
 `fibernet.ml.beam_frame_fem.BeamFrameFEM` imports still refer to the same class. Choose the model first, then check the selected route's
 units, controls, and result contract before switching backends.
 
+
+The historical `fibernet.api` registry serves the existing FiberNetwork API.
+Registering a backend there does not extend `fibernet.simulate`, which
+dispatches a separate StructureGraph workflow.
+
+## Choose the simulation route by what you model
+
+| Goal | Start with | Call or follow |
+| --- | --- | --- |
+| Force changes resistance in a network of straight fibers | `StructureGraph`, nodal translations from a mechanical solve, and reference edge conductance | [3D deformed-graph transport](DEFORMED_TRANSPORT_PREPARATION.md#prepare-a-3d-straight-member-network), then `solve_linear_transport`. The model keeps conductivity × area fixed and updates chord lengths. |
+| Force changes resistance in a meshed solid | Solid `Tet4Bundle`, mechanical loads and electrical electrodes | [3D force-to-resistance example](../tutorials/FiberNet_3D_quickstart.ipynb): solid elasticity, then DC on the displaced solid. |
+| Solid deformation changes flow through a pore | Reference and deformed pore meshes, dynamic viscosity, and pressure drop | [Recompute pressure-driven Stokes flow after loading](TET4_OPEN_STOKES.md#recompute-flow-after-solid-loading). Flow does not feed back into the solid. |
+| A moving sphere contacts a fibrous network | `StructureGraph`, free-sphere initial state, fiber properties and contact parameters | [Fiber–sphere adhesion](FIBER_ADHESION.md), including optional predefined breakable strand seams. |
+
+Choose a row from the physical representation, not from a backend name.
+The same geometry can have different representations; graph conductance
+is not solid DC, and one-way deformation-to-flow is not two-way coupling.
+
 ## Detailed-result identity boundary
 
 `SimResult.compute_detailed` checks strict graph key/record identity for nodes

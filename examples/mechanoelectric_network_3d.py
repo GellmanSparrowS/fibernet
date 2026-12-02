@@ -98,6 +98,7 @@ def _attribution(reference, changed, edge_ids):
 
 def run_example(strain=.005, *, compare_affine=False):
     import fibernet as fn
+    from fibernet.sim.deformed_transport import prepare_deformed_transport_3d
 
     if not np.isfinite(strain) or not -.01 <= strain <= .01:
         raise ValueError("the illustrative linear axial strain must be in [-0.01, 0.01]")
@@ -115,11 +116,17 @@ def run_example(strain=.005, *, compare_affine=False):
     shift = np.array([.006 * strain, 0., 0.])
     np.testing.assert_allclose(y[x[:, 0] == 0.], x[x[:, 0] == 0.], rtol=0., atol=3e-14)
     np.testing.assert_allclose(y[x[:, 0] == .006], x[x[:, 0] == .006] + shift, rtol=0., atol=3e-14)
-    derived = graph.copy()
-    derived.set_node_positions(positions)
-    l1 = _length(y, ends)
-    ratio = l0 / l1
-    area_laws = {"fixed_area": ratio, "fixed_member_volume": ratio**2}
+    translations_m_by_id = {nid: y[row] - x[row] for row, nid in enumerate(nids)}
+    derived, fixed_area_by_id, _ = prepare_deformed_transport_3d(
+        graph, translations_m_by_id=translations_m_by_id,
+        reference_conductance_S=dict(zip(eids, reference)), length_unit="m",
+    )
+    deformed_points = np.asarray([derived.nodes[nid].position for nid in nids])
+    ratio = l0 / _length(deformed_points, ends)
+    conductance_laws = {
+        "fixed_area": np.asarray([fixed_area_by_id[eid] for eid in eids]),
+        "fixed_member_volume": reference * ratio**2,
+    }
     directions = {}
     if compare_affine:
         # The same grip displacement, with no non-affine relaxation in the interior.
@@ -134,8 +141,8 @@ def run_example(strain=.005, *, compare_affine=False):
         frozen_R = _resistance(derived, eids, reference, electrodes[j])
         baseline_R = baseline[j][0]
         np.testing.assert_allclose(frozen_R, baseline_R, rtol=1e-12)
-        for law, factor in area_laws.items():
-            dc_state = _dc_state(derived, eids, reference * factor, electrodes[j])
+        for law, conductance in conductance_laws.items():
+            dc_state = _dc_state(derived, eids, conductance, electrodes[j])
             dc_R = dc_state[0]
             cases[law] = {"ohm": dc_R, "change_percent": 100.*(dc_R/baseline_R-1.)}
             if compare_affine and law == "fixed_area":

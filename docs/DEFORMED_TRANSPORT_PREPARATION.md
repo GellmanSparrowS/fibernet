@@ -211,9 +211,10 @@ moduli and electrical conductivities. Each x, y and z measurement places
 a separate 1 V difference across a pair of originally opposite faces.
 Electrode membership follows the original stable node IDs during deformation.
 
-The example maps the solver's deformed Cartesian positions
-by stable node ID, then calls the existing resistor-network solver on a
-separate, deformed graph. For each rod, the original conductance is
+The example maps the beam result to translations by stable node ID.
+`prepare_deformed_transport_3d` builds a detached graph and updates the
+fixed-area edge conductances. Each electrode set is then solved with
+`solve_linear_transport`. For each rod, the original conductance is
 `G0 = sigma * pi * radius**2 / L0`. The two geometric assumptions give:
 
 - Fixed cross-sectional area: `G = G0 * L0 / L`.
