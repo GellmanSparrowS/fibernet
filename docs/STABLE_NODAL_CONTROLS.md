@@ -70,6 +70,8 @@ restart checkpoint or an executable deserialization interface.
   that module (which attempts optional Taichi import) but constructs no engine or
   native runtime. This is not a dependency-free provider discovery API.
 
-No displacement schedules, partial-DOF restraints, applied moments, histories,
-LAMMPS controls, unit conversion, cancellation, or restart are added. Existing
-owner-specific APIs remain authoritative for those cases.
+For prescribed displacement in ordinary Taichi dynamics, use the separate
+[stable-ID schedule adapter](TAICHI_API_DISPATCH.md#physical-inputs-and-identities).
+
+The force/support adapter does not add partial-DOF restraints, applied moments,
+histories, LAMMPS controls, unit conversion, cancellation, or restart.
