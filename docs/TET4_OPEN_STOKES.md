@@ -48,6 +48,25 @@ if you need the velocity field.
 For a conforming solid and pore mesh, transfer the solid displacement to a
 new pore geometry before solving the open-pressure flow.
 
+When using FiberNet static elasticity, let the prepared wall verify the solid
+reference before solving:
+
+```python
+from fibernet.sim.tet4_open_stokes import solve_open_pressure_stokes
+from fibernet.sim.tet4_pore_interface import prepare_conforming_pore_wall
+
+wall = prepare_conforming_pore_wall(solid_bundle, pore_bundle, solver="cg")
+mechanics, loaded = wall.solve_static_and_deform(
+    solid_bundle, forces_by_id=forces, fixed_dofs_by_id=supports,
+)
+flow = solve_open_pressure_stokes(loaded, viscosity_Pa_s=1e-3, pressure_drop_Pa=0.8)
+```
+
+The checked path accepts reordered rows and different materials on the same
+reference. It requires exact coordinates, connectivity, stable node and cell
+IDs, and the original length unit.
+
+For displacements from a separate solve, use `wall.deform` directly.
 Compute the displacements on the same solid reference mesh used to prepare the
 wall. Rows can be reordered if paired with the corresponding node IDs, but
 matching IDs alone do not verify reference coordinates or connectivity. You can

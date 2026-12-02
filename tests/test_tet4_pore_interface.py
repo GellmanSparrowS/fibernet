@@ -1,4 +1,5 @@
 from dataclasses import replace
+from typing import Mapping, Optional, get_type_hints
 
 import numpy as np
 import pytest
@@ -213,3 +214,87 @@ def test_iterative_wall_rejects_beyond_solid_budget_before_validation(monkeypatc
                         lambda *_: pytest.fail("oversize solid must reject without geometry validation"))
     with pytest.raises(ValueError, match="solid point/cell admission"):
         transfer.prepare_conforming_pore_wall(solid, pore, solver="cg")
+
+
+def test_reuse_prepared_interface_for_nonuniform_material_changes():
+    from fibernet.examples.tet4_solid_to_pore_flow import _mechanics
+
+    plain, fluid = fixtures()
+    plain = replace(plain, materials={1: {"young_modulus_pa": 1e9, "poisson_ratio": .3}})
+    center_x = plain.points[plain.tetrahedra, 0].mean(axis=1)
+    material_ids = np.where(center_x >= np.median(center_x), 2, 1)
+    assert set(material_ids) == {1, 2}
+    mixed = replace(plain, material_ids=material_ids,
+                    materials={1: {"young_modulus_pa": 1e9, "poisson_ratio": .3},
+                               2: {"young_modulus_pa": 4e9, "poisson_ratio": .3}})
+    wall = transfer.prepare_conforming_pore_wall(plain, fluid, solver="cg")
+    x = plain.points[:, 0]
+    left = plain.node_ids[x == x.min()]
+    right = plain.node_ids[x == x.max()]
+    fixed = {int(i): ("x", "y", "z") for i in left}
+    fixed.update({int(i): ("y", "z") for i in right})
+    result = []
+    target = .6
+    for solid in (plain, mixed):
+        _, scale = _mechanics(solid, 2e-6)
+        stroke = 2e-6 * target / scale
+        imposed = {int(i): {"x": stroke} for i in right}
+        mechanics, loaded = wall.solve_static_and_deform(
+            solid, forces_by_id={}, fixed_dofs_by_id=fixed,
+            prescribed_displacements_m_by_id=imposed,
+        )
+        control, reaction = _mechanics(solid, stroke)
+        np.testing.assert_allclose(reaction, target, rtol=2e-10)
+        np.testing.assert_array_equal(mechanics.displacement_m, control.displacement_m)
+        np.testing.assert_array_equal(loaded.points, wall.deform(
+            control.displacement_m, node_ids=control.node_ids).points)
+        assert mechanics.relative_energy_work_error < 1e-9
+        result.append((stroke, loaded))
+    assert result[1][0] < result[0][0]
+    shift = float(np.max(np.linalg.norm(result[1][1].points - result[0][1].points, axis=1)))
+    assert shift > 2e-4  # mm: ensure this checks two physically different wall movements
+
+
+def test_checked_static_wall_accepts_reordered_reference():
+    solid, pore = fixtures()
+    wall = transfer.prepare_conforming_pore_wall(solid, pore)
+    x = solid.points[:, 0]
+    left = solid.node_ids[x == x.min()]
+    right = solid.node_ids[x == x.max()]
+    fixed = {int(i): ("x", "y", "z") for i in left}
+    fixed.update({int(i): ("y", "z") for i in right})
+    controls = dict(forces_by_id={}, fixed_dofs_by_id=fixed,
+                    prescribed_displacements_m_by_id={int(i): {"x": 1e-6} for i in right})
+    a, first = wall.solve_static_and_deform(solid, **controls)
+    node_order = np.arange(len(solid.points))[::-1]
+    cell_order = np.arange(len(solid.cell_ids))[::-1]
+    reordered = replace(
+        solid, points=solid.points[node_order], node_ids=solid.node_ids[node_order],
+        tetrahedra=np.argsort(node_order)[solid.tetrahedra[cell_order]],
+        cell_ids=solid.cell_ids[cell_order], material_ids=solid.material_ids[cell_order],
+    )
+    b, second = wall.solve_static_and_deform(reordered, **controls)
+    np.testing.assert_allclose(b.displacement_m[::-1], a.displacement_m, rtol=1e-10, atol=1e-18)
+    np.testing.assert_allclose(second.points, first.points, rtol=0, atol=1e-13)
+
+
+def test_checked_static_wall_rejects_wrong_reference_before_mechanics(monkeypatch):
+    solid, pore = fixtures()
+    wall = transfer.prepare_conforming_pore_wall(solid, pore)
+    case = dict(forces_by_id={}, fixed_dofs_by_id={})
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("mechanics must not run for a different reference")
+
+    monkeypatch.setattr(transfer.tet4, "solve_static_tet4", unexpected)
+    for wrong in (replace(solid, points=solid.points * [1., 1.01, 1.]),
+                  replace(solid, cell_ids=np.roll(solid.cell_ids, 1)),
+                  replace(solid, length_unit="m"),
+                  replace(solid, points=np.tile(solid.points, (1000, 1)))):
+        with pytest.raises(ValueError, match="must match the prepared wall"):
+            wall.solve_static_and_deform(wrong, **case)
+
+
+def test_checked_static_wall_annotations_resolve():
+    hints = get_type_hints(transfer.PoreWallMotion.solve_static_and_deform)
+    assert hints["prescribed_displacements_m_by_id"] == Optional[Mapping]
