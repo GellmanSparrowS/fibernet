@@ -1745,11 +1745,38 @@
   "purpose": "Taichi-accelerated simulations for fiber networks.",
   "status": "active",
   "symbols": [
+   "_finite_real_array",
+   "_strict_state_ids",
+   "_state_units",
+   "_native_axial_event_dataclass",
+   "NativeAxialObserverEvent",
+   "_emit_axial_observation",
+   "_validated_fixed_rows",
+   "_resolve_nodal_masses",
+   "_checked_kinetic_energy",
+   "_resolve_initial_velocities",
+   "_canonical_rest_lengths",
+   "_resolve_rest_lengths",
+   "_validate_mass_inputs",
+   "_validate_dynamics_state",
+   "_validate_result_state",
+   "_dynamics_state_summary",
+   "_legacy_damping",
+   "_validate_mechanical_json",
+   "_spring_coefficient_record",
+   "_spring_provenance",
+   "_validate_spring_provenance",
+   "_populate_spring_result",
    "SimResult",
+   "_taichi_runtime_state",
+   "_check_taichi_owner",
+   "_discard_taichi_caches",
    "_ensure_taichi",
    "_graph_to_arrays",
    "_get_boundary_indices",
    "_element_data",
+   "_normalize_spring_stiffness",
+   "_prepare_displacement_schedule",
    "TaichiEngine"
   ],
   "sha256": "cd8c99669b511bbdbbf1c913974ae739959103402119f910051e0e853554ff16"
@@ -3976,7 +4003,9 @@
    "register_model",
    "register_acquisition",
    "select_candidate",
-   "Regressor"
+   "_checked_predictions",
+   "Regressor",
+   "_require_unmasked"
   ],
   "sha256": "db06605f52e044bea4da6ce3140755ebbabe5f5ac3e0ef34ae3ebaefad709194"
  },
@@ -4076,7 +4105,7 @@
    "save_log",
    "CurveInverseDesigner"
   ],
-  "sha256": "e800514d30210eb50c51730719d31d872bfa0cb99965c79ca5365dd62217c67d"
+  "sha256": "ad8cc197b1ba4fb6e998ab13445fdf6a397847742747551fbb7c655093c8e8f1"
  },
  "tests/test_curve_inverse_cross_end.py": {
   "purpose": "The desktop adapter and public inverse search choose the same candidates.",
@@ -4254,7 +4283,7 @@
    "CustomCell",
    "CustomCellRegistry"
   ],
-  "sha256": "50acf198fd8290d847ed62d3e81308853ca904eb9e37aa635cd11984f8aeea34"
+  "sha256": "3ac34aa4384a5121fbc4606298550ba802ad2a7fe7375c482f969a03e4e1725e"
  },
  "tests/test_custom_cell_registry.py": {
   "purpose": "Custom cells share APP JSON and compile through the public library API.",
@@ -7646,7 +7675,14 @@
   "purpose": "Passive linear viscoelastic material, in Pa and seconds.",
   "status": "active",
   "symbols": [
-   "LinearViscoelasticMaterial"
+   "_number",
+   "LinearViscoelasticMaterial",
+   "_stored_smallest_subnormal",
+   "_require_frequency_underflow",
+   "_frequency_operand",
+   "_SmallFrequencyTerm",
+   "_frequency_scaled",
+   "_frequency_exact"
   ],
   "sha256": "4817fb4dfb245d8081a83c7637989565ece75541defdaa86f3d71f5b7c156430"
  },
@@ -7918,5 +7954,16 @@
    "run_joule_heating"
   ],
   "sha256": "a0078a18011dac50cf65d0a8509f48f0a4e42be35dc116d755429b2b4d5402ae"
+ },
+ "fibernet/sim/tet4_modal.py": {
+  "purpose": "Bounded linear modal analysis on a restrained conforming Tet4 solid.",
+  "status": "active",
+  "symbols": [
+   "Tet4ModalResult",
+   "_density_table",
+   "_consistent_mass",
+   "solve_modal_tet4"
+  ],
+  "sha256": "407660909087624d38b079fc2b2deb20730f87bc6ada482338ee57bc8dddcd9e"
  }
 }

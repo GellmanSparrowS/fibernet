@@ -25,11 +25,35 @@ class APINavigationTests(unittest.TestCase):
 
     def test_selected_interfaces_and_handoffs(self):
         self.assertEqual(len(self.data['groups']), 7)
-        self.assertEqual(len(self.data['nodes']), 54)
-        self.assertEqual(sum(e['type'] == 'dataflow' for e in self.data['edges']), 59)
+        self.assertEqual(len(self.data['nodes']), 59)
+        self.assertEqual(sum(e['type'] == 'dataflow' for e in self.data['edges']), 64)
         self.assertEqual(self.overlay['canonicalRegistry'], 'code_registry.json')
         self.assertTrue(all(e['automatic'] is False for e in self.data['edges']
                             if e['type'] == 'dataflow'))
+
+    def test_navigation_summary_counts_match_graph(self):
+        groups, nodes = len(self.data['groups']), len(self.data['nodes'])
+        n_handoffs = sum(e['type'] == 'dataflow' for e in self.data['edges'])
+        en, zh = (NAV.section(self.data, lang) for lang in ('en', 'zh'))
+        self.assertIn(f'Browse {nodes} representative interfaces across {groups} workflows.', en)
+        self.assertIn(f'按 {groups} 类工作流程浏览 {nodes} 个代表性接口。', zh)
+        self.assertIn(f'All documented handoffs · {n_handoffs} relations', en)
+        self.assertIn(f'完整数据传递表 · {n_handoffs} 条', zh)
+
+    def test_pore_flow_and_modal_paths_keep_inputs_distinct(self):
+        by_id = {node['id']: node for node in self.data['nodes']}
+        handoffs = {(e['source'], e['target']): e for e in self.data['edges']
+                    if e['type'] == 'dataflow'}
+        for pair in (('tet4_pore_wall', 'tet4_static_pore'),
+                     ('tet4_static_pore', 'tet4_open_matched'),
+                     ('tet4_bundle', 'tet4_open_sweep'),
+                     ('tet4_bundle', 'tet4_modal')):
+            self.assertIs(handoffs[pair]['automatic'], False)
+        self.assertNotIn(('tet4_open_matched', 'tet4_open_sweep'), handoffs)
+        self.assertNotIn(('tet4_static', 'tet4_modal'), handoffs)
+        self.assertIn('PoreWallMotion.solve_static_and_deform',
+                      by_id['tet4_static_pore']['namespace'])
+        self.assertIn('kg/m³', by_id['tet4_modal']['input']['en'])
 
     def test_generated_files_are_current(self):
         self.assertEqual(set(self.outputs), {NAV.GUIDE, NAV.GUIDE_ZH, *NAV.ASSETS})
@@ -48,6 +72,30 @@ class APINavigationTests(unittest.TestCase):
         self.assertEqual(by_id['rl_train']['namespace'], 'fibernet.rl.train_rl')
         self.assertEqual(by_id['legacy_rl']['namespace'], 'fibernet.train_rl')
         self.assertIn('NotImplementedError', by_id['legacy_rl']['output']['en'])
+
+    def test_source_declaration_checks_kind_and_ambiguity(self):
+        simple = ast.parse("class Demo:\n    def run(self): pass\n")
+        spec = dict(kind="method", registryKey="fibernet/demo.py",
+                    sourceSymbol="Demo", publicNamespace="fibernet.Demo.run")
+        self.assertEqual(NAV.declaration(simple, spec), 2)
+        self.assertEqual(NAV.declaration(simple, dict(spec, kind="class")), 1)
+        for change, error in [
+                (dict(kind="function"), "Source kind mismatch"),
+                (dict(kind="alias"), "Unknown source kind"),
+                (dict(kind=["method"]), "Unknown source kind"),
+                (dict(publicNamespace="fibernet.Demo.missing"), "Method missing"),
+                (dict(sourceSymbol="Missing"), "Source symbol missing")]:
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, error):
+                NAV.declaration(simple, dict(spec, **change))
+        with self.assertRaisesRegex(ValueError, "Source kind mismatch"):
+            NAV.declaration(ast.parse("def Demo(): pass"), spec)
+        with self.assertRaisesRegex(ValueError, "Source symbol ambiguous"):
+            NAV.declaration(ast.parse("class Demo: pass\nclass Demo: pass\n"), spec)
+        with self.assertRaisesRegex(ValueError, "Method ambiguous"):
+            NAV.declaration(ast.parse("class Demo:\n    def run(self): pass\n"
+                                      "    def run(self): pass\n"), spec)
+        self.assertEqual(NAV.declaration(ast.parse("async def demo(): pass"),
+                         dict(spec, kind="function", sourceSymbol="demo")), 1)
 
     def test_source_identity_and_illustrative_syntax(self):
         prefix = ('https://github.com/GellmanSparrowS/fibernet/blob/'
@@ -238,7 +286,7 @@ class APINavigationTests(unittest.TestCase):
                     self.assertIn(suffix, entry)
                 actual_links = re.findall(r'\[`([^`]+)`\]\((#user-content-api-[^)]+)\)', entry)
                 self.assertCountEqual(actual_links, expected_links)
-        for path, count in ((NAV.GUIDE, 108), (NAV.GUIDE_ZH, 54)):
+        for path, count in ((NAV.GUIDE, 118), (NAV.GUIDE_ZH, 59)):
             anchors = re.findall(pattern, self.outputs[path])
             self.assertEqual(len(anchors), count)
             self.assertEqual(len(set(anchors)), count)
@@ -262,9 +310,9 @@ class APINavigationTests(unittest.TestCase):
             section = NAV.section(self.data, language)
             anchors = set(re.findall(r'<a name="(api-(?:en|zh)-[a-z][a-z0-9_]*)"></a>', section))
             links = re.findall(r'\]\((#user-content-api-[^)]+)\)', section)
-            # 59 table rows x two endpoints + 59 handoffs x two entries +
+            # 64 table rows x two endpoints + 64 handoffs x two entries +
             # two ownership rows x two endpoints. No raw or double-prefixed hrefs.
-            self.assertEqual(len(links), 240)
+            self.assertEqual(len(links), 260)
             self.assertNotRegex(section, r'\]\(#api-(?:en|zh)-')
             self.assertNotIn('#user-content-user-content-', section)
             self.assertNotIn('<a name="user-content-', section)
@@ -281,16 +329,16 @@ class APINavigationTests(unittest.TestCase):
         expected = Counter((nodes[e['source']]['group'], nodes[e['target']]['group'])
                            for e in self.data['edges'] if e['type'] == 'dataflow')
         self.assertEqual({(s, t): count for s, t, count in pairs}, dict(expected))
-        self.assertEqual(len(handoffs), 59)
-        self.assertEqual(sum(count for s, t, count in pairs if s != t), 41)
-        self.assertEqual(sum(count for s, t, count in pairs if s == t), 18)
+        self.assertEqual(len(handoffs), 64)
+        self.assertEqual(sum(count for s, t, count in pairs if s != t), 44)
+        self.assertEqual(sum(count for s, t, count in pairs if s == t), 20)
         self.assertEqual(sum(s != t for s, t, _ in pairs), 15)
         self.assertEqual(sum(s == t for s, t, _ in pairs), 6)
         self.assertEqual({(e['source'], e['target']) for e in ownership},
                          {('graph', 'snode'), ('graph', 'sedge')})
         memberships = [e for e in self.data['edges'] if e['type'] == 'containment'
                        and e['source'] not in nodes]
-        self.assertEqual(len(memberships), 54)
+        self.assertEqual(len(memberships), 59)
         self.assertEqual({(e['source'], e['target']) for e in memberships},
                          {(n['group'], n['id']) for n in nodes.values()})
         self.assertEqual(len(self.data['edges']), len(handoffs) + len(ownership) + len(memberships))
@@ -313,15 +361,15 @@ class APINavigationTests(unittest.TestCase):
                 within = int(expected.get((group['id'], group['id']), '0'))
                 phrase = f'组内 {within} 条' if language == 'zh' else f'{within} within'
                 self.assertIn(phrase, labels)
-            self.assertIn('59', labels)
-            self.assertIn('18', labels)
+            self.assertIn('64', labels)
+            self.assertIn('20', labels)
 
     def test_linear_handoff_list_has_one_row_per_edge_and_sources(self):
         nodes, handoffs, _, ownership = NAV.relationships(self.data)
         for language in ('en', 'zh'):
             block = NAV.handoff_list(self.data, language)
             rows = [line for line in block.splitlines() if line.startswith('| [`')]
-            self.assertEqual(len(rows), 59)
+            self.assertEqual(len(rows), 64)
             for row, edge in zip(rows, handoffs):
                 for key in ('source', 'target'):
                     node_id = edge[key]
@@ -341,7 +389,7 @@ class APINavigationTests(unittest.TestCase):
         # Growth allowance relative to the accepted 1353 baseline; not whole-repo size.
         baselines = {NAV.GUIDE: 157596, NAV.GUIDE_ZH: 77775}
         for name, baseline in baselines.items():
-            self.assertLessEqual(len(self.outputs[name].encode('utf-8')), baseline + 64 * 1024)
+            self.assertLessEqual(len(self.outputs[name].encode('utf-8')), baseline + 80 * 1024)
         for name in NAV.ASSETS:
             raw = self.outputs[name]
             self.assertLessEqual(len(raw.encode('utf-8')), 16 * 1024)
