@@ -25,21 +25,30 @@ def _extend_interface(solid, fluid, displacements_mm):
     return wall._offsets(displacements_mm, solid.node_ids, 1.)
 
 
-def _mechanics(solid, stroke_m):
+def _grip_case(solid, stroke_m):
     p = solid.points[:, 0]
     left, right = p == p.min(), p == p.max()
     fixed = {int(k): ("x", "y", "z") for k in solid.node_ids[left]}
     fixed.update({int(k): ("y", "z") for k in solid.node_ids[right]})
     imposed = {int(k): {"x": stroke_m} for k in solid.node_ids[right]}
-    motion = solve_static_tet4(solid, forces_by_id={}, fixed_dofs_by_id=fixed,
-                               prescribed_displacements_m_by_id=imposed)
+    return left, right, fixed, imposed
+
+
+def _grip_reaction(solid, motion, left, right, stroke_m):
     if not np.array_equal(motion.node_ids, solid.node_ids):
         raise ValueError("solid result node IDs must match the source bundle")
     force_l = float(motion.reaction_N[left, 0].sum())
     force_r = float(motion.reaction_N[right, 0].sum())
     if not force_r * stroke_m > 0 or abs(force_l + force_r) > 1e-8 * abs(force_r):
         raise ValueError("solid grip reaction is unbalanced")
-    return motion, force_r
+    return force_r
+
+
+def _mechanics(solid, stroke_m):
+    left, right, fixed, imposed = _grip_case(solid, stroke_m)
+    motion = solve_static_tet4(solid, forces_by_id={}, fixed_dofs_by_id=fixed,
+                               prescribed_displacements_m_by_id=imposed)
+    return motion, _grip_reaction(solid, motion, left, right, stroke_m)
 
 
 def _reshaped_pore(solid, fluid, motion, *, wall=None):
@@ -160,10 +169,15 @@ def compare_open_pressure(*, refined=False, velocity_vtu_dir=None):
     for name, solid in (("loaded_1gpa", soft), ("loaded_2gpa", stiff)):
         _, calibration_N = _mechanics(solid, 2e-6)
         stroke_m = 2e-6 * target_N / calibration_N
-        motion, reaction_N = _mechanics(solid, stroke_m)
+        left, right, fixed, imposed = _grip_case(solid, stroke_m)
+        motion, loaded = wall.solve_static_and_deform(
+            solid, forces_by_id={}, fixed_dofs_by_id=fixed,
+            prescribed_displacements_m_by_id=imposed,
+        )
+        reaction_N = _grip_reaction(solid, motion, left, right, stroke_m)
         if not np.isclose(reaction_N, target_N, rtol=2e-10, atol=0.):
             raise ValueError("actual grip reaction does not match the target")
-        pressure = open_flow(_reshaped_pore(solid, fluid, motion, wall=wall), name)
+        pressure = open_flow(loaded, name)
         ratio = pressure["flow_m3_s"] / baseline["flow_m3_s"] - 1.
         cases.append(dict(young_modulus_Pa=solid.materials[1]["young_modulus_pa"],
                           grip_stroke_m=stroke_m, grip_reaction_N=reaction_N,
