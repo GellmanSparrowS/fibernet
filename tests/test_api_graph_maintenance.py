@@ -81,6 +81,13 @@ class APIGraphMaintenance(unittest.TestCase):
                     registry.write_text(json.dumps(entries), encoding="utf-8")
                     self.assertEqual([item["kind"] for item in registry_issues(data, root)], expected)
 
+            # A mixed or lone CR byte is not a reversible checkout conversion.
+            for raw in [b"def demo():\r\n    return 1\n", b"def demo():\r    return 1\r"]:
+                with self.subTest(raw=raw):
+                    (root / "demo.py").write_bytes(raw)
+                    self.assertEqual([item["kind"] for item in registry_issues(data, root)],
+                                     ["source_hash_mismatch"])
+
     def test_strict_edges_and_finite_cycles(self):
         sys.path.insert(0, str(SCRIPT.parent))
         try:

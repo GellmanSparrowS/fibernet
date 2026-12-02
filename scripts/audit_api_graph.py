@@ -101,10 +101,12 @@ def registry_issues(data, root):
             # The registry records raw bytes. Also admit a Git checkout's
             # reversible LF/CRLF translation, but no other byte differences.
             raw = (root / source).read_bytes()
-            lf = raw.replace(b"\r\n", b"\n")
-            hash_cache[source] = {hashlib.sha256(raw).hexdigest(),
-                                  hashlib.sha256(lf).hexdigest(),
-                                  hashlib.sha256(lf.replace(b"\n", b"\r\n")).hexdigest()}
+            hashes = {hashlib.sha256(raw).hexdigest()}
+            if b"\r" not in raw:
+                hashes.add(hashlib.sha256(raw.replace(b"\n", b"\r\n")).hexdigest())
+            elif not any(mark in raw.replace(b"\r\n", b"") for mark in (b"\n", b"\r")):
+                hashes.add(hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest())
+            hash_cache[source] = hashes
         if expected not in hash_cache[source]:
             issues.append({"api": api, "source": source, "kind": "source_hash_mismatch"})
     return issues
