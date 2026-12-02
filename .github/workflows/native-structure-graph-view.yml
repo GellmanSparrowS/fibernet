@@ -1,0 +1,56 @@
+name: Native StructureGraph studio view
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'fibernet/viz/render3d.py'
+      - 'tests/test_structure_graph_studio.py'
+      - '.github/workflows/native-structure-graph-view.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'fibernet/viz/render3d.py'
+      - 'tests/test_structure_graph_studio.py'
+      - '.github/workflows/native-structure-graph-view.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  linux-egl:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      FIBERNET_REQUIRE_NATIVE_VIZ: '1'
+      VTK_DEFAULT_OPENGL_WINDOW: vtkEGLRenderWindow
+      MPLBACKEND: Agg
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Build and install the wheel with the native VTK provider
+        run: |
+          python -m pip install build
+          python -m build --wheel --outdir "$RUNNER_TEMP/fibernet-native-dist"
+          python -m pip install --only-binary=:all: "$RUNNER_TEMP"/fibernet-native-dist/fibernet-*.whl pyvista==0.47.1 vtk==9.6.0
+          python -m pip check
+      - name: Render the real three-dimensional network and check stress colors
+        run: |
+          cp tests/test_structure_graph_studio.py "$RUNNER_TEMP/"
+          cd "$RUNNER_TEMP"
+          python -I -W 'ignore:Setting the shape on a NumPy array has been deprecated:DeprecationWarning:vtkmodules.util.numpy_support' - <<'PY'
+          import runpy
+          import unittest
+
+          namespace = runpy.run_path("test_structure_graph_studio.py")
+          suite = unittest.defaultTestLoader.loadTestsFromTestCase(namespace["NativeStudioTests"])
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if not result.wasSuccessful() or result.testsRun != 2 or result.skipped:
+              raise SystemExit("Both installed native render tests must run and pass.")
+          PY

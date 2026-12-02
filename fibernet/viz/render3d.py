@@ -195,7 +195,7 @@ def render_structure_graph_3d(
     colormap="viridis",
     tube_radius=None,
     show_nodes=True,
-    background="white",
+    background=None,
     window_size=(1280, 960),
     save_path=None,
     off_screen=True,
@@ -215,6 +215,10 @@ def render_structure_graph_3d(
         Override tube radius. Default: uses edge.radius or 0.05.
     show_nodes : bool
         Render node junctions as spheres.
+    background : color or None
+        By default, use the studio gradient and its neutral geometry palette.
+        Pass a color such as "white" for a solid background and the legacy
+        geometry palette. Simulation colormaps and their ranges are unchanged.
     """
     pv = _require_pyvista()
 
@@ -222,10 +226,14 @@ def render_structure_graph_3d(
     sim_result = _align_result(graph, sim_result, require_edges=color_by in ("stress", "stretch"))
 
     plotter = pv.Plotter(off_screen=off_screen, window_size=window_size)
-    plotter.background_color = background
+    studio = background is None
+    if studio:
+        plotter.set_background("#09121D", top="#25394C")
+    else:
+        plotter.background_color = background
 
     if graph.num_edges == 0:
-        plotter.add_text("Empty graph", font_size=20)
+        plotter.add_text("Empty graph", font_size=20, **({"color": "#D8E5EE"} if studio else {}))
         if save_path:
             plotter.screenshot(save_path)
         return plotter
@@ -304,17 +312,17 @@ def render_structure_graph_3d(
                 color = [int(c * 255) for c in cmap(val)[:3]]
                 plotter.add_mesh(tube, color=color, opacity=0.9)
             else:
-                plotter.add_mesh(tube, color="steelblue", opacity=0.9)
+                plotter.add_mesh(tube, color="#8BD1E8" if studio else "steelblue", opacity=0.9)
         except Exception:
             pass
 
     # Show nodes as spheres
     if show_nodes and len(positions) > 0:
         node_cloud = pv.PolyData(positions)
-        plotter.add_mesh(node_cloud, color="red", point_size=4,
+        plotter.add_mesh(node_cloud, color="#9DB9C8" if studio else "red", point_size=4,
                          render_points_as_spheres=True, opacity=0.7)
 
-    plotter.add_axes()
+    plotter.add_axes(**({"color": "#D8E5EE"} if studio else {}))
 
     if camera_position:
         plotter.camera_position = camera_position

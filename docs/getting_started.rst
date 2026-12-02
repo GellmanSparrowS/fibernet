@@ -14,6 +14,10 @@ view by default. Use ``theme="publication"`` for white background and labeled
 axes. See the `executed visualization notebook
 <https://github.com/GellmanSparrowS/fibernet/blob/main/tutorials/FiberNet_3D_visualization.ipynb>`_.
 
+For interactive tubes on a 3D ``StructureGraph``, use
+``fibernet.render_structure_graph_3d(graph)`` with the optional PyVista provider.
+Pass ``background="white"`` for the legacy solid-background look.
+
 Installation
 ------------
 
