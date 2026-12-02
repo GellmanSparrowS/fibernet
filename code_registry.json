@@ -129,9 +129,16 @@
   "purpose": "94-dimensional graph feature extractor for fiber networks.",
   "status": "active",
   "symbols": [
-   "GraphFeatureExtractor"
+   "_mark_status",
+   "_image_unavailable",
+   "FeatureUnavailableError",
+   "_validate_allow_unavailable",
+   "GraphFeatureExtractor",
+   "_feature_status_rules",
+   "_checked_feature_policy",
+   "_checked_feature_contract"
   ],
-  "sha256": "9568b20b7562d32b8278f17d48c4c2ebe47e067ae7cc56ecf6799b3cd238b1c2"
+  "sha256": "f0b7077309565ef942499319497a52c52d82df347ff707b1ddaf24ba2506c035"
  },
  "fibernet/analysis/graph_features_3d.py": {
   "purpose": "3D-aware graph feature extractor for fiber networks and metamaterials.",
@@ -1020,13 +1027,22 @@
   "status": "active",
   "symbols": [
    "_extract_graph_features",
+   "_source_group_split_indices",
    "DatasetSample",
    "FiberNetDataset",
+   "_load_dataset_matrix",
+   "_load_dataset_value",
+   "_DatasetSaveRecoveryError",
+   "_dataset_file_mode",
+   "_dataset_private_file",
+   "_dataset_file_hash",
+   "_warn_dataset_cleanup",
+   "_save_dataset_files",
    "_make_id",
    "_json_safe",
    "_save_checkpoint"
   ],
-  "sha256": "430f694e3456745caf0f180599eb657a0f048da75355ecbce75e43c2305c2fce"
+  "sha256": "e6b8bc235801abd62a11343a2b1c375daf17cf3f68f0fce3dd5f7d32856a8eb0"
  },
  "fibernet/ml/differentiable_physics.py": {
   "purpose": "Differentiable Physics Simulation for FiberNet.",
@@ -1242,12 +1258,14 @@
   "purpose": "RL Algorithm Wrappers for FiberNet.",
   "status": "active",
   "symbols": [
+   "_check_sb3_compatibility",
+   "_check_eval_env_isolation",
    "train_rl",
    "evaluate_rl",
    "replay_best",
    "get_algorithm_info"
   ],
-  "sha256": "1e913ac87cfc0d3253ec42ded2b1f587a337ad8ee8251bc6904fc38128b61746"
+  "sha256": "1d0634e357d71ed77799a4650a029d7f40d4d44bed18c81bf9c7154ee2cb68c6"
  },
  "fibernet/rl/curriculum.py": {
   "purpose": "Curriculum Learning for FiberNet RL — Progressive Difficulty Training.",
@@ -1775,7 +1793,7 @@
    "scale_network_properties",
    "parse_unit_string"
   ],
-  "sha256": "cc38121f133000f2a9a740c1ffecc1b84f0973600f6144c251832d6325f07202"
+  "sha256": "5d7facb9af710e6af8f380f553b70ba0c5fc3bbf34844845e492ffeb1501b963"
  },
  "fibernet/utils/__init__.py": {
   "purpose": "Utility modules for FiberNet.",
@@ -1982,6 +2000,12 @@
   "purpose": "Publication-quality visualization for StructureGraph.",
   "status": "active",
   "symbols": [
+   "_display_bounds",
+   "_polyline_segments",
+   "_require_known_curve_motion",
+   "_identity_order",
+   "_aligned_array",
+   "_align_result",
    "_get_theme",
    "render_graph",
    "render_deformation",
@@ -2000,7 +2024,7 @@
    "render_multi_angle_3d",
    "render_fem_stress"
   ],
-  "sha256": "282e7d449e0e8d0ad7e6019b358c5b70e13f40e8a239fd4b855dd97c531ac5bc"
+  "sha256": "b240218e601187a26dfad265b420fbc47b5b60bf2ffd9f016a6c6c418a2be82b"
  },
  "fibernet/viz/render3d.py": {
   "purpose": "3D visualization for fiber networks using PyVista.",
@@ -3741,7 +3765,7 @@
    "manufacturable_graph",
    "compile_surface"
   ],
-  "sha256": "2f54cab763cf528f03f166df63b1688d96ad8ef7e1e5860923131bac34c104c6"
+  "sha256": "e33364a0a5d7f012a840be4f950c401c2b60a96db16c1963a4c6e76a2f4929e6"
  },
  "fibernet/gen/surface_geometry.py": {
   "purpose": "Pure quad mapping and bounded surface coarsening helpers.",
@@ -3962,9 +3986,10 @@
   "symbols": [
    "light_features",
    "MLP",
-   "r2_score"
+   "r2_score",
+   "_partition_validation_indices"
   ],
-  "sha256": "b6af91e37fcdc50cbc1064a391bb29995324a40ca65582db8b9b2ee5d68c591e"
+  "sha256": "381bb3a96b71d38b26c350706d17455ff1c51c5767e2245ae0ab0785c016bb55"
  },
  "tests/test_physical_learning_cross_end.py": {
   "purpose": "Shared APP physical surrogate keeps training and acquisition behavior.",
@@ -4081,7 +4106,7 @@
    "_PlanarCandidate",
    "PlanarPhysicalDataset"
   ],
-  "sha256": "5e524777522229525fbf5fe98ab08bd9762f58bfefa35b5bdd1ac6da4c0f1c83"
+  "sha256": "01c71485fa5b816a6f3ac934e3ec68972958cdbb4cbbe01a9689e8da2884a5c0"
  },
  "tests/test_physical_dataset_cross_end.py": {
   "purpose": "Resumable public physical labels agree with the desktop APP.",
@@ -7826,5 +7851,72 @@
    "StudioTests"
   ],
   "sha256": "d3d8cec6d2fc6a3ea5f336c52cf4b88beea260ce7f592ef4baa636dee465ca81"
+ },
+ "fibernet/gen/manufacturing_bridge.py": {
+  "purpose": "Explicit stable-ID handoff to the existing closed-route manufacturing API.",
+  "status": "active",
+  "symbols": [
+   "_json_bytes",
+   "_digest",
+   "_json_value",
+   "_array_record",
+   "_snapshot_record",
+   "_network_record",
+   "_check_units",
+   "_float64_identity",
+   "_check_conversion",
+   "_exact_binary64",
+   "manufacturing_from_graph",
+   "_prepare_mapping",
+   "_fresh_paths",
+   "_reserve",
+   "_owned_reservation",
+   "export_mapped_route"
+  ],
+  "sha256": "e5372f21c6a17b8de7476b16c71c6bfa2748dc810f23022bd7e2fe3679f4feea"
+ },
+ "fibernet/gen/manufacturing_trails.py": {
+  "purpose": "Physical-edge-once trails with explicit breaks and detached graph provenance.",
+  "status": "active",
+  "symbols": [
+   "ManufacturingTrails",
+   "_immutable_array",
+   "_trails_record",
+   "_decompose",
+   "_validate_trails",
+   "manufacturing_trails_from_graph",
+   "_prepare_export",
+   "export_mapped_trails"
+  ],
+  "sha256": "00ce0883b594d3ddde28519716e440c126bffaa9940d813f54e502d391d36031"
+ },
+ "fibernet/gen/standard_lattice.py": {
+  "purpose": "Explicit SI octet geometry, not a mechanics qualification.",
+  "status": "active",
+  "symbols": [
+   "_positive",
+   "_preflight",
+   "octet_fcc_v1"
+  ],
+  "sha256": "4082528f58e82b2c22fd79093b21bcdf400eca79b764c17c497e3fe49e86bf04"
+ },
+ "fibernet/sim/joule_heating.py": {
+  "purpose": "Explicit, conservative one-way Joule-load assembly; no numerical solver.",
+  "status": "active",
+  "symbols": [
+   "JouleHeatingRun",
+   "JouleHeatingLoad",
+   "_id",
+   "_number",
+   "_sum",
+   "_sum_evaluation_bound",
+   "_product",
+   "_mapping",
+   "_electrical_binding",
+   "_assemble_payload",
+   "assemble_joule_heating",
+   "run_joule_heating"
+  ],
+  "sha256": "a0078a18011dac50cf65d0a8509f48f0a4e42be35dc116d755429b2b4d5402ae"
  }
 }
