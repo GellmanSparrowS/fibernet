@@ -64,3 +64,11 @@ include scripts/smoke_tet4_open_stokes.py
 # The optional local MCP adapter uses the same installed FiberNet source.
 recursive-include adapters/mcp/src/fibernet_mcp *.py *.json
 include adapters/mcp/LICENSE
+
+# The published API guides are readable offline; their maintenance tests run in a checkout.
+include code_registry.json
+include docs/media/ui/api-relationship-map-en.svg
+include docs/media/ui/api-relationship-map-zh.svg
+exclude tests/test_api_graph_maintenance.py
+exclude tests/test_api_navigation.py
+exclude tests/test_api_registry_update.py

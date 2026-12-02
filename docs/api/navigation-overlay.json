@@ -1796,6 +1796,166 @@
       "docsPath": "docs/TET4_DC_JOULE.md",
       "availability": "source_documented_not_runtime_certified",
       "exportPath": "fibernet/sim/tet4_dc.py"
+    },
+    {
+      "id": "tet4_pore_wall",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4_pore_interface.py",
+      "sourceSymbol": "prepare_conforming_pore_wall",
+      "publicNamespace": "fibernet.sim.tet4_pore_interface.prepare_conforming_pore_wall",
+      "kind": "function",
+      "label": "prepare_conforming_pore_wall",
+      "title": {
+        "en": "Conforming solid–pore interface",
+        "zh": "共形实体–孔隙界面"
+      },
+      "description": {
+        "en": "Match a closed solid–pore interface and prepare reusable pore mesh motion.",
+        "zh": "匹配闭合的实体–孔隙界面，准备可复用的孔隙网格运动。"
+      },
+      "input": {
+        "en": "Reference solid and pore Tet4Bundle on a common length unit with matching interface geometry.",
+        "zh": "参考实体、孔隙的 Tet4Bundle，网格长度单位一致且界面几何吻合。"
+      },
+      "output": {
+        "en": "PoreWallMotion tied to the reference solid geometry.",
+        "zh": "绑定参考实体几何的 PoreWallMotion。"
+      },
+      "caveat": {
+        "en": "The interface match does not certify global non-overlap.",
+        "zh": "界面匹配不等于全域无重叠认证。"
+      },
+      "docsPath": "docs/TET4_OPEN_STOKES.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_pore_interface.py"
+    },
+    {
+      "id": "tet4_static_pore",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4_pore_interface.py",
+      "sourceSymbol": "PoreWallMotion",
+      "publicNamespace": "fibernet.sim.tet4_pore_interface.PoreWallMotion.solve_static_and_deform",
+      "kind": "method",
+      "label": "PoreWallMotion.solve_static_and_deform",
+      "title": {
+        "en": "Solid elasticity to pore motion",
+        "zh": "实体变形传递到孔隙"
+      },
+      "description": {
+        "en": "Solve the prepared solid, then extend its wall displacement to the pore mesh.",
+        "zh": "求解已准备的实体，将壁面位移延拓到孔隙网格。"
+      },
+      "input": {
+        "en": "Same reference solid by stable IDs, coordinates, connectivity and unit; loads in N and prescribed displacement in m.",
+        "zh": "实体须沿用相同参考 ID、坐标、连接关系和单位；载荷为 N，规定位移为 m。"
+      },
+      "output": {
+        "en": "Tet4StaticResult and deformed pore Tet4Bundle.",
+        "zh": "Tet4StaticResult 和变形后的孔隙 Tet4Bundle。"
+      },
+      "caveat": {
+        "en": "Row reordering and material edits are allowed; this call does not solve fluid flow.",
+        "zh": "允许调整行顺序和材料；本接口不求解流动。"
+      },
+      "docsPath": "docs/TET4_OPEN_STOKES.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_pore_interface.py"
+    },
+    {
+      "id": "tet4_open_matched",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4_open_stokes.py",
+      "sourceSymbol": "solve_matched_open_pressure_stokes",
+      "publicNamespace": "fibernet.sim.tet4_open_stokes.solve_matched_open_pressure_stokes",
+      "kind": "function",
+      "label": "solve_matched_open_pressure_stokes",
+      "title": {
+        "en": "Flow before and after deformation",
+        "zh": "变形前后流动"
+      },
+      "description": {
+        "en": "Compare two steady open-pore Stokes solves under identical driving conditions.",
+        "zh": "在相同驱动条件下比较两套孔隙网格的稳态 Stokes 流动。"
+      },
+      "input": {
+        "en": "Reference and deformed pore bundles; signed pressure drop in Pa and viscosity in Pa·s.",
+        "zh": "参考与变形孔隙网格；带符号的压降（Pa）与黏度（Pa·s）。"
+      },
+      "output": {
+        "en": "Two OpenStokesResult instances in reference/deformed order.",
+        "zh": "两个 OpenStokesResult，按参考态、变形态排列。"
+      },
+      "caveat": {
+        "en": "One-way geometry transfer; fluid loads are not fed back to the solid.",
+        "zh": "仅单向传递几何；流体载荷不反馈给实体。"
+      },
+      "docsPath": "docs/TET4_OPEN_STOKES.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_open_stokes.py"
+    },
+    {
+      "id": "tet4_open_sweep",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4_open_stokes.py",
+      "sourceSymbol": "sweep_open_pressure_stokes",
+      "publicNamespace": "fibernet.sim.tet4_open_stokes.sweep_open_pressure_stokes",
+      "kind": "function",
+      "label": "sweep_open_pressure_stokes",
+      "title": {
+        "en": "Fixed-pore pressure and viscosity scan",
+        "zh": "固定孔隙的压降–黏度扫描"
+      },
+      "description": {
+        "en": "Scale one native steady Stokes solution across multiple drives on the same geometry.",
+        "zh": "在同一几何上，用一次原生稳态 Stokes 求解得到多组驱动积分量。"
+      },
+      "input": {
+        "en": "One fixed pore Tet4Bundle; 1–32 pairs of signed pressure drop (Pa) and viscosity (Pa·s).",
+        "zh": "一个固定孔隙 Tet4Bundle；1–32 对带符号压降（Pa）和黏度（Pa·s）。"
+      },
+      "output": {
+        "en": "Ordered integral summaries for the supplied drives.",
+        "zh": "按输入驱动顺序返回积分量摘要。"
+      },
+      "caveat": {
+        "en": "No velocity field per drive; this scan does not include changes of geometry or inertia.",
+        "zh": "不逐组输出速度场，也不涵盖几何变化或惯性。"
+      },
+      "docsPath": "docs/TET4_OPEN_STOKES.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_open_stokes.py"
+    },
+    {
+      "id": "tet4_modal",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4_modal.py",
+      "sourceSymbol": "solve_modal_tet4",
+      "publicNamespace": "fibernet.sim.tet4_modal.solve_modal_tet4",
+      "kind": "function",
+      "label": "solve_modal_tet4",
+      "title": {
+        "en": "Restrained 3D solid vibration modes",
+        "zh": "有约束的三维实体振型"
+      },
+      "description": {
+        "en": "Compute small-amplitude natural modes of a restrained elastic solid.",
+        "zh": "求解有约束弹性实体的小振幅固有振型。"
+      },
+      "input": {
+        "en": "Elastic Tet4Bundle, held axes by node ID, explicit positive density (kg/m³) by material ID.",
+        "zh": "弹性 Tet4Bundle，按节点 ID 约束方向，按材料 ID 显式指定正密度（kg/m³）。"
+      },
+      "output": {
+        "en": "Natural frequencies in Hz and mass-normalized nodal mode vectors.",
+        "zh": "固有频率（Hz）及质量归一化的节点振型。"
+      },
+      "caveat": {
+        "en": "Not a time-history, prestressed, damping or contact solver.",
+        "zh": "不求解时程、预应力、阻尼或接触。"
+      },
+      "docsPath": "docs/TET4_MODAL.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_modal.py"
     }
   ],
   "edges": [
@@ -2894,7 +3054,102 @@
         "zh": "单向耦合：将位移换成网格单位后加到同一参考坐标，检查单元取向，再在变形实体上求解直流"
       },
       "automatic": false
+    },
+    {
+      "source": "tet4_bundle",
+      "target": "tet4_pore_wall",
+      "type": "dataflow",
+      "label": {
+        "en": "Supply separate reference solid and pore meshes with same-unit conforming interfaces",
+        "zh": "分别传入参考实体和孔隙网格，确保单位一致、界面共形"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_pore_wall",
+      "target": "tet4_static_pore",
+      "type": "dataflow",
+      "label": {
+        "en": "Call on the prepared PoreWallMotion for the same solid reference",
+        "zh": "在已准备的 PoreWallMotion 上用同一参考实体求解"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_static_pore",
+      "target": "tet4_open_matched",
+      "type": "dataflow",
+      "label": {
+        "en": "Pass the returned deformed pore and the original reference pore; specify pressure and viscosity separately",
+        "zh": "传入返回的变形孔隙与原参考孔隙，另行指定压降和黏度"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_bundle",
+      "target": "tet4_open_sweep",
+      "type": "dataflow",
+      "label": {
+        "en": "Supply one eligible fixed pore mesh and drive pairs",
+        "zh": "传入一套符合条件的固定孔隙网格及驱动参数"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_bundle",
+      "target": "tet4_modal",
+      "type": "dataflow",
+      "label": {
+        "en": "Add held axes by node ID and density by material ID to the elastic mesh",
+        "zh": "在弹性网格之外，按节点 ID 指定约束、按材料 ID 指定密度"
+      },
+      "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_pore_wall",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_static_pore",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_open_matched",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_open_sweep",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_modal",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
     }
   ],
-  "sourceCommit": "1e72a13f34b209b0528ace778f358a60da522cd5"
+  "sourceCommit": "30b5bc90bd9259e96a92485b60388b9129255215"
 }

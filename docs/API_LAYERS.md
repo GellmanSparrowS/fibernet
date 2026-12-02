@@ -18,8 +18,10 @@ python scripts/audit_api_graph.py --json
 
 The default check validates the graph and local source declarations and
 reports missing or stale registry bindings. Use `--check-registry` to make
-those findings fail the check. Source links use the overlay's pinned
-revision; the command does not fetch or verify that remote revision.
+those findings fail the check. To refresh only the files selected by the
+API graph, run `python scripts/update_code_registry.py --api-graph`. It
+leaves records outside the graph unchanged. Source links use the overlay's
+pinned revision; the audit does not fetch or verify that remote revision.
 
 The impact query follows documented handoffs, not runtime calls. A listed
 handoff does not automatically convert data or make contracts compatible.
