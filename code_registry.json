@@ -268,7 +268,7 @@
    "SEdge",
    "StructureGraph"
   ],
-  "sha256": "824b00c1288e1ab8d9194dd13481f90be06d049247362d9e83ace5ca9e0ff4e0"
+  "sha256": "6dd9740034c25c0c4d7c0255127108258b42ac0b7d4412c3017883ea8b7e25be"
  },
  "fibernet/core/tiling.py": {
   "purpose": "Tiling and welding engine for StructureGraph.",
@@ -7808,5 +7808,13 @@
    "test_velocity_writer_failure_removes_only_completed_outputs"
   ],
   "sha256": "b71af4bea659cbf7bb0d1017a003c78ccb1f0f2f0422bee5b4463297cfb1e509"
+ },
+ "tests/test_graph_edge_material_updates.py": {
+  "purpose": "Graph material edits preserve physical topology and are used explicitly by FEM.",
+  "status": "active",
+  "symbols": [
+   "EdgeMaterialUpdateTests"
+  ],
+  "sha256": "4282f02296a802c64223bd2fe2f49b697dee0df83cab716715d2cc9706b617a3"
  }
 }
