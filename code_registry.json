@@ -268,7 +268,7 @@
    "SEdge",
    "StructureGraph"
   ],
-  "sha256": "cfadccf4ae303fd12de08a4dac0df5ca421d3731d274c11db2c0f893965f5d94"
+  "sha256": "6dd9740034c25c0c4d7c0255127108258b42ac0b7d4412c3017883ea8b7e25be"
  },
  "fibernet/core/tiling.py": {
   "purpose": "Tiling and welding engine for StructureGraph.",
