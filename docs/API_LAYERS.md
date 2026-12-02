@@ -2,6 +2,21 @@
 
 [Feature availability and checked dataset selections](FEATURE_AVAILABILITY.md)
 
+## Preferred public imports
+
+| Model or task | Preferred entry |
+| --- | --- |
+| Fiber network geometry and identity | `fibernet.StructureGraph` |
+| Straight beam-frame FEM | `fibernet.sim.fem.BeamFrameFEM` |
+| Tetrahedral continuum mechanics | `fibernet.sim.tet4` |
+| Axial spring dynamics | `fibernet.sim.TaichiEngine` |
+| Stable-ID forces and supports | `fibernet.sim.prepare_nodal_controls` |
+| Stable-ID prescribed displacement | `fibernet.sim.prepare_taichi_schedule_by_id` |
+
+The existing `fibernet.ml.BeamFrameFEM` and
+`fibernet.ml.beam_frame_fem.BeamFrameFEM` imports still refer to the same class. Choose the model first, then check the selected route's
+units, controls, and result contract before switching backends.
+
 ## Detailed-result identity boundary
 
 `SimResult.compute_detailed` checks strict graph key/record identity for nodes

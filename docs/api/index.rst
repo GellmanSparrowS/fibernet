@@ -1,6 +1,24 @@
 API Reference
 =============
 
+Choose an entry point
+---------------------
+
+For new simulations, choose the physical model first. Use
+:class:`fibernet.StructureGraph` for fiber-network geometry and stable node and
+edge IDs. Use the solver's mesh type for solid analysis.
+
+* **Beam-frame mechanics:** ``fibernet.sim.fem.BeamFrameFEM``.
+  Straight beam elements and explicit supports, loads, and material properties.
+* **Axial spring dynamics:** :class:`fibernet.sim.TaichiEngine`.
+  Prepare ID-keyed forces and supports with
+  :func:`fibernet.sim.prepare_nodal_controls`, or prescribed displacement
+  with :func:`fibernet.sim.prepare_taichi_schedule_by_id`.
+* **Tetrahedral solid mechanics:** :mod:`fibernet.sim.tet4`.
+  Volume elements, not a beam frame.
+* **Coupled fields and backend selection:** see the
+  `simulation capability guide <https://github.com/GellmanSparrowS/fibernet/blob/main/docs/API_LAYERS.md>`_.
+
 High-Level API
 --------------
 

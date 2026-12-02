@@ -67,7 +67,7 @@ For displacement schedules keyed by stable **node ID**, prepare the
 waypoints before calling ordinary dynamics:
 
 ```python
-from fibernet.sim.nodal_controls import prepare_taichi_schedule_by_id
+from fibernet.sim import prepare_taichi_schedule_by_id
 
 schedule = prepare_taichi_schedule_by_id(
     graph, {loaded_node_id: [(0., (0., 0., 0.)), (2.5, (0.001, 0., 0.))]},

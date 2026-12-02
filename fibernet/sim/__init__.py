@@ -1,10 +1,9 @@
-"""
-Simulation engines for FiberNet.
+"""Simulation APIs for fiber networks and solid meshes.
 
-Core backend:
-- accelerated: TaichiEngine (mass-spring dynamics, GPU-accelerated)
-- rl_env: FiberNetworkEnv (RL environment)
+Use :mod:`fibernet.sim.fem` for beam frames and :mod:`fibernet.sim.tet4`
+for tetrahedral solids. Stable-ID helpers prepare controls without solving.
 """
+
 
 # Keep importing a simulation contract independent of unrelated native engines.
 _LAZY_EXPORTS = {
@@ -17,6 +16,7 @@ _LAZY_EXPORTS = {
     "solve_thermoelastic_network_snapshot": "fibernet.sim.thermoelastic",
     "prepare_nodal_controls": "fibernet.sim.nodal_controls",
     "PreparedNodalControls": "fibernet.sim.nodal_controls",
+    "prepare_taichi_schedule_by_id": "fibernet.sim.nodal_controls",
     "TaichiEngine": "fibernet.sim.accelerated",
     "SimResult": "fibernet.sim.accelerated",
     "ReducedBeamConfig": "fibernet.sim.reduced_beam",
