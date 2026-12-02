@@ -1,0 +1,39 @@
+# Restrained 3D solid vibration modes
+
+`fibernet.sim.tet4_modal.solve_modal_tet4` finds the lowest elastic modes of a
+conforming Tet4 solid. It reuses the small-strain stiffness and band limits of
+the static Tet4 solver and uses a consistent mass matrix. No extra solver
+backend is required. Create the archive with [the native bundle writer](TET4_VTU_BUNDLE.md).
+
+```python
+from fibernet.io.tet4_meshio import read_tet4_vtu_bundle
+from fibernet.sim.tet4_modal import solve_modal_tet4
+
+solid = read_tet4_vtu_bundle("solid.zip")  # native Tet4 bundle archive; optional meshio I/O
+x_min = solid.points[:, 0].min()
+fixed = {
+    int(node_id): ("x", "y", "z")
+    for node_id, point in zip(solid.node_ids, solid.points)
+    if point[0] == x_min
+}
+result = solve_modal_tet4(
+    solid,
+    fixed_dofs_by_id=fixed,
+    density_kg_per_m3_by_material={material_id: 1200.0 for material_id in solid.materials},
+    mode_count=6,
+)
+print(result.frequencies_hz)
+```
+
+Assign density separately for each material ID (kg/m³). The mesh retains its
+explicit length unit and elastic material table. Mode vectors have shape
+`(mode, node, xyz)` in the order of `result.node_ids` and are normalized to
+unit modal mass. Signs and bases within repeated eigenspaces are not unique.
+Compare frequencies or eigenspaces, not signed pointwise shapes.
+
+This entry requires Cartesian restraints that suppress rigid motion of each
+solid. It does not model free-free vibration, damping, contact, prestress, or
+buckling. Treat eigenpair residuals as algebraic checks, not mesh-convergence
+checks. In the synthetic cantilever test the lowest bending frequency approaches
+the slender-beam estimate under refinement, with about 2.8% difference at
+7,560 tetrahedra.
