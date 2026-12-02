@@ -57,12 +57,63 @@ jobs:
             if (context.eventName === 'workflow_dispatch' && process.env.EXPECTED_SHA !== context.sha)
               throw new Error('Dispatch SHA does not match the selected main commit');
             const repo = context.repo;
+            // BEGIN identical release CI checks
             const matrix = ['ubuntu-latest', 'macos-latest', 'windows-latest'].flatMap(os =>
               ['3.9', '3.10', '3.11', '3.12'].map(py => `test (${os}, ${py})`));
             const required = {
               'ci.yml': [...matrix, 'CPU training contracts (Python 3.12)'],
               'mcp.yml': ['linux-stdio']
             };
+            const exactRun = (run, workflow) =>
+              run.head_sha === context.sha && run.head_branch === 'main' && run.event === 'push' &&
+              run.path === `.github/workflows/${workflow}` &&
+              run.repository?.full_name === context.payload.repository.full_name;
+
+            const readRecentRuns = async () => {
+              const {data} = await github.rest.actions.listWorkflowRunsForRepo({...repo, per_page: 100});
+              return data.workflow_runs;
+            };
+            const selectLatest = async (workflow, recentRuns) => {
+              const {data} = await github.rest.actions.listWorkflowRuns({
+                ...repo, workflow_id: workflow, branch: 'main', event: 'push',
+                head_sha: context.sha, per_page: 100
+              });
+              if (data.total_count > 100) throw new Error('Too many matching runs; inspect manually');
+              if (data.workflow_runs.some(item => !exactRun(item, workflow)))
+                throw new Error(`Unexpected identity for ${workflow}`);
+              const candidates = [...data.workflow_runs, ...recentRuns.filter(item => exactRun(item, workflow))];
+              if (candidates.some(item => !Number.isSafeInteger(item.id) || item.id < 1 ||
+                  !Number.isSafeInteger(item.run_attempt) || item.run_attempt < 1))
+                throw new Error(`Invalid run identity for ${workflow}`);
+              const run = candidates.sort((a, b) => b.id - a.id || b.run_attempt - a.run_attempt)[0];
+              if (!run) return {run: null, pending: true};
+              const peers = candidates.filter(item => item.id === run.id && item.run_attempt === run.run_attempt);
+              const failed = peers.find(item => item.status === 'completed' && item.conclusion !== 'success');
+              if (failed) throw new Error(`${workflow}: ${failed.conclusion}`);
+              return {run, pending: peers.some(item => item.status !== 'completed')};
+            };
+            const checkJobs = async (names, run) => {
+              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                ...repo, run_id: run.id, filter: 'latest', per_page: 100
+              });
+              const accepted = [];
+              for (const name of names) {
+                const matches = jobs.filter(job => job.name === name);
+                if (matches.length !== 1 || matches[0].head_sha !== context.sha ||
+                    matches[0].status !== 'completed' || matches[0].conclusion !== 'success')
+                  throw new Error(`Missing or unsuccessful required job: ${name}`);
+                const job = matches[0];
+                const step = name.startsWith('test (')
+                  ? (name.includes('windows-latest') ? 'Run tests (Windows)' : 'Run tests (Unix)')
+                  : name === 'linux-stdio' ? 'Run bounded complete adapter suite'
+                  : 'Verify CPU runtime and run focused training contracts without skips';
+                if (!job.steps.some(s => s.name === step && s.status === 'completed' && s.conclusion === 'success'))
+                  throw new Error(`Required test step did not succeed: ${name}`);
+                accepted.push(job.id);
+              }
+              return accepted;
+            };
+            // END identical release CI checks
             const started = Date.now();
             const deadline = started + 90 * 60 * 1000;
             while (Date.now() < deadline) {
@@ -70,56 +121,13 @@ jobs:
               if (ref.object.sha !== context.sha) throw new Error('Main advanced; release is stale');
               const checks = {};
               let waiting = false;
-              const exactRun = (run, workflow) =>
-                run.head_sha === context.sha && run.head_branch === 'main' && run.event === 'push' &&
-                run.path === `.github/workflows/${workflow}` &&
-                run.repository?.full_name === context.payload.repository.full_name;
               // Compare both views: a filtered index can omit a run or return an older one.
-              const {data: recent} = await github.rest.actions.listWorkflowRunsForRepo({
-                ...repo, per_page: 100
-              });
+              const recentRuns = await readRecentRuns();
               for (const [workflow, names] of Object.entries(required)) {
-                const {data} = await github.rest.actions.listWorkflowRuns({
-                  ...repo, workflow_id: workflow, branch: 'main', event: 'push',
-                  head_sha: context.sha, per_page: 100
-                });
-                if (data.total_count > 100) throw new Error('Too many matching runs; inspect manually');
-                if (data.workflow_runs.some(item => !exactRun(item, workflow)))
-                  throw new Error(`Unexpected identity for ${workflow}`);
-                const candidates = [...data.workflow_runs, ...recent.workflow_runs.filter(item => exactRun(item, workflow))];
-                if (candidates.some(item => !Number.isSafeInteger(item.id) || item.id < 1 ||
-                    !Number.isSafeInteger(item.run_attempt) || item.run_attempt < 1))
-                  throw new Error(`Invalid run identity for ${workflow}`);
-                const run = candidates.sort((a, b) => b.id - a.id || b.run_attempt - a.run_attempt)[0];
-                if (!run) {
-                  if (Date.now() - started > 5 * 60 * 1000) throw new Error(`Missing exact-SHA ${workflow}`);
-                  waiting = true;
-                  continue;
-                }
-                const peers = candidates.filter(item => item.id === run.id && item.run_attempt === run.run_attempt);
-                const failed = peers.find(item => item.status === 'completed' && item.conclusion !== 'success');
-                if (failed) throw new Error(`${workflow}: ${failed.conclusion}`);
-                if (peers.some(item => item.status !== 'completed')) { waiting = true; continue; }
-                if (!data.workflow_runs.some(item => item.id === run.id && item.run_attempt === run.run_attempt))
-                  core.info(`Found latest exact ${workflow} run ${run.id}, attempt ${run.run_attempt}, in repository listing`);
-                const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
-                  ...repo, run_id: run.id, filter: 'latest', per_page: 100
-                });
-                const accepted = [];
-                for (const name of names) {
-                  const matches = jobs.filter(job => job.name === name);
-                  if (matches.length !== 1 || matches[0].head_sha !== context.sha ||
-                      matches[0].status !== 'completed' || matches[0].conclusion !== 'success')
-                    throw new Error(`Missing or unsuccessful required job: ${name}`);
-                  const job = matches[0];
-                  const step = name.startsWith('test (')
-                    ? (name.includes('windows-latest') ? 'Run tests (Windows)' : 'Run tests (Unix)')
-                    : name === 'linux-stdio' ? 'Run bounded complete adapter suite'
-                    : 'Verify CPU runtime and run focused training contracts without skips';
-                  if (!job.steps.some(s => s.name === step && s.status === 'completed' && s.conclusion === 'success'))
-                    throw new Error(`Required test step did not succeed: ${name}`);
-                  accepted.push(job.id);
-                }
+                const {run, pending} = await selectLatest(workflow, recentRuns);
+                if (!run && Date.now() - started > 5 * 60 * 1000) throw new Error(`Missing exact-SHA ${workflow}`);
+                if (pending) { waiting = true; continue; }
+                const accepted = await checkJobs(names, run);
                 checks[workflow] = {id: run.id, attempt: run.run_attempt, jobs: accepted};
               }
               if (!waiting) { core.setOutput('checks', JSON.stringify(checks)); return; }
@@ -314,20 +322,70 @@ jobs:
             if (manifest.sha !== context.sha || manifest.version !== process.env.VERSION ||
                 !/^\d+\.\d+\.\d+$/.test(manifest.version)) throw new Error('Release identity mismatch');
             if (Object.keys(checks).sort().join(',') !== 'ci.yml,mcp.yml') throw new Error('Missing required workflows');
-            for (const [workflow, accepted] of Object.entries(checks)) {
+            // BEGIN identical release CI checks
+            const matrix = ['ubuntu-latest', 'macos-latest', 'windows-latest'].flatMap(os =>
+              ['3.9', '3.10', '3.11', '3.12'].map(py => `test (${os}, ${py})`));
+            const required = {
+              'ci.yml': [...matrix, 'CPU training contracts (Python 3.12)'],
+              'mcp.yml': ['linux-stdio']
+            };
+            const exactRun = (run, workflow) =>
+              run.head_sha === context.sha && run.head_branch === 'main' && run.event === 'push' &&
+              run.path === `.github/workflows/${workflow}` &&
+              run.repository?.full_name === context.payload.repository.full_name;
+
+            const readRecentRuns = async () => {
+              const {data} = await github.rest.actions.listWorkflowRunsForRepo({...repo, per_page: 100});
+              return data.workflow_runs;
+            };
+            const selectLatest = async (workflow, recentRuns) => {
               const {data} = await github.rest.actions.listWorkflowRuns({
-                ...repo, workflow_id: workflow, branch: 'main', event: 'push', head_sha: context.sha, per_page: 100
+                ...repo, workflow_id: workflow, branch: 'main', event: 'push',
+                head_sha: context.sha, per_page: 100
               });
-              const run = data.workflow_runs.sort((a, b) => b.id - a.id)[0];
-              if (data.total_count > 100 || !run || run.id !== accepted.id || run.run_attempt !== accepted.attempt ||
-                  run.head_sha !== context.sha || run.head_branch !== 'main' || run.event !== 'push' ||
-                  run.path !== `.github/workflows/${workflow}` || run.status !== 'completed' || run.conclusion !== 'success')
-                throw new Error(`CI changed or is no longer successful: ${workflow}`);
+              if (data.total_count > 100) throw new Error('Too many matching runs; inspect manually');
+              if (data.workflow_runs.some(item => !exactRun(item, workflow)))
+                throw new Error(`Unexpected identity for ${workflow}`);
+              const candidates = [...data.workflow_runs, ...recentRuns.filter(item => exactRun(item, workflow))];
+              if (candidates.some(item => !Number.isSafeInteger(item.id) || item.id < 1 ||
+                  !Number.isSafeInteger(item.run_attempt) || item.run_attempt < 1))
+                throw new Error(`Invalid run identity for ${workflow}`);
+              const run = candidates.sort((a, b) => b.id - a.id || b.run_attempt - a.run_attempt)[0];
+              if (!run) return {run: null, pending: true};
+              const peers = candidates.filter(item => item.id === run.id && item.run_attempt === run.run_attempt);
+              const failed = peers.find(item => item.status === 'completed' && item.conclusion !== 'success');
+              if (failed) throw new Error(`${workflow}: ${failed.conclusion}`);
+              return {run, pending: peers.some(item => item.status !== 'completed')};
+            };
+            const checkJobs = async (names, run) => {
               const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
                 ...repo, run_id: run.id, filter: 'latest', per_page: 100
               });
-              if (accepted.jobs.length !== (workflow === 'ci.yml' ? 13 : 1) || accepted.jobs.some(id =>
-                  !jobs.some(job => job.id === id && job.head_sha === context.sha && job.status === 'completed' && job.conclusion === 'success')))
+              const accepted = [];
+              for (const name of names) {
+                const matches = jobs.filter(job => job.name === name);
+                if (matches.length !== 1 || matches[0].head_sha !== context.sha ||
+                    matches[0].status !== 'completed' || matches[0].conclusion !== 'success')
+                  throw new Error(`Missing or unsuccessful required job: ${name}`);
+                const job = matches[0];
+                const step = name.startsWith('test (')
+                  ? (name.includes('windows-latest') ? 'Run tests (Windows)' : 'Run tests (Unix)')
+                  : name === 'linux-stdio' ? 'Run bounded complete adapter suite'
+                  : 'Verify CPU runtime and run focused training contracts without skips';
+                if (!job.steps.some(s => s.name === step && s.status === 'completed' && s.conclusion === 'success'))
+                  throw new Error(`Required test step did not succeed: ${name}`);
+                accepted.push(job.id);
+              }
+              return accepted;
+            };
+            // END identical release CI checks
+            const recentRuns = await readRecentRuns();
+            for (const [workflow, accepted] of Object.entries(checks)) {
+              const {run, pending} = await selectLatest(workflow, recentRuns);
+              if (pending || run.id !== accepted.id || run.run_attempt !== accepted.attempt)
+                throw new Error(`CI changed or is no longer successful: ${workflow}`);
+              const current = await checkJobs(required[workflow], run);
+              if (JSON.stringify(current) !== JSON.stringify(accepted.jobs))
                 throw new Error(`Required jobs changed: ${workflow}`);
             }
             const names = [`fibernet-${manifest.version}-py3-none-any.whl`, `fibernet-${manifest.version}.tar.gz`].sort();
