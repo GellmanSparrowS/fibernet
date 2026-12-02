@@ -29,7 +29,7 @@ TOOLS = (
     'fibernet_solve_thermoelastic_network_snapshot',
     'fibernet_project_fiber_network_report',
 )
-NATIVE_SOURCE_COUNT = 316
+NATIVE_SOURCE_COUNT = 317
 FORBIDDEN = frozenset((
     'fibernet', 'numpy', 'scipy', 'networkx', 'matplotlib', 'torch',
     'torch_geometric', 'taichi', 'lammps', 'exudyn', 'mujoco', 'pybullet',
@@ -92,6 +92,7 @@ def inspect_wheels(directory, adapter):
     assert len(manifest) == NATIVE_SOURCE_COUNT
     assert 'examples/linear_static_network.py' in manifest
     assert 'sim/deformed_transport.py' in manifest
+    assert 'sim/tet4_modal.py' in manifest
     license_bytes = (adapter / 'LICENSE').read_bytes()
     adapter_wheels = list(directory.glob('fibernet_mcp-*.whl'))
     core_wheels = list(directory.glob('fibernet-*.whl'))
