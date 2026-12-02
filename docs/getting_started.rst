@@ -9,6 +9,11 @@ in the same repository. Installing the library does not install the desktop UI.
 Start with :doc:`quickstart` for a small graph, a beam-FEM simulation, and a
 saved result. No GPU, Taichi, or desktop application is needed for that example.
 
+For a 3D ``FiberNetwork``, ``fibernet.viz.plot_3d(network)`` uses the studio
+view by default. Use ``theme="publication"`` for white background and labeled
+axes. See the `executed visualization notebook
+<https://github.com/GellmanSparrowS/fibernet/blob/main/tutorials/FiberNet_3D_visualization.ipynb>`_.
+
 Installation
 ------------
 

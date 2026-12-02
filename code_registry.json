@@ -2063,6 +2063,8 @@
    "_get_colormap",
    "plot",
    "_style_axes",
+   "_studio_backdrop",
+   "_studio_fibers",
    "plot_3d",
    "theme_axis_color",
    "plot_comparison",
@@ -2077,7 +2079,7 @@
    "visualize_deformation",
    "visualize_damage_evolution"
   ],
-  "sha256": "54c98ad80c16ffce9ac520aecb523f30637786537b5e1a78a32bad6d64f740e9"
+  "sha256": "16caf7d51f42421d9e0a33be862065bb31a3f442a3c949053e4bbfcd4d13eec5"
  },
  "tests/_archived/test_accelerated.py": {
   "purpose": "Tests for Taichi-accelerated simulations.",
@@ -7816,5 +7818,13 @@
    "EdgeMaterialUpdateTests"
   ],
   "sha256": "4282f02296a802c64223bd2fe2f49b697dee0df83cab716715d2cc9706b617a3"
+ },
+ "tests/test_visualization_studio.py": {
+  "purpose": "test_visualization_studio",
+  "status": "active",
+  "symbols": [
+   "StudioTests"
+  ],
+  "sha256": "d3d8cec6d2fc6a3ea5f336c52cf4b88beea260ce7f592ef4baa636dee465ca81"
  }
 }
