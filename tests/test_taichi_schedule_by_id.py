@@ -155,3 +155,43 @@ def test_graph_edits_and_reordering_require_preparing_again():
     g.nodes[109].position[0] += 1e-8
     with pytest.raises(ValueError, match='graph changed'):
         p.taichi_kwargs(g)
+
+
+def test_native_cpu_schedule_tracks_sparse_ids_in_a_3d_network():
+    pytest.importorskip('taichi')
+    g = StructureGraph(dimension=3)
+    ids = [g.add_node(pos, merge=False) for pos in (
+        [0., 0., 0.], [1., 0., .3], [.3, .9, .2], [.7, .5, .9],
+    )]
+    for a, b in ((0, 1), (1, 2), (2, 0), (0, 3), (3, 1), (2, 3)):
+        g.add_edge(ids[a], ids[b])
+    payload = g.to_dict()
+    remap = dict(zip(ids, [903, 109, 7, 41]))
+    for node in payload['nodes']:
+        node['id'] = remap[node['id']]
+    for edge in payload['edges']:
+        edge['node_i'] = remap[edge['node_i']]
+        edge['node_j'] = remap[edge['node_j']]
+    payload['next_node_id'] = 904
+    g = StructureGraph.from_dict(payload)
+    order = list(g.nodes)
+    assert order == [903, 109, 7, 41]
+    anchor, driven, free = (order.index(nid) for nid in (903, 109, 7))
+    before = g.to_dict()
+    zero, target = np.zeros(3), np.array([.09, -.03, .015])
+    waypoints = [(4, target), (1, zero)]
+    prepared = prepare_taichi_schedule_by_id(g, {109: waypoints})
+    options = dict(mode='dynamics', backend='taichi', arch='cpu', num_threads=1,
+                   fixed_nodes=[anchor, driven], stiffness=10., dt=.005,
+                   num_steps=5, save_interval=1, dashpot=.1, drag=.2)
+    by_id = fibernet.simulate(g, **options, **prepared.taichi_kwargs(g))
+    by_row = fibernet.simulate(g, **options, displacement_schedule={driven: waypoints})
+    assert by_id.metadata['node_ids'] == order
+    trajectory = np.asarray(by_id.positions_trajectory)
+    np.testing.assert_array_equal(trajectory, by_row.positions_trajectory)
+    expected = np.array([zero, zero, target / 3, target * 2 / 3, target, target])
+    np.testing.assert_allclose(trajectory[:, driven] - trajectory[0, driven],
+                               expected, rtol=0., atol=3e-14)
+    np.testing.assert_array_equal(trajectory[:, anchor], np.zeros((6, 3)))
+    assert np.linalg.norm(trajectory[-1, free] - trajectory[0, free]) > 1e-6
+    assert g.to_dict() == before
