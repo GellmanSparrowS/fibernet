@@ -249,14 +249,26 @@ class FractureSolver:
                 os.unlink(name)
 
     def run(self, *, checkpoint: Optional[str] = None, resume: bool = False,
-            stop_after_epochs: Optional[int] = None) -> FractureResult:
+            stop_after_epochs: Optional[int] = None,
+            capture_pre_break_positions: bool = False) -> FractureResult:
         """Run serially, checkpointing only complete equilibrated epochs.
 
         Resume verifies config, geometry, source and payload hashes and solves
         the saved equilibrium again. A checkpoint is an integrity aid, not an
         authenticated record against a malicious editor. Epoch-budget exhaustion
         is incomplete, never successful fracture. No finite-contact dynamics run.
+
+        With ``capture_pre_break_positions=True``, each existing ``event_pre``
+        observation includes absolute equilibrium ``positions_m`` keyed by
+        stringified original node ID (null for undefined poses). A tied group
+        shares one snapshot. No extra solve or post-event observation pose is
+        produced; this is not an electrical or coupled solver. Capture is
+        quota-limited and unsupported with checkpoints or resume.
         """
+        if type(capture_pre_break_positions) is not bool:
+            raise TypeError('capture_pre_break_positions must be a bool')
+        if capture_pre_break_positions and (checkpoint is not None or resume):
+            raise ValueError('Pre-break positions are unsupported with checkpoint or resume')
         try:
             from threadpoolctl import threadpool_limits
         except ImportError as exc:
@@ -271,12 +283,29 @@ class FractureSolver:
                        sources=_sources(), parameters_sha256=_digest(self.parameters))
         if current != self.binding:
             raise ValueError('Solver source/config/geometry changed after construction')
+        capture_bytes = 0
+        if capture_pre_break_positions:
+            # Every capture precedes deletion of at least one distinct active
+            # edge. The epoch/cascade bound also holds for paused runs.
+            epochs = min(self.config.max_epochs, stop_after_epochs or self.config.max_epochs)
+            groups = min(sum(self.geometry['initial_mask']),
+                         epochs * self.config.max_avalanche_solves)
+            ids = self.geometry['order']
+            # Stable-ID digits plus a conservative allowance for three binary64
+            # JSON tokens, entry delimiters and the observation member name.
+            capture_bytes = groups * (32 + sum(112 + len(str(i)) for i in ids))
+            if capture_bytes > self.config.output_quota_bytes // 4:
+                raise MemoryError('Pre-break position capture exceeds output preflight budget')
         guard = _Guard(self.config)
         guard.check()
+        if capture_pre_break_positions:
+            # Budget Python containers as well as the serialized bound;
+            # the ordinary solve/RSS and exact JSON limits still apply.
+            guard.check(6 * capture_bytes)
         with threadpool_limits(limits=1):
-            return self._run(checkpoint,resume,stop_after_epochs,guard)
+            return self._run(checkpoint,resume,stop_after_epochs,guard,capture_pre_break_positions)
 
-    def _run(self, checkpoint, resume, stop_after_epochs, guard):
+    def _run(self, checkpoint, resume, stop_after_epochs, guard, capture_pre_break_positions=False):
         p, g = self.parameters, self.geometry
         reference_cache = _sparse._ReferenceBeamCache(len(g['original_edges']))
         events, observations, epoch = [], [], 0
@@ -292,6 +321,11 @@ class FractureSolver:
                 near_tie_added_ids=[e['id'] for e in pending if e['criterion']<1.],
                 numerical_grouping_tolerance=p['numerics']['event_tol'],
                 path_present=state['topology']['path_present'],solver=deepcopy(state['solver'])))
+            if capture_pre_break_positions and phase == 'event_pre':
+                observations[-1]['positions_m'] = {
+                    key: None if xyz is None else list(xyz)
+                    for key, xyz in state['positions_m'].items()
+                }
             if len(_sparse.canonical(observations)) > self.config.output_quota_bytes//2:
                 raise MemoryError('Observation history budget exceeded')
         if resume:

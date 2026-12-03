@@ -93,6 +93,17 @@ if first is not None:
         # Endpoints use the input graph's length unit.
 ```
 
+To retain the solved geometry immediately before each break group:
+
+```python
+result = solver.run(stop_after_epochs=6, capture_pre_break_positions=True)
+```
+
+Each `event_pre` then carries `positions_m` by stringified original node ID.
+Undefined fragment poses remain `null`. Use a short epoch budget to limit
+output; the capture option cannot be combined with checkpoints or resume.
+These are pre-break equilibrium positions, not post-break redistribution.
+
 Keep the entire group, including recorded numerical near-ties. The result
 identifies failed members, not a pointwise crack tip. Report grip-adjacent
 failures separately from gauge failures; do not discard them after the solve.
@@ -164,8 +175,8 @@ effective conductance and a null resistance.
 including consecutive changes at equal displacement. Each row pairs the
 mechanical reaction and strain energy with the electrical values. The JSON
 retains stable ID-ordered fields and hashes for the source graph and fracture result.
-The mechanical observation history does not supply per-observation nodal
-poses, so the calculation holds geometry and area at their reference values.
+The default observation history omits nodal poses. This electrical example
+keeps geometry and area fixed at their reference values.
 It uses no electrical feedback into fracture.
 
 ## Manuscript wording draft

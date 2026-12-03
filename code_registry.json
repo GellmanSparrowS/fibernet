@@ -8002,7 +8002,7 @@
    "FractureResult",
    "FractureSolver"
   ],
-  "sha256": "c1d13fc21feaf8cbb0f9a8600e49a7737a2bfc8f542d442ec9dde08eabb20c16"
+  "sha256": "c5ca561b1cbbffedeeb91dd3ad451d4dc2115870cc1a19b1e1f8fc3727235985"
  },
  "fibernet/sim/fracture/_engine.py": {
   "purpose": "Frozen linear-static stress-removal equations and near-tie event rule.",
@@ -8034,5 +8034,13 @@
    "solve_sparse"
   ],
   "sha256": "601c6c8efaacaf61706934c3d497112e9b791171c9c9be9aa9bbd2a73749a2ad"
+ },
+ "tests/test_fracture_pre_break_positions.py": {
+  "purpose": "Optional event-pre geometry from the actual three-dimensional fracture API.",
+  "status": "active",
+  "symbols": [
+   "FracturePreBreakPositions"
+  ],
+  "sha256": "d75235674d097002f226d1d4575dfb47af27b7782c83effa41dcf54b3eeb7642"
  }
 }
