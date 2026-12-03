@@ -8001,6 +8001,37 @@
    "FractureResult",
    "FractureSolver"
   ],
-  "sha256": "02ecd9cddcc886a225874ec6f10450a3f934d1eeb255376485dee78a698ce667"
+  "sha256": "c1d13fc21feaf8cbb0f9a8600e49a7737a2bfc8f542d442ec9dde08eabb20c16"
+ },
+ "fibernet/sim/fracture/_engine.py": {
+  "purpose": "Frozen linear-static stress-removal equations and near-tie event rule.",
+  "status": "active",
+  "symbols": [
+   "require",
+   "same",
+   "topology",
+   "stress_envelope",
+   "equilibrium",
+   "advance"
+  ],
+  "sha256": "9843660d8bf1131e151a6e0eb54c359a9868fd277c2b61ed42128f028b8dfa17"
+ },
+ "fibernet/sim/fracture/_sparse.py": {
+  "purpose": "Bounded sparse operator; extracted functions retain original equations.",
+  "status": "active",
+  "symbols": [
+   "numeric_modules",
+   "number",
+   "identifier",
+   "canonical",
+   "study_profile",
+   "checked_network",
+   "components",
+   "allocation_forecast",
+   "_ReferenceBeamCache",
+   "assemble_sparse",
+   "solve_sparse"
+  ],
+  "sha256": "601c6c8efaacaf61706934c3d497112e9b791171c9c9be9aa9bbd2a73749a2ad"
  }
 }

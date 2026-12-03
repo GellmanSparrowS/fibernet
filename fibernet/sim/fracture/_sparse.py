@@ -2,6 +2,7 @@
 from __future__ import annotations
 import math
 import json
+import struct
 JSON_CAP = 1024**2
 RESULT_CAP = 4*1024**2
 
@@ -119,7 +120,32 @@ def allocation_forecast(node_count, segment_count, profile_name):
         raise MemoryError("Sparse study factorization forecast exceeds payload budget")
     return forecast
 
-def assemble_sparse(network, *, diameter_m, young_modulus_Pa, poisson_ratio, model, kappa=1., guard=None, profile_name=SMALL_PROFILE):
+class _ReferenceBeamCache:
+    """Bounded, run-local reference stiffness and basis, never serialized."""
+
+    def __init__(self, capacity):
+        if type(capacity) is not int or not 0 <= capacity <= PROFILES[LARGE_PROFILE]["segments"]:
+            raise ValueError("Invalid reference-beam cache capacity")
+        self._capacity = capacity
+        self._entries = {}
+
+    def get(self, reference, sid, start, end, section, section_key, model, kappa):
+        # Raw binary64 keys retain endpoint order and signed-zero distinctions.
+        key = (struct.pack("=6d", *start, *end), section_key, model, struct.pack("=d", kappa))
+        present = self._entries.get(sid)
+        if present is not None and present[0] == key:
+            return present[1], present[2]
+        stiffness = reference.element_stiffness(start, end, section, model=model, kappa=kappa)
+        _, frame = reference.triad(start, end)
+        stiffness.setflags(write=False)
+        frame.setflags(write=False)
+        if present is not None or len(self._entries) < self._capacity:
+            self._entries[sid] = (key, stiffness, frame)
+        return stiffness, frame
+
+
+def assemble_sparse(network, *, diameter_m, young_modulus_Pa, poisson_ratio, model, kappa=1.,
+                    guard=None, profile_name=SMALL_PROFILE, reference_cache=None):
     """New sparse assembly; exact unchanged circular-section element operator."""
     order, positions, edges = checked_network(network, profile_name=profile_name)
     n, m = len(order)*6, len(edges)
@@ -130,6 +156,9 @@ def assemble_sparse(network, *, diameter_m, young_modulus_Pa, poisson_ratio, mod
     np, sparse, _, reference = numeric_modules()
     section = reference.circular_properties(number(diameter_m, "diameter", positive=True)/2,
                                             young_modulus_Pa, poisson_ratio)
+    if reference_cache is not None:
+        kappa = reference.positive(kappa, "shear coefficient")
+        section_key = tuple(section.items())
     index = {nid: i for i, nid in enumerate(order)}
     rows = np.empty(m*144, dtype=np.int32)
     cols = np.empty_like(rows)
@@ -138,7 +167,11 @@ def assemble_sparse(network, *, diameter_m, young_modulus_Pa, poisson_ratio, mod
     for part, (sid, a, b) in enumerate(edges):
         if guard:
             guard.check(32768)
-        stiffness = reference.element_stiffness(positions[a], positions[b], section, model=model, kappa=kappa)
+        if reference_cache is None:
+            stiffness = reference.element_stiffness(positions[a], positions[b], section, model=model, kappa=kappa)
+        else:
+            stiffness, frame = reference_cache.get(reference, sid, positions[a], positions[b],
+                                                   section, section_key, model, kappa)
         dofs = np.array([6*index[nid]+j for nid in (a, b) for j in range(6)])
         start = part*144
         rows[start:start+144] = np.repeat(dofs, 12)
@@ -146,6 +179,8 @@ def assemble_sparse(network, *, diameter_m, young_modulus_Pa, poisson_ratio, mod
         data[start:start+144] = stiffness.ravel()
         elements.append({"id": sid, "node_ids": [a, b], "dofs": dofs, "stiffness": stiffness,
                          "length_m": math.dist(positions[a], positions[b])})
+        if reference_cache is not None:
+            elements[-1]["reference_frame"] = frame
     matrix = sparse.coo_matrix((data, (rows, cols)), shape=(n, n)).tocsr()
     matrix.eliminate_zeros()
     return matrix, order, elements, forecast
