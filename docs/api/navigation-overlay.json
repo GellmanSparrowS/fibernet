@@ -1956,6 +1956,166 @@
       "docsPath": "docs/TET4_MODAL.md",
       "availability": "source_documented_not_runtime_certified",
       "exportPath": "fibernet/sim/tet4_modal.py"
+    },
+    {
+      "id": "fiber_sphere_adhesion",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/fiber_adhesion.py",
+      "sourceSymbol": "simulate_fiber_sphere_adhesion",
+      "publicNamespace": "fibernet.sim.fiber_adhesion.simulate_fiber_sphere_adhesion",
+      "kind": "function",
+      "label": "simulate_fiber_sphere_adhesion",
+      "title": {
+        "en": "Fiber–sphere impact and adhesion",
+        "zh": "纤维网络与小球冲击黏附"
+      },
+      "description": {
+        "en": "Advance a free sphere and an anchored axial-fiber network under soft contact.",
+        "zh": "用软接触模型推进自由小球与有锚点的轴向纤维网络。"
+      },
+      "input": {
+        "en": "Straight 3D graph in metres, explicit nodal masses, anchors and axial rigidity, sphere state, contact and time controls.",
+        "zh": "米制三维直纤维图；显式给定节点质量、锚点、轴向刚度、小球初始状态、接触和时间参数。"
+      },
+      "output": {
+        "en": "Sampled fiber positions, per-step sphere, gap and energy traces, optional failure records.",
+        "zh": "纤维位置采样、小球逐步轨迹、间隙和能量，以及可选失效记录。"
+      },
+      "caveat": {
+        "en": "No fiber–fiber contact, beam bending or friction. Contact at the end of a run does not establish capture.",
+        "zh": "不含纤维间接触、梁弯曲或摩擦；计算结束时仍接触不能说明已截留。"
+      },
+      "docsPath": "docs/FIBER_ADHESION.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/fiber_adhesion.py"
+    },
+    {
+      "id": "fiber_strand_split",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/fiber_strand.py",
+      "sourceSymbol": "split_straight_spans",
+      "publicNamespace": "fibernet.sim.fiber_strand.split_straight_spans",
+      "kind": "function",
+      "label": "split_straight_spans",
+      "title": {
+        "en": "Prepare strand-rupture sites",
+        "zh": "准备纤维断裂位置"
+      },
+      "description": {
+        "en": "Split straight spans at selected sites while retaining both physical halves.",
+        "zh": "沿选定位置拆分直纤维，保留两段。"
+      },
+      "input": {
+        "en": "3D graph and an interior fraction for each selected stable edge ID.",
+        "zh": "三维图与按稳定边 ID 指定的内部断点比例。"
+      },
+      "output": {
+        "en": "Detached graph and a mapping from old edges to their halves and seam stencils.",
+        "zh": "独立的新图，以及旧边到新两段和接缝节点的映射。"
+      },
+      "caveat": {
+        "en": "Transfer edge-indexed properties and recompute nodal masses before solving.",
+        "zh": "求解前须转移按边定义的属性并重新计算节点质量。"
+      },
+      "docsPath": "docs/FIBER_ADHESION.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/fiber_strand.py"
+    },
+    {
+      "id": "fiber_cohesive_junction",
+      "group": "contracts",
+      "registryKey": "fibernet/sim/_cohesive_junction.py",
+      "sourceSymbol": "BilinearPointJunction",
+      "publicNamespace": "fibernet.sim.fiber_adhesion.BilinearPointJunction",
+      "kind": "class",
+      "label": "BilinearPointJunction",
+      "title": {
+        "en": "Bilinear cohesive point law",
+        "zh": "双线性黏结点材料律"
+      },
+      "description": {
+        "en": "Specify point stiffness, peak force and fracture work.",
+        "zh": "指定点刚度、峰值力和断裂功。"
+      },
+      "input": {
+        "en": "Positive stiffness (N/m), peak force (N) and fracture work (J).",
+        "zh": "正的刚度（N/m）、峰值力（N）和断裂功（J）。"
+      },
+      "output": {
+        "en": "Material law with onset and failure openings.",
+        "zh": "包含损伤起始和完全失效开口量的材料律。"
+      },
+      "caveat": {
+        "en": "Assign separate laws for crossing debond and strand rupture. These are not sphere-coating parameters.",
+        "zh": "交点脱黏和纤维断裂可分别指定材料律，不等同于小球界面的涂层参数。"
+      },
+      "docsPath": "docs/FIBER_ADHESION.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/fiber_adhesion.py"
+    },
+    {
+      "id": "fiber_interlayer_init",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/interlayer_fiber_contact.py",
+      "sourceSymbol": "InterlayerFiberContact",
+      "publicNamespace": "fibernet.sim.interlayer_fiber_contact.InterlayerFiberContact",
+      "kind": "class",
+      "label": "InterlayerFiberContact",
+      "title": {
+        "en": "Prepare interlayer fiber contact",
+        "zh": "准备层间纤维接触"
+      },
+      "description": {
+        "en": "Snapshot two sets of straight fibers for conservative soft contact.",
+        "zh": "为两组直纤维建立保守软接触模型。"
+      },
+      "input": {
+        "en": "3D graph in metres, two edge groups covering the graph with no shared nodes, and interaction parameters.",
+        "zh": "米制三维图、覆盖全图且不共用节点的两组边、相互作用参数。"
+      },
+      "output": {
+        "en": "Interlayer contact evaluator with stable node IDs.",
+        "zh": "带稳定节点 ID 的层间接触评估器。"
+      },
+      "caveat": {
+        "en": "No hard impenetrability, friction, contact history or within-group contact.",
+        "zh": "不保证硬接触不可穿透，不含摩擦、接触历史或组内接触。"
+      },
+      "docsPath": "docs/INTERLAYER_CONTACT.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/interlayer_fiber_contact.py"
+    },
+    {
+      "id": "fiber_interlayer_eval",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/interlayer_fiber_contact.py",
+      "sourceSymbol": "InterlayerFiberContact",
+      "publicNamespace": "fibernet.sim.interlayer_fiber_contact.InterlayerFiberContact.evaluate",
+      "kind": "method",
+      "label": "InterlayerFiberContact.evaluate",
+      "title": {
+        "en": "Evaluate interlayer forces and energy",
+        "zh": "评估层间接触力和能量"
+      },
+      "description": {
+        "en": "Evaluate one state at reference or supplied node coordinates.",
+        "zh": "在参考坐标或指定坐标处评估一个状态。"
+      },
+      "input": {
+        "en": "Prepared evaluator; optional complete stable-ID position mapping in metres.",
+        "zh": "已准备的评估器；可选，按稳定 ID 给出所有节点的米制坐标。"
+      },
+      "output": {
+        "en": "Nodal forces and contact energies, with stable node IDs.",
+        "zh": "节点力、接触能量及稳定节点 ID。"
+      },
+      "caveat": {
+        "en": "Does not advance motion or automatically feed another solver.",
+        "zh": "不推进运动，也不自动接入其他求解器。"
+      },
+      "docsPath": "docs/INTERLAYER_CONTACT.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/interlayer_fiber_contact.py"
     }
   ],
   "edges": [
@@ -3144,6 +3304,111 @@
     {
       "source": "simulation",
       "target": "tet4_modal",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "fiber_sphere_adhesion",
+      "type": "dataflow",
+      "label": {
+        "en": "Supply an eligible straight graph and explicit mass and contact inputs.",
+        "zh": "传入符合条件的直纤维图，并显式指定质量和接触参数。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "graph",
+      "target": "fiber_strand_split",
+      "type": "dataflow",
+      "label": {
+        "en": "Select stable physical edge IDs and interior fractions.",
+        "zh": "按稳定物理边 ID 选择内部断点。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "fiber_strand_split",
+      "target": "fiber_sphere_adhesion",
+      "type": "dataflow",
+      "label": {
+        "en": "Transfer edge properties and recompute nodal masses before passing the split graph and seam stencils.",
+        "zh": "转移边属性并重算节点质量后，传入拆分后的图与接缝节点。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "fiber_cohesive_junction",
+      "target": "fiber_sphere_adhesion",
+      "type": "dataflow",
+      "label": {
+        "en": "Pass separately chosen material laws for declared crossings or strand seams.",
+        "zh": "为指定交点或预设断裂位置传入各自的材料律。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "graph",
+      "target": "fiber_interlayer_init",
+      "type": "dataflow",
+      "label": {
+        "en": "Partition the graph into two edge groups that share no nodes.",
+        "zh": "将图分成两组不共用节点的边。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "fiber_interlayer_init",
+      "target": "fiber_interlayer_eval",
+      "type": "dataflow",
+      "label": {
+        "en": "Call evaluate on the prepared contact evaluator.",
+        "zh": "用已准备的接触评估器调用 evaluate。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "fiber_sphere_adhesion",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "fiber_strand_split",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "contracts",
+      "target": "fiber_cohesive_junction",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "fiber_interlayer_init",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "fiber_interlayer_eval",
       "type": "containment",
       "label": {
         "en": "Workflow group",

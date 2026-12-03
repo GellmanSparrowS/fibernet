@@ -264,7 +264,7 @@ def section(data, l):
                 for edge in links:
                     other=next(x for x in data['nodes'] if x['id']==(edge['target'] if edge['source']==n['id'] else edge['source']))
                     direction='→' if edge['source']==n['id'] else '←'
-                    s += [f'- {direction} [`{other["namespace"]}`]({entry_href(other["id"], l)}) — {text(edge["label"],l)} · [{"源码" if zh else "Source"}]({other["sourceUrl"]})']
+                    s += [f'- {direction} [`{other["namespace"]}`]({entry_href(other["id"], l)}) — {text(edge["label"],l)} · [{"源码" if zh else "Source"}][api-{l}-src-{other["id"]}]']
                 s += ['','</details>','']
             s += [f'[{"源码" if zh else "Source"}]({n["sourceUrl"]}) · [{"公共导出" if zh else "Public export"}]({n["publicExportUrl"]})'+(f' · [{"文档" if zh else "Documentation"}]({n["docsUrl"]})' if n.get('docsUrl') else ''),'','</details>','']
         s += ['</details>','']
