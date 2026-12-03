@@ -1,3 +1,10 @@
+## [4.71.0]
+
+- Recover strain, stress and volume for ordered Tet4 load cases on the same solid.
+- Reuse element kinematics across field-enabled load cases.
+- Add repository examples for directional force–resistance and conventional current from VTU.
+- See the [4.71.0 release notes](docs/RELEASE_4_71_0.md).
+
 ## [4.70.0]
 
 - Compute restrained elastic frequencies and mode shapes on conforming 3D Tet4 solids.
