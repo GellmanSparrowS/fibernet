@@ -278,10 +278,11 @@ class FractureSolver:
 
     def _run(self, checkpoint, resume, stop_after_epochs, guard):
         p, g = self.parameters, self.geometry
+        reference_cache = _sparse._ReferenceBeamCache(len(g['original_edges']))
         events, observations, epoch = [], [], 0
         def solve(*args):
             guard.check()
-            return _engine.equilibrium(*args)
+            return _engine.equilibrium(*args, reference_cache=reference_cache)
         def observe(phase,state,pending,cascade):
             observations.append(dict(phase=phase,epoch=epoch,cascade=cascade,
                 displacement_m=state['displacement_m'],loaded_reaction_force_N=state['loaded_reaction_force_N'],
