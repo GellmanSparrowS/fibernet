@@ -1,3 +1,10 @@
+## [4.72.0]
+
+- Reuse reference stiffnesses and local bases during beam fracture without changing the event history.
+- Map surface traction on larger Tet4 meshes. The mapping limit is not a solver limit.
+- Apply a distributed axial force in the fused round-fiber flow and DC example.
+- See the [4.72.0 release notes](docs/RELEASE_4_72_0.md).
+
 ## [4.71.0]
 
 - Recover strain, stress and volume for ordered Tet4 load cases on the same solid.

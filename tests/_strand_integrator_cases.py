@@ -22,7 +22,11 @@ def test_body_seam_rupture_retains_both_physical_segments():
     k=int(r.body_seam_failure_steps[0]); assert 0<k<1400
     assert np.all(r.body_seam_energy_J[k:,1]==law.fracture_work_J)
     assert np.all(r.body_seam_energy_J[k:,0]==0.)
-    ledger=r.energy_J[:,-1]+r.body_seam_energy_J.sum(axis=1)
+    import math
+
+    ledger = r.energy_ledger_J
+    np.testing.assert_array_equal(ledger, [math.fsum((total, *seam)) for total, seam in
+                                           zip(r.energy_J[:, 3], r.body_seam_energy_J)])
     np.testing.assert_allclose(ledger,ledger[0],rtol=1e-4,atol=0)
     tip_l,tip_r=[r.node_ids.index(i) for i in site.stencil[1:3]]
     assert r.fiber_positions_m[-1,tip_r,0]-r.fiber_positions_m[-1,tip_l,0]>law.failure_m
