@@ -7,8 +7,14 @@ import math
 
 import numpy as np
 
-from fibernet.io.tet4_meshio import Tet4Bundle, _binary64_ratio, _float64, _integer, _unmasked_field
-from fibernet.sim.tet4 import _LENGTH_TO_M, _check_normal_or_zero, _owned_static_mesh, _validate_topology
+from fibernet.io.tet4_meshio import (
+    Tet4Bundle, _binary64_ratio, _float64, _integer, _row_count, _unmasked_field, _validate,
+)
+from fibernet.sim.tet4 import (
+    _LENGTH_TO_M, _MAX_POINTS, _MAX_TETS, _check_normal_or_zero,
+    _owned_static_mesh, _packed_topology_face_keys, _packed_topology_shared_faces,
+    _validate_topology,
+)
 
 __all__ = ['nodal_forces_from_traction']
 
@@ -25,7 +31,7 @@ def _reject_mask(value, label):
         _unmasked_field(value, label)
 
 
-def _prepare_exterior_face_areas(mesh, faces_by_node_id):
+def _prepare_exterior_face_areas(mesh, faces_by_node_id, *, packed_incidence=False):
     """Validate selectors on an owned Tet4 mesh; prepare exact coordinates.
 
     One-owner incidence is topological, not a spatial conformity check.
@@ -34,8 +40,11 @@ def _prepare_exterior_face_areas(mesh, faces_by_node_id):
     if isinstance(faces_by_node_id, np.ndarray) and (
             faces_by_node_id.ndim != 2 or faces_by_node_id.shape[1] != 3):
         raise ValueError('face array must have shape (M, 3) with exact node IDs')
+    face_limit = 4 * len(mesh.tetrahedra)
+    if packed_incidence:
+        face_limit = min(face_limit, 32_000)
     if (not isinstance(faces_by_node_id, (tuple, list, np.ndarray))
-            or not 1 <= len(faces_by_node_id) <= 4*len(mesh.tetrahedra)):
+            or not 1 <= len(faces_by_node_id) <= face_limit):
         raise ValueError('supply a nonempty bounded sequence of selected triangle ID triples')
     node_rows={int(key):i for i,key in enumerate(mesh.node_ids)}
     selected=set()
@@ -49,11 +58,15 @@ def _prepare_exterior_face_areas(mesh, faces_by_node_id):
         if face in selected:
             raise ValueError('duplicate selected face')
         selected.add(face)
-    owners_by_row = _validate_topology(mesh.tetrahedra)
-    for face in sorted(selected):
-        key = tuple(sorted(node_rows[i] for i in face))
-        if owners_by_row.get(key) != 1:
-            raise ValueError('selected face is not an exterior Tet4 triangle (interior or absent)')
+    selected = sorted(selected)
+    if packed_incidence:
+        exterior = _packed_selected_faces_are_exterior(mesh.tetrahedra, node_rows, selected)
+    else:
+        owners_by_row = _validate_topology(mesh.tetrahedra)
+        exterior = (owners_by_row.get(tuple(sorted(node_rows[i] for i in face))) == 1
+                    for face in selected)
+    if not all(exterior):
+        raise ValueError('selected face is not an exterior Tet4 triangle (interior or absent)')
 
     # Compute the cross product from represented coordinate operands. This
     # avoids silent false zero for almost parallel edges or DAZ/FTZ
@@ -62,7 +75,7 @@ def _prepare_exterior_face_areas(mesh, faces_by_node_id):
     for key in set(k for face in selected for k in face):
         raw=mesh.points[node_rows[key]].view(np.uint64).tolist()
         points[key]=tuple(Fraction(*_binary64_ratio(word)) for word in raw)
-    return sorted(selected), points, Fraction(str(_LENGTH_TO_M[mesh.length_unit]))**2/2
+    return selected, points, Fraction(str(_LENGTH_TO_M[mesh.length_unit]))**2/2
 
 
 def _iter_exterior_face_areas(prepared):
@@ -101,16 +114,16 @@ def nodal_forces_from_traction(bundle: Tet4Bundle, faces_by_node_id, *,
     a distinct three-node face incident to exactly one tetrahedron. Incidence
     is topological; this does not certify a spatial conformity/overlap model.
     No normals, pressure, total-force normalization, supports or solve.
-    Mesh counts follow the bounded Tet4 static solver. Intermediate face
-    areas and force results must be in finite normal binary64 range.
+    Accept up to 60,000 points, 200,000 cells and 32,000 selected faces.
+    Intermediate areas and force results must be in finite normal binary64 range.
     """
-    mesh = _owned_static_mesh(bundle)
+    mesh, packed = _owned_traction_mesh(bundle)
     _reject_mask(traction_Pa, 'traction_Pa')
     if not _is_triple(traction_Pa):
         raise ValueError('traction_Pa must be three finite Cartesian components, not pressure or total force')
     traction = [_float64(x,'traction in Pa') for x in traction_Pa]
     _check_normal_or_zero(traction, 'traction in Pa')
-    prepared = _prepare_exterior_face_areas(mesh, faces_by_node_id)
+    prepared = _prepare_exterior_face_areas(mesh, faces_by_node_id, packed_incidence=packed)
     area_terms=defaultdict(list)
     try:
         for face, area in _iter_exterior_face_areas(prepared):
@@ -139,3 +152,28 @@ def nodal_forces_from_traction(bundle: Tet4Bundle, faces_by_node_id, *,
         return force
     except OverflowError as exc:
         raise ValueError('selected area or nodal force is outside supported binary64 range') from exc
+
+
+def _owned_traction_mesh(bundle):
+    if not isinstance(bundle, Tet4Bundle):
+        raise TypeError('expected a Tet4Bundle')
+    n = _row_count(bundle.points, 'points')
+    m = _row_count(bundle.tetrahedra, 'tetrahedra')
+    if n <= _MAX_POINTS and m <= _MAX_TETS:
+        return _owned_static_mesh(bundle), False
+    if n > 60_000 or m > 200_000:
+        raise ValueError('Tet4 traction is limited to 60,000 nodes and 200,000 cells')
+    return _validate(bundle.points, bundle.tetrahedra, bundle.node_ids, bundle.cell_ids,
+                     bundle.material_ids, bundle.materials, bundle.length_unit), True
+
+
+def _packed_selected_faces_are_exterior(cells, node_rows, selected):
+    # Geometric row indexes (not stable IDs) fit losslessly in 16 bits.
+    # Validate all topology first, including defects remote from the selection.
+    faces = _packed_topology_face_keys(cells)
+    faces.sort()
+    _packed_topology_shared_faces(faces, cells)
+    rows = np.array([sorted(node_rows[k] for k in face) for face in selected], dtype=np.uint64)
+    a, b, c = rows.T
+    keys = (a << 32) | (b << 16) | c
+    return np.searchsorted(faces, keys, side='right') - np.searchsorted(faces, keys, side='left') == 1

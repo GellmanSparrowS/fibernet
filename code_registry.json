@@ -6085,9 +6085,11 @@
    "_reject_mask",
    "_prepare_exterior_face_areas",
    "_iter_exterior_face_areas",
-   "nodal_forces_from_traction"
+   "nodal_forces_from_traction",
+   "_owned_traction_mesh",
+   "_packed_selected_faces_are_exterior"
   ],
-  "sha256": "ca47886ca95267feeed35875b07165c799e126d4676b4c562ebf3fd8acf466fe"
+  "sha256": "59c4377274effa58746e2c501a2c10a624df7ffac4eb88123656d57a5940fd06"
  },
  "tests/test_tet4_loads.py": {
   "purpose": "Analytical and integration tests for explicitly selected Tet4 face traction.",
@@ -6105,9 +6107,11 @@
    "test_malformed_selector_refused_before_area",
    "test_traction_uses_shared_face_scan_exactly_once_without_solving",
    "test_selector_size_is_checked_before_iteration",
-   "test_normal_range_checked_on_final_area_not_one_cross_component"
+   "test_normal_range_checked_on_final_area_not_one_cross_component",
+   "test_refined_connected_solid_traction_preserves_force_moment_and_exact_ids",
+   "test_traction_resource_caps_precede_mesh_conversion"
   ],
-  "sha256": "af2dc4e92ef5834985f64f05763e4e1c6e3ba176408c41f2628fad5213092e0f"
+  "sha256": "8635e15f5332563574e0a01215b20be318b2cece07974c6e5ee35918b4e7b068"
  },
  "fibernet/sim/nodal_controls.py": {
   "purpose": "Explicit stable-ID control preparation for existing row-based solvers.",

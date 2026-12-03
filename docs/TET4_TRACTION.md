@@ -26,7 +26,7 @@ result = solve_static_tet4(bundle, forces_by_id=forces, fixed_dofs_by_id=held_ax
   three global (Fx, Fy, Fz) force components in N. Zero traction gives zero.
 - This helper does not use surface normals, compute pressure, distribute
   a specified total force, detect surface regions, or solve a model.
-  It uses the solver's point/cell limits and conservative finite numerical
-  range, rejecting nonzero areas or force values that cannot be resolved
-  safely. It neither establishes element conditioning nor guarantees a
-  subsequent solve will be admitted.
+  Load conversion supports up to 60,000 points, 200,000 cells and 32,000
+  selected faces. These limits do not replace the selected solver’s admission
+  checks. The converter still rejects nonzero areas and forces outside its
+  supported numerical range.
