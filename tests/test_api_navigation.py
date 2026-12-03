@@ -25,8 +25,8 @@ class APINavigationTests(unittest.TestCase):
 
     def test_selected_interfaces_and_handoffs(self):
         self.assertEqual(len(self.data['groups']), 7)
-        self.assertEqual(len(self.data['nodes']), 66)
-        self.assertEqual(sum(e['type'] == 'dataflow' for e in self.data['edges']), 73)
+        self.assertEqual(len(self.data['nodes']), 68)
+        self.assertEqual(sum(e['type'] == 'dataflow' for e in self.data['edges']), 78)
         self.assertEqual(self.overlay['canonicalRegistry'], 'code_registry.json')
         self.assertTrue(all(e['automatic'] is False for e in self.data['edges']
                             if e['type'] == 'dataflow'))
@@ -90,6 +90,22 @@ class APINavigationTests(unittest.TestCase):
         self.assertIn('PoreWallMotion.solve_static_and_deform',
                       by_id['tet4_static_pore']['namespace'])
         self.assertIn('kg/m³', by_id['tet4_modal']['input']['en'])
+
+    def test_surface_load_routes_distinguish_traction_and_ordered_cases(self):
+        nodes = {n['id']: n for n in self.data['nodes']}
+        edges = {(e['source'], e['target']): e for e in self.data['edges'] if e['type'] == 'dataflow'}
+        traction, cases = 'tet4_surface_traction', 'tet4_static_load_cases'
+        expected = {('tet4_bundle', traction), (traction, 'tet4_static'),
+                    (traction, 'tet4_static_pore'), ('tet4_bundle', cases), (traction, cases)}
+        self.assertEqual({pair for pair in edges if {traction, cases}.intersection(pair)}, expected)
+        self.assertTrue(all(edges[pair]['automatic'] is False for pair in expected))
+        self.assertEqual(nodes[traction]['namespace'], 'fibernet.sim.tet4_loads.nodal_forces_from_traction')
+        self.assertEqual(nodes[cases]['namespace'], 'fibernet.sim.tet4.solve_static_tet4_load_cases')
+        self.assertTrue(nodes[traction]['docsUrl'].endswith('/docs/TET4_TRACTION.md'))
+        self.assertIn('in Pa', nodes[traction]['input']['en'])
+        self.assertIn('in N', nodes[traction]['output']['en'])
+        self.assertIn('zero-displacement', nodes[cases]['input']['en'])
+        self.assertIn('force_cases', edges[traction, cases]['label']['en'])
 
     def test_generated_files_are_current(self):
         self.assertEqual(set(self.outputs), {NAV.GUIDE, NAV.GUIDE_ZH, *NAV.ASSETS})
@@ -335,8 +351,11 @@ class APINavigationTests(unittest.TestCase):
                     href = NAV.entry_href(other_id, language)
                     expected_links.append((other['namespace'], href))
                     source_label = 'Source' if language == 'en' else '源码'
-                    suffix = (f']({href}) — {edge["label"][language]} · '
-                              f'[{source_label}][api-{language}-src-{other["id"]}]')
+                    direction = '→' if edge['source'] == node['id'] else '←'
+                    source = (f' · [{source_label}][api-{language}-src-{other["id"]}]'
+                              if direction == '→' else '')
+                    suffix = (f'- {direction} [`{other["namespace"]}`]({href}) — '
+                              f'{edge["label"][language]}{source}\n')
                     self.assertIn(suffix, entry)
                 actual_links = re.findall(r'\[`([^`]+)`\]\((#user-content-api-[^)]+)\)', entry)
                 self.assertCountEqual(actual_links, expected_links)
@@ -390,9 +409,9 @@ class APINavigationTests(unittest.TestCase):
         expected = Counter((nodes[e['source']]['group'], nodes[e['target']]['group'])
                            for e in self.data['edges'] if e['type'] == 'dataflow')
         self.assertEqual({(s, t): count for s, t, count in pairs}, dict(expected))
-        self.assertEqual(len(handoffs), 73)
-        self.assertEqual(sum(count for s, t, count in pairs if s != t), 51)
-        self.assertEqual(sum(count for s, t, count in pairs if s == t), 22)
+        self.assertEqual(len(handoffs), 78)
+        self.assertEqual(sum(count for s, t, count in pairs if s != t), 53)
+        self.assertEqual(sum(count for s, t, count in pairs if s == t), 25)
         self.assertEqual(sum(s != t for s, t, _ in pairs), 16)
         self.assertEqual(sum(s == t for s, t, _ in pairs), 6)
         self.assertEqual({(e['source'], e['target']) for e in ownership},
@@ -422,8 +441,8 @@ class APINavigationTests(unittest.TestCase):
                 within = int(expected.get((group['id'], group['id']), '0'))
                 phrase = f'组内 {within} 条' if language == 'zh' else f'{within} within'
                 self.assertIn(phrase, labels)
-            self.assertIn('73', labels)
-            self.assertIn('22', labels)
+            self.assertIn('78', labels)
+            self.assertIn('25', labels)
 
     def test_linear_handoff_list_has_one_row_per_edge_and_sources(self):
         nodes, handoffs, _, ownership = NAV.relationships(self.data)

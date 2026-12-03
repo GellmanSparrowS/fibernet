@@ -1734,6 +1734,38 @@
       "exportPath": "fibernet/io/tet4_meshio.py"
     },
     {
+      "id": "tet4_surface_traction",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4_loads.py",
+      "sourceSymbol": "nodal_forces_from_traction",
+      "publicNamespace": "fibernet.sim.tet4_loads.nodal_forces_from_traction",
+      "kind": "function",
+      "label": "nodal_forces_from_traction",
+      "title": {
+        "en": "Surface traction to nodal forces",
+        "zh": "表面牵引转换为节点力"
+      },
+      "description": {
+        "en": "Integrate a fixed Cartesian traction over selected reference exterior triangles.",
+        "zh": "在指定的参考外表面三角形上积分固定笛卡尔方向的牵引。"
+      },
+      "input": {
+        "en": "Tet4Bundle, exterior triangles by stable node ID, traction vector in Pa.",
+        "zh": "Tet4Bundle、按稳定节点 ID 指定的外表面三角形、牵引矢量（Pa）。"
+      },
+      "output": {
+        "en": "Stable node IDs mapped to Cartesian force triples in N.",
+        "zh": "稳定节点 ID 到三分量笛卡尔节点力（N）的映射。"
+      },
+      "caveat": {
+        "en": "Does not compute normals, accept a total force as traction, or run a solver.",
+        "zh": "不计算法向，不把合力当作牵引输入，也不调用求解器。"
+      },
+      "docsPath": "docs/TET4_TRACTION.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_loads.py"
+    },
+    {
       "id": "tet4_static",
       "group": "simulation",
       "registryKey": "fibernet/sim/tet4.py",
@@ -1760,6 +1792,38 @@
       "caveat": {
         "en": "Small-strain elasticity, not large deformation, buckling or fracture.",
         "zh": "仅小应变弹性，不是大变形、屈曲或断裂模型。"
+      },
+      "docsPath": "docs/TET4_STATIC.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4.py"
+    },
+    {
+      "id": "tet4_static_load_cases",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4.py",
+      "sourceSymbol": "solve_static_tet4_load_cases",
+      "publicNamespace": "fibernet.sim.tet4.solve_static_tet4_load_cases",
+      "kind": "function",
+      "label": "solve_static_tet4_load_cases",
+      "title": {
+        "en": "Multiple loads on the same solid",
+        "zh": "同一实体的多组载荷"
+      },
+      "description": {
+        "en": "Reuse one elastic system for one to eight ordered force cases.",
+        "zh": "在同一个弹性系统上依次求解一到八组力载荷。"
+      },
+      "input": {
+        "en": "One Tet4Bundle, shared zero-displacement restraints and one node-to-force map in N per case.",
+        "zh": "一个 Tet4Bundle、所有工况共用的零位移约束，以及每组工况各自的节点力映射（N）。"
+      },
+      "output": {
+        "en": "Ordered Tet4StaticResult tuple, optionally with cell strain and stress for each case.",
+        "zh": "按工况顺序返回 Tet4StaticResult，可逐组返回单元应变和应力。"
+      },
+      "caveat": {
+        "en": "Geometry, elastic materials, and restraints must stay fixed. Prescribed motion is not supported.",
+        "zh": "几何、弹性材料和约束必须不变；不支持规定位移边界。"
       },
       "docsPath": "docs/TET4_STATIC.md",
       "availability": "source_documented_not_runtime_certified",
@@ -3526,7 +3590,75 @@
         "en": "Workflow group",
         "zh": "流程分组"
       }
+    },
+    {
+      "source": "tet4_bundle",
+      "target": "tet4_surface_traction",
+      "type": "dataflow",
+      "label": {
+        "en": "Select exterior triangles on the reference solid by stable node ID",
+        "zh": "在参考实体上按稳定节点 ID 选取外表面三角形"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_surface_traction",
+      "target": "tet4_static",
+      "type": "dataflow",
+      "label": {
+        "en": "Pass N-valued force triples as forces_by_id on the same mesh; add restraints separately",
+        "zh": "在同一网格上将节点力（N）传入 forces_by_id，另行指定约束"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_surface_traction",
+      "target": "tet4_static_pore",
+      "type": "dataflow",
+      "label": {
+        "en": "Use the same solid reference and pass the mapped nodal load in N to forces_by_id",
+        "zh": "使用同一实体参考网格，将转换后的节点力（N）传入 forces_by_id"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_bundle",
+      "target": "tet4_static_load_cases",
+      "type": "dataflow",
+      "label": {
+        "en": "Use one solid with unchanged geometry, elastic materials, and held axes",
+        "zh": "使用同一实体，保持几何、弹性材料和约束方向不变"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_surface_traction",
+      "target": "tet4_static_load_cases",
+      "type": "dataflow",
+      "label": {
+        "en": "Collect one force map per reference-surface load in the ordered force_cases list or tuple",
+        "zh": "把每组参考面牵引转换成节点力映射，再按工况顺序放入 force_cases 列表或元组"
+      },
+      "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_surface_traction",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_static_load_cases",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
     }
   ],
-  "sourceCommit": "30b5bc90bd9259e96a92485b60388b9129255215"
+  "sourceCommit": "030ba0a83b2b26715ec42deab0144793ed6b571f"
 }
