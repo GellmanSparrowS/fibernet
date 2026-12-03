@@ -266,7 +266,10 @@ def section(data, l):
                     direction='→' if edge['source']==n['id'] else '←'
                     s += [f'- {direction} [`{other["namespace"]}`]({entry_href(other["id"], l)}) — {text(edge["label"],l)} · [{"源码" if zh else "Source"}][api-{l}-src-{other["id"]}]']
                 s += ['','</details>','']
-            s += [f'[{"源码" if zh else "Source"}]({n["sourceUrl"]}) · [{"公共导出" if zh else "Public export"}]({n["publicExportUrl"]})'+(f' · [{"文档" if zh else "Documentation"}]({n["docsUrl"]})' if n.get('docsUrl') else ''),'','</details>','']
+            source_label = "源码" if zh else "Source"
+            source_link = (f'[{source_label}][api-{l}-src-{n["id"]}]' if links else
+                           f'[{source_label}]({n["sourceUrl"]})')
+            s += [source_link + f' · [{"公共导出" if zh else "Public export"}]({n["publicExportUrl"]})'+(f' · [{"文档" if zh else "Documentation"}]({n["docsUrl"]})' if n.get('docsUrl') else ''),'','</details>','']
         s += ['</details>','']
     s += [('分支表示工作流程分组，不表示继承关系。关系链接指向本语言区的接口条目，源码链接单独保留。若目标条目仍被折叠，请展开对应分组；数据传递关系说明需要由调用方完成的衔接。' if zh else 'Branches represent workflows, not inheritance. Relationship links target entries in this language; source links remain separate. If a destination is still hidden, expand its workflow group. Handoffs describe the connections the caller supplies.'),'']
     return '\n'.join(s)

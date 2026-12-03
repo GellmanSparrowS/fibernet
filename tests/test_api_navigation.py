@@ -340,6 +340,13 @@ class APINavigationTests(unittest.TestCase):
                     self.assertIn(suffix, entry)
                 actual_links = re.findall(r'\[`([^`]+)`\]\((#user-content-api-[^)]+)\)', entry)
                 self.assertCountEqual(actual_links, expected_links)
+                source_label = 'Source' if language == 'en' else '源码'
+                if expected_links:
+                    self.assertIn(f'[{source_label}][api-{language}-src-{node["id"]}]', entry)
+                    self.assertEqual(section.count(
+                        f'[api-{language}-src-{node["id"]}]: {node["sourceUrl"]}'), 1)
+                else:
+                    self.assertIn(f'[{source_label}]({node["sourceUrl"]})', entry)
         for path, count in ((NAV.GUIDE, 2 * len(by_id)), (NAV.GUIDE_ZH, len(by_id))):
             anchors = re.findall(pattern, self.outputs[path])
             self.assertEqual(len(anchors), count)
@@ -443,7 +450,10 @@ class APINavigationTests(unittest.TestCase):
         # Growth allowance relative to the accepted 1353 baseline; not whole-repo size.
         baselines = {NAV.GUIDE: 157596, NAV.GUIDE_ZH: 77775}
         for name, baseline in baselines.items():
-            self.assertLessEqual(len(self.outputs[name].encode('utf-8')), baseline + 80 * 1024)
+            lf = self.outputs[name].replace('\r\n', '\n')
+            for newline, output in (('LF', lf), ('CRLF', lf.replace('\n', '\r\n'))):
+                with self.subTest(name=name, newline=newline):
+                    self.assertLessEqual(len(output.encode('utf-8')), baseline + 80 * 1024)
         for name in NAV.ASSETS:
             raw = self.outputs[name]
             self.assertLessEqual(len(raw.encode('utf-8')), 16 * 1024)
