@@ -277,6 +277,59 @@ def _solve_grip(solid, held, pulled, target_force_N):
     return motion, stroke, reaction
 
 
+def _check_surface_force(value):
+    if isinstance(value, bool) or not isinstance(value, Real):
+        raise TypeError("surface_force_N must be a real number")
+    value = float(value)
+    if not 0. < abs(value) <= .6:
+        raise ValueError("surface_force_N must be nonzero with magnitude at most 0.6 N")
+    return value
+
+
+def _solve_surface_force(solid, held, pulled, surface_force_N):
+    from fibernet.sim.tet4_loads import nodal_forces_from_traction
+    from fibernet.sim.tet4_pore_interface import _faces
+
+    faces = _faces(solid.tetrahedra)
+    cap = faces[np.all(pulled[faces], axis=1)]
+    xyz_m = solid.points * .001
+    points = xyz_m[cap]
+    face_area_m2 = .5 * np.linalg.norm(
+        np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0]), axis=1,
+    )
+    area_m2 = fsum(face_area_m2)
+    if not isfinite(area_m2) or area_m2 <= 0.:
+        raise ValueError("The loaded solid cap must have positive exterior area")
+    traction_Pa = surface_force_N / area_m2
+    forces = nodal_forces_from_traction(solid, solid.node_ids[cap],
+                                       traction_Pa=(traction_Pa, 0., 0.))
+    fixed = dict.fromkeys(map(int, solid.node_ids[held]), ("x", "y", "z"))
+    motion = solve_static_tet4(solid, forces_by_id=forces, fixed_dofs_by_id=fixed,
+                               solver="amg-cg", return_cell_fields=True)
+    if not np.array_equal(motion.node_ids, solid.node_ids):
+        raise ValueError("Mechanical result node order did not match its input")
+    force_N = np.asarray((surface_force_N, 0., 0.))
+    resultant = np.asarray(tuple(forces.values())).sum(axis=0)
+    center_m = np.average(points.mean(axis=1), axis=0, weights=face_area_m2)
+    force_balance = float(np.linalg.norm(motion.reaction_N.sum(axis=0) + force_N) / abs(surface_force_N))
+    moment_balance = float(np.linalg.norm(
+        np.cross(xyz_m, motion.reaction_N).sum(axis=0) + np.cross(center_m, force_N)
+    ) / (abs(surface_force_N) * np.ptp(xyz_m, axis=0).max()))
+    energy_balance = motion.relative_energy_work_error
+    max_strain = float(np.max(np.abs(np.linalg.eigvalsh(motion.cell_fields.strain))))
+    if (np.linalg.norm(resultant - force_N) > 1e-12 * abs(surface_force_N)
+            or not all(isfinite(e) and e <= 1e-8 for e in (force_balance, moment_balance, energy_balance))):
+        raise ValueError("Solid surface load or mechanical equilibrium is unbalanced")
+    if not isfinite(max_strain) or max_strain > .01:
+        raise ValueError("Surface loading exceeded the example's 1% small-strain limit")
+    return motion, dict(surface_force_N=surface_force_N, surface_traction_x_Pa=traction_Pa,
+                        loaded_surface_area_m2=area_m2, loaded_surface_triangles=len(cap),
+                        peak_abs_principal_strain=max_strain,
+                        force_balance_relative_error=force_balance,
+                        moment_balance_relative_error=moment_balance,
+                        energy_work_relative_error=energy_balance)
+
+
 def _match_reference_flow(pressure_drop_Pa, reference_flow_m3_s, loaded_flow_m3_s):
     """Predict the pressure and terminal pump work at the reference flow."""
     dp, q0, q1 = pressure_drop_Pa, reference_flow_m3_s, loaded_flow_m3_s
@@ -306,8 +359,12 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
                        graph_variant=None, field_archive=None, material_profile=None, grip_force_N=None,
                        attribute_dc=False, conductivity_S_per_m_by_material=None,
                        conductivity_response=False, pressure_drop_Pa=.0035, viscosity_Pa_s=.001,
-                       attribute_flow=False, match_reference_flow=False):
-    """Compare flow and optional DC before and after grip loading.
+                       attribute_flow=False, match_reference_flow=False, surface_force_N=None):
+    """Compare flow and optional DC before and after solid loading.
+
+    Set surface_force_N to distribute a signed axial resultant as uniform
+    Cartesian traction over the undeformed right cap, leaving the right face
+    free to deform. This is an alternative to a translating grip.
 
     If field_archive is a new ZIP path, export matched SI VTU fields as well.
     An explicit conductivity table sets the scalar conductivity of each region,
@@ -354,6 +411,10 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
         if not 0. < abs(grip_force_N) <= 1. or not float(grip_force_N):
             raise ValueError("grip_force_N must be nonzero with magnitude at most 1 N")
         grip_force_N = float(grip_force_N)
+    if surface_force_N is not None:
+        if grip_force_N is not None:
+            raise ValueError("surface_force_N and grip_force_N are mutually exclusive")
+        surface_force_N = _check_surface_force(surface_force_N)
     if field_archive is not None:
         from ._round_pore_fields import prepare_field_destination, write_field_archive
 
@@ -366,7 +427,12 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
     held, pulled = x == 0., x == 3.
     if not held.any() or not pulled.any():
         raise ValueError("The fused solid grip node sets are missing")
-    mechanics, stroke, reaction = _solve_grip(solid, held, pulled, grip_force_N)
+    if surface_force_N is None:
+        mechanics, stroke, reaction = _solve_grip(solid, held, pulled, grip_force_N)
+        loading = dict(grip_stroke_m=stroke, grip_reaction_N=reaction)
+    else:
+        mechanics, details = _solve_surface_force(solid, held, pulled, surface_force_N)
+        loading = dict(surface_traction=details)
     new_pore = wall.deform(mechanics.displacement_m, node_ids=mechanics.node_ids)
 
     options = dict(viscosity_Pa_s=mu, pressure_drop_Pa=dp)
@@ -389,7 +455,7 @@ def compare_round_pore(*, refined=False, reuse_initial_guess=False, include_dc=F
     summary = dict(tier="refined" if refined else "standard", solid_tetrahedra=len(solid.cell_ids),
                 pore_tetrahedra=len(pore.cell_ids), shared_cad_surfaces=shared_surfaces,
                 solid_CAD_volume_mm3=cad_volume, solid_mesh_volume_mm3=measure,
-                grip_stroke_m=stroke, grip_reaction_N=reaction, pressure_drop_Pa=dp,
+                **loading, pressure_drop_Pa=dp,
                 viscosity_Pa_s=mu, before=before, after=after,
                 relative_flow_change=after["flow_m3_s"]/before["flow_m3_s"]-1.)
     if match_reference_flow:
@@ -470,8 +536,11 @@ def main(argv=None):
                         help="signed pressure difference across the pore")
     parser.add_argument("--viscosity-pa-s", type=float, default=.001, metavar="Pa.s",
                         help="dynamic viscosity of the pore fluid")
-    parser.add_argument("--grip-force-n", type=float, metavar="N",
+    forces = parser.add_mutually_exclusive_group()
+    forces.add_argument("--grip-force-n", type=float, metavar="N",
                         help="set the signed translating-grip reaction (negative for compression)")
+    forces.add_argument("--surface-force-n", type=float, metavar="N",
+                        help="distribute a signed axial force as uniform traction on the reference cap")
     parser.add_argument("--attribute-dc", action="store_true",
                         help="attribute the finite terminal power change to solid mesh cells (requires --dc)")
     parser.add_argument("--conductivity", action="append", metavar="TAG=S/m",
@@ -483,6 +552,8 @@ def main(argv=None):
 
     try:
         _flow_conditions(args.viscosity_pa_s, args.pressure_drop_pa)
+        if args.surface_force_n is not None:
+            _check_surface_force(args.surface_force_n)
     except (TypeError, ValueError) as exc:
         parser.error(str(exc))
     if args.conductivity_response and not args.dc:
@@ -510,7 +581,8 @@ def main(argv=None):
                                 conductivity_response=args.conductivity_response,
                                 pressure_drop_Pa=args.pressure_drop_pa, viscosity_Pa_s=args.viscosity_pa_s,
                                 attribute_flow=args.attribute_flow,
-                                match_reference_flow=args.match_reference_flow)
+                                match_reference_flow=args.match_reference_flow,
+                                surface_force_N=args.surface_force_n)
     print(json.dumps(result, allow_nan=False))
 
 

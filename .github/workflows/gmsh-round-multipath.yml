@@ -128,6 +128,20 @@ jobs:
                       [sys.executable, "-I", "-m", "fibernet.examples.tet4_round_pore",
                        "--reuse-initial-guess", "--dc", "--graph", variant, *extra], cwd=work, text=True))
               a = graph_case("reference")
+              surface = graph_case("reference", "--surface-force-n", "-.3")
+              load = surface["surface_traction"]
+              assert "grip_stroke_m" not in surface and load["surface_force_N"] == -.3
+              assert isclose(load["surface_traction_x_Pa"] * load["loaded_surface_area_m2"], -.3)
+              assert load["loaded_surface_triangles"] > 10 and 0. < load["peak_abs_principal_strain"] < .01
+              assert all(load[k] < 1e-8 for k in ("force_balance_relative_error",
+                         "moment_balance_relative_error", "energy_work_relative_error"))
+              assert .001 < surface["relative_flow_change"] < .002
+              assert -.006 < surface["solid_dc"]["relative_resistance_change"] < -.003
+              for key in ("before", "after"):
+                  assert surface[key]["cap_mass_relative_error"] < 1e-8
+                  assert surface[key]["pressure_work_relative_error"] < 1e-8
+                  assert surface["solid_dc"][key]["terminal_current_relative_error"] < 1e-8
+                  assert surface["solid_dc"][key]["terminal_power_relative_error"] < 1e-8
               archive = Path(work) / "round-fields.zip"
               b = graph_case("extra-crosslink", "--attribute-dc", "--fields", str(archive))
               with ZipFile(archive) as saved:

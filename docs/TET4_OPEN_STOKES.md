@@ -149,6 +149,18 @@ on the same scaffold. The movement magnitude must be 0.02 to 5 µm. Without
 this flag the extension stays fixed at 2 µm. This small-strain comparison
 does not model compressive buckling or newly formed contacts.
 
+For a force distributed across the solid surface instead of a translating
+grip, use:
+
+```bash
+python -m fibernet.examples.tet4_round_pore --graph reference --dc --surface-force-n -0.3
+```
+
+The right cap is free to deform, and the reported traction (Pa) is the
+signed force divided by its undeformed mesh area. The pore pressure drop
+is a separate input. `--surface-force-n` and `--grip-force-n` cannot be
+combined.
+
 Set the shared pore conditions with `--pressure-drop-pa 0.0035 --viscosity-pa-s 0.001`
 (the defaults). Use a nonzero difference p(x-min) minus p(x-max). A negative
 value reverses flow, not the solid grip load. In this one-way Stokes model,
