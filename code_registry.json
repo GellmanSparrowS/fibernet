@@ -7431,10 +7431,13 @@
    "_conductivity_response",
    "_compare_dc",
    "_solve_grip",
+   "_check_surface_force",
+   "_solve_surface_force",
+   "_match_reference_flow",
    "compare_round_pore",
    "main"
   ],
-  "sha256": "38544dca22155fe5d64f0cb2e1e0b6694f34f994bc2a1156a55f1a4c1464524e"
+  "sha256": "ce85b1620426687d4229e4b06907270efb9d850e010ea8494912e9028c8776e6"
  },
  "tests/test_tet4_round_pore_example.py": {
   "purpose": "Test native conforming round pore flow and optional DC on the same loaded solid.",
@@ -7460,10 +7463,15 @@
    "test_round_pore_fluid_conditions_before_meshing",
    "test_flow_attribution_type_checked_before_meshing",
    "test_mismatched_flow_ids_fail_before_archive_write",
+   "test_match_reference_flow_preserves_sign_and_positive_power",
+   "test_match_reference_flow_rejects_out_of_range_response",
+   "test_match_reference_flow_cli_is_opt_in",
    "test_signed_grip_calibration_and_force_balance",
-   "test_signed_grip_round_network_native"
+   "test_signed_grip_round_network_native",
+   "test_surface_force_validation_does_not_mesh",
+   "test_native_surface_force_compression_flow_and_dc"
   ],
-  "sha256": "0dc61b12856a4531e52891659fe8590107e4cdd8f58775fa5cf68a611d46b104"
+  "sha256": "a71bf15b9d7fbab3149b2045c654ed680019dd9a59deef84fa423d59d56bd35f"
  },
  "tests/test_open_stokes_drive.py": {
   "purpose": "Verify fixed-pore signed Stokes drive sweeps against native solutions.",

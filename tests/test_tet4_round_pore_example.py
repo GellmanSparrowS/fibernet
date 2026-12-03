@@ -512,3 +512,45 @@ def test_signed_grip_round_network_native(capsys):
     assert c["before"]["flow_m3_s"] == pytest.approx(t["before"]["flow_m3_s"], rel=1e-7)
     assert c["relative_flow_change"] > 0. > t["relative_flow_change"]
     assert c["solid_dc"]["relative_resistance_change"] < 0. < t["solid_dc"]["relative_resistance_change"]
+
+
+def test_surface_force_validation_does_not_mesh(monkeypatch):
+    monkeypatch.setattr(example, "_make_domains", lambda *a, **k: pytest.fail("invalid force meshed"))
+    for value in (True, "0.3"):
+        with pytest.raises(TypeError, match="surface_force_N"):
+            example.compare_round_pore(surface_force_N=value)
+    for value in (0., float("nan"), float("inf"), -.61, .61):
+        with pytest.raises(ValueError, match="surface_force_N"):
+            example.compare_round_pore(surface_force_N=value)
+    with pytest.raises(ValueError, match="mutually exclusive"):
+        example.compare_round_pore(grip_force_N=.1, surface_force_N=.1)
+    for args in (["--surface-force-n", "0"], ["--surface-force-n", ".1", "--grip-force-n", ".1"]):
+        with pytest.raises(SystemExit) as exc:
+            example.main(args)
+        assert exc.value.code == 2
+
+
+def test_native_surface_force_compression_flow_and_dc(capsys):
+    for name in ("gmsh", "ngsolve", "pyamg"):
+        try:
+            import_module(name)
+        except (OSError, ImportError):
+            pytest.skip("optional Gmsh, NGSolve and PyAMG providers required")
+    example.main(["--graph", "reference", "--surface-force-n", "-.3", "--dc"])
+    result = json.loads(capsys.readouterr().out)
+    load = result["surface_traction"]
+    assert "grip_stroke_m" not in result and "grip_reaction_N" not in result
+    assert load["surface_force_N"] == -.3
+    assert 8e-8 < load["loaded_surface_area_m2"] < 1.2e-7
+    assert load["surface_traction_x_Pa"] * load["loaded_surface_area_m2"] == pytest.approx(-.3)
+    assert load["loaded_surface_triangles"] > 10
+    assert 0. < load["peak_abs_principal_strain"] < .01
+    for key in ("force_balance_relative_error", "moment_balance_relative_error", "energy_work_relative_error"):
+        assert load[key] < 1e-8
+    assert 1e-3 < result["relative_flow_change"] < 2e-3
+    for state in ("before", "after"):
+        assert result[state]["cap_mass_relative_error"] < 1e-8
+        assert result[state]["pressure_work_relative_error"] < 1e-8
+        assert result["solid_dc"][state]["terminal_current_relative_error"] < 1e-8
+        assert result["solid_dc"][state]["terminal_power_relative_error"] < 1e-8
+    assert -.006 < result["solid_dc"]["relative_resistance_change"] < -.003
