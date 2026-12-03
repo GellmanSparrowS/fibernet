@@ -139,6 +139,11 @@ ID-keyed VTU export. All voltages in that journey are prescribed: it validates
 interchange, not a new free-node solver case. Equivalent array and ID-map
 exports are checked byte-for-byte for both VTU and manifest.
 
+A separate [3D octet test](../../tests/test_meshio_id_fields.py) solves 122
+free voltages with only two faces prescribed. It reloads the VTU and checks exact sparse IDs above 2⁵³,
+directed connectivity and electrical fields, then reconstructs nodal
+current balance and electrical power from the exported arrays.
+
 ## Legacy VTK comparison
 
 For the separate `FiberNetwork` ASCII `to_vtk` exporter, see
