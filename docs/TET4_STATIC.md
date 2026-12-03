@@ -118,6 +118,7 @@ bundle, pull_N, held_axes = build_example()
 push_N = {node_id: tuple(-f for f in load) for node_id, load in pull_N.items()}
 pull, push = solve_static_tet4_load_cases(
     bundle, force_cases=[pull_N, push_N], fixed_dofs_by_id=held_axes,
+    return_cell_fields=True,  # optional: element strain, stress (Pa), volume (m³)
 )
 print(pull.reaction_N.sum(axis=0), push.reaction_N.sum(axis=0))  # N
 ```
@@ -130,8 +131,13 @@ to the default solver. For a larger connected solid, install the
 builds one AMG preconditioner and checks each nonzero free load separately,
 including nonproportional loads. The factor is not kept after the call.
 
+Cell fields are off by default. When requested, each result has its own
+read-only cell IDs, material IDs, strain and stress tensors, and volumes,
+in input cell order. The batch is limited to 600,000 cell results in total
+(e.g. three cases of 200,000 cells each, subject to the solver limits).
+
 Use separate calls for different material assignments or held axes. Use the
-single-case API for prescribed motion, cell fields, or VTU export.
+single-case API for prescribed motion or VTU export.
 
 ## Prescribe a measured displacement
 

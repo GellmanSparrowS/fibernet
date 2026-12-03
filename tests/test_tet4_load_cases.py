@@ -207,3 +207,65 @@ def test_amg_batch_no_free_cases_and_underrestrained_zero_load():
         expected=tet4.solve_static_tet4(mesh,forces_by_id=forces,fixed_dofs_by_id=held,
                                        solver='amg-cg')
         assert_result(got,expected)
+
+
+@pytest.mark.parametrize('solver', ['banded', 'amg-cg'])
+def test_cell_fields_match_individual_cases_and_own_arrays(solver):
+    if solver == 'amg-cg':
+        pytest.importorskip('pyamg')
+    from fibernet.examples.tet4_mechanoelectric_looped_network import _bundle, _lattice
+
+    points, cells = _lattice()
+    mesh = _bundle(points, cells, 'stiff_half')
+    left = points[:, 0] == points[:, 0].min()
+    right = points[:, 0] == points[:, 0].max()
+    fixed = dict.fromkeys(map(int, mesh.node_ids[left]), tuple('xyz'))
+    targets = list(map(int, mesh.node_ids[right]))
+    total_forces = (np.zeros(3), np.array([.25, 0., 0.]), np.array([0., -.08, .12]))
+    cases = [dict.fromkeys(targets, f / len(targets)) for f in total_forces]
+    options = dict(fixed_dofs_by_id=fixed, solver=solver, return_cell_fields=True)
+    got = solve_static_tet4_load_cases(mesh, force_cases=cases, **options)
+    for result, load, force in zip(got, cases, total_forces):
+        expected = tet4.solve_static_tet4(mesh, forces_by_id=load, **options)
+        np.testing.assert_allclose(result.reaction_N.sum(axis=0), -force, atol=2e-10)
+        np.testing.assert_allclose(result.displacement_m, expected.displacement_m,
+                                   rtol=1e-10, atol=2e-17)
+        np.testing.assert_allclose(result.strain_energy_J, expected.strain_energy_J, rtol=1e-9)
+        fields = result.cell_fields
+        assert fields is not None
+        for key in ('cell_ids', 'material_ids', 'volume_m3'):
+            np.testing.assert_array_equal(getattr(fields, key), getattr(expected.cell_fields, key))
+        np.testing.assert_allclose(fields.strain, expected.cell_fields.strain,
+                                   rtol=1e-8, atol=1e-12)
+        np.testing.assert_allclose(fields.stress_Pa, expected.cell_fields.stress_Pa,
+                                   rtol=1e-8, atol=1e-3)
+        np.testing.assert_array_equal(fields.cell_ids, mesh.cell_ids)
+        np.testing.assert_array_equal(fields.material_ids, mesh.material_ids)
+        assert not np.shares_memory(fields.cell_ids, mesh.cell_ids)
+        assert not np.shares_memory(fields.material_ids, mesh.material_ids)
+    assert np.count_nonzero(got[0].cell_fields.strain) == 0
+    assert np.any(got[1].cell_fields.strain != got[2].cell_fields.strain)
+    for key in ('cell_ids', 'material_ids', 'strain', 'stress_Pa', 'volume_m3'):
+        arrays = [getattr(r.cell_fields, key) for r in got]
+        assert all(not a.flags.writeable for a in arrays)
+        assert not any(np.shares_memory(a, b) for i, a in enumerate(arrays) for b in arrays[i+1:])
+
+
+def test_batch_field_flag_and_aggregate_limit_fail_before_assembly(monkeypatch):
+    from types import SimpleNamespace
+
+    mesh, _, fixed = build(0)
+
+    def forbidden(*args, **kwargs):
+        pytest.fail('field limit should fail before assembly')
+
+    for value in (None, 1, 'true', np.bool_(True)):
+        with pytest.raises(TypeError, match='return_cell_fields must be a bool'):
+            solve_static_tet4_load_cases(mesh, force_cases=[{}],
+                                         fixed_dofs_by_id=fixed, return_cell_fields=value)
+    monkeypatch.setattr(tet4, '_owned_amg_mesh',
+                        lambda _: (SimpleNamespace(cell_ids=range(200000)), None))
+    monkeypatch.setattr(tet4, '_assemble_amg_system', forbidden)
+    with pytest.raises(ValueError, match='600,000 combined cell results'):
+        solve_static_tet4_load_cases(mesh, force_cases=[{}] * 4, solver='amg-cg',
+                                     fixed_dofs_by_id=fixed, return_cell_fields=True)

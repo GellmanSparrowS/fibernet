@@ -14,7 +14,7 @@ import json
 
 import numpy as np
 from fibernet.examples import tet4_mechanoelectric_looped_network as demo
-from fibernet.sim.tet4 import solve_static_tet4
+from fibernet.sim.tet4 import solve_static_tet4, solve_static_tet4_load_cases
 from fibernet.sim.tet4_dc import solve_dc_tet4
 
 def run():
@@ -46,14 +46,20 @@ def run():
     vol_by_layout = {name: fsum(volumes[mask]) for name, mask in tags.items()}
     np.testing.assert_allclose(list(vol_by_layout.values()), vol_by_layout["near"], rtol=2e-15)
 
-    def mech(b, F):
-        f = dict.fromkeys(ri, np.asarray(F) / len(ri))
-        out = solve_static_tet4(b, forces_by_id=f, fixed_dofs_by_id=fixed, return_cell_fields=True)
+    def force_mapping(F):
+        return dict.fromkeys(ri, np.asarray(F) / len(ri))
+
+    def check_mech(out, F):
         np.testing.assert_array_equal(out.cell_fields.cell_ids, J0.cell_ids)
         np.testing.assert_allclose(out.reaction_N[left].sum(axis=0), -F, rtol=1e-9, atol=1e-10)
         np.testing.assert_allclose(out.strain_energy_J, np.mean(out.displacement_m[right] @ F) / 2,
                                    rtol=1e-9)
         return out
+
+    def mech(b, F):
+        out = solve_static_tet4(b, forces_by_id=force_mapping(F),
+                                fixed_dofs_by_id=fixed, return_cell_fields=True)
+        return check_mech(out, F)
 
     def update_R(b, m):
         xyz = b.points + m.displacement_m * 1e3  # SI displacement -> mm net geometry.
@@ -81,8 +87,13 @@ def run():
         b = replace(B, material_ids=material_ids)
         # Dynamics are not needed. Three independent elastic load cases supply
         # the derivative under x, y, and z force components on the same cap.
-        grad = np.asarray([slope(mech(b, .25 * axis).cell_fields.strain) / .25
-                           for axis in np.eye(3)])
+        basis_N = .25 * np.eye(3)
+        basis = solve_static_tet4_load_cases(
+            b, force_cases=[force_mapping(F) for F in basis_N],
+            fixed_dofs_by_id=fixed, return_cell_fields=True,
+        )
+        grad = np.asarray([slope(check_mech(out, F).cell_fields.strain) / .25
+                           for out, F in zip(basis, basis_N)])
         predicted = float(grad @ dirs)
         norm_e_max = 0.
         samples = []
