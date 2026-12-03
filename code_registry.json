@@ -5981,7 +5981,7 @@
    "_solve_assembled_static",
    "solve_static_tet4_load_cases"
   ],
-  "sha256": "69f320c6ee8ed6f539df1364ef095db8bd39ad3ecb063676f87f042c41105c2e"
+  "sha256": "1be2cf00bc54df82c62fbfc83970b2f4fe35b6e1baf77e50023a8df2e96514f0"
  },
  "tests/test_tet4_load_cases.py": {
   "purpose": "Verify per-case physics, validation and result ownership for ordered Tet4 load cases.",
@@ -5998,9 +5998,11 @@
    "test_maximum_eight_signed_cases_stable_uint64_order_no_alias_and_same_physics",
    "test_amg_batch_reuses_one_hierarchy_on_nonproportional_cases",
    "test_amg_batch_validates_every_case_before_installing_hierarchy",
-   "test_amg_batch_no_free_cases_and_underrestrained_zero_load"
+   "test_amg_batch_no_free_cases_and_underrestrained_zero_load",
+   "test_cell_fields_match_individual_cases_and_own_arrays",
+   "test_batch_field_flag_and_aggregate_limit_fail_before_assembly"
   ],
-  "sha256": "0c8d4b0200e0c1de83fc85dd23b896b734b949de31dba4607305d5f3d3f5d946"
+  "sha256": "7d2e03da0be53d08f1cd6661ebe01a0583ca77c26b8eb5b5791844ffdf52c5ed"
  },
  "tests/test_tet4_static.py": {
   "purpose": "Physics, stable IDs, and admission checks for the explicit Tet4 solver.",

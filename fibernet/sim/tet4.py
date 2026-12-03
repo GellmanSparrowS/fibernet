@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from itertools import combinations
 from typing import Union
@@ -1000,6 +1000,12 @@ def _solve_assembled_static(mesh, force, fixed, prescribed, return_cell_fields, 
     if detach_shared:
         node_ids = node_ids.copy()
         fixed = fixed.copy()
+        if fields is not None:
+            cell_ids = fields.cell_ids.copy()
+            material_ids = fields.material_ids.copy()
+            for ids in (cell_ids, material_ids):
+                ids.setflags(write=False)
+            fields = replace(fields, cell_ids=cell_ids, material_ids=material_ids)
     for array in (node_ids, u, reactions, fixed):
         array.setflags(write=False)
     return Tet4StaticResult(node_ids, u, reactions, fixed, energy, half_work,
@@ -1008,7 +1014,8 @@ def _solve_assembled_static(mesh, force, fixed, prescribed, return_cell_fields, 
 
 def solve_static_tet4_load_cases(bundle: Tet4Bundle, *, force_cases: Union[list, tuple],
                                 fixed_dofs_by_id: Mapping,
-                                solver: str = 'banded') -> tuple[Tet4StaticResult, ...]:
+                                solver: str = 'banded',
+                                return_cell_fields: bool = False) -> tuple[Tet4StaticResult, ...]:
     """Solve 1–8 ordered nodal force cases on one unchanged Tet4 system.
 
     Each case is a stable-node-ID mapping of Cartesian (Fx, Fy, Fz) in N.
@@ -1022,8 +1029,13 @@ def solve_static_tet4_load_cases(bundle: Tet4Bundle, *, force_cases: Union[list,
     banded solver keeps its single-case limits. Opt in to solver="amg-cg"
     for larger solids with the solid-iterative extra; all nonzero free-load
     cases have individual CG and numerical checks with one shared hierarchy.
-    Prescribed motion, cell fields and file export are not supported here.
+    With return_cell_fields=True, also return detached element strain,
+    tensile-positive Cauchy stress (Pa) and volume (m³) per case. Across all
+    cases a combined limit of 600,000 cell results applies to this option.
+    Prescribed motion and file export are not supported here.
     """
+    if not isinstance(return_cell_fields, bool):
+        raise TypeError('return_cell_fields must be a bool')
     if not isinstance(solver, str) or solver not in ('banded','amg-cg'):
         raise ValueError('Tet4 static solver must be banded or amg-cg')
     if type(force_cases) not in (tuple, list):
@@ -1036,6 +1048,8 @@ def solve_static_tet4_load_cases(bundle: Tet4Bundle, *, force_cases: Union[list,
         mesh, parent = _owned_amg_mesh(bundle)
     else:
         mesh = _validate_static_mesh(bundle)
+    if return_cell_fields and len(cases) * len(mesh.cell_ids) > 600_000:
+        raise ValueError('Tet4 load cases are limited to 600,000 combined cell results')
     rows = {int(key): row for row, key in enumerate(mesh.node_ids)}
     fixed = _fixed_axes(rows, fixed_dofs_by_id)
     forces = []
@@ -1055,6 +1069,6 @@ def solve_static_tet4_load_cases(bundle: Tet4Bundle, *, force_cases: Union[list,
                 prepared = _prepare_fixed_solve(k, plan)
     except (FloatingPointError, OverflowError, np.linalg.LinAlgError) as exc:
         raise ValueError('Tet4 numerical solve could not be safely evaluated') from exc
-    return tuple(_solve_assembled_static(mesh, force, fixed, None, False, plan, k,
+    return tuple(_solve_assembled_static(mesh, force, fixed, None, return_cell_fields, plan, k,
                                         prepared=prepared, detach_shared=True)
                  for force in forces)
