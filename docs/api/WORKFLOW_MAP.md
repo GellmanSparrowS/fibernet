@@ -10,14 +10,14 @@
 
 ## API relationship map
 
-Browse 64 representative interfaces across 7 workflows. Expand an entry for its exact namespace, inputs, outputs and documented handoffs; see [`code_registry.json`](../../code_registry.json) for the module inventory.
+Browse 66 representative interfaces across 7 workflows. Expand an entry for its exact namespace, inputs, outputs and documented handoffs; see [`code_registry.json`](../../code_registry.json) for the module inventory.
 
 ![Directed API handoffs by workflow. The full list follows.](../media/ui/api-relationship-map-en.svg)
 
 The image is a static directed chord summary, not clickable navigation or a runtime call graph. Native disclosures below provide interface details and relationship links.
 
 <details>
-<summary>All documented handoffs · 70 relations</summary>
+<summary>All documented handoffs · 73 relations</summary>
 
 Each row is a directed dataflow handoff supplied by the caller, not an automatic conversion or a runtime call. Source references identify both endpoint declarations; read the stated contract.
 
@@ -53,6 +53,8 @@ Each row is a directed dataflow handoff supplied by the caller, not an automatic
 | [`fibernet.StructureGraph`](#user-content-api-en-graph) | [`fibernet.analysis.analyze_topology`](#user-content-api-en-topology) | physical topology | [From][api-en-src-graph] / [To][api-en-src-topology] |
 | [`fibernet.StructureGraph`](#user-content-api-en-graph) | [`fibernet.manufacturing_trails_from_graph`](#user-content-api-en-trails_from_graph) | connected graph, odd degrees allowed | [From][api-en-src-graph] / [To][api-en-src-trails_from_graph] |
 | [`fibernet.StructureGraph`](#user-content-api-en-graph) | [`fibernet.solve_linear_transport`](#user-content-api-en-transport) | geometry and stable IDs | [From][api-en-src-graph] / [To][api-en-src-transport] |
+| [`fibernet.StructureGraph`](#user-content-api-en-graph) | [`fibernet.io.meshio_adapter.write_vtu_bundle`](#user-content-api-en-vtu_line_fields) | Supply a graph without internal edge points, an explicit length unit and a new directory. | [From][api-en-src-graph] / [To][api-en-src-vtu_line_fields] |
+| [`fibernet.StructureGraph`](#user-content-api-en-graph) | [`fibernet.io.meshio_adapter.write_polyline_vtu_bundle`](#user-content-api-en-vtu_polyline_geometry) | Pass the original graph with its ordered samples; keep source edge lineage. | [From][api-en-src-graph] / [To][api-en-src-vtu_polyline_geometry] |
 | [`fibernet.Material`](#user-content-api-en-material) | [`fibernet.StructureGraph.with_edge_materials`](#user-content-api-en-edge_materials) | Supply a Material or override its named properties | [From][api-en-src-material] / [To][api-en-src-edge_materials] |
 | [`fibernet.Material`](#user-content-api-en-material) | [`fibernet.pattern_2d`](#user-content-api-en-pattern_2d) | explicit material argument | [From][api-en-src-material] / [To][api-en-src-pattern_2d] |
 | [`fibernet.Material`](#user-content-api-en-material) | [`fibernet.pattern_3d`](#user-content-api-en-pattern_3d) | explicit material argument | [From][api-en-src-material] / [To][api-en-src-pattern_3d] |
@@ -80,6 +82,7 @@ Each row is a directed dataflow handoff supplied by the caller, not an automatic
 | [`fibernet.sim.tet4.solve_static_tet4`](#user-content-api-en-tet4_static) | [`fibernet.sim.tet4_dc.solve_dc_tet4`](#user-content-api-en-tet4_dc) | For one-way coupling, add displacements in the mesh unit to the same reference points, check element orientation, and solve DC on the updated solid | [From][api-en-src-tet4_static] / [To][api-en-src-tet4_dc] |
 | [`fibernet.sim.tet4_pore_interface.PoreWallMotion.solve_static_and_deform`](#user-content-api-en-tet4_static_pore) | [`fibernet.sim.tet4_open_stokes.solve_matched_open_pressure_stokes`](#user-content-api-en-tet4_open_matched) | Pass the returned deformed pore and the original reference pore; specify pressure and viscosity separately | [From][api-en-src-tet4_static_pore] / [To][api-en-src-tet4_open_matched] |
 | [`fibernet.solve_linear_transport`](#user-content-api-en-transport) | [`fibernet.run_joule_heating`](#user-content-api-en-joule) | electrical result as heat source | [From][api-en-src-transport] / [To][api-en-src-joule] |
+| [`fibernet.solve_linear_transport`](#user-content-api-en-transport) | [`fibernet.io.meshio_adapter.write_vtu_bundle`](#user-content-api-en-vtu_line_fields) | For the same graph, join voltages and signed currents by stable ID; provide complete point and cell mappings. | [From][api-en-src-transport] / [To][api-en-src-vtu_line_fields] |
 | [`fibernet.GraphFeatureExtractor`](#user-content-api-en-features94) | [`fibernet.ml.FiberNetDataset`](#user-content-api-en-dataset) | wrap values and feature_contract metadata in DatasetSample records | [From][api-en-src-features94] / [To][api-en-src-dataset] |
 | [`fibernet.ml.CurveInverseDesigner`](#user-content-api-en-curve_inverse) | [`fibernet.ReducedBeamSolver`](#user-content-api-en-reduced) | default candidate evaluator | [From][api-en-src-curve_inverse] / [To][api-en-src-reduced] |
 | [`fibernet.ml.graph_batch`](#user-content-api-en-graph_batch) | [`fibernet.ml.GraphBatch`](#user-content-api-en-graph_batch_type) | returns GraphBatch | [From][api-en-src-graph_batch] / [To][api-en-src-graph_batch_type] |
@@ -158,6 +161,8 @@ The branches below group APIs by workflow, not by class inheritance.
 [api-en-src-trails_from_graph]: https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/gen/manufacturing_trails.py#L149
 [api-en-src-transport]: https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/sim/linear_transport.py#L160
 [api-en-src-visco_material]: https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/core/viscoelastic.py#L21
+[api-en-src-vtu_line_fields]: https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/io/meshio_adapter.py#L404
+[api-en-src-vtu_polyline_geometry]: https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/io/meshio_adapter.py#L414
 
 </details>
 
@@ -333,7 +338,7 @@ graph = fn.pattern_2d(
 > Geometry storage does not select a physical model or convert units.
 
 <details>
-<summary>Documented handoffs · 27</summary>
+<summary>Documented handoffs · 29</summary>
 
 - ← [`fibernet.pattern_2d`](#user-content-api-en-pattern_2d) — produces 2D graph · [Source][api-en-src-pattern_2d]
 - ← [`fibernet.pattern_3d`](#user-content-api-en-pattern_3d) — produces 3D graph · [Source][api-en-src-pattern_3d]
@@ -362,6 +367,8 @@ graph = fn.pattern_2d(
 - → [`fibernet.sim.fiber_adhesion.simulate_fiber_sphere_adhesion`](#user-content-api-en-fiber_sphere_adhesion) — Supply an eligible straight graph and explicit mass and contact inputs. · [Source][api-en-src-fiber_sphere_adhesion]
 - → [`fibernet.sim.fiber_strand.split_straight_spans`](#user-content-api-en-fiber_strand_split) — Select stable physical edge IDs and interior fractions. · [Source][api-en-src-fiber_strand_split]
 - → [`fibernet.sim.interlayer_fiber_contact.InterlayerFiberContact`](#user-content-api-en-fiber_interlayer_init) — Partition the graph into two edge groups that share no nodes. · [Source][api-en-src-fiber_interlayer_init]
+- → [`fibernet.io.meshio_adapter.write_vtu_bundle`](#user-content-api-en-vtu_line_fields) — Supply a graph without internal edge points, an explicit length unit and a new directory. · [Source][api-en-src-vtu_line_fields]
+- → [`fibernet.io.meshio_adapter.write_polyline_vtu_bundle`](#user-content-api-en-vtu_polyline_geometry) — Pass the original graph with its ordered samples; keep source edge lineage. · [Source][api-en-src-vtu_polyline_geometry]
 
 </details>
 
@@ -779,11 +786,12 @@ Solve the resistor network with explicit edge conductance and voltage boundaries
 > Conductance is supplied in S, not inferred from conductivity S/m; floating components reject.
 
 <details>
-<summary>Documented handoffs · 3</summary>
+<summary>Documented handoffs · 4</summary>
 
 - ← [`fibernet.StructureGraph`](#user-content-api-en-graph) — geometry and stable IDs · [Source][api-en-src-graph]
 - → [`fibernet.run_joule_heating`](#user-content-api-en-joule) — electrical result as heat source · [Source][api-en-src-joule]
 - ← [`fibernet.sim.deformed_transport.prepare_deformed_transport_3d`](#user-content-api-en-deformed_transport_3d) — Pass the detached deformed graph and updated conductance in S; apply electrode voltages separately · [Source][api-en-src-deformed_transport_3d]
+- → [`fibernet.io.meshio_adapter.write_vtu_bundle`](#user-content-api-en-vtu_line_fields) — For the same graph, join voltages and signed currents by stable ID; provide complete point and cell mappings. · [Source][api-en-src-vtu_line_fields]
 
 </details>
 
@@ -1655,7 +1663,7 @@ Write stroke-aware mm CSV and complete stable-ID JSON mapping.
 </details>
 
 <details>
-<summary><strong>I/O &amp; visualization</strong> · 5 interfaces</summary>
+<summary><strong>I/O &amp; visualization</strong> · 7 interfaces</summary>
 
 <a name="api-en-save_graph"></a>
 
@@ -1779,6 +1787,55 @@ Render original and deformed graphs side by side.
 
 </details>
 
+<a name="api-en-vtu_line_fields"></a>
+
+<details>
+<summary><code>write_vtu_bundle</code> — Export straight fibers and result fields</summary>
+
+Write geometry and complete point or cell fields through optional meshio.
+
+- **Namespace:** `fibernet.io.meshio_adapter.write_vtu_bundle`
+- **Input:** Straight StructureGraph, explicit length unit, a new directory and optional complete per-location fields.
+- **Output:** network.vtu and manifest.json; line-cell endpoint order and stable IDs.
+
+> Rejects nonempty edge internal points. Field values are not interpolated, imputed or unit-converted.
+
+<details>
+<summary>Documented handoffs · 2</summary>
+
+- ← [`fibernet.StructureGraph`](#user-content-api-en-graph) — Supply a graph without internal edge points, an explicit length unit and a new directory. · [Source][api-en-src-graph]
+- ← [`fibernet.solve_linear_transport`](#user-content-api-en-transport) — For the same graph, join voltages and signed currents by stable ID; provide complete point and cell mappings. · [Source][api-en-src-transport]
+
+</details>
+
+[Source](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/io/meshio_adapter.py#L404) · [Public export](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/io/meshio_adapter.py) · [Documentation](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/docs/integrations/MESHIO_USAGE.md)
+
+</details>
+
+<a name="api-en-vtu_polyline_geometry"></a>
+
+<details>
+<summary><code>write_polyline_vtu_bundle</code> — Export original fiber polylines</summary>
+
+Write the ordered edge samples and segment lineage through optional meshio.
+
+- **Namespace:** `fibernet.io.meshio_adapter.write_polyline_vtu_bundle`
+- **Input:** 3D StructureGraph with finite, exactly representable stored coordinates, explicit length unit and a new directory.
+- **Output:** VTU line cells and parent_edge_id/subsegment_index with a manifest.
+
+> Geometry-only. Does not fit curves or transfer solver fields to their subsegments.
+
+<details>
+<summary>Documented handoffs · 1</summary>
+
+- ← [`fibernet.StructureGraph`](#user-content-api-en-graph) — Pass the original graph with its ordered samples; keep source edge lineage. · [Source][api-en-src-graph]
+
+</details>
+
+[Source](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/io/meshio_adapter.py#L414) · [Public export](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/io/meshio_adapter.py) · [Documentation](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/docs/integrations/MESHIO_USAGE.md)
+
+</details>
+
 </details>
 
 Branches represent workflows, not inheritance. Relationship links target entries in this language; source links remain separate. If a destination is still hidden, expand its workflow group. Handoffs describe the connections the caller supplies.
@@ -1796,14 +1853,14 @@ Branches represent workflows, not inheritance. Relationship links target entries
 
 ## API 关系导航
 
-按 7 类工作流程浏览 64 个代表性接口。展开条目可查看准确命名空间、输入输出及数据传递关系；模块清单见 [`code_registry.json`](../../code_registry.json)。
+按 7 类工作流程浏览 66 个代表性接口。展开条目可查看准确命名空间、输入输出及数据传递关系；模块清单见 [`code_registry.json`](../../code_registry.json)。
 
 ![按工作流程查看接口之间的有向数据传递。完整文字表见下方。](../media/ui/api-relationship-map-zh.svg)
 
 上图是静态有向弦图，不提供图内点击，也不是运行时调用图。下方原生折叠条目提供接口说明和关系链接。
 
 <details>
-<summary>完整数据传递表 · 70 条</summary>
+<summary>完整数据传递表 · 73 条</summary>
 
 每行均为有向 dataflow 关系，由调用方完成衔接；不是自动转换或运行时调用记录。来源列链接到两端接口的源码，不能替代逐条契约。
 
@@ -1839,6 +1896,8 @@ Branches represent workflows, not inheritance. Relationship links target entries
 | [`fibernet.StructureGraph`](#user-content-api-zh-graph) | [`fibernet.analysis.analyze_topology`](#user-content-api-zh-topology) | 物理拓扑 | [来源][api-zh-src-graph] / [目标][api-zh-src-topology] |
 | [`fibernet.StructureGraph`](#user-content-api-zh-graph) | [`fibernet.manufacturing_trails_from_graph`](#user-content-api-zh-trails_from_graph) | 允许奇度节点的连通图 | [来源][api-zh-src-graph] / [目标][api-zh-src-trails_from_graph] |
 | [`fibernet.StructureGraph`](#user-content-api-zh-graph) | [`fibernet.solve_linear_transport`](#user-content-api-zh-transport) | 几何与稳定 ID | [来源][api-zh-src-graph] / [目标][api-zh-src-transport] |
+| [`fibernet.StructureGraph`](#user-content-api-zh-graph) | [`fibernet.io.meshio_adapter.write_vtu_bundle`](#user-content-api-zh-vtu_line_fields) | 传入不含边内部点的图，指定长度单位及新目录。 | [来源][api-zh-src-graph] / [目标][api-zh-src-vtu_line_fields] |
+| [`fibernet.StructureGraph`](#user-content-api-zh-graph) | [`fibernet.io.meshio_adapter.write_polyline_vtu_bundle`](#user-content-api-zh-vtu_polyline_geometry) | 传入保留原顺序采样点的图，并保留各段与源边的对应关系。 | [来源][api-zh-src-graph] / [目标][api-zh-src-vtu_polyline_geometry] |
 | [`fibernet.Material`](#user-content-api-zh-material) | [`fibernet.StructureGraph.with_edge_materials`](#user-content-api-zh-edge_materials) | 传入 Material 或覆盖指定属性 | [来源][api-zh-src-material] / [目标][api-zh-src-edge_materials] |
 | [`fibernet.Material`](#user-content-api-zh-material) | [`fibernet.pattern_2d`](#user-content-api-zh-pattern_2d) | 显式材料参数 | [来源][api-zh-src-material] / [目标][api-zh-src-pattern_2d] |
 | [`fibernet.Material`](#user-content-api-zh-material) | [`fibernet.pattern_3d`](#user-content-api-zh-pattern_3d) | 显式材料参数 | [来源][api-zh-src-material] / [目标][api-zh-src-pattern_3d] |
@@ -1866,6 +1925,7 @@ Branches represent workflows, not inheritance. Relationship links target entries
 | [`fibernet.sim.tet4.solve_static_tet4`](#user-content-api-zh-tet4_static) | [`fibernet.sim.tet4_dc.solve_dc_tet4`](#user-content-api-zh-tet4_dc) | 单向耦合：将位移换成网格单位后加到同一参考坐标，检查单元取向，再在变形实体上求解直流 | [来源][api-zh-src-tet4_static] / [目标][api-zh-src-tet4_dc] |
 | [`fibernet.sim.tet4_pore_interface.PoreWallMotion.solve_static_and_deform`](#user-content-api-zh-tet4_static_pore) | [`fibernet.sim.tet4_open_stokes.solve_matched_open_pressure_stokes`](#user-content-api-zh-tet4_open_matched) | 传入返回的变形孔隙与原参考孔隙，另行指定压降和黏度 | [来源][api-zh-src-tet4_static_pore] / [目标][api-zh-src-tet4_open_matched] |
 | [`fibernet.solve_linear_transport`](#user-content-api-zh-transport) | [`fibernet.run_joule_heating`](#user-content-api-zh-joule) | 以电结果构造热源 | [来源][api-zh-src-transport] / [目标][api-zh-src-joule] |
+| [`fibernet.solve_linear_transport`](#user-content-api-zh-transport) | [`fibernet.io.meshio_adapter.write_vtu_bundle`](#user-content-api-zh-vtu_line_fields) | 在同一张图上按稳定 ID 对应电势和有符号电流，提供完整的节点及单元映射。 | [来源][api-zh-src-transport] / [目标][api-zh-src-vtu_line_fields] |
 | [`fibernet.GraphFeatureExtractor`](#user-content-api-zh-features94) | [`fibernet.ml.FiberNetDataset`](#user-content-api-zh-dataset) | 将特征值与 feature_contract 元数据封装为 DatasetSample 记录 | [来源][api-zh-src-features94] / [目标][api-zh-src-dataset] |
 | [`fibernet.ml.CurveInverseDesigner`](#user-content-api-zh-curve_inverse) | [`fibernet.ReducedBeamSolver`](#user-content-api-zh-reduced) | 默认候选评估器 | [来源][api-zh-src-curve_inverse] / [目标][api-zh-src-reduced] |
 | [`fibernet.ml.graph_batch`](#user-content-api-zh-graph_batch) | [`fibernet.ml.GraphBatch`](#user-content-api-zh-graph_batch_type) | 返回 GraphBatch | [来源][api-zh-src-graph_batch] / [目标][api-zh-src-graph_batch_type] |
@@ -1944,6 +2004,8 @@ Branches represent workflows, not inheritance. Relationship links target entries
 [api-zh-src-trails_from_graph]: https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/gen/manufacturing_trails.py#L149
 [api-zh-src-transport]: https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/sim/linear_transport.py#L160
 [api-zh-src-visco_material]: https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/core/viscoelastic.py#L21
+[api-zh-src-vtu_line_fields]: https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/io/meshio_adapter.py#L404
+[api-zh-src-vtu_polyline_geometry]: https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/io/meshio_adapter.py#L414
 
 </details>
 
@@ -2119,7 +2181,7 @@ graph = fn.pattern_2d(
 > 保存几何不等于选择物理模型，也不会自动换算单位。
 
 <details>
-<summary>文档中的数据传递 · 27</summary>
+<summary>文档中的数据传递 · 29</summary>
 
 - ← [`fibernet.pattern_2d`](#user-content-api-zh-pattern_2d) — 生成二维图 · [源码][api-zh-src-pattern_2d]
 - ← [`fibernet.pattern_3d`](#user-content-api-zh-pattern_3d) — 生成三维图 · [源码][api-zh-src-pattern_3d]
@@ -2148,6 +2210,8 @@ graph = fn.pattern_2d(
 - → [`fibernet.sim.fiber_adhesion.simulate_fiber_sphere_adhesion`](#user-content-api-zh-fiber_sphere_adhesion) — 传入符合条件的直纤维图，并显式指定质量和接触参数。 · [源码][api-zh-src-fiber_sphere_adhesion]
 - → [`fibernet.sim.fiber_strand.split_straight_spans`](#user-content-api-zh-fiber_strand_split) — 按稳定物理边 ID 选择内部断点。 · [源码][api-zh-src-fiber_strand_split]
 - → [`fibernet.sim.interlayer_fiber_contact.InterlayerFiberContact`](#user-content-api-zh-fiber_interlayer_init) — 将图分成两组不共用节点的边。 · [源码][api-zh-src-fiber_interlayer_init]
+- → [`fibernet.io.meshio_adapter.write_vtu_bundle`](#user-content-api-zh-vtu_line_fields) — 传入不含边内部点的图，指定长度单位及新目录。 · [源码][api-zh-src-vtu_line_fields]
+- → [`fibernet.io.meshio_adapter.write_polyline_vtu_bundle`](#user-content-api-zh-vtu_polyline_geometry) — 传入保留原顺序采样点的图，并保留各段与源边的对应关系。 · [源码][api-zh-src-vtu_polyline_geometry]
 
 </details>
 
@@ -2565,11 +2629,12 @@ graph = fn.pattern_2d(
 > 输入是 S 单位的边电导，不从 S/m 电导率推断；浮置分量会被拒绝。
 
 <details>
-<summary>文档中的数据传递 · 3</summary>
+<summary>文档中的数据传递 · 4</summary>
 
 - ← [`fibernet.StructureGraph`](#user-content-api-zh-graph) — 几何与稳定 ID · [源码][api-zh-src-graph]
 - → [`fibernet.run_joule_heating`](#user-content-api-zh-joule) — 以电结果构造热源 · [源码][api-zh-src-joule]
 - ← [`fibernet.sim.deformed_transport.prepare_deformed_transport_3d`](#user-content-api-zh-deformed_transport_3d) — 传入变形图和更新的边电导（S），另行指定电极电压 · [源码][api-zh-src-deformed_transport_3d]
+- → [`fibernet.io.meshio_adapter.write_vtu_bundle`](#user-content-api-zh-vtu_line_fields) — 在同一张图上按稳定 ID 对应电势和有符号电流，提供完整的节点及单元映射。 · [源码][api-zh-src-vtu_line_fields]
 
 </details>
 
@@ -3441,7 +3506,7 @@ graph = fn.pattern_2d(
 </details>
 
 <details>
-<summary><strong>读写与可视化</strong> · 5 个接口</summary>
+<summary><strong>读写与可视化</strong> · 7 个接口</summary>
 
 <a name="api-zh-save_graph"></a>
 
@@ -3562,6 +3627,55 @@ graph = fn.pattern_2d(
 </details>
 
 [源码](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/viz/render.py#L424) · [公共导出](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/__init__.py) · [文档](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/docs/architecture/result-identity-contract.md)
+
+</details>
+
+<a name="api-zh-vtu_line_fields"></a>
+
+<details>
+<summary><code>write_vtu_bundle</code> — 导出直纤维及结果字段</summary>
+
+用可选的 meshio 写出几何及完整的节点或单元字段。
+
+- **命名空间:** `fibernet.io.meshio_adapter.write_vtu_bundle`
+- **输入:** 直纤维 StructureGraph、指定长度单位、新目录，以及可选的完整节点或单元字段。
+- **输出:** network.vtu 和 manifest.json，保留线单元端点顺序及稳定 ID。
+
+> 拒绝含内部点的边；不插值、不补齐字段、不换算单位。
+
+<details>
+<summary>文档中的数据传递 · 2</summary>
+
+- ← [`fibernet.StructureGraph`](#user-content-api-zh-graph) — 传入不含边内部点的图，指定长度单位及新目录。 · [源码][api-zh-src-graph]
+- ← [`fibernet.solve_linear_transport`](#user-content-api-zh-transport) — 在同一张图上按稳定 ID 对应电势和有符号电流，提供完整的节点及单元映射。 · [源码][api-zh-src-transport]
+
+</details>
+
+[源码](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/io/meshio_adapter.py#L404) · [公共导出](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/io/meshio_adapter.py) · [文档](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/docs/integrations/MESHIO_USAGE.md)
+
+</details>
+
+<a name="api-zh-vtu_polyline_geometry"></a>
+
+<details>
+<summary><code>write_polyline_vtu_bundle</code> — 导出原始纤维折线</summary>
+
+用可选的 meshio 写出按原顺序排列的边采样点和分段来源。
+
+- **命名空间:** `fibernet.io.meshio_adapter.write_polyline_vtu_bundle`
+- **输入:** 坐标有限且可精确表示的三维 StructureGraph、指定长度单位及新目录。
+- **输出:** VTU 线单元、源边 ID 与分段序号，以及清单文件。
+
+> 仅导出几何；不拟合曲线，也不将求解字段分配给子段。
+
+<details>
+<summary>文档中的数据传递 · 1</summary>
+
+- ← [`fibernet.StructureGraph`](#user-content-api-zh-graph) — 传入保留原顺序采样点的图，并保留各段与源边的对应关系。 · [源码][api-zh-src-graph]
+
+</details>
+
+[源码](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/io/meshio_adapter.py#L414) · [公共导出](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/io/meshio_adapter.py) · [文档](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/docs/integrations/MESHIO_USAGE.md)
 
 </details>
 
