@@ -24,14 +24,14 @@
 | [`fibernet.pattern_2d`](#user-content-api-zh-pattern_2d) | [`fibernet.StructureGraph`](#user-content-api-zh-graph) | 生成二维图 | [来源][api-zh-src-pattern_2d] / [目标][api-zh-src-graph] |
 | [`fibernet.pattern_3d`](#user-content-api-zh-pattern_3d) | [`fibernet.StructureGraph`](#user-content-api-zh-graph) | 生成三维图 | [来源][api-zh-src-pattern_3d] / [目标][api-zh-src-graph] |
 | [`fibernet.register_unit`](#user-content-api-zh-register_unit) | [`fibernet.pattern_2d`](#user-content-api-zh-pattern_2d) | 注册基元工厂 | [来源][api-zh-src-register_unit] / [目标][api-zh-src-pattern_2d] |
-| [`fibernet.tile_2d`](#user-content-api-zh-tile) | [`fibernet.StructureGraph`](#user-content-api-zh-graph) | 平铺后的图 | [来源][api-zh-src-tile] / [目标][api-zh-src-graph] |
+| [`fibernet.tile_2d`](#user-content-api-zh-tile) | [`fibernet.StructureGraph`](#user-content-api-zh-graph) | 传入焊接后的图，保留独立的物理平行边。 | [来源][api-zh-src-tile] / [目标][api-zh-src-graph] |
 | [`fibernet.sim.prepare_nodal_controls`](#user-content-api-zh-controls) | [`fibernet.sim.PreparedNodalControls`](#user-content-api-zh-prepared_controls) | 返回已准备的控制 | [来源][api-zh-src-controls] / [目标][api-zh-src-prepared_controls] |
 | [`fibernet.StructureGraph.with_edge_materials`](#user-content-api-zh-edge_materials) | [`fibernet.sim.fem.BeamFrameFEM`](#user-content-api-zh-fem) | 把修改后的图传入 stretch_test(..., nonlinear=False, material_mode='graph', length_unit='m') | [来源][api-zh-src-edge_materials] / [目标][api-zh-src-fem] |
 | [`fibernet.StructureGraph`](#user-content-api-zh-graph) | [`fibernet.sim.prepare_nodal_controls`](#user-content-api-zh-controls) | 绑定支座与载荷 ID | [来源][api-zh-src-graph] / [目标][api-zh-src-controls] |
 | [`fibernet.StructureGraph`](#user-content-api-zh-graph) | [`fibernet.render_deformation`](#user-content-api-zh-deformation) | 原图与调用方提供的变形图 | [来源][api-zh-src-graph] / [目标][api-zh-src-deformation] |
 | [`fibernet.StructureGraph`](#user-content-api-zh-graph) | [`fibernet.sim.deformed_transport.prepare_deformed_transport_3d`](#user-content-api-zh-deformed_transport_3d) | 三维直杆参考几何，明确长度单位 | [来源][api-zh-src-graph] / [目标][api-zh-src-deformed_transport_3d] |
 | [`fibernet.StructureGraph`](#user-content-api-zh-graph) | [`fibernet.StructureGraph.with_edge_materials`](#user-content-api-zh-edge_materials) | 在共享结构图上按 ID 选物理边 | [来源][api-zh-src-graph] / [目标][api-zh-src-edge_materials] |
-| [`fibernet.StructureGraph`](#user-content-api-zh-graph) | [`fibernet.GraphFeatureExtractor`](#user-content-api-zh-features94) | 受支持的特征输入 | [来源][api-zh-src-graph] / [目标][api-zh-src-features94] |
+| [`fibernet.StructureGraph`](#user-content-api-zh-graph) | [`fibernet.GraphFeatureExtractor`](#user-content-api-zh-features94) | 传入符合条件且无物理平行边的图；旧版特征模式会拒绝物理平行边。 | [来源][api-zh-src-graph] / [目标][api-zh-src-features94] |
 | [`fibernet.StructureGraph`](#user-content-api-zh-graph) | [`fibernet.ml.graph_batch`](#user-content-api-zh-graph_batch) | 创建主结构图快照 | [来源][api-zh-src-graph] / [目标][api-zh-src-graph_batch] |
 | [`fibernet.StructureGraph`](#user-content-api-zh-graph) | [`fibernet.integrations.lammps_backend.prepare_harmonic_beads`](#user-content-api-zh-lammps_prepare) | 明确的三维几何 | [来源][api-zh-src-graph] / [目标][api-zh-src-lammps_prepare] |
 | [`fibernet.StructureGraph`](#user-content-api-zh-graph) | [`fibernet.StructureGraph.to_networkx_lossless`](#user-content-api-zh-networkx) | 携带原生记录的 MultiGraph 视图 | [来源][api-zh-src-graph] / [目标][api-zh-src-networkx] |
@@ -267,7 +267,7 @@
 <summary>文档中的数据传递 · 2</summary>
 
 - ← [`fibernet.StructureGraph`](#user-content-api-zh-graph) — 基元图输入 · [源码](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/core/structure_graph.py#L256)
-- → [`fibernet.StructureGraph`](#user-content-api-zh-graph) — 平铺后的图 · [源码](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/core/structure_graph.py#L256)
+- → [`fibernet.StructureGraph`](#user-content-api-zh-graph) — 传入焊接后的图，保留独立的物理平行边。 · [源码](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/core/structure_graph.py#L256)
 
 </details>
 
@@ -325,13 +325,13 @@ graph = fn.pattern_2d(
 - ← [`fibernet.pattern_3d`](#user-content-api-zh-pattern_3d) — 生成三维图 · [源码](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/gen/pattern.py#L2331)
 - ← [`fibernet.octet_fcc_v1`](#user-content-api-zh-octet) — 生成版本化几何 · [源码](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/gen/standard_lattice.py#L99)
 - → [`fibernet.tile_2d`](#user-content-api-zh-tile) — 基元图输入 · [源码](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/core/tiling.py#L253)
-- ← [`fibernet.tile_2d`](#user-content-api-zh-tile) — 平铺后的图 · [源码](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/core/tiling.py#L253)
+- ← [`fibernet.tile_2d`](#user-content-api-zh-tile) — 传入焊接后的图，保留独立的物理平行边。 · [源码](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/core/tiling.py#L253)
 - → [`fibernet.sim.prepare_nodal_controls`](#user-content-api-zh-controls) — 绑定支座与载荷 ID · [源码](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/sim/nodal_controls.py#L74)
 - → [`fibernet.simulate`](#user-content-api-zh-simulate) — 几何输入；spring/taichi 默认采用 reject_internal_points；显式 endpoint_chord 只计算端点弦 · [源码](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/easy.py#L123)
 - → [`fibernet.ReducedBeamSolver`](#user-content-api-zh-reduced) — 同一 XY 平面；拒绝非空 internal_points；调用方需先准备实际图节点与直边 · [源码](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/sim/reduced_beam.py#L195)
 - → [`fibernet.solve_linear_transport`](#user-content-api-zh-transport) — 几何与稳定 ID · [源码](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/sim/linear_transport.py#L160)
 - → [`fibernet.integrations.lammps_backend.prepare_harmonic_beads`](#user-content-api-zh-lammps_prepare) — 明确的三维几何 · [源码](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/integrations/lammps_backend.py#L141)
-- → [`fibernet.GraphFeatureExtractor`](#user-content-api-zh-features94) — 受支持的特征输入 · [源码](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/analysis/graph_features.py#L98)
+- → [`fibernet.GraphFeatureExtractor`](#user-content-api-zh-features94) — 传入符合条件且无物理平行边的图；旧版特征模式会拒绝物理平行边。 · [源码](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/analysis/graph_features.py#L98)
 - → [`fibernet.analysis.SnapshotFeatureExtractor`](#user-content-api-zh-snapshot) — extract_graph(graph) · [源码](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/analysis/snapshot_features.py#L763)
 - → [`fibernet.analysis.analyze_topology`](#user-content-api-zh-topology) — 物理拓扑 · [源码](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/analysis/topology_metrics.py#L36)
 - → [`fibernet.analysis.analyze_geometry_paths`](#user-content-api-zh-paths) — 已保存的 XYZ 几何 · [源码](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/analysis/geometry_paths.py#L87)
@@ -680,7 +680,7 @@ graph = fn.pattern_2d(
 - **输入:** E/nu 或历史材料、几何、自由度约束与载荷。
 - **输出:** 原始框架结果、SimResult 转换结果或 ViscoelasticResult。
 
-> 三维拉伸只支持线性；原始行控制与稳定 ID 历史控制不同。
+> 三维拉伸只支持线性；原始行控制与稳定 ID 历史控制不同。 含内部点的边会被拒绝；需用中间图节点将曲线纤维表示为分段直杆。
 
 <details>
 <summary>文档中的数据传递 · 5</summary>
@@ -1042,7 +1042,7 @@ graph = fn.pattern_2d(
 <details>
 <summary>文档中的数据传递 · 2</summary>
 
-- ← [`fibernet.StructureGraph`](#user-content-api-zh-graph) — 受支持的特征输入 · [源码](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/core/structure_graph.py#L256)
+- ← [`fibernet.StructureGraph`](#user-content-api-zh-graph) — 传入符合条件且无物理平行边的图；旧版特征模式会拒绝物理平行边。 · [源码](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/core/structure_graph.py#L256)
 - → [`fibernet.ml.FiberNetDataset`](#user-content-api-zh-dataset) — 将特征值与 feature_contract 元数据封装为 DatasetSample 记录 · [源码](https://github.com/GellmanSparrowS/fibernet/blob/30b5bc90bd9259e96a92485b60388b9129255215/fibernet/ml/dataset.py#L230)
 
 </details>

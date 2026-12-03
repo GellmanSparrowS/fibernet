@@ -670,8 +670,8 @@
         "zh": "原始框架结果、SimResult 转换结果或 ViscoelasticResult。"
       },
       "caveat": {
-        "en": "3D stretch is linear-only; raw row controls and stable-ID history controls differ.",
-        "zh": "三维拉伸只支持线性；原始行控制与稳定 ID 历史控制不同。"
+        "en": "3D stretch is linear-only; raw row controls and stable-ID history controls differ. Nonempty internal edge points are rejected; use intermediate graph nodes to represent a curved fiber as piecewise straight members.",
+        "zh": "三维拉伸只支持线性；原始行控制与稳定 ID 历史控制不同。 含内部点的边会被拒绝；需用中间图节点将曲线纤维表示为分段直杆。"
       },
       "docsPath": "docs/METHODS_BEAM_FEM_CONTRACT.md",
       "availability": "source_documented_not_runtime_certified",
@@ -2455,8 +2455,8 @@
       "target": "graph",
       "type": "dataflow",
       "label": {
-        "en": "tiled graph",
-        "zh": "平铺后的图"
+        "en": "Pass the welded graph without collapsing independent physical parallel edges.",
+        "zh": "传入焊接后的图，保留独立的物理平行边。"
       },
       "automatic": false
     },
@@ -2655,8 +2655,8 @@
       "target": "features94",
       "type": "dataflow",
       "label": {
-        "en": "supported feature input",
-        "zh": "受支持的特征输入"
+        "en": "Pass an eligible graph without physical parallel edges; this legacy schema rejects them.",
+        "zh": "传入符合条件且无物理平行边的图；旧版特征模式会拒绝物理平行边。"
       },
       "automatic": false
     },

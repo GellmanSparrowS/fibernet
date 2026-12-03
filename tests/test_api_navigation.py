@@ -259,6 +259,24 @@ class APINavigationTests(unittest.TestCase):
         self.assertIn('orientation', edges['tet4_static', 'tet4_dc']['label']['en'])
         self.assertIn('单元取向', edges['tet4_static', 'tet4_dc']['label']['zh'])
 
+    def test_geometry_boundaries_distinguish_preserved_and_rejected_inputs(self):
+        nodes = {n["id"]: n for n in self.data["nodes"]}
+        edges = {(e["source"], e["target"]): e for e in self.data["edges"]
+                 if e["type"] == "dataflow"}
+        for lang, internal, retain, reject in (
+            ("en", "internal edge points", "without collapsing", "rejects them"),
+            ("zh", "含内部点的边会被拒绝", "保留", "拒绝"),
+        ):
+            self.assertIn(internal, nodes["fem"]["caveat"][lang])
+            self.assertIn(retain, edges["tile", "graph"]["label"][lang])
+            self.assertIn(reject, edges["graph", "features94"]["label"][lang])
+        guide = (ROOT / "docs/API_LAYERS.md").read_text(encoding="utf-8")
+        for name in ("test_fem_curved_geometry.py", "test_tiling_physical_multiedges.py",
+                     "test_graph_feature_topology_contract.py",
+                     "test_graph_feature_3d_topology_contract.py"):
+            self.assertIn(f"(../tests/{name})", guide)
+            self.assertTrue((ROOT / "tests" / name).is_file())
+
     def test_entry_anchors_and_relationship_destinations(self):
         by_id = {n['id']: n for n in self.data['nodes']}
         pattern = r'<a name="(api-(?:en|zh)-[a-z][a-z0-9_]*)"></a>'
