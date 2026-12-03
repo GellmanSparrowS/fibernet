@@ -7633,7 +7633,12 @@
   "purpose": "Interlayer fiber contact by a smooth reference-length pair potential.",
   "status": "active",
   "symbols": [
+   "_density",
+   "_grid",
+   "_threshold",
+   "_pair",
    "InterlayerContactResult",
+   "_seal",
    "InterlayerFiberContact"
   ],
   "sha256": "3dd29c5a529eae1a1c4aa61c0a9a1f002287e8609fb817e7896017a5106c1323"
