@@ -341,6 +341,17 @@ of peak force, observed path loss and the work/elastic-energy ledger. Unobserved
 path-loss thresholds remain null. See the [fracture scan guide](../docs/FRACTURE_METHODS.md#reproducible-notched-network-scan)
 for units, reproduction and outcome states.
 
+To compare first-failure predictions under different lateral grip stiffnesses:
+
+```bash
+python -m examples.fracture_grip_onset --seed 11
+```
+
+Compare the same notched frame with lateral motion locked (`null` stiffness),
+unrestrained (zero, with one translation datum), or resisted by springs in N/m
+per grip node. This estimates the first member failure threshold, not fracture
+propagation or a calibrated grip.
+
 ## Historical quick-start commands
 
 ```bash
