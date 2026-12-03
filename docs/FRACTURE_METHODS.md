@@ -74,6 +74,29 @@ The summary retains completion and termination states. A path-loss displacement
 is recorded only when loss is observed; a run that retains a path at its loading
 limit has a null threshold rather than a zero-valued failure label.
 
+To locate the first **new** failures, use the first pre-event observation with
+pending members and look up their original IDs on the input graph:
+
+```python
+first = next(
+    (obs for obs in result.observations
+     if obs["phase"] == "event_pre" and obs["pending_failed_ids"]),
+    None,
+)
+if first is not None:
+    for edge_id in first["pending_failed_ids"]:
+        edge = graph.edges[edge_id]
+        reference_endpoints = (
+            graph.nodes[edge.node_i].position,
+            graph.nodes[edge.node_j].position,
+        )
+        # Endpoints use the input graph's length unit.
+```
+
+Keep the entire group, including recorded numerical near-ties. The result
+identifies failed members, not a pointwise crack tip. Report grip-adjacent
+failures separately from gauge failures; do not discard them after the solve.
+
 External work is integrated along the recorded loading sequence, retaining
 force drops at repeated displacement. Released elastic energy is external work
 minus final stored energy and is checked against the energy drops at fixed
