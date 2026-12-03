@@ -25,8 +25,8 @@ class APINavigationTests(unittest.TestCase):
 
     def test_selected_interfaces_and_handoffs(self):
         self.assertEqual(len(self.data['groups']), 7)
-        self.assertEqual(len(self.data['nodes']), 68)
-        self.assertEqual(sum(e['type'] == 'dataflow' for e in self.data['edges']), 78)
+        self.assertEqual(len(self.data['nodes']), 69)
+        self.assertEqual(sum(e['type'] == 'dataflow' for e in self.data['edges']), 80)
         self.assertEqual(self.overlay['canonicalRegistry'], 'code_registry.json')
         self.assertTrue(all(e['automatic'] is False for e in self.data['edges']
                             if e['type'] == 'dataflow'))
@@ -106,6 +106,19 @@ class APINavigationTests(unittest.TestCase):
         self.assertIn('in N', nodes[traction]['output']['en'])
         self.assertIn('zero-displacement', nodes[cases]['input']['en'])
         self.assertIn('force_cases', edges[traction, cases]['label']['en'])
+
+    def test_beam_fracture_routes_do_not_imply_solid_cracks(self):
+        nodes = {n['id']: n for n in self.data['nodes']}
+        edges = {(e['source'], e['target']): e for e in self.data['edges'] if e['type'] == 'dataflow'}
+        method = 'beam_fracture'
+        expected = {('graph', method), (method, 'transport')}
+        self.assertEqual({pair for pair in edges if method in pair}, expected)
+        self.assertTrue(all(edges[pair]['automatic'] is False for pair in expected))
+        self.assertEqual(nodes[method]['namespace'], 'fibernet.sim.fracture.FractureSolver.run')
+        self.assertIn('not a continuum crack tip', nodes[method]['caveat']['en'])
+        handoff = edges[method, 'transport']['label']['en']
+        self.assertIn('original sorted edge IDs', handoff)
+        self.assertIn('fixed geometry and electrodes', handoff)
 
     def test_generated_files_are_current(self):
         self.assertEqual(set(self.outputs), {NAV.GUIDE, NAV.GUIDE_ZH, *NAV.ASSETS})
@@ -352,10 +365,10 @@ class APINavigationTests(unittest.TestCase):
                     expected_links.append((other['namespace'], href))
                     source_label = 'Source' if language == 'en' else '源码'
                     direction = '→' if edge['source'] == node['id'] else '←'
-                    source = (f' · [{source_label}][api-{language}-src-{other["id"]}]'
+                    detail = (f' — {edge["label"][language]} · '
+                              f'[{source_label}][api-{language}-src-{other["id"]}]'
                               if direction == '→' else '')
-                    suffix = (f'- {direction} [`{other["namespace"]}`]({href}) — '
-                              f'{edge["label"][language]}{source}\n')
+                    suffix = f'- {direction} [`{other["namespace"]}`]({href}){detail}\n'
                     self.assertIn(suffix, entry)
                 actual_links = re.findall(r'\[`([^`]+)`\]\((#user-content-api-[^)]+)\)', entry)
                 self.assertCountEqual(actual_links, expected_links)
@@ -409,9 +422,9 @@ class APINavigationTests(unittest.TestCase):
         expected = Counter((nodes[e['source']]['group'], nodes[e['target']]['group'])
                            for e in self.data['edges'] if e['type'] == 'dataflow')
         self.assertEqual({(s, t): count for s, t, count in pairs}, dict(expected))
-        self.assertEqual(len(handoffs), 78)
-        self.assertEqual(sum(count for s, t, count in pairs if s != t), 53)
-        self.assertEqual(sum(count for s, t, count in pairs if s == t), 25)
+        self.assertEqual(len(handoffs), 80)
+        self.assertEqual(sum(count for s, t, count in pairs if s != t), 54)
+        self.assertEqual(sum(count for s, t, count in pairs if s == t), 26)
         self.assertEqual(sum(s != t for s, t, _ in pairs), 16)
         self.assertEqual(sum(s == t for s, t, _ in pairs), 6)
         self.assertEqual({(e['source'], e['target']) for e in ownership},
@@ -441,8 +454,8 @@ class APINavigationTests(unittest.TestCase):
                 within = int(expected.get((group['id'], group['id']), '0'))
                 phrase = f'组内 {within} 条' if language == 'zh' else f'{within} within'
                 self.assertIn(phrase, labels)
-            self.assertIn('78', labels)
-            self.assertIn('25', labels)
+            self.assertIn('80', labels)
+            self.assertIn('26', labels)
 
     def test_linear_handoff_list_has_one_row_per_edge_and_sources(self):
         nodes, handoffs, _, ownership = NAV.relationships(self.data)

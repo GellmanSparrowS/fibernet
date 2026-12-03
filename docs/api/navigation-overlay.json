@@ -2022,6 +2022,38 @@
       "exportPath": "fibernet/sim/tet4_modal.py"
     },
     {
+      "id": "beam_fracture",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/fracture/__init__.py",
+      "sourceSymbol": "FractureSolver",
+      "publicNamespace": "fibernet.sim.fracture.FractureSolver.run",
+      "kind": "method",
+      "label": "FractureSolver.run",
+      "title": {
+        "en": "Beam-network fracture history",
+        "zh": "梁网络断裂历程"
+      },
+      "description": {
+        "en": "Advance the imposed displacement and resolve quasistatic failure events.",
+        "zh": "增加规定位移，求解各准静态断杆事件。"
+      },
+      "input": {
+        "en": "Construct the solver with a StructureGraph, length unit, strengths in Pa, explicit grip IDs and optional pre-broken IDs.",
+        "zh": "构造时传入 StructureGraph、长度单位、强度（Pa）、夹持节点 ID 及可选预断边 ID。"
+      },
+      "output": {
+        "en": "FractureResult: events by original edge ID, pre- and post-event observations, and material-path status.",
+        "zh": "FractureResult：原始边 ID 对应的断裂事件、事件前后状态及贯通状态。"
+      },
+      "caveat": {
+        "en": "Straight, uniform-radius homogeneous welded beams only. Member failure is not a continuum crack tip.",
+        "zh": "仅支持等半径均质直梁和刚性连接；断杆位置不等于实体裂纹尖端。"
+      },
+      "docsPath": "docs/FRACTURE_METHODS.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/fracture/__init__.py"
+    },
+    {
       "id": "fiber_sphere_adhesion",
       "group": "simulation",
       "registryKey": "fibernet/sim/fiber_adhesion.py",
@@ -3658,7 +3690,36 @@
         "en": "Workflow group",
         "zh": "流程分组"
       }
+    },
+    {
+      "source": "graph",
+      "target": "beam_fracture",
+      "type": "dataflow",
+      "label": {
+        "en": "Use stable IDs for the straight welded members, grips and any initial notch",
+        "zh": "用稳定 ID 指定焊接直梁、夹持节点和初始缺口"
+      },
+      "automatic": false
+    },
+    {
+      "source": "beam_fracture",
+      "target": "transport",
+      "type": "dataflow",
+      "label": {
+        "en": "Match active masks to original sorted edge IDs; zero broken-edge conductance at fixed geometry and electrodes",
+        "zh": "按原始边 ID 排序对齐有效边掩码，将断边电导置零，保持参考几何和电极不变"
+      },
+      "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "beam_fracture",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
     }
   ],
-  "sourceCommit": "030ba0a83b2b26715ec42deab0144793ed6b571f"
+  "sourceCommit": "3f101093559c65fb1af001730154a8414f735496"
 }
