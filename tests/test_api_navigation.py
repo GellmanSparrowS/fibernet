@@ -25,8 +25,8 @@ class APINavigationTests(unittest.TestCase):
 
     def test_selected_interfaces_and_handoffs(self):
         self.assertEqual(len(self.data['groups']), 7)
-        self.assertEqual(len(self.data['nodes']), 64)
-        self.assertEqual(sum(e['type'] == 'dataflow' for e in self.data['edges']), 70)
+        self.assertEqual(len(self.data['nodes']), 66)
+        self.assertEqual(sum(e['type'] == 'dataflow' for e in self.data['edges']), 73)
         self.assertEqual(self.overlay['canonicalRegistry'], 'code_registry.json')
         self.assertTrue(all(e['automatic'] is False for e in self.data['edges']
                             if e['type'] == 'dataflow'))
@@ -48,6 +48,24 @@ class APINavigationTests(unittest.TestCase):
         records = {n['id']: n for n in self.data['nodes']}
         self.assertTrue(records['fiber_cohesive_junction']['publicExportUrl'].endswith(
             '/fibernet/sim/fiber_adhesion.py'))
+
+    def test_vtu_routes_separate_original_polylines_from_solver_fields(self):
+        nodes = {n['id']: n for n in self.data['nodes']}
+        edges = {(e['source'], e['target']): e for e in self.data['edges']
+                 if e['type'] == 'dataflow'}
+        routes = {'vtu_line_fields', 'vtu_polyline_geometry'}
+        expected = {('graph', 'vtu_line_fields'), ('graph', 'vtu_polyline_geometry'),
+                    ('transport', 'vtu_line_fields')}
+        self.assertEqual({key for key in edges if key[1] in routes}, expected)
+        for key in expected:
+            self.assertFalse(edges[key]['automatic'])
+        for route, symbol in [('vtu_line_fields', 'write_vtu_bundle'),
+                              ('vtu_polyline_geometry', 'write_polyline_vtu_bundle')]:
+            self.assertEqual(nodes[route]['namespace'], 'fibernet.io.meshio_adapter.' + symbol)
+        for lang, ids, fields in [('en', 'stable ID', 'solver fields'),
+                                  ('zh', '稳定 ID', '求解字段')]:
+            self.assertIn(ids, edges['transport', 'vtu_line_fields']['label'][lang])
+            self.assertIn(fields, nodes['vtu_polyline_geometry']['caveat'][lang])
 
     def test_navigation_summary_counts_match_graph(self):
         groups, nodes = len(self.data['groups']), len(self.data['nodes'])
@@ -322,6 +340,13 @@ class APINavigationTests(unittest.TestCase):
                     self.assertIn(suffix, entry)
                 actual_links = re.findall(r'\[`([^`]+)`\]\((#user-content-api-[^)]+)\)', entry)
                 self.assertCountEqual(actual_links, expected_links)
+                source_label = 'Source' if language == 'en' else '源码'
+                if expected_links:
+                    self.assertIn(f'[{source_label}][api-{language}-src-{node["id"]}]', entry)
+                    self.assertEqual(section.count(
+                        f'[api-{language}-src-{node["id"]}]: {node["sourceUrl"]}'), 1)
+                else:
+                    self.assertIn(f'[{source_label}]({node["sourceUrl"]})', entry)
         for path, count in ((NAV.GUIDE, 2 * len(by_id)), (NAV.GUIDE_ZH, len(by_id))):
             anchors = re.findall(pattern, self.outputs[path])
             self.assertEqual(len(anchors), count)
@@ -365,10 +390,10 @@ class APINavigationTests(unittest.TestCase):
         expected = Counter((nodes[e['source']]['group'], nodes[e['target']]['group'])
                            for e in self.data['edges'] if e['type'] == 'dataflow')
         self.assertEqual({(s, t): count for s, t, count in pairs}, dict(expected))
-        self.assertEqual(len(handoffs), 70)
-        self.assertEqual(sum(count for s, t, count in pairs if s != t), 48)
+        self.assertEqual(len(handoffs), 73)
+        self.assertEqual(sum(count for s, t, count in pairs if s != t), 51)
         self.assertEqual(sum(count for s, t, count in pairs if s == t), 22)
-        self.assertEqual(sum(s != t for s, t, _ in pairs), 15)
+        self.assertEqual(sum(s != t for s, t, _ in pairs), 16)
         self.assertEqual(sum(s == t for s, t, _ in pairs), 6)
         self.assertEqual({(e['source'], e['target']) for e in ownership},
                          {('graph', 'snode'), ('graph', 'sedge')})
@@ -397,7 +422,7 @@ class APINavigationTests(unittest.TestCase):
                 within = int(expected.get((group['id'], group['id']), '0'))
                 phrase = f'组内 {within} 条' if language == 'zh' else f'{within} within'
                 self.assertIn(phrase, labels)
-            self.assertIn('70', labels)
+            self.assertIn('73', labels)
             self.assertIn('22', labels)
 
     def test_linear_handoff_list_has_one_row_per_edge_and_sources(self):
@@ -425,7 +450,10 @@ class APINavigationTests(unittest.TestCase):
         # Growth allowance relative to the accepted 1353 baseline; not whole-repo size.
         baselines = {NAV.GUIDE: 157596, NAV.GUIDE_ZH: 77775}
         for name, baseline in baselines.items():
-            self.assertLessEqual(len(self.outputs[name].encode('utf-8')), baseline + 80 * 1024)
+            lf = self.outputs[name].replace('\r\n', '\n')
+            for newline, output in (('LF', lf), ('CRLF', lf.replace('\n', '\r\n'))):
+                with self.subTest(name=name, newline=newline):
+                    self.assertLessEqual(len(output.encode('utf-8')), baseline + 80 * 1024)
         for name in NAV.ASSETS:
             raw = self.outputs[name]
             self.assertLessEqual(len(raw.encode('utf-8')), 16 * 1024)

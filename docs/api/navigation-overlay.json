@@ -2116,6 +2116,70 @@
       "docsPath": "docs/INTERLAYER_CONTACT.md",
       "availability": "source_documented_not_runtime_certified",
       "exportPath": "fibernet/sim/interlayer_fiber_contact.py"
+    },
+    {
+      "id": "vtu_line_fields",
+      "group": "exchange",
+      "registryKey": "fibernet/io/meshio_adapter.py",
+      "sourceSymbol": "write_vtu_bundle",
+      "publicNamespace": "fibernet.io.meshio_adapter.write_vtu_bundle",
+      "kind": "function",
+      "label": "write_vtu_bundle",
+      "title": {
+        "en": "Export straight fibers and result fields",
+        "zh": "导出直纤维及结果字段"
+      },
+      "description": {
+        "en": "Write geometry and complete point or cell fields through optional meshio.",
+        "zh": "用可选的 meshio 写出几何及完整的节点或单元字段。"
+      },
+      "input": {
+        "en": "Straight StructureGraph, explicit length unit, a new directory and optional complete per-location fields.",
+        "zh": "直纤维 StructureGraph、指定长度单位、新目录，以及可选的完整节点或单元字段。"
+      },
+      "output": {
+        "en": "network.vtu and manifest.json; line-cell endpoint order and stable IDs.",
+        "zh": "network.vtu 和 manifest.json，保留线单元端点顺序及稳定 ID。"
+      },
+      "caveat": {
+        "en": "Rejects nonempty edge internal points. Field values are not interpolated, imputed or unit-converted.",
+        "zh": "拒绝含内部点的边；不插值、不补齐字段、不换算单位。"
+      },
+      "docsPath": "docs/integrations/MESHIO_USAGE.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/io/meshio_adapter.py"
+    },
+    {
+      "id": "vtu_polyline_geometry",
+      "group": "exchange",
+      "registryKey": "fibernet/io/meshio_adapter.py",
+      "sourceSymbol": "write_polyline_vtu_bundle",
+      "publicNamespace": "fibernet.io.meshio_adapter.write_polyline_vtu_bundle",
+      "kind": "function",
+      "label": "write_polyline_vtu_bundle",
+      "title": {
+        "en": "Export original fiber polylines",
+        "zh": "导出原始纤维折线"
+      },
+      "description": {
+        "en": "Write the ordered edge samples and segment lineage through optional meshio.",
+        "zh": "用可选的 meshio 写出按原顺序排列的边采样点和分段来源。"
+      },
+      "input": {
+        "en": "3D StructureGraph with finite, exactly representable stored coordinates, explicit length unit and a new directory.",
+        "zh": "坐标有限且可精确表示的三维 StructureGraph、指定长度单位及新目录。"
+      },
+      "output": {
+        "en": "VTU line cells and parent_edge_id/subsegment_index with a manifest.",
+        "zh": "VTU 线单元、源边 ID 与分段序号，以及清单文件。"
+      },
+      "caveat": {
+        "en": "Geometry-only. Does not fit curves or transfer solver fields to their subsegments.",
+        "zh": "仅导出几何；不拟合曲线，也不将求解字段分配给子段。"
+      },
+      "docsPath": "docs/integrations/MESHIO_USAGE.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/io/meshio_adapter.py"
     }
   ],
   "edges": [
@@ -3409,6 +3473,54 @@
     {
       "source": "simulation",
       "target": "fiber_interlayer_eval",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "vtu_line_fields",
+      "type": "dataflow",
+      "label": {
+        "en": "Supply a graph without internal edge points, an explicit length unit and a new directory.",
+        "zh": "传入不含边内部点的图，指定长度单位及新目录。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "graph",
+      "target": "vtu_polyline_geometry",
+      "type": "dataflow",
+      "label": {
+        "en": "Pass the original graph with its ordered samples; keep source edge lineage.",
+        "zh": "传入保留原顺序采样点的图，并保留各段与源边的对应关系。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "transport",
+      "target": "vtu_line_fields",
+      "type": "dataflow",
+      "label": {
+        "en": "For the same graph, join voltages and signed currents by stable ID; provide complete point and cell mappings.",
+        "zh": "在同一张图上按稳定 ID 对应电势和有符号电流，提供完整的节点及单元映射。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "exchange",
+      "target": "vtu_line_fields",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "exchange",
+      "target": "vtu_polyline_geometry",
       "type": "containment",
       "label": {
         "en": "Workflow group",
