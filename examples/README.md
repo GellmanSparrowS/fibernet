@@ -181,6 +181,19 @@ conductivity and electrode voltages. The same refinement option works for
 the initial slope. Use the five-point sweep for resistance values at finite
 displacements.
 
+## Compare force direction at fixed surface traction
+
+With the `solid-iterative` extra, run the same solid and traction at two resolutions:
+
+~~~sh
+python -m examples.tet4_directional_resistance --traction --refinement 1
+python -m examples.tet4_directional_resistance --traction --refinement 3
+~~~
+
+Compare `predicted_log_R_slope_per_N` for the two material layouts. The cap
+area, material volumes and applied force are held fixed. The signed
+oblique re-solves check the derivative, not mesh convergence.
+
 ## Compare where a small force changes resistance
 
 From a checkout with the `solid-iterative` dependencies:
