@@ -269,3 +269,57 @@ def test_batch_field_flag_and_aggregate_limit_fail_before_assembly(monkeypatch):
     with pytest.raises(ValueError, match='600,000 combined cell results'):
         solve_static_tet4_load_cases(mesh, force_cases=[{}] * 4, solver='amg-cg',
                                      fixed_dofs_by_id=fixed, return_cell_fields=True)
+
+
+def test_multicase_field_recovery_visits_each_geometry_once(monkeypatch):
+    from fibernet.examples.tet4_mechanoelectric_looped_network import _bundle, _lattice
+
+    points, cells = _lattice()
+    mesh = _bundle(points, cells, 'stiff_half')
+    left = points[:, 0] == points[:, 0].min()
+    right = points[:, 0] == points[:, 0].max()
+    held = dict.fromkeys(map(int, mesh.node_ids[left]), ('x', 'y', 'z'))
+    ids = list(map(int, mesh.node_ids[right]))
+    cases = [{}, dict.fromkeys(ids, (.01, .002, 0.)), dict.fromkeys(ids, (0., -.003, .004))]
+    expected = [tet4.solve_static_tet4(mesh, forces_by_id=case,
+                                        fixed_dofs_by_id=held, return_cell_fields=True)
+                for case in cases]
+    iterations = []
+    original = tet4._element_kinematics
+
+    def traced(mesh):
+        iterations.append(0)
+        for item in original(mesh):
+            iterations[-1] += 1
+            yield item
+
+    monkeypatch.setattr(tet4, '_element_kinematics', traced)
+    results = solve_static_tet4_load_cases(mesh, force_cases=cases,
+                                          fixed_dofs_by_id=held, return_cell_fields=True)
+    assert iterations == [len(cells), len(cells)]  # one assembly plus one field sweep
+    for result, old in zip(results, expected):
+        for key in ('cell_ids', 'material_ids', 'volume_m3', 'strain', 'stress_Pa'):
+            np.testing.assert_array_equal(getattr(result.cell_fields, key),
+                                          getattr(old.cell_fields, key))
+
+
+def test_shared_recovery_keeps_exact_shear_normal_floor():
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    physical, _, _, _ = face_joined_mesh()
+    mesh = tet4._validate_static_mesh(replace(physical, points=1000. * physical.points))
+    tiny = np.finfo(np.float64).tiny
+    a, b = np.zeros_like(mesh.points), np.zeros_like(mesh.points)
+    # u_x = a*y on an exactly unit mesh: engineering gamma_xy = a.
+    b[:, 0] = 2. * tiny * mesh.points[:, 1]
+    wrapped = [SimpleNamespace(displacement_m=u) for u in (a, b)]
+    fields = tet4._recover_load_case_fields(mesh, wrapped)
+    np.testing.assert_array_equal(fields[0].strain, 0.)
+    np.testing.assert_array_equal(fields[1].strain[:, 0, 1], tiny)
+    np.testing.assert_array_equal(fields[1].strain, tet4._recover_cell_fields(mesh, b).strain)
+    b[:, 0] = tiny * mesh.points[:, 1]
+    for recover in (lambda: tet4._recover_cell_fields(mesh, b),
+                    lambda: tet4._recover_load_case_fields(mesh, wrapped)):
+        with pytest.raises(ValueError, match='nonzero Tet4 cell strain outside'):
+            recover()

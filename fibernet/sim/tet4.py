@@ -531,12 +531,12 @@ def _recover_cell_fields(mesh, displacement_m):
         stress[i] = _field_dot(tensor, engineering)
         strain[i] = engineering
     _check_normal_or_zero(volume, 'Tet4 cell volume')
-    # B stores engineering shear. Halving a nonzero value may itself
-    # underflow; check before multiplying, including with FTZ enabled.
-    if np.any((_magnitude_bits(strain[:, 3:]) != 0) &
-              (_magnitude_bits(strain[:, 3:]) < 2 * _MIN_NORMAL_BITS)):
-        raise ValueError('nonzero Tet4 cell strain outside supported normal binary64 range')
-    strain[:, 3:] *= 0.5
+    # Use the same checked tensor conversion as multi-case recovery.
+    # The stress is already evaluated from engineering strain, so only
+    # the strain shear entries are halved when forming the output tensor.
+    # Do not multiply in _tensor_rows: it also lays out stress, whose
+    # off-diagonal entries are already physical tensor components.
+    _halve_engineering_shear(strain)
     arrays = (mesh.cell_ids, mesh.material_ids, _tensor_rows(strain),
               _tensor_rows(stress), volume)
     for a in arrays:
@@ -1069,6 +1069,60 @@ def solve_static_tet4_load_cases(bundle: Tet4Bundle, *, force_cases: Union[list,
                 prepared = _prepare_fixed_solve(k, plan)
     except (FloatingPointError, OverflowError, np.linalg.LinAlgError) as exc:
         raise ValueError('Tet4 numerical solve could not be safely evaluated') from exc
-    return tuple(_solve_assembled_static(mesh, force, fixed, None, return_cell_fields, plan, k,
-                                        prepared=prepared, detach_shared=True)
-                 for force in forces)
+    shared_fields = return_cell_fields and len(forces) > 1
+    results = tuple(_solve_assembled_static(mesh, force, fixed, None,
+                                            return_cell_fields and not shared_fields, plan, k,
+                                            prepared=prepared, detach_shared=True)
+                    for force in forces)
+    if not shared_fields:
+        return results
+    try:
+        with np.errstate(divide='raise', over='raise', invalid='raise'):
+            fields = _recover_load_case_fields(mesh, results)
+    except (FloatingPointError, OverflowError, np.linalg.LinAlgError) as exc:
+        raise ValueError('Tet4 cell fields could not be safely evaluated') from exc
+    return tuple(replace(result, cell_fields=value) for result, value in zip(results, fields))
+
+
+def _recover_load_case_fields(mesh, results):
+    # Never cache the element matrices for the whole mesh. Each matrix is used
+    # on every displacement once, and scratch is at most 256 cells per case.
+    count, n = len(results), len(mesh.cell_ids)
+    strain = tuple(np.empty((n, 3, 3)) for _ in results)
+    stress = tuple(np.empty((n, 3, 3)) for _ in results)
+    volume = np.empty(n)
+    displacements = tuple(result.displacement_m for result in results)
+    chunk = min(256, n)
+    local_strain = np.empty((count, chunk, 6))
+    local_stress = np.empty_like(local_strain)
+    for cell, (tet, b, tensor, cell_volume) in enumerate(_element_kinematics(mesh)):
+        volume[cell] = cell_volume
+        i = cell % chunk
+        for k, u in enumerate(displacements):
+            engineering = _engineering_strain(b, u[tet])
+            local_stress[k, i] = _field_dot(tensor, engineering)
+            local_strain[k, i] = engineering
+        if i + 1 == chunk or cell + 1 == n:
+            sl = slice(cell - i, cell + 1)
+            for k in range(count):
+                part = local_strain[k, :i + 1]
+                _halve_engineering_shear(part)
+                strain[k][sl] = _tensor_rows(part)
+                stress[k][sl] = _tensor_rows(local_stress[k, :i + 1])
+    _check_normal_or_zero(volume, 'Tet4 cell volume')
+    fields = []
+    for strain_case, stress_case in zip(strain, stress):
+        arrays = (mesh.cell_ids.copy(), mesh.material_ids.copy(), strain_case,
+                  stress_case, volume.copy())
+        for array in arrays:
+            array.setflags(write=False)
+        fields.append(Tet4CellFields(*arrays))
+    return tuple(fields)
+
+
+def _halve_engineering_shear(rows):
+    # A nonzero shear may underflow when halved, including with FTZ enabled.
+    bits = _magnitude_bits(rows[:, 3:])
+    if np.any((bits != 0) & (bits < 2 * _MIN_NORMAL_BITS)):
+        raise ValueError('nonzero Tet4 cell strain outside supported normal binary64 range')
+    rows[:, 3:] *= 0.5
