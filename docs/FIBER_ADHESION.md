@@ -23,7 +23,9 @@ on `simulate_fiber_sphere_adhesion`:
 
 Both default to zero and neither acts directly on the sphere. The returned
 `fiber_dissipation_J` gives cumulative drag and axial losses in that order.
-Add both columns to the mechanical total for the energy balance.
+Use `result.energy_ledger_J` for the full energy balance. It is a read-only
+Python view in joules with one entry per step, including the initial state.
+Subtract its first value to check drift. The serialized arrays are unchanged.
 
 ## Optional contact quadrature
 
@@ -87,8 +89,7 @@ It is separate from sphere adhesion and does not break the strands.
 `junction_pairs` in the result gives the entry order for
 `junction_failure_steps` (-1 means not fully failed). The two
 `junction_energy_J` columns are stored energy and cumulative rupture work.
-Add both, and any fiber dissipation, to `energy_J[:, -1]` for the full
-balance. Without point bonds the new traces are absent.
+The ledger includes both terms. These traces are absent without point bonds.
 
 ```sh
 python -m fibernet.examples.fiber_junction_web --output crossing-dry
@@ -112,7 +113,7 @@ The seam opens in tension and weighted shear. Optional compression is
 elastic; the example disables it. This is a model for declared rupture
 sites, not automatic crack nucleation or fiber–fiber self-contact.
 `body_seam_energy_J` stores reversible energy and cumulative fracture
-work; add both columns to the existing energy ledger.
+work. The ledger includes both terms.
 
 ```sh
 python -m fibernet.examples.fiber_strand_web --output strand-dry
@@ -158,8 +159,8 @@ Both runs generate the same 897-node, 992-edge synthetic web, changing
 only adhesion strength within each pair. Each saves two NPZ files and a
 summary; `--until 0.006` runs the shorter impact-onset case.
 
-Interpret the signed energy trace as kinetic, axial, contact and total
-energy. The force and motion are advanced with an explicit timestep;
+The `energy_J` columns are kinetic, axial, contact and their mechanical
+subtotal. The force and motion are advanced with an explicit timestep;
 compare gap events and energy drift when refining it. Runs exceeding
 0.1% ledger drift relative to the sum of absolute initial energy components are
 refused; reduce the timestep. Large per-step motion relative to the

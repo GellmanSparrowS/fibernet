@@ -7605,7 +7605,7 @@
    "_sealed",
    "simulate_fiber_sphere_adhesion"
   ],
-  "sha256": "3cce95e3ce6aee767cd67a4244d2a251aa22d90c42e7e6807d57c5af910eebdb"
+  "sha256": "37383a15e3feb68f29af4a5a2b9f9dc883b53e7f890a25746575813cb8e6ca31"
  },
  "tests/test_fiber_adhesion.py": {
   "purpose": "Run the contact cases with the native core's standard arithmetic environment.",
@@ -7643,9 +7643,10 @@
    "test_contact_tile_budget_and_reference_match",
    "test_unresolved_last_tile_abandons_full_frame",
    "test_web_coating_material_budget_and_continuous_spiral",
-   "test_web_coating_cli_output_contract"
+   "test_web_coating_cli_output_contract",
+   "test_conservation_ledger_keeps_group_order_and_original_fields"
   ],
-  "sha256": "3c99b4f3fabb5e852ac78125ed4d8d9547cd7fe726fef27bb1d84289fd2cbae5"
+  "sha256": "45f66aba0d1c6b58e0327c409387960e026c3ee16bc4c93757422c66265e75e1"
  },
  "fibernet/sim/interlayer_fiber_contact.py": {
   "purpose": "Interlayer fiber contact by a smooth reference-length pair potential.",
@@ -7815,7 +7816,7 @@
    "test_refuse_skipping_cohesive_softening_range",
    "test_separable_benchmark_retains_original_physical_edges"
   ],
-  "sha256": "d19f2f2402b38398265e9b89db8ea1f12190e41ce9eb3ca8fe4f284ca4510c10"
+  "sha256": "2cc3fe67d526fd1c3508b6ee274ac1421d58c6e06c389968bf0dc68a3e8ef874"
  },
  "fibernet/examples/fiber_strand_web.py": {
   "purpose": "Simulate sphere impact with separable crossings and declared strand seams.",
@@ -7869,7 +7870,7 @@
    "test_matched_coating_partitions_lengths_and_inherits_both_seam_halves",
    "test_strand_example_passes_optional_cohesive_force"
   ],
-  "sha256": "f2d5ba96f5b6250b9c06cb405faaed98a2bf9d1a8533bad5f64c9a96e7059656"
+  "sha256": "42caa6cc6540e51fbf6beda47f19f284412a0efbb4c39edb51b97c070ad0931c"
  },
  "tests/_strand_law_cases.py": {
   "purpose": "Test the objective cohesive force and energy law.",

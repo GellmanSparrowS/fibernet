@@ -135,6 +135,9 @@ def test_passive_fiber_loss_matches_analytic_controls():
       sphere_radius_m=.001,contact_kappa_N_per_m2=137.,work_per_length_J_per_m=0.,
       interaction_range_m=.0004,time_step_s=dt,steps=steps,save_every=1)
     r=simulate_fiber_sphere_adhesion(**base,fiber_drag_rate_per_s=drag,nodal_velocities_m_per_s={a:(.02,0,0),b:(.02,0,0)})
+    np.testing.assert_array_equal(r.energy_ledger_J,
+                                  [math.fsum((h, *loss)) for h, loss in
+                                   zip(r.energy_J[:, 3], r.fiber_dissipation_J)])
     K0=.5*(2*m)*.02**2
     np.testing.assert_allclose(r.fiber_dissipation_J[:,0],K0*(1-np.exp(-2*drag*t)),atol=5e-22,rtol=1e-11)
     assert not np.any(r.fiber_dissipation_J[:,1])
@@ -439,3 +442,30 @@ def test_web_coating_cli_output_contract(monkeypatch, tmp_path, compare, names):
     for name in names:
         with np.load(directory / f"{name}.npz", allow_pickle=False) as archive:
             np.testing.assert_array_equal(archive["sphere_centers_m"], result.sphere_centers_m)
+
+def test_conservation_ledger_keeps_group_order_and_original_fields():
+    from dataclasses import asdict, replace
+    import math
+
+    g, cfg = fixture()
+    result = simulate_fiber_sphere_adhesion(g, **cfg)
+    np.testing.assert_array_equal(result.energy_ledger_J, result.energy_J[:, 3])
+    assert 'energy_ledger_J' not in asdict(result)
+    assert result.energy_ledger_J.ndim == 1
+    with pytest.raises(ValueError):
+        result.energy_ledger_J.setflags(write=True)
+
+    # An exact halfway increment rounds down at each stage. Flattening all
+    # terms into a single fsum gives a different answer.
+    half_ulp = 2.0**-53
+    energy = np.zeros((2, 4))
+    energy[:, 3] = [1., -.25]
+    loss = np.array([[half_ulp, 0.], [.07, .03]])
+    point = np.array([[half_ulp, 0.], [.11, .03]])
+    strand = np.array([[half_ulp, 0.], [.05, .04]])
+    combined = replace(result, energy_J=energy, fiber_dissipation_J=loss,
+                       junction_energy_J=point, body_seam_energy_J=strand)
+    expected = [math.fsum((math.fsum((math.fsum((total, *first)), *second)), *third))
+                for total, first, second, third in zip(energy[:, 3], loss, point, strand)]
+    np.testing.assert_array_equal(combined.energy_ledger_J, expected)
+    assert combined.energy_ledger_J[0] != math.fsum((1., half_ulp, half_ulp, half_ulp))
