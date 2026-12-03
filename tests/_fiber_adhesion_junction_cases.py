@@ -33,7 +33,11 @@ def test_bond_break_integrated_energy_and_unchanged_graph():
     assert np.all(losses[k:]==law.fracture_work_J)
     assert np.all(np.diff(losses)>=0)
     assert np.all(result.junction_energy_J[k:,0]==0.)
-    ledger=result.energy_J[:,-1]+result.junction_energy_J.sum(axis=1)
+    import math
+
+    ledger = result.energy_ledger_J
+    np.testing.assert_array_equal(ledger, [math.fsum((total, *joint)) for total, joint in
+                                           zip(result.energy_J[:, 3], result.junction_energy_J)])
     np.testing.assert_allclose(ledger,ledger[0],rtol=1e-4,atol=0)
     np.testing.assert_array_equal([n.position for n in g.nodes.values()],original)
     assert not result.junction_energy_J.flags.writeable and not result.junction_failure_steps.flags.writeable

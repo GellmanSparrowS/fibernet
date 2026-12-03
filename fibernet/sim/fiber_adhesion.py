@@ -56,6 +56,30 @@ class FiberSphereAdhesionResult:
     minimum_coated_surface_gap_m: Optional[np.ndarray] = None
     sphere_cohesive_force_N: Optional[np.ndarray] = None
 
+    @property
+    def energy_ledger_J(self) -> np.ndarray:
+        """Read-only conservation ledger at every step, including the initial state.
+
+        The legacy mechanical subtotal is `energy_J[:, 3]` (kinetic, axial,
+        and sphere contact energy). This ledger adds, in order, cumulative
+        fiber losses, stored junction energy and cumulative rupture work,
+        and stored strand-seam energy and cumulative fracture work.
+        It is computed on access and does not establish permanent capture.
+        """
+        subtotal = self.energy_J[:, 3]
+        terms = tuple(pair for pair in (self.fiber_dissipation_J, self.junction_energy_J,
+                                        self.body_seam_energy_J) if pair is not None)
+
+        def ledger_rows():
+            # Mirror the integrator's succession of compensated sums.
+            # A single sum over all columns can round differently.
+            for index, value in enumerate(subtotal):
+                for pair in terms:
+                    value = math.fsum((value, *pair[index]))
+                yield value
+
+        return _sealed(np.fromiter(ledger_rows(), dtype=float, count=len(subtotal)))
+
 
 def _keys(mapping, keys, name):
     if not isinstance(mapping, Mapping):
@@ -109,7 +133,8 @@ def simulate_fiber_sphere_adhesion(
     junction columns must be included separately in the full energy ledger.
     Energy columns remain kinetic, axial, contact, and their mechanical sum.
     The two cumulative fiber_dissipation_J columns are drag and axial loss
-    per step. Mechanical energy plus those losses is the numerical ledger.
+    per step. Use the result's energy_ledger_J for the full numerical ledger,
+    including optional junction and strand-seam energy and work.
     The solver refuses residuals above 0.1% of the initial absolute energy
     components and overly coarse dissipative substeps; refine the time step
     to check trajectory accuracy.
