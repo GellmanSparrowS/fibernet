@@ -117,6 +117,37 @@ jobs:
         python -c "import importlib.metadata; import pyamg; assert importlib.metadata.version('pyamg') == '5.3.0'"
         timeout --kill-after=10s 90s python -m pytest -q --tb=short -o addopts= tests/test_tet4_static_iterative.py tests/test_tet4_tagged_grips_example.py tests/test_tet4_load_cases.py tests/test_tet4_mechanoelectric_patch_screen.py tests/test_tet4_electrode_axis_example.py
 
+    - name: Verify graph VTU interchange with Meshio
+      if: runner.os == 'Linux' && matrix.python-version == '3.12'
+      env:
+        MPLBACKEND: Agg
+        OPENBLAS_NUM_THREADS: "1"
+        OMP_NUM_THREADS: "1"
+      run: |
+        timeout --kill-after=10s 60s python - <<'PY'
+        from importlib.metadata import version
+
+        import matplotlib
+        import meshio
+        import pytest
+
+        if version("meshio") != "5.3.5":
+            raise SystemExit("Expected the Meshio version installed by the previous step")
+        print(f"Meshio {meshio.__version__}, Matplotlib {matplotlib.__version__}", flush=True)
+
+        class NoSkippedTests:
+            def pytest_sessionfinish(self, session, exitstatus):
+                reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+                if reporter.stats.get("skipped"):
+                    session.exitstatus = 1
+
+        raise SystemExit(pytest.main([
+            "-q", "--tb=short", "-o", "addopts=",
+            "tests/test_meshio_id_fields.py",
+            "tests/test_current_direction_vtu_example.py",
+        ], plugins=[NoSkippedTests()]))
+        PY
+
   training-cpu-contracts:
     name: CPU training contracts (Python 3.12)
     runs-on: ubuntu-latest
