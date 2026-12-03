@@ -4,6 +4,8 @@ from hashlib import sha256
 import json
 import math
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -150,3 +152,52 @@ class FractureTransportTests(unittest.TestCase):
             self.assertEqual(float(csv_rows[-1]['effective_conductance_S']),0.0)
             with self.assertRaises(FileExistsError):
                 run(out)
+
+    def test_spatial_examples_report_same_stroke_fracture_and_dc(self):
+        expected = {'spatial-lattice': (125, 604, 27), 'spatial-open': (36, 139, 24)}
+        for case, counts in expected.items():
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as temp:
+                out = Path(temp)/case
+                subprocess.run(
+                    [sys.executable, '-m', 'examples.fracture_transport',
+                     '--case', case, '--output-dir', str(out)],
+                    cwd=Path(__file__).resolve().parents[1],
+                    check=True, capture_output=True, text=True, timeout=120,
+                )
+                r = json.loads((out/'electrical-history.json').read_text())
+                graph = StructureGraph.load_json(out/'graph.json')
+                rows = r['observations']
+                self.assertEqual(r['case'], case)
+                self.assertEqual(r['length_unit'], 'm')
+                self.assertEqual(r['delta_voltage_V'], 1.0)
+                self.assertEqual((graph.num_nodes, graph.num_edges,
+                                  len(r['initially_inactive_edge_ids'])), counts)
+                self.assertLess(rows[-1]['effective_conductance_S'], rows[0]['effective_conductance_S'])
+                self.assertTrue(all(a['effective_conductance_S'] >= b['effective_conductance_S']-1e-14
+                                    for a, b in zip(rows, rows[1:])))
+                for row in rows:
+                    self.assertTrue(all(i == 0.0 for i, g in zip(row['current_A'], row['conductance_S'])
+                                        if g == 0.0))
+                    injection = dict(zip(r['node_ids'], row['node_injection_A']))
+                    currents = [math.fsum(injection[n] for n in r['electrodes'][key])
+                                for key in ('high_V', 'low_V')]
+                    self.assertAlmostEqual(math.fsum(currents), 0.0, places=12)
+                    self.assertAlmostEqual(currents[0], row['dissipated_power_W'], places=12)
+                self.assertTrue(r['event_pairs'])
+                for event in r['event_pairs']:
+                    pre, post = (rows[event[key]] for key in ('pre_observation', 'post_observation'))
+                    self.assertEqual(pre['epoch'], post['epoch'])
+                    self.assertEqual(pre['cascade']+1, post['cascade'])
+                    self.assertEqual(pre['displacement_m'], post['displacement_m'])
+                    self.assertEqual(post['phase'], 'equilibrated_post')
+                    self.assertEqual(sorted(pre['pending_failed_edge_ids']), event['removed_edge_ids'])
+                if case == 'spatial-lattice':
+                    self.assertFalse(r['mechanical_complete'])
+                    self.assertEqual(r['mechanical_termination'], 'paused')
+                    self.assertTrue(any(len(p['removed_edge_ids']) > 1 for p in r['event_pairs']))
+                else:
+                    self.assertTrue(r['mechanical_complete'])
+                    self.assertEqual(rows[-1]['status'], 'open_circuit')
+                    self.assertIsNone(rows[-1]['resistance_ohm'])
+                    self.assertEqual(rows[-1]['dissipated_power_W'], 0.0)
+                    self.assertTrue(all(i == 0.0 for i in rows[-1]['current_A']))
