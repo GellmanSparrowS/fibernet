@@ -255,7 +255,7 @@
   "sim/fem.py": "f738064e00c94ba5b25038c8ce32c836b46c428cdd25374fa62b0572c20aebf9",
   "sim/fiber_adhesion.py": "37383a15e3feb68f29af4a5a2b9f9dc883b53e7f890a25746575813cb8e6ca31",
   "sim/fiber_strand.py": "2315555b45ab4c49cc1a36f2d2ea8d37521c85cc6b73b9f2074a72645b72bbe0",
-  "sim/fracture/__init__.py": "c1d13fc21feaf8cbb0f9a8600e49a7737a2bfc8f542d442ec9dde08eabb20c16",
+  "sim/fracture/__init__.py": "c5ca561b1cbbffedeeb91dd3ad451d4dc2115870cc1a19b1e1f8fc3727235985",
   "sim/fracture/__main__.py": "3fbe6dfcb8fde63594eead96c9e7b6a0a99dce0630059532817dc98eaae7c25d",
   "sim/fracture/_beam.py": "b37399d580cea864034b227bc9e769d7da9c6e9681619c1ef0d4a9c85497713a",
   "sim/fracture/_engine.py": "9843660d8bf1131e151a6e0eb54c359a9868fd277c2b61ed42128f028b8dfa17",
