@@ -227,3 +227,56 @@ def test_normal_range_checked_on_final_area_not_one_cross_component(multiplier, 
         # sqrt(3)*2**-1023 < 2**-1022, so the final area itself is subnormal.
         with pytest.raises(ValueError, match='triangle area'):
             apply(mesh, [FACE], traction_Pa=(3.,0.,0.))
+
+
+def test_refined_connected_solid_traction_preserves_force_moment_and_exact_ids():
+    from itertools import combinations
+    from fibernet.examples.tet4_mechanoelectric_looped_network import _bundle, _lattice
+
+    pts, cells = _lattice(refinement=3)
+    assert len(pts) == 6419 and len(cells) == 28512
+    raw = _bundle(pts, cells, 'stiff_half')
+    ids = raw.node_ids + np.uint64(2**63 + 3)
+    mesh = replace(raw, node_ids=ids)
+    right = pts[:, 0] == pts[:, 0].max()
+    possible = np.concatenate([cells[:, abc] for abc in combinations(range(4), 3)])
+    faces = possible[right[possible].all(axis=1)]
+    ids_on_faces = ids[faces]
+    traction = np.array([333_333.3333333333, -150_000., 200_000.])
+    forces = apply(mesh, ids_on_faces, traction_Pa=traction)
+    counts = np.bincount(faces.ravel(), minlength=len(pts))
+    assert set(forces) == set(map(int, ids[counts > 0]))
+    values = np.array([forces[int(k)] for k in ids[right]])
+    tri_area_m2 = (.25e-3 / 3.)**2 / 2.
+    np.testing.assert_allclose(values, counts[right, None] * tri_area_m2 * traction / 3., rtol=6e-15)
+    expected = .75e-6 * traction
+    np.testing.assert_allclose(values.sum(0), expected, rtol=3e-15)
+    np.testing.assert_allclose(np.cross(pts[right]*1e-3, values).sum(0),
+                              np.cross([.003, 2.5e-3/3., 2.5e-3/3.], expected),
+                              rtol=3e-15, atol=3e-18)
+    assert apply(mesh, ids_on_faces[::-1, ::-1], traction_Pa=traction) == forces
+    with pytest.raises(ValueError, match='nonempty bounded sequence'):
+        apply(mesh, [tuple(ids_on_faces[0])] * 32_001, traction_Pa=traction)
+    with pytest.raises(ValueError, match='duplicate Tet4 connectivity'):
+        apply(replace(mesh, tetrahedra=np.vstack([cells, cells[0, ::-1]]),
+                      cell_ids=np.append(mesh.cell_ids, np.uint64(2**64-1)),
+                      material_ids=np.append(mesh.material_ids, mesh.material_ids[0])),
+              ids_on_faces[:1], traction_Pa=traction)
+    adjacent_face = np.sort(possible, axis=1)
+    unique, owners = np.unique(adjacent_face, axis=0, return_counts=True)
+    interior = unique[owners == 2][0]
+    with pytest.raises(ValueError, match='not an exterior'):
+        apply(mesh, ids[interior][None, :], traction_Pa=traction)
+
+
+def test_traction_resource_caps_precede_mesh_conversion(monkeypatch):
+    from fibernet.sim import tet4_loads
+
+    def forbidden(*args, **kwargs):
+        pytest.fail('oversized inputs must not enter mesh validation')
+
+    monkeypatch.setattr(tet4_loads, '_validate', forbidden)
+    for oversized in (replace(bundle(), points=np.zeros((60_001, 3))),
+                      replace(bundle(), tetrahedra=np.zeros((200_001, 4), dtype=np.int32))):
+        with pytest.raises(ValueError, match='60,000 nodes and 200,000 cells'):
+            apply(oversized, [FACE], traction_Pa=T)
