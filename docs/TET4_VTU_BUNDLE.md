@@ -403,6 +403,10 @@ both results. Each tetrahedral volume in Gmsh 4.1 must belong to exactly
 one declared physical volume group; overlapping physical volume groups
 are rejected rather than assigning whichever label comes first.
 
+To change **which cells** carry a material without remeshing, use the
+[same-mesh example](TET4_STATIC.md#assign-a-different-material-on-the-same-mesh),
+which selects tetrahedra by stable cell ID instead of Gmsh region name.
+
 Add `--material-sensitivities` to rank which material changes matter most
 for the signed grip reaction near the current settings. From the same
 solve, `summary.json` reports `d_reaction_d_ln_young_modulus_N` and
