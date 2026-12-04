@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 from collections import Counter, defaultdict, deque
+from dataclasses import replace
 from itertools import combinations
 
 import numpy as np
@@ -78,6 +79,25 @@ def test_stiffness_changes_force_not_unstrained_electrical_geometry():
     for record in cases.values():
         assert 3500 < record.rest_resistance_ohm < 3800
         assert 1.45 < record.resistance_slope_per_strain < 1.65
+
+
+def test_poisson_ratio_changes_geometry_only_resistance_at_fixed_stroke():
+    base = demo._bundle(*demo._lattice(), "uniform")
+    reference_ohm, _ = demo._scan(base, 0.)
+    slopes = []
+    for nu in (0., .4):
+        variant = replace(base, materials={
+            mid: {**material, "poisson_ratio": nu}
+            for mid, material in base.materials.items()
+        })
+        minus_ohm, minus_force = demo._scan(variant, -demo.STRAIN)
+        plus_ohm, plus_force = demo._scan(variant, demo.STRAIN)
+        assert minus_ohm < reference_ohm < plus_ohm
+        assert minus_force < 0. < plus_force
+        slopes.append((plus_ohm - minus_ohm) / (2 * demo.STRAIN * reference_ohm))
+
+    # Same fixture, modulus, grips, conductivity and stroke; only nu changes.
+    assert slopes[1] - slopes[0] > .5
 
 
 def test_centered_readout_converges_at_halved_strain_increment():
