@@ -187,3 +187,7 @@ The two stages share one copy of the mesh and its material records. Do
 not mutate inputs while the call is reading them; thermal controls are
 read in the thermal stage, not copied with the mesh. The solution is
 steady and one-way: temperature does not change the electrical properties.
+
+For [solid thermoelasticity on the same mesh](TET4_THERMOELASTIC.md#hand-off-a-solved-electrothermal-field-on-the-tagged-cad-solid),
+key the absolute values in `result.thermal.temperature_K` by `result.thermal.node_ids`
+and pass them as `temperature_K_by_id`.
