@@ -247,3 +247,65 @@ def test_looped_solid_physical_dc_dilation_and_unit_conversion():
                                    rtol=2e-8)
         assert abs(other.net_electrode_current_A) < 2e-8 * current
         assert abs(other.power_closure_W) < 2e-8 * other.total_joule_power_W
+
+def test_banded_dc_reuses_validated_batches_on_a_deformed_solid(monkeypatch):
+    from fibernet.examples.tet4_mechanoelectric_looped_network import _bundle, _fixture, _lattice
+    from fibernet.sim.tet4 import solve_static_tet4
+
+    points, cells = _lattice()
+    mesh = _bundle(points, cells, "stiff_half")
+    _, grip, fixed, voltages, _ = _fixture(mesh)
+    loaded = solve_static_tet4(
+        mesh, forces_by_id={}, fixed_dofs_by_id=fixed,
+        prescribed_displacements_m_by_id={i: {"x": 3e-6} for i in grip},
+    )
+    mesh = replace(mesh, points=points + 1000. * loaded.displacement_m,
+                   tetrahedra=cells[:, [0, 2, 1, 3]])
+    options = dict(conductivity_S_per_m_by_material={7: 1., 19: .7},
+                   electrode_voltage_V_by_id=voltages, solver="banded")
+    batch = candidate._batched_geometry
+    batches = []
+
+    def checked_batch(x, tetrahedra):
+        batches.append(len(tetrahedra))
+        return batch(x, tetrahedra)
+
+    monkeypatch.setattr(candidate, "_batched_geometry", checked_batch)
+    result = solve_dc_tet4(mesh, **options)
+    assert batches == [len(cells)]
+
+    def scalar_reference(x, tetrahedra):
+        values = [candidate._checked_geometry_row(x, cell, i)
+                  for i, cell in enumerate(tetrahedra)]
+        return tuple(map(np.asarray, zip(*values)))
+
+    monkeypatch.setattr(candidate, "_batched_geometry", scalar_reference)
+    reference = solve_dc_tet4(mesh, **options)
+    assert result.solver == reference.solver == "banded"
+    assert result.factor_entries == reference.factor_entries > 0
+    np.testing.assert_array_equal(result.node_ids, reference.node_ids)
+    np.testing.assert_array_equal(result.cell_ids, reference.cell_ids)
+    for field in ("voltage_V", "centered_voltage_V", "electrode_current_into_solid_A",
+                  "current_density_A_per_m2", "joule_power_W_by_cell", "terminal_power_W"):
+        expected = getattr(reference, field)
+        np.testing.assert_allclose(getattr(result, field), expected,
+                                   rtol=1e-9, atol=1e-12 * np.max(np.abs(expected)))
+
+
+def test_banded_dc_reports_the_first_invalid_cell():
+    # First tetrahedron fails the volume floor. The second remains nonzero in
+    # nm, but collapses when converted to m by the batched preflight.
+    tiny = float.fromhex("0x0.0000000000001p-1022")
+    second = np.zeros((4, 3))
+    second[[1, 2, 3], [0, 1, 2]] = tiny
+    mesh = Tet4Bundle(
+        np.vstack((np.zeros(3), np.eye(3) * 1e-12, second)),
+        [[0, 1, 2, 3], [4, 5, 6, 7]], np.arange(8), [0, 1], [1, 1],
+        {1: {"young_modulus_pa": 1e9, "poisson_ratio": .3}}, "nm",
+    )
+    options = dict(conductivity_S_per_m_by_material={1: 1.},
+                   electrode_voltage_V_by_id={0: 0., 4: 0.})
+    with pytest.raises(ValueError, match=r"^DC cell outside volume/gradient envelope$"):
+        solve_dc_tet4(mesh, solver="banded", **options)
+    with pytest.raises(ValueError, match=r"^Tet4 row 1: invalid geometry after conversion to m$"):
+        solve_dc_tet4(mesh, solver="cg", **options)

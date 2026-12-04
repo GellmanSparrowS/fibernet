@@ -128,9 +128,12 @@ def solve_dc_tet4(bundle, *, conductivity_S_per_m_by_material, electrode_voltage
                 or np.any((absolute[ih]!=lo)&(psi[ih]==0.))
                 or np.any((absolute[ih]!=0.)&((lo+psi[ih])==0.))):
             raise ValueError('electrode contrast lost during centering')
-    if solver == 'cg':
+    try:
         g, vol = _batched_geometry(x, cells)
-    else:
+    except ValueError:
+        if solver != 'banded':
+            raise
+        # Preserve the direct solver's first-invalid-cell diagnosis.
         values = [_checked_geometry_row(x, cell, i) for i, cell in enumerate(cells)]
         g, vol = map(np.asarray, zip(*values))
     sig=np.array([s[int(mid)] for mid in mesh.material_ids])
