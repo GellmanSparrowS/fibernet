@@ -1,6 +1,7 @@
 import builtins
 import math
 from dataclasses import replace
+from itertools import product
 import runpy
 from pathlib import Path
 
@@ -443,6 +444,42 @@ def test_real_darcy_square_duct_and_flow_reversal():
     np.testing.assert_allclose(neg.axial_superficial_velocity_m_s,
                                -pos.axial_superficial_velocity_m_s/2, rtol=1e-9)
     np.testing.assert_allclose(neg.axial_permeability_m2, pos.axial_permeability_m2, rtol=1e-9)
+
+
+def test_repeated_period_distinguishes_pressure_gradient_from_total_drop():
+    pytest.importorskip("skfem")
+    # Repeat the same obstructed cell without changing voxel size or cross section.
+    voxels = set(product(range(5), repeat=3)) - {(2, 2, 2)}
+    short = _load["_voxel_bundle"](voxels)
+    twin = _load["_voxel_bundle"](voxels | {(x + 5, y, z) for x, y, z in voxels})
+    length, doubled_length = (np.ptp(mesh.points[:, 0]) * 1e-3
+                              for mesh in (short, twin))
+    area = np.prod(np.ptp(short.points[:, 1:], axis=0)) * 1e-6
+    gradient = 500.
+    short_drop = gradient * length
+
+    def solve(mesh, drive):
+        return pore.solve_x_periodic_darcy(mesh, bulk_cross_section_m2=area,
+                                           viscosity_Pa_s=.001, pressure_gradient_Pa_per_m=drive)
+
+    reference = solve(short, gradient)
+    same_gradient = solve(twin, gradient)
+    reversed_same_drop = solve(twin, -short_drop / doubled_length)
+
+    for result, flow_ratio, power_ratio in ((same_gradient, 1., 2.),
+                                             (reversed_same_drop, -.5, .5)):
+        np.testing.assert_allclose(
+            [result.stokes.axial_flow_m3_s, *result.stokes.cap_flow_m3_s],
+            flow_ratio * np.array([reference.stokes.axial_flow_m3_s, *reference.stokes.cap_flow_m3_s]),
+            rtol=1e-8, atol=0.,
+        )
+        np.testing.assert_allclose(
+            [result.axial_permeability_m2, *result.cap_axial_permeability_m2],
+            [reference.axial_permeability_m2, *reference.cap_axial_permeability_m2],
+            rtol=1e-8, atol=0.,
+        )
+        assert result.stokes.power_W == pytest.approx(power_ratio * reference.stokes.power_W,
+                                                      rel=1e-8, abs=0.)
 
 
 def test_three_path_scaffold_has_axial_scale_covariance_at_fixed_drop():
