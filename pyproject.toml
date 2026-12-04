@@ -4,6 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fibernet"
+# Keep the package version in sync with fibernet/version.py.
 version = "4.74.0"
 description = "A comprehensive fiber network generation, simulation, and ML toolkit for materials science research"
 readme = "PYPI_README.md"
