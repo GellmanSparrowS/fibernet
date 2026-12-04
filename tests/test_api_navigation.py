@@ -25,8 +25,8 @@ class APINavigationTests(unittest.TestCase):
 
     def test_selected_interfaces_and_handoffs(self):
         self.assertEqual(len(self.data['groups']), 7)
-        self.assertEqual(len(self.data['nodes']), 70)
-        self.assertEqual(sum(e['type'] == 'dataflow' for e in self.data['edges']), 81)
+        self.assertEqual(len(self.data['nodes']), 71)
+        self.assertEqual(sum(e['type'] == 'dataflow' for e in self.data['edges']), 83)
         self.assertEqual(self.overlay['canonicalRegistry'], 'code_registry.json')
         self.assertTrue(all(e['automatic'] is False for e in self.data['edges']
                             if e['type'] == 'dataflow'))
@@ -99,6 +99,40 @@ class APINavigationTests(unittest.TestCase):
                       by_id['tet4_static_pore']['namespace'])
         self.assertIn('kg/m³', by_id['tet4_modal']['input']['en'])
 
+    def test_finite_solid_resistance_comparison_has_explicit_inputs(self):
+        nodes = {n['id']: n for n in self.data['nodes']}
+        edges = {(e['source'], e['target']): e for e in self.data['edges'] if e['type'] == 'dataflow'}
+        target = 'tet4_dc_attribution'
+        self.assertEqual(nodes[target]['namespace'],
+                         'fibernet.sim.tet4_resistance_attribution.compare_tet4_resistance')
+        for source in ('tet4_bundle', 'tet4_static'):
+            self.assertIs(edges[source, target]['automatic'], False)
+        self.assertNotIn(('tet4_dc', target), edges)
+        self.assertIn('node_ids', edges['tet4_static', target]['label']['en'])
+        self.assertIn('interaction', nodes[target]['output']['en'])
+        self.assertIn('same conductivity table', nodes[target]['caveat']['en'])
+
+    def test_shared_doc_and_export_links_resolve_to_the_same_destinations(self):
+        for language in ('en', 'zh'):
+            section = NAV.section(self.data, language)
+            for kind, attr, label in (
+                ('doc', 'docsUrl', '文档' if language == 'zh' else 'Documentation'),
+                ('export', 'publicExportUrl', '公共导出' if language == 'zh' else 'Public export'),
+            ):
+                prefix = f'api-{language}-{kind}-'
+                definitions = re.findall(r'^\[(' + prefix + r'[^\]]+)\]: (\S+)$',
+                                         section, flags=re.MULTILINE)
+                targets = dict(definitions)
+                self.assertEqual(len(targets), len(definitions))
+                self.assertEqual(len(set(targets.values())), len(targets))
+                for node in self.data['nodes']:
+                    start = section.index(f'<a name="api-{language}-{node["id"]}"></a>')
+                    end = section.find('<a name=', start + 1)
+                    entry = section[start:None if end < 0 else end]
+                    refs = re.findall(r'\[' + label + r'\]\[(' + prefix + r'[^\]]+)\]', entry)
+                    self.assertEqual(len(refs), 1)
+                    self.assertEqual(targets[refs[0]], node[attr])
+
     def test_surface_load_routes_distinguish_traction_and_ordered_cases(self):
         nodes = {n['id']: n for n in self.data['nodes']}
         edges = {(e['source'], e['target']): e for e in self.data['edges'] if e['type'] == 'dataflow'}
@@ -134,13 +168,12 @@ class APINavigationTests(unittest.TestCase):
             with self.subTest(path=name):
                 self.assertEqual((ROOT / name).read_bytes(), text.encode('utf-8'))
 
-    def test_namespaces_and_export_links(self):
+    def test_namespaces_and_legacy_aliases(self):
         for language in ('en', 'zh'):
             section = NAV.section(self.data, language)
             for node in self.data['nodes']:
                 with self.subTest(language=language, api=node['id']):
                     self.assertIn('`' + node['namespace'] + '`', section)
-                    self.assertIn('](' + node['publicExportUrl'] + ')', section)
         by_id = {n['id']: n for n in self.data['nodes']}
         self.assertEqual(by_id['rl_train']['namespace'], 'fibernet.rl.train_rl')
         self.assertEqual(by_id['legacy_rl']['namespace'], 'fibernet.train_rl')
@@ -430,9 +463,9 @@ class APINavigationTests(unittest.TestCase):
         expected = Counter((nodes[e['source']]['group'], nodes[e['target']]['group'])
                            for e in self.data['edges'] if e['type'] == 'dataflow')
         self.assertEqual({(s, t): count for s, t, count in pairs}, dict(expected))
-        self.assertEqual(len(handoffs), 81)
-        self.assertEqual(sum(count for s, t, count in pairs if s != t), 55)
-        self.assertEqual(sum(count for s, t, count in pairs if s == t), 26)
+        self.assertEqual(len(handoffs), 83)
+        self.assertEqual(sum(count for s, t, count in pairs if s != t), 56)
+        self.assertEqual(sum(count for s, t, count in pairs if s == t), 27)
         self.assertEqual(sum(s != t for s, t, _ in pairs), 16)
         self.assertEqual(sum(s == t for s, t, _ in pairs), 6)
         self.assertEqual({(e['source'], e['target']) for e in ownership},
@@ -462,8 +495,8 @@ class APINavigationTests(unittest.TestCase):
                 within = int(expected.get((group['id'], group['id']), '0'))
                 phrase = f'组内 {within} 条' if language == 'zh' else f'{within} within'
                 self.assertIn(phrase, labels)
-            self.assertIn('81', labels)
-            self.assertIn('26', labels)
+            self.assertIn('83', labels)
+            self.assertIn('27', labels)
 
     def test_linear_handoff_list_has_one_row_per_edge_and_sources(self):
         nodes, handoffs, _, ownership = NAV.relationships(self.data)
