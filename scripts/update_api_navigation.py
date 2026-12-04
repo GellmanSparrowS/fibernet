@@ -245,6 +245,10 @@ def handoff_list(data, l):
 
 def section(data, l):
     zh=l=='zh';s=[]
+    refs = {}
+    def link(kind, url, label, node_id):
+        ref = refs.setdefault((kind, url), f'api-{l}-{kind}-{node_id}')
+        return f'[{label}][{ref}]'
     s += ['## '+('API 关系导航' if zh else 'API relationship map'),'']
     s += [(f'按 {len(data["groups"])} 类工作流程浏览 {len(data["nodes"])} 个代表性接口。展开条目可查看准确命名空间、输入输出及数据传递关系；模块清单见 [`code_registry.json`](../../code_registry.json)。' if zh else f'Browse {len(data["nodes"])} representative interfaces across {len(data["groups"])} workflows. Expand an entry for its exact namespace, inputs, outputs and documented handoffs; see [`code_registry.json`](../../code_registry.json) for the module inventory.'),'']
     s += [f'![{"按工作流程查看接口之间的有向数据传递。完整文字表见下方。" if zh else "Directed API handoffs by workflow. The full list follows."}](../media/ui/api-relationship-map-{l}.svg)','']
@@ -272,9 +276,16 @@ def section(data, l):
             source_label = "源码" if zh else "Source"
             source_link = (f'[{source_label}][api-{l}-src-{n["id"]}]' if links else
                            f'[{source_label}]({n["sourceUrl"]})')
-            s += [source_link + f' · [{"公共导出" if zh else "Public export"}]({n["publicExportUrl"]})'+(f' · [{"文档" if zh else "Documentation"}]({n["docsUrl"]})' if n.get('docsUrl') else ''),'','</details>','']
+            export_link = link('export', n["publicExportUrl"],
+                               "公共导出" if zh else "Public export", n["id"])
+            docs = n.get('docsUrl')
+            refs_line = source_link + ' · ' + export_link
+            if docs:
+                refs_line += ' · ' + link('doc', docs, "文档" if zh else "Documentation", n["id"])
+            s += [refs_line, '', '</details>', '']
         s += ['</details>','']
     s += [('分支表示工作流程分组，不表示继承关系。关系链接指向本语言区的接口条目，源码链接单独保留。若目标条目仍被折叠，请展开对应分组；数据传递关系说明需要由调用方完成的衔接。' if zh else 'Branches represent workflows, not inheritance. Relationship links target entries in this language; source links remain separate. If a destination is still hidden, expand its workflow group. Handoffs describe the connections the caller supplies.'),'']
+    s += [f'[{ref}]: {url}' for (_, url), ref in refs.items()] + ['']
     return '\n'.join(s)
 
 

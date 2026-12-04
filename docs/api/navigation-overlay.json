@@ -2308,6 +2308,38 @@
       "docsPath": "docs/integrations/MESHIO_USAGE.md",
       "availability": "source_documented_not_runtime_certified",
       "exportPath": "fibernet/io/meshio_adapter.py"
+    },
+    {
+      "id": "tet4_dc_attribution",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4_resistance_attribution.py",
+      "sourceSymbol": "compare_tet4_resistance",
+      "publicNamespace": "fibernet.sim.tet4_resistance_attribution.compare_tet4_resistance",
+      "kind": "function",
+      "label": "compare_tet4_resistance",
+      "title": {
+        "en": "Finite solid resistance comparison",
+        "zh": "实体电阻变化对照"
+      },
+      "description": {
+        "en": "Separate the effect of displacement and prescribed conductivity changes on two-terminal DC resistance.",
+        "zh": "区分位移和指定电导率变化对两端直流电阻的影响。"
+      },
+      "input": {
+        "en": "Reference Tet4Bundle, displacements in m by node ID, two conductivity tables in S/m, and one node-ID voltage map with exactly two levels (V).",
+        "zh": "参考 Tet4Bundle、按节点 ID 对齐的位移（m）、两份材料电导率表（S/m）及按节点 ID 指定的电极电压表（恰好两个不同电位，V）。"
+      },
+      "output": {
+        "en": "Four resistance values in ohms and the shape, conductivity and interaction contributions to the change in log resistance.",
+        "zh": "四个电阻值（Ω），以及几何、电导率及其交互对电阻对数变化的贡献。"
+      },
+      "caveat": {
+        "en": "Electrode membership and contact topology stay fixed. Reuse the same conductivity table for a geometry-only comparison; no material response is inferred.",
+        "zh": "电极归属和接触拓扑保持不变。只比较几何效应时，两份表使用相同的电导率；接口不推断材料响应。"
+      },
+      "docsPath": "docs/TET4_DC_JOULE.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_resistance_attribution.py"
     }
   ],
   "edges": [
@@ -3770,6 +3802,35 @@
         "en": "Workflow group",
         "zh": "流程分组"
       }
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_dc_attribution",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "tet4_bundle",
+      "target": "tet4_dc_attribution",
+      "type": "dataflow",
+      "label": {
+        "en": "Provide the undeformed reference mesh and explicit reference and changed conductivity tables",
+        "zh": "传入未变形参考网格，并明确指定参考和改变后的电导率表"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_static",
+      "target": "tet4_dc_attribution",
+      "type": "dataflow",
+      "label": {
+        "en": "Pass displacement_m and its node_ids from the same reference solid; specify fixed electrode voltages separately",
+        "zh": "传入同一参考实体的 displacement_m 和对应 node_ids，另行指定固定电极电压"
+      },
+      "automatic": false
     }
   ],
   "sourceCommit": "cc44762508fcfd5c8a892e9e832589190c13798e"
