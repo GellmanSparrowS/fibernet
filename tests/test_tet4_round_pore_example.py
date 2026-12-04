@@ -530,7 +530,8 @@ def test_surface_force_validation_does_not_mesh(monkeypatch):
         assert exc.value.code == 2
 
 
-def test_native_surface_force_compression_flow_and_dc(capsys, monkeypatch):
+@pytest.mark.parametrize("pressure_drop_pa", [.0035, -.0035], ids=["forward", "reverse"])
+def test_native_surface_force_compression_flow_and_dc(capsys, monkeypatch, pressure_drop_pa):
     for name in ("gmsh", "ngsolve", "pyamg"):
         try:
             import_module(name)
@@ -546,8 +547,10 @@ def test_native_surface_force_compression_flow_and_dc(capsys, monkeypatch):
 
     monkeypatch.setattr(stokes, "solve_open_pressure_stokes", capture_bundle)
     example.main(["--graph", "reference", "--surface-force-n", "-.3", "--dc",
-                  "--match-reference-flow"])
+                  "--match-reference-flow", "--pressure-drop-pa", str(pressure_drop_pa)])
     result = json.loads(capsys.readouterr().out)
+    direction = math.copysign(1., pressure_drop_pa)
+    assert result["pressure_drop_Pa"] == pressure_drop_pa
     load = result["surface_traction"]
     assert "grip_stroke_m" not in result and "grip_reaction_N" not in result
     assert load["surface_force_N"] == -.3
@@ -559,6 +562,9 @@ def test_native_surface_force_compression_flow_and_dc(capsys, monkeypatch):
         assert load[key] < 1e-8
     assert 1e-3 < result["relative_flow_change"] < 2e-3
     for state in ("before", "after"):
+        assert direction * result[state]["flow_m3_s"] > 0.
+        left, right = result[state]["cap_outward_flow_m3_s"]
+        assert direction * left < 0. < direction * right
         assert result[state]["cap_mass_relative_error"] < 1e-8
         assert result[state]["pressure_work_relative_error"] < 1e-8
         assert result["solid_dc"][state]["terminal_current_relative_error"] < 1e-8
@@ -570,7 +576,8 @@ def test_native_surface_force_compression_flow_and_dc(capsys, monkeypatch):
     assert len(bundles) == 2
     matched = result["matched_reference_flow"]
     target = result["before"]["flow_m3_s"]
-    assert 0.0 < matched["loaded"]["pressure_drop_Pa"] < result["pressure_drop_Pa"]
+    assert 0. < direction * matched["loaded"]["pressure_drop_Pa"] < abs(pressure_drop_pa)
+    assert 0. < matched["loaded"]["pumping_power_W"] < matched["reference"]["pumping_power_W"]
     restored = solve(bundles[1], viscosity_Pa_s=result["viscosity_Pa_s"],
                      pressure_drop_Pa=matched["loaded"]["pressure_drop_Pa"])
     assert restored.axial_flow_m3_s == pytest.approx(target, rel=1e-7, abs=0.0)
