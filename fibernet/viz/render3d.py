@@ -209,6 +209,8 @@ def render_structure_graph_3d(
         3D structure graph.
     sim_result : SimResult, optional
         Simulation result for stress/displacement coloring.
+        To show a moving curved edge, render its saved interior and endpoint
+        coordinates as a graph without additional nodal motion.
     color_by : str
         "uniform", "stress" (edge force), "stretch", "displacement", "orientation".
     tube_radius : float, optional
@@ -222,8 +224,10 @@ def render_structure_graph_3d(
     """
     pv = _require_pyvista()
 
-    from fibernet.viz.render import _align_result
+    from fibernet.viz.render import _align_result, _require_known_curve_motion
     sim_result = _align_result(graph, sim_result, require_edges=color_by in ("stress", "stretch"))
+    if sim_result is not None:
+        _require_known_curve_motion(graph, sim_result.deformed_positions)
 
     plotter = pv.Plotter(off_screen=off_screen, window_size=window_size)
     studio = background is None
