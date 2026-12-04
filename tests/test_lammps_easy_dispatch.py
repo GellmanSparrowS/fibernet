@@ -283,7 +283,8 @@ class RendererTests(unittest.TestCase):
             module=ast.Module(body=body,type_ignores=[]);ast.fix_missing_locations(module)
             exec(compile(module,str(path),'exec'),ns)
         aligned={'np':np}
-        extract('fibernet/viz/render.py',{'_identity_order','_aligned_array','_align_result'},aligned)
+        helpers=('_align_result','_require_known_curve_motion')
+        extract('fibernet/viz/render.py',{'_identity_order','_aligned_array',*helpers},aligned)
         namespace={'np':np}
         extract('fibernet/viz/render3d.py',{'_require_pyvista', 'render_structure_graph_3d'},namespace)
         g=graph();g.add_node([2,0,0]);g.add_edge(40,41,n_internal=0)
@@ -302,7 +303,7 @@ class RendererTests(unittest.TestCase):
         import sys
         modules={'pyvista':types.SimpleNamespace(Plotter=Plotter,Spline=Spline),
             'matplotlib':types.SimpleNamespace(colormaps={'RdYlBu_r':lambda x:(x,0,0,1)}),
-            'fibernet.viz.render':types.SimpleNamespace(_align_result=aligned['_align_result'])}
+            'fibernet.viz.render':types.SimpleNamespace(**{name:aligned[name] for name in helpers})}
         with patch.dict(sys.modules,modules):
             namespace['render_structure_graph_3d'](g,r,color_by='stress',show_nodes=False)
         self.assertEqual(backgrounds,[('#09121D','#25394C')])

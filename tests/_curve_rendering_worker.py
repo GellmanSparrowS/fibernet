@@ -84,6 +84,12 @@ class Curves(unittest.TestCase):
         with patch.object(plt,'figure',side_effect=AssertionError('figure allocated before rejection')):
             for call in calls:
                 with self.assertRaisesRegex(ValueError,'interior'):call()
+        from fibernet.viz import render3d
+        with patch.object(render3d, '_require_pyvista') as provider:
+            provider.return_value.Plotter.side_effect = AssertionError('plotter allocated before rejection')
+            with self.assertRaisesRegex(ValueError, 'interior'):
+                render3d.render_structure_graph_3d(g, r, save_path=dest)
+            provider.return_value.Plotter.assert_not_called()
         self.assertFalse(dest.parent.exists())
     def test_helper_owners_and_node_colors_N_equals_E(self):
         g=graph();expected,edge_ids=oracle(g);segments,owners=render._polyline_segments(g)
