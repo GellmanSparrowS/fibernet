@@ -530,13 +530,23 @@ def test_surface_force_validation_does_not_mesh(monkeypatch):
         assert exc.value.code == 2
 
 
-def test_native_surface_force_compression_flow_and_dc(capsys):
+def test_native_surface_force_compression_flow_and_dc(capsys, monkeypatch):
     for name in ("gmsh", "ngsolve", "pyamg"):
         try:
             import_module(name)
         except (OSError, ImportError):
             pytest.skip("optional Gmsh, NGSolve and PyAMG providers required")
-    example.main(["--graph", "reference", "--surface-force-n", "-.3", "--dc"])
+    stokes = import_module("fibernet.sim.tet4_open_stokes")
+    solve = stokes.solve_open_pressure_stokes
+    bundles = []
+
+    def capture_bundle(bundle, **options):
+        bundles.append(bundle)
+        return solve(bundle, **options)
+
+    monkeypatch.setattr(stokes, "solve_open_pressure_stokes", capture_bundle)
+    example.main(["--graph", "reference", "--surface-force-n", "-.3", "--dc",
+                  "--match-reference-flow"])
     result = json.loads(capsys.readouterr().out)
     load = result["surface_traction"]
     assert "grip_stroke_m" not in result and "grip_reaction_N" not in result
@@ -554,3 +564,19 @@ def test_native_surface_force_compression_flow_and_dc(capsys):
         assert result["solid_dc"][state]["terminal_current_relative_error"] < 1e-8
         assert result["solid_dc"][state]["terminal_power_relative_error"] < 1e-8
     assert -.006 < result["solid_dc"]["relative_resistance_change"] < -.003
+
+    # Re-solve on the actual displaced pore, rather than checking the same
+    # pressure-scaling expression against itself.
+    assert len(bundles) == 2
+    matched = result["matched_reference_flow"]
+    target = result["before"]["flow_m3_s"]
+    assert 0.0 < matched["loaded"]["pressure_drop_Pa"] < result["pressure_drop_Pa"]
+    restored = solve(bundles[1], viscosity_Pa_s=result["viscosity_Pa_s"],
+                     pressure_drop_Pa=matched["loaded"]["pressure_drop_Pa"])
+    assert restored.axial_flow_m3_s == pytest.approx(target, rel=1e-7, abs=0.0)
+    assert restored.outward_cap_flow_m3_s == pytest.approx(
+        result["before"]["cap_outward_flow_m3_s"], rel=1e-7, abs=0.0)
+    assert restored.dissipated_power_W == pytest.approx(
+        matched["loaded"]["pumping_power_W"], rel=1e-7, abs=0.0)
+    assert restored.cap_mass_relative_error < 1e-8
+    assert restored.dissipation_relative_error < 1e-8

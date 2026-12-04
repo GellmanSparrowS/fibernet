@@ -268,3 +268,8 @@ jobs:
                   shutil.copyfile("tests/test_open_stokes_matched.py", focused)
                   subprocess.run([sys.executable, "-I", "-m", "pytest", "-q", str(focused)],
                                  check=True, cwd=work)
+                  coupled = Path(work) / "test_tet4_round_pore_example.py"
+                  shutil.copyfile("tests/test_tet4_round_pore_example.py", coupled)
+                  subprocess.run([sys.executable, "-I", "-m", "pytest", "-q",
+                                  str(coupled) + "::test_native_surface_force_compression_flow_and_dc"],
+                                 check=True, cwd=work)
