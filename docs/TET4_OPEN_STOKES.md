@@ -24,6 +24,19 @@ size; the direct option admits at most 8,000 cells. These caps do not
 guarantee a peak-memory limit. This does not change
 existing periodic-flow or core dependency behavior.
 
+## Start from a voxel mask
+
+Run the [voxel duct example](../examples/open_stokes_voxel_import.py) from the source checkout:
+
+```sh
+python -m examples.open_stokes_voxel_import
+```
+
+The example uses `True` for pore and voxel pitches in metres. Add `--solve`
+to compute the flux. In this synthetic duct, the 96-tetrahedron mesh was 5.8%
+below the analytical flux; 6,144 tetrahedra reduced the error to 0.049% at the
+same physical dimensions. Check mesh refinement before using flux quantitatively.
+
 ## Sweep pressure and viscosity on a fixed pore
 
 ```python
