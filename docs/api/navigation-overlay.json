@@ -1958,6 +1958,38 @@
       "exportPath": "fibernet/sim/tet4_open_stokes.py"
     },
     {
+      "id": "tet4_open_single",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4_open_stokes.py",
+      "sourceSymbol": "solve_open_pressure_stokes",
+      "publicNamespace": "fibernet.sim.tet4_open_stokes.solve_open_pressure_stokes",
+      "kind": "function",
+      "label": "solve_open_pressure_stokes",
+      "title": {
+        "en": "Single-drive open Stokes flow",
+        "zh": "单工况开口 Stokes 流动"
+      },
+      "description": {
+        "en": "Solve steady flow on one fixed pore geometry with pressure-loaded end caps and no-slip walls.",
+        "zh": "在固定孔隙几何上求解稳态流动，两端施加压力，侧壁无滑移。"
+      },
+      "input": {
+        "en": "One pore Tet4Bundle, one signed pressure drop (Pa) and viscosity (Pa·s).",
+        "zh": "一个孔隙 Tet4Bundle、一组带符号压降（Pa）与黏度（Pa·s）。"
+      },
+      "output": {
+        "en": "One OpenStokesResult with integrated cap fluxes, pressure, and velocity; full P2 velocity is opt-in.",
+        "zh": "一个 OpenStokesResult，含端面积分流量、压力和速度；完整 P2 速度场按需保留。"
+      },
+      "caveat": {
+        "en": "Optional native NGSolve. This fixed open-cap model is not periodic flow.",
+        "zh": "需可选的 NGSolve 原生依赖；只计算固定几何上的开口流动，不是周期流。"
+      },
+      "docsPath": "docs/TET4_OPEN_STOKES.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_open_stokes.py"
+    },
+    {
       "id": "tet4_open_sweep",
       "group": "simulation",
       "registryKey": "fibernet/sim/tet4_open_stokes.py",
@@ -3407,6 +3439,16 @@
     },
     {
       "source": "tet4_bundle",
+      "target": "tet4_open_single",
+      "type": "dataflow",
+      "label": {
+        "en": "Pass one eligible fixed pore mesh and one pressure–viscosity pair",
+        "zh": "传入一套符合条件的固定孔隙网格和一组压降、黏度参数"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_bundle",
       "target": "tet4_open_sweep",
       "type": "dataflow",
       "label": {
@@ -3446,6 +3488,15 @@
     {
       "source": "simulation",
       "target": "tet4_open_matched",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_open_single",
       "type": "containment",
       "label": {
         "en": "Workflow group",

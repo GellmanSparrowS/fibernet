@@ -25,8 +25,8 @@ class APINavigationTests(unittest.TestCase):
 
     def test_selected_interfaces_and_handoffs(self):
         self.assertEqual(len(self.data['groups']), 7)
-        self.assertEqual(len(self.data['nodes']), 69)
-        self.assertEqual(sum(e['type'] == 'dataflow' for e in self.data['edges']), 80)
+        self.assertEqual(len(self.data['nodes']), 70)
+        self.assertEqual(sum(e['type'] == 'dataflow' for e in self.data['edges']), 81)
         self.assertEqual(self.overlay['canonicalRegistry'], 'code_registry.json')
         self.assertTrue(all(e['automatic'] is False for e in self.data['edges']
                             if e['type'] == 'dataflow'))
@@ -82,10 +82,18 @@ class APINavigationTests(unittest.TestCase):
                     if e['type'] == 'dataflow'}
         for pair in (('tet4_pore_wall', 'tet4_static_pore'),
                      ('tet4_static_pore', 'tet4_open_matched'),
+                     ('tet4_bundle', 'tet4_open_single'),
                      ('tet4_bundle', 'tet4_open_sweep'),
                      ('tet4_bundle', 'tet4_modal')):
             self.assertIs(handoffs[pair]['automatic'], False)
         self.assertNotIn(('tet4_open_matched', 'tet4_open_sweep'), handoffs)
+        self.assertNotIn(('tet4_open_single', 'tet4_open_sweep'), handoffs)
+        self.assertEqual(by_id['tet4_open_single']['namespace'],
+                         'fibernet.sim.tet4_open_stokes.solve_open_pressure_stokes')
+        self.assertIn('full P2 velocity is opt-in', by_id['tet4_open_single']['output']['en'])
+        self.assertIn('完整 P2', by_id['tet4_open_single']['output']['zh'])
+        self.assertIn('No velocity field', by_id['tet4_open_sweep']['caveat']['en'])
+        self.assertIn('reference/deformed order', by_id['tet4_open_matched']['output']['en'])
         self.assertNotIn(('tet4_static', 'tet4_modal'), handoffs)
         self.assertIn('PoreWallMotion.solve_static_and_deform',
                       by_id['tet4_static_pore']['namespace'])
@@ -422,8 +430,8 @@ class APINavigationTests(unittest.TestCase):
         expected = Counter((nodes[e['source']]['group'], nodes[e['target']]['group'])
                            for e in self.data['edges'] if e['type'] == 'dataflow')
         self.assertEqual({(s, t): count for s, t, count in pairs}, dict(expected))
-        self.assertEqual(len(handoffs), 80)
-        self.assertEqual(sum(count for s, t, count in pairs if s != t), 54)
+        self.assertEqual(len(handoffs), 81)
+        self.assertEqual(sum(count for s, t, count in pairs if s != t), 55)
         self.assertEqual(sum(count for s, t, count in pairs if s == t), 26)
         self.assertEqual(sum(s != t for s, t, _ in pairs), 16)
         self.assertEqual(sum(s == t for s, t, _ in pairs), 6)
@@ -454,7 +462,7 @@ class APINavigationTests(unittest.TestCase):
                 within = int(expected.get((group['id'], group['id']), '0'))
                 phrase = f'组内 {within} 条' if language == 'zh' else f'{within} within'
                 self.assertIn(phrase, labels)
-            self.assertIn('80', labels)
+            self.assertIn('81', labels)
             self.assertIn('26', labels)
 
     def test_linear_handoff_list_has_one_row_per_edge_and_sources(self):
