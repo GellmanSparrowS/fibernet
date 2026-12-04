@@ -140,6 +140,32 @@ def test_two_materials_on_fused_three_path_network():
     assert result.combined_log_ratio == pytest.approx(
         result.shape_log_ratio+result.material_log_ratio+result.interaction_log_ratio)
 
+    # Uniform conductivity scaling commutes with the same nonuniform deformation.
+    tripled = compare_tet4_resistance(
+        mesh, mech.displacement_m, node_ids=mech.node_ids,
+        reference_conductivity_S_per_m_by_material=ref,
+        changed_conductivity_S_per_m_by_material={key: 3. * value for key, value in ref.items()},
+        electrode_voltage_V_by_id=electrodes, solver="cg",
+    )
+    np.testing.assert_allclose([tripled.material_only_ohm, tripled.combined_ohm],
+                               np.asarray(expected[:2]) / 3., rtol=2e-9)
+    assert abs(tripled.interaction_log_ratio) < 1e-9
+
+    # An isometric rotation/translation must not acquire a geometry effect.
+    rotation = np.array([[.8, -.6, 0.], [.6, .8, 0.], [0., 0., 1.]])
+    u_rigid_m = .001 * (points @ rotation.T + [10., -13., 2.] - points)
+    reverse = np.arange(len(points))[::-1]
+    rigid = compare_tet4_resistance(
+        mesh, u_rigid_m[reverse], node_ids=mesh.node_ids[reverse],
+        reference_conductivity_S_per_m_by_material=ref,
+        changed_conductivity_S_per_m_by_material=moved,
+        electrode_voltage_V_by_id=electrodes, solver="cg",
+    )
+    np.testing.assert_allclose([rigid.shape_only_ohm, rigid.combined_ohm],
+                               [expected[0], expected[2]], rtol=2e-9)
+    assert abs(rigid.shape_log_ratio) < 1e-9
+    assert abs(rigid.interaction_log_ratio) < 1e-9
+
 
 @pytest.mark.parametrize("solver", ("banded", "cg"))
 @pytest.mark.parametrize("length_unit,coordinate_factor", (("m", 1.), ("mm", 1e3)))
