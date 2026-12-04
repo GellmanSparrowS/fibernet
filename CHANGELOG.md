@@ -1,3 +1,10 @@
+## [4.73.0]
+
+- Read stored energy, dissipation and fracture work in one sphere–fiber adhesion ledger.
+- Opt in to equilibrium coordinates immediately before each beam-fracture group.
+- Run source examples for progressive DC loss and an open circuit after 3D beam fracture.
+- See the [4.73.0 release notes](docs/RELEASE_4_73_0.md).
+
 ## [4.72.0]
 
 - Reuse reference stiffnesses and local bases during beam fracture without changing the event history.
