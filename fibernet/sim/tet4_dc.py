@@ -76,9 +76,9 @@ def _checked_geometry_row(x, cell, row):
     return checked_geometry_row(x, cell, row, purpose='DC')
 
 
-def _batched_geometry(x, cells):
+def _batched_geometry(x, cells, *, scalar_volume_power=False):
     return batched_geometry(x, cells, batch_size=_DC_CELL_BATCH,
-                            checked_row=_checked_geometry_row)
+                            checked_row=_checked_geometry_row, scalar_volume_power=scalar_volume_power)
 
 
 def solve_dc_tet4(bundle, *, conductivity_S_per_m_by_material, electrode_voltage_V_by_id,
@@ -129,7 +129,7 @@ def solve_dc_tet4(bundle, *, conductivity_S_per_m_by_material, electrode_voltage
                 or np.any((absolute[ih]!=0.)&((lo+psi[ih])==0.))):
             raise ValueError('electrode contrast lost during centering')
     try:
-        g, vol = _batched_geometry(x, cells)
+        g, vol = _batched_geometry(x, cells, scalar_volume_power=(solver == "banded"))
     except ValueError:
         if solver != 'banded':
             raise

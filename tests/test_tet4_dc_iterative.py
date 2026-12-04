@@ -266,15 +266,17 @@ def test_banded_dc_reuses_validated_batches_on_a_deformed_solid(monkeypatch):
     batch = candidate._batched_geometry
     batches = []
 
-    def checked_batch(x, tetrahedra):
+    def checked_batch(x, tetrahedra, *, scalar_volume_power):
+        assert scalar_volume_power is True
         batches.append(len(tetrahedra))
-        return batch(x, tetrahedra)
+        return batch(x, tetrahedra, scalar_volume_power=scalar_volume_power)
 
     monkeypatch.setattr(candidate, "_batched_geometry", checked_batch)
     result = solve_dc_tet4(mesh, **options)
     assert batches == [len(cells)]
 
-    def scalar_reference(x, tetrahedra):
+    def scalar_reference(x, tetrahedra, *, scalar_volume_power):
+        assert scalar_volume_power is True
         values = [candidate._checked_geometry_row(x, cell, i)
                   for i, cell in enumerate(tetrahedra)]
         return tuple(map(np.asarray, zip(*values)))
@@ -309,3 +311,14 @@ def test_banded_dc_reports_the_first_invalid_cell():
         solve_dc_tet4(mesh, solver="banded", **options)
     with pytest.raises(ValueError, match=r"^Tet4 row 1: invalid geometry after conversion to m$"):
         solve_dc_tet4(mesh, solver="cg", **options)
+
+
+def test_banded_volume_preserves_scalar_multiplication_for_joule_transfer():
+    # Scalar and array cubing can round differently, but the direct thermal
+    # handoff needs exact cell watts.
+    scale = float.fromhex("0x1.8ceb2c71ab1afp-12")
+    p = np.vstack((np.zeros(3), np.diag([scale, scale * .7, scale * .3])))
+    cells = np.array([[0, 1, 2, 3]])
+    _, volume = candidate._batched_geometry(p, cells, scalar_volume_power=True)
+    _, reference = candidate._checked_geometry_row(p, cells[0], 0)
+    np.testing.assert_array_equal(volume, [reference])
