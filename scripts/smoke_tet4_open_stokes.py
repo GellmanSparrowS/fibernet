@@ -7,7 +7,9 @@ from fibernet.io.tet4_meshio import Tet4Bundle
 from fibernet.examples.tet4_periodic_pore import _scaffold_voxels,_voxel_bundle
 
 from fibernet.sim.tet4_open_stokes import solve_open_pressure_stokes as solve
-from fibernet.sim.tet4_open_stokes import sweep_open_pressure_stokes
+from fibernet.sim.tet4_open_stokes import (
+    solve_matched_open_pressure_stokes, sweep_open_pressure_stokes,
+)
 
 delta_p=.0035
 mu=.001
@@ -46,6 +48,21 @@ for reference, observed, factor in (
     assert math.isclose(observed, reference * factor, rel_tol=1e-8)
 for observed, reference in zip(reversed_drive.outward_cap_flow_m3_s, blank.outward_cap_flow_m3_s):
     assert math.isclose(observed, -.5 * reference, rel_tol=1e-8)
+# Keep the duct length and aspect ratio fixed. For a uniform transverse
+# squeeze s, the continuum flow at fixed pressure scales as s**4.
+squeeze = .95
+narrow = replace(square, points=square.points * [1., squeeze, squeeze])
+before, narrow_flow = solve_matched_open_pressure_stokes(
+    square, narrow, viscosity_Pa_s=mu, pressure_drop_Pa=delta_p,
+)
+assert math.isclose(before.axial_flow_m3_s, blank.axial_flow_m3_s, rel_tol=1e-8)
+ratio = narrow_flow.axial_flow_m3_s / before.axial_flow_m3_s
+assert math.isclose(ratio, squeeze**4, rel_tol=5e-4)
+# At fixed flow, both pressure and pumping power rise by the reciprocal ratio.
+flow_matched = solve(narrow, viscosity_Pa_s=mu, pressure_drop_Pa=delta_p / ratio)
+assert math.isclose(flow_matched.axial_flow_m3_s, before.axial_flow_m3_s, rel_tol=1e-8)
+assert math.isclose(flow_matched.dissipated_power_W / before.dissipated_power_W,
+                    1. / squeeze**4, rel_tol=5e-4)
 r=2
 voxels=set(product(range(8),range(7),range(7)))-_scaffold_voxels()
 dense={tuple(r*i+j for i,j in zip(v,d)) for v in voxels for d in product(range(r),repeat=3)}
