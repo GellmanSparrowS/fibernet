@@ -53,6 +53,7 @@ jobs:
         env:
           EXPECTED_SHA: ${{ inputs.expected_sha }}
         with:
+          retries: 3
           script: |
             if (context.eventName === 'workflow_dispatch' && process.env.EXPECTED_SHA !== context.sha)
               throw new Error('Dispatch SHA does not match the selected main commit');
@@ -94,7 +95,7 @@ jobs:
             };
             const checkJobs = async (names, run) => {
               const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
-                ...repo, run_id: run.id, filter: 'latest', per_page: 100
+                ...repo, run_id: run.id, filter: 'latest', per_page: 20
               });
               const accepted = [];
               for (const name of names) {
@@ -311,6 +312,7 @@ jobs:
           MANIFEST: ${{ needs.build.outputs.manifest }}
           VERSION: ${{ needs.build.outputs.version }}
         with:
+          retries: 3
           script: |
             if (process.env.PYPI_TOKEN_PRESENT !== 'true')
               throw new Error('Required repository secret PYPI_API_TOKEN is not configured');
@@ -359,7 +361,7 @@ jobs:
             };
             const checkJobs = async (names, run) => {
               const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
-                ...repo, run_id: run.id, filter: 'latest', per_page: 100
+                ...repo, run_id: run.id, filter: 'latest', per_page: 20
               });
               const accepted = [];
               for (const name of names) {
