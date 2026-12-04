@@ -10,14 +10,14 @@
 
 ## API relationship map
 
-Browse 69 representative interfaces across 7 workflows. Expand an entry for its exact namespace, inputs, outputs and documented handoffs; see [`code_registry.json`](../../code_registry.json) for the module inventory.
+Browse 70 representative interfaces across 7 workflows. Expand an entry for its exact namespace, inputs, outputs and documented handoffs; see [`code_registry.json`](../../code_registry.json) for the module inventory.
 
 ![Directed API handoffs by workflow. The full list follows.](../media/ui/api-relationship-map-en.svg)
 
 The image is a static directed chord summary, not clickable navigation or a runtime call graph. Native disclosures below provide interface details and relationship links.
 
 <details>
-<summary>All documented handoffs · 80 relations</summary>
+<summary>All documented handoffs · 81 relations</summary>
 
 Each row is a directed dataflow handoff supplied by the caller, not an automatic conversion or a runtime call. Source references identify both endpoint declarations; read the stated contract.
 
@@ -64,6 +64,7 @@ Each row is a directed dataflow handoff supplied by the caller, not an automatic
 | [`fibernet.SimResult`](#user-content-api-en-sim_result) | [`fibernet.sim.deformed_transport.prepare_deformed_transport_3d`](#user-content-api-en-deformed_transport_3d) | Explicitly map full xyz translations to reference node IDs in metres | [From][api-en-src-sim_result] / [To][api-en-src-deformed_transport_3d] |
 | [`fibernet.io.tet4_meshio.Tet4Bundle`](#user-content-api-en-tet4_bundle) | [`fibernet.sim.tet4_dc.solve_dc_tet4`](#user-content-api-en-tet4_dc) | Validated solid with separate conductivity table keyed by material ID | [From][api-en-src-tet4_bundle] / [To][api-en-src-tet4_dc] |
 | [`fibernet.io.tet4_meshio.Tet4Bundle`](#user-content-api-en-tet4_bundle) | [`fibernet.sim.tet4_modal.solve_modal_tet4`](#user-content-api-en-tet4_modal) | Add held axes by node ID and density by material ID to the elastic mesh | [From][api-en-src-tet4_bundle] / [To][api-en-src-tet4_modal] |
+| [`fibernet.io.tet4_meshio.Tet4Bundle`](#user-content-api-en-tet4_bundle) | [`fibernet.sim.tet4_open_stokes.solve_open_pressure_stokes`](#user-content-api-en-tet4_open_single) | Pass one eligible fixed pore mesh and one pressure–viscosity pair | [From][api-en-src-tet4_bundle] / [To][api-en-src-tet4_open_single] |
 | [`fibernet.io.tet4_meshio.Tet4Bundle`](#user-content-api-en-tet4_bundle) | [`fibernet.sim.tet4_open_stokes.sweep_open_pressure_stokes`](#user-content-api-en-tet4_open_sweep) | Supply one eligible fixed pore mesh and drive pairs | [From][api-en-src-tet4_bundle] / [To][api-en-src-tet4_open_sweep] |
 | [`fibernet.io.tet4_meshio.Tet4Bundle`](#user-content-api-en-tet4_bundle) | [`fibernet.sim.tet4_pore_interface.prepare_conforming_pore_wall`](#user-content-api-en-tet4_pore_wall) | Supply separate reference solid and pore meshes with same-unit conforming interfaces | [From][api-en-src-tet4_bundle] / [To][api-en-src-tet4_pore_wall] |
 | [`fibernet.io.tet4_meshio.Tet4Bundle`](#user-content-api-en-tet4_bundle) | [`fibernet.sim.tet4.solve_static_tet4`](#user-content-api-en-tet4_static) | Validated reference solid with elastic material definitions | [From][api-en-src-tet4_bundle] / [To][api-en-src-tet4_static] |
@@ -160,6 +161,7 @@ The branches below group APIs by workflow, not by class inheritance.
 [api-en-src-tet4_dc]: https://github.com/GellmanSparrowS/fibernet/blob/cc44762508fcfd5c8a892e9e832589190c13798e/fibernet/sim/tet4_dc.py#L84
 [api-en-src-tet4_modal]: https://github.com/GellmanSparrowS/fibernet/blob/cc44762508fcfd5c8a892e9e832589190c13798e/fibernet/sim/tet4_modal.py#L71
 [api-en-src-tet4_open_matched]: https://github.com/GellmanSparrowS/fibernet/blob/cc44762508fcfd5c8a892e9e832589190c13798e/fibernet/sim/tet4_open_stokes.py#L452
+[api-en-src-tet4_open_single]: https://github.com/GellmanSparrowS/fibernet/blob/cc44762508fcfd5c8a892e9e832589190c13798e/fibernet/sim/tet4_open_stokes.py#L382
 [api-en-src-tet4_open_sweep]: https://github.com/GellmanSparrowS/fibernet/blob/cc44762508fcfd5c8a892e9e832589190c13798e/fibernet/sim/tet4_open_stokes.py#L417
 [api-en-src-tet4_pore_wall]: https://github.com/GellmanSparrowS/fibernet/blob/cc44762508fcfd5c8a892e9e832589190c13798e/fibernet/sim/tet4_pore_interface.py#L193
 [api-en-src-tet4_static]: https://github.com/GellmanSparrowS/fibernet/blob/cc44762508fcfd5c8a892e9e832589190c13798e/fibernet/sim/tet4.py#L851
@@ -632,11 +634,12 @@ Carry tetrahedral geometry, stable node and cell IDs, and material assignment.
 > Not a beam StructureGraph; material assignment and meshing require an explicit solid-model step.
 
 <details>
-<summary>Documented handoffs · 7</summary>
+<summary>Documented handoffs · 8</summary>
 
 - → [`fibernet.sim.tet4.solve_static_tet4`](#user-content-api-en-tet4_static) — Validated reference solid with elastic material definitions · [Source][api-en-src-tet4_static]
 - → [`fibernet.sim.tet4_dc.solve_dc_tet4`](#user-content-api-en-tet4_dc) — Validated solid with separate conductivity table keyed by material ID · [Source][api-en-src-tet4_dc]
 - → [`fibernet.sim.tet4_pore_interface.prepare_conforming_pore_wall`](#user-content-api-en-tet4_pore_wall) — Supply separate reference solid and pore meshes with same-unit conforming interfaces · [Source][api-en-src-tet4_pore_wall]
+- → [`fibernet.sim.tet4_open_stokes.solve_open_pressure_stokes`](#user-content-api-en-tet4_open_single) — Pass one eligible fixed pore mesh and one pressure–viscosity pair · [Source][api-en-src-tet4_open_single]
 - → [`fibernet.sim.tet4_open_stokes.sweep_open_pressure_stokes`](#user-content-api-en-tet4_open_sweep) — Supply one eligible fixed pore mesh and drive pairs · [Source][api-en-src-tet4_open_sweep]
 - → [`fibernet.sim.tet4_modal.solve_modal_tet4`](#user-content-api-en-tet4_modal) — Add held axes by node ID and density by material ID to the elastic mesh · [Source][api-en-src-tet4_modal]
 - → [`fibernet.sim.tet4_loads.nodal_forces_from_traction`](#user-content-api-en-tet4_surface_traction) — Select exterior triangles on the reference solid by stable node ID · [Source][api-en-src-tet4_surface_traction]
@@ -675,7 +678,7 @@ Specify point stiffness, peak force and fracture work.
 </details>
 
 <details>
-<summary><strong>Simulation</strong> · 23 interfaces</summary>
+<summary><strong>Simulation</strong> · 24 interfaces</summary>
 
 <a name="api-en-simulate"></a>
 
@@ -1087,6 +1090,30 @@ Compare two steady open-pore Stokes solves under identical driving conditions.
 </details>
 
 [Source][api-en-src-tet4_open_matched] · [Public export](https://github.com/GellmanSparrowS/fibernet/blob/cc44762508fcfd5c8a892e9e832589190c13798e/fibernet/sim/tet4_open_stokes.py) · [Documentation](https://github.com/GellmanSparrowS/fibernet/blob/cc44762508fcfd5c8a892e9e832589190c13798e/docs/TET4_OPEN_STOKES.md)
+
+</details>
+
+<a name="api-en-tet4_open_single"></a>
+
+<details>
+<summary><code>solve_open_pressure_stokes</code> — Single-drive open Stokes flow</summary>
+
+Solve steady flow on one fixed pore geometry with pressure-loaded end caps and no-slip walls.
+
+- **Namespace:** `fibernet.sim.tet4_open_stokes.solve_open_pressure_stokes`
+- **Input:** One pore Tet4Bundle, one signed pressure drop (Pa) and viscosity (Pa·s).
+- **Output:** One OpenStokesResult with integrated cap fluxes, pressure, and velocity; full P2 velocity is opt-in.
+
+> Optional native NGSolve. This fixed open-cap model is not periodic flow.
+
+<details>
+<summary>Documented handoffs · 1</summary>
+
+- ← [`fibernet.io.tet4_meshio.Tet4Bundle`](#user-content-api-en-tet4_bundle)
+
+</details>
+
+[Source][api-en-src-tet4_open_single] · [Public export](https://github.com/GellmanSparrowS/fibernet/blob/cc44762508fcfd5c8a892e9e832589190c13798e/fibernet/sim/tet4_open_stokes.py) · [Documentation](https://github.com/GellmanSparrowS/fibernet/blob/cc44762508fcfd5c8a892e9e832589190c13798e/docs/TET4_OPEN_STOKES.md)
 
 </details>
 
@@ -1946,14 +1973,14 @@ Branches represent workflows, not inheritance. Relationship links target entries
 
 ## API 关系导航
 
-按 7 类工作流程浏览 69 个代表性接口。展开条目可查看准确命名空间、输入输出及数据传递关系；模块清单见 [`code_registry.json`](../../code_registry.json)。
+按 7 类工作流程浏览 70 个代表性接口。展开条目可查看准确命名空间、输入输出及数据传递关系；模块清单见 [`code_registry.json`](../../code_registry.json)。
 
 ![按工作流程查看接口之间的有向数据传递。完整文字表见下方。](../media/ui/api-relationship-map-zh.svg)
 
 上图是静态有向弦图，不提供图内点击，也不是运行时调用图。下方原生折叠条目提供接口说明和关系链接。
 
 <details>
-<summary>完整数据传递表 · 80 条</summary>
+<summary>完整数据传递表 · 81 条</summary>
 
 每行均为有向 dataflow 关系，由调用方完成衔接；不是自动转换或运行时调用记录。来源列链接到两端接口的源码，不能替代逐条契约。
 
@@ -2000,6 +2027,7 @@ Branches represent workflows, not inheritance. Relationship links target entries
 | [`fibernet.SimResult`](#user-content-api-zh-sim_result) | [`fibernet.sim.deformed_transport.prepare_deformed_transport_3d`](#user-content-api-zh-deformed_transport_3d) | 将完整 xyz 位移转换为米，并显式按参考图节点 ID 建立映射 | [来源][api-zh-src-sim_result] / [目标][api-zh-src-deformed_transport_3d] |
 | [`fibernet.io.tet4_meshio.Tet4Bundle`](#user-content-api-zh-tet4_bundle) | [`fibernet.sim.tet4_dc.solve_dc_tet4`](#user-content-api-zh-tet4_dc) | 已校验的实体网格，按材料 ID 提供独立电导率表 | [来源][api-zh-src-tet4_bundle] / [目标][api-zh-src-tet4_dc] |
 | [`fibernet.io.tet4_meshio.Tet4Bundle`](#user-content-api-zh-tet4_bundle) | [`fibernet.sim.tet4_modal.solve_modal_tet4`](#user-content-api-zh-tet4_modal) | 在弹性网格之外，按节点 ID 指定约束、按材料 ID 指定密度 | [来源][api-zh-src-tet4_bundle] / [目标][api-zh-src-tet4_modal] |
+| [`fibernet.io.tet4_meshio.Tet4Bundle`](#user-content-api-zh-tet4_bundle) | [`fibernet.sim.tet4_open_stokes.solve_open_pressure_stokes`](#user-content-api-zh-tet4_open_single) | 传入一套符合条件的固定孔隙网格和一组压降、黏度参数 | [来源][api-zh-src-tet4_bundle] / [目标][api-zh-src-tet4_open_single] |
 | [`fibernet.io.tet4_meshio.Tet4Bundle`](#user-content-api-zh-tet4_bundle) | [`fibernet.sim.tet4_open_stokes.sweep_open_pressure_stokes`](#user-content-api-zh-tet4_open_sweep) | 传入一套符合条件的固定孔隙网格及驱动参数 | [来源][api-zh-src-tet4_bundle] / [目标][api-zh-src-tet4_open_sweep] |
 | [`fibernet.io.tet4_meshio.Tet4Bundle`](#user-content-api-zh-tet4_bundle) | [`fibernet.sim.tet4_pore_interface.prepare_conforming_pore_wall`](#user-content-api-zh-tet4_pore_wall) | 分别传入参考实体和孔隙网格，确保单位一致、界面共形 | [来源][api-zh-src-tet4_bundle] / [目标][api-zh-src-tet4_pore_wall] |
 | [`fibernet.io.tet4_meshio.Tet4Bundle`](#user-content-api-zh-tet4_bundle) | [`fibernet.sim.tet4.solve_static_tet4`](#user-content-api-zh-tet4_static) | 已校验的参考实体及其弹性材料定义 | [来源][api-zh-src-tet4_bundle] / [目标][api-zh-src-tet4_static] |
@@ -2096,6 +2124,7 @@ Branches represent workflows, not inheritance. Relationship links target entries
 [api-zh-src-tet4_dc]: https://github.com/GellmanSparrowS/fibernet/blob/cc44762508fcfd5c8a892e9e832589190c13798e/fibernet/sim/tet4_dc.py#L84
 [api-zh-src-tet4_modal]: https://github.com/GellmanSparrowS/fibernet/blob/cc44762508fcfd5c8a892e9e832589190c13798e/fibernet/sim/tet4_modal.py#L71
 [api-zh-src-tet4_open_matched]: https://github.com/GellmanSparrowS/fibernet/blob/cc44762508fcfd5c8a892e9e832589190c13798e/fibernet/sim/tet4_open_stokes.py#L452
+[api-zh-src-tet4_open_single]: https://github.com/GellmanSparrowS/fibernet/blob/cc44762508fcfd5c8a892e9e832589190c13798e/fibernet/sim/tet4_open_stokes.py#L382
 [api-zh-src-tet4_open_sweep]: https://github.com/GellmanSparrowS/fibernet/blob/cc44762508fcfd5c8a892e9e832589190c13798e/fibernet/sim/tet4_open_stokes.py#L417
 [api-zh-src-tet4_pore_wall]: https://github.com/GellmanSparrowS/fibernet/blob/cc44762508fcfd5c8a892e9e832589190c13798e/fibernet/sim/tet4_pore_interface.py#L193
 [api-zh-src-tet4_static]: https://github.com/GellmanSparrowS/fibernet/blob/cc44762508fcfd5c8a892e9e832589190c13798e/fibernet/sim/tet4.py#L851
@@ -2568,11 +2597,12 @@ graph = fn.pattern_2d(
 > 不是梁模型的 StructureGraph；网格划分与材料分配需要明确的实体建模步骤。
 
 <details>
-<summary>文档中的数据传递 · 7</summary>
+<summary>文档中的数据传递 · 8</summary>
 
 - → [`fibernet.sim.tet4.solve_static_tet4`](#user-content-api-zh-tet4_static) — 已校验的参考实体及其弹性材料定义 · [源码][api-zh-src-tet4_static]
 - → [`fibernet.sim.tet4_dc.solve_dc_tet4`](#user-content-api-zh-tet4_dc) — 已校验的实体网格，按材料 ID 提供独立电导率表 · [源码][api-zh-src-tet4_dc]
 - → [`fibernet.sim.tet4_pore_interface.prepare_conforming_pore_wall`](#user-content-api-zh-tet4_pore_wall) — 分别传入参考实体和孔隙网格，确保单位一致、界面共形 · [源码][api-zh-src-tet4_pore_wall]
+- → [`fibernet.sim.tet4_open_stokes.solve_open_pressure_stokes`](#user-content-api-zh-tet4_open_single) — 传入一套符合条件的固定孔隙网格和一组压降、黏度参数 · [源码][api-zh-src-tet4_open_single]
 - → [`fibernet.sim.tet4_open_stokes.sweep_open_pressure_stokes`](#user-content-api-zh-tet4_open_sweep) — 传入一套符合条件的固定孔隙网格及驱动参数 · [源码][api-zh-src-tet4_open_sweep]
 - → [`fibernet.sim.tet4_modal.solve_modal_tet4`](#user-content-api-zh-tet4_modal) — 在弹性网格之外，按节点 ID 指定约束、按材料 ID 指定密度 · [源码][api-zh-src-tet4_modal]
 - → [`fibernet.sim.tet4_loads.nodal_forces_from_traction`](#user-content-api-zh-tet4_surface_traction) — 在参考实体上按稳定节点 ID 选取外表面三角形 · [源码][api-zh-src-tet4_surface_traction]
@@ -2611,7 +2641,7 @@ graph = fn.pattern_2d(
 </details>
 
 <details>
-<summary><strong>物理模拟</strong> · 23 个接口</summary>
+<summary><strong>物理模拟</strong> · 24 个接口</summary>
 
 <a name="api-zh-simulate"></a>
 
@@ -3023,6 +3053,30 @@ graph = fn.pattern_2d(
 </details>
 
 [源码][api-zh-src-tet4_open_matched] · [公共导出](https://github.com/GellmanSparrowS/fibernet/blob/cc44762508fcfd5c8a892e9e832589190c13798e/fibernet/sim/tet4_open_stokes.py) · [文档](https://github.com/GellmanSparrowS/fibernet/blob/cc44762508fcfd5c8a892e9e832589190c13798e/docs/TET4_OPEN_STOKES.md)
+
+</details>
+
+<a name="api-zh-tet4_open_single"></a>
+
+<details>
+<summary><code>solve_open_pressure_stokes</code> — 单工况开口 Stokes 流动</summary>
+
+在固定孔隙几何上求解稳态流动，两端施加压力，侧壁无滑移。
+
+- **命名空间:** `fibernet.sim.tet4_open_stokes.solve_open_pressure_stokes`
+- **输入:** 一个孔隙 Tet4Bundle、一组带符号压降（Pa）与黏度（Pa·s）。
+- **输出:** 一个 OpenStokesResult，含端面积分流量、压力和速度；完整 P2 速度场按需保留。
+
+> 需可选的 NGSolve 原生依赖；只计算固定几何上的开口流动，不是周期流。
+
+<details>
+<summary>文档中的数据传递 · 1</summary>
+
+- ← [`fibernet.io.tet4_meshio.Tet4Bundle`](#user-content-api-zh-tet4_bundle)
+
+</details>
+
+[源码][api-zh-src-tet4_open_single] · [公共导出](https://github.com/GellmanSparrowS/fibernet/blob/cc44762508fcfd5c8a892e9e832589190c13798e/fibernet/sim/tet4_open_stokes.py) · [文档](https://github.com/GellmanSparrowS/fibernet/blob/cc44762508fcfd5c8a892e9e832589190c13798e/docs/TET4_OPEN_STOKES.md)
 
 </details>
 
