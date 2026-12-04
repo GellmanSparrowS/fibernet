@@ -1958,6 +1958,38 @@
       "exportPath": "fibernet/sim/tet4_open_stokes.py"
     },
     {
+      "id": "tet4_periodic_stokes",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4_pore.py",
+      "sourceSymbol": "solve_x_periodic_stokes",
+      "publicNamespace": "fibernet.sim.tet4_pore.solve_x_periodic_stokes",
+      "kind": "function",
+      "label": "solve_x_periodic_stokes",
+      "title": {
+        "en": "X-periodic Stokes flow",
+        "zh": "X 向周期 Stokes 流动"
+      },
+      "description": {
+        "en": "Solve steady Stokes flow through a connected, x-periodic pore with no-slip walls.",
+        "zh": "求解连通孔隙中的 X 向周期稳态 Stokes 流动，侧壁无滑移。"
+      },
+      "input": {
+        "en": "Pore Tet4Bundle with matching cap triangulations, signed driver −dp/dx (Pa/m), and viscosity (Pa·s).",
+        "zh": "两端三角网格须能平移匹配；传入孔隙 Tet4Bundle、驱动 −dp/dx（Pa/m）和黏度（Pa·s）。"
+      },
+      "output": {
+        "en": "PeriodicStokesResult with axial and cap flow rates (m³/s, signed along +x), dissipated power (W), and balance diagnostics.",
+        "zh": "PeriodicStokesResult，含轴向与端面流量（m³/s，统一按 +X 计符号）、耗散功率（W）及守恒诊断。"
+      },
+      "caveat": {
+        "en": "Optional pore-flow dependency. Applies −dp/dx as a body force, not open-cap pressures.",
+        "zh": "需可选 pore-flow 依赖。以体力施加 −dp/dx，不是开口端面压力。"
+      },
+      "docsPath": "docs/tet4_periodic_pore.rst",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_pore.py"
+    },
+    {
       "id": "tet4_open_single",
       "group": "simulation",
       "registryKey": "fibernet/sim/tet4_open_stokes.py",
@@ -3471,6 +3503,16 @@
     },
     {
       "source": "tet4_bundle",
+      "target": "tet4_periodic_stokes",
+      "type": "dataflow",
+      "label": {
+        "en": "Pass the fluid mesh with x-periodic matching caps, not the solid fibers.",
+        "zh": "传入 X 向两端周期匹配的流体网格，而非固体纤维网格。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_bundle",
       "target": "tet4_open_single",
       "type": "dataflow",
       "label": {
@@ -3520,6 +3562,15 @@
     {
       "source": "simulation",
       "target": "tet4_open_matched",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_periodic_stokes",
       "type": "containment",
       "label": {
         "en": "Workflow group",
