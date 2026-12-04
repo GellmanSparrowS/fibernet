@@ -1,6 +1,6 @@
 # Maintaining the API workflow map
 
-The [API workflow map](WORKFLOW_MAP.md) presents 49 representative interfaces in seven workflows. Its nested disclosures work directly on GitHub; the static SVGs summarize 50 documented, directed dataflow handoffs between and within those workflows.
+The [API workflow map](WORKFLOW_MAP.md) lists selected interfaces by workflow. Its nested disclosures work directly on GitHub; the generated map reports the current interface and handoff totals.
 
 The SVGs are static directed chord summaries, not clickable navigation or runtime call graphs. Native branches, links and a complete linear handoff list provide the navigation. Relationship links target the corresponding API entry in the same language, with separate source links. Entry anchors use stable node IDs (`api-en-<id>` / `api-zh-<id>`), not translated labels. If GitHub leaves a destination hidden, expand its workflow group; this guide does not promise automatic disclosure expansion or synchronized language/view switching. English remains visible; Chinese is a native same-page disclosure.
 
@@ -10,11 +10,11 @@ GitHub renders an authored `<a name="api-en-graph"></a>` as `name="user-content-
 
 ## Relationship projection and acceptance
 
-All views consume the same `derive()` result. `relationships()` sorts dataflow records by source workflow order, source ID, target ID and English label; it aggregates ordered workflow pairs without changing the original records. The current overlay has 101 typed relations: 50 dataflows, 49 workflow memberships, and two record-ownership relations (`StructureGraph` owns `SNode` and `SEdge`). These are selected documentation relationships, not an exhaustive API registry, inheritance tree or observed call graph.
+All views consume the same `derive()` result. `relationships()` sorts dataflow records by source workflow order, source ID, target ID and English label; it aggregates ordered workflow pairs without changing the original records. The overlay records dataflows, workflow memberships, and record ownership separately. These are selected documentation relationships, not an exhaustive API registry or runtime call graph.
 
-1. **Faithful mapping:** 36 cross-workflow handoffs become 15 directed chords; 14 within-workflow handoffs become six explicit self-loops. Each ordered pair has a textual count; every group displays its within-workflow count, including zero. Arrowheads show direction. The complete 50-row Markdown list retains each source, target, contract and both endpoint source references. The two ownership relations appear separately from dataflow; workflow memberships remain the native branch tree.
+1. **Faithful mapping:** Cross-workflow handoffs become directed chords; within-workflow handoffs become self-loops. The generated map labels their counts and directions. The complete Markdown list retains each source, target, contract and both endpoint source references. Ownership stays separate from dataflow, and workflow membership appears in the branch tree.
 2. **Text-first access:** meaningful alt text describes the static summary, while the linear table and named links work without the SVG. Qualified API names, direction and relation type are explicit text, not color-only encodings. Do not promise SVG clicks or automatic expansion of folded anchor destinations. Sources identify declarations at the pinned revision; they are not runtime certification.
-3. **Bounded maintenance:** reuse the two existing SVG paths, without a new registry, frontend, dependency, external font or runtime request. Each SVG is capped at 16 KiB. Workflow-map file growth is capped at 64 KiB against the accepted baseline (157,596 bytes for `WORKFLOW_MAP.md`; 77,775 bytes for `WORKFLOW_MAP_CN.md`). The generator remains standard-library-only and does not import providers. Reference-style source links keep the complete handoff list compact.
+3. **Bounded maintenance:** reuse the two existing SVG paths, without a new registry, frontend, dependency, external font or runtime request. See the [navigation tests](../../tests/test_api_navigation.py) for the enforced SVG and workflow-map size limits. The generator remains standard-library-only and does not import providers. Reference-style source links keep the complete handoff list compact.
 
 ## Update the guide
 

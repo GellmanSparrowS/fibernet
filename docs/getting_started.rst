@@ -150,10 +150,9 @@ positions or change the feature definitions.
 Choose the model deliberately
 -----------------------------
 
-* ``fn.simulate(..., backend="fem", mode="stretch", strain=1.01)`` uses the
-  beam-frame FEM shortcut. Despite the parameter name, ``strain`` here is a
-  stretch ratio: 1.01 means 1% extension. Use a small extension for this
-  small-strain model.
+* For small extensions, use beam-frame FEM with ``backend="fem"``,
+  ``mode="stretch"`` and ``nonlinear=False``. Set ``stretch_ratio=1.01``
+  for 1% extension.
 * ``ReducedBeamSolver`` and ``ReducedBeamConfig`` expose the desktop's reduced
   axial-spring, degree-two bending, and optional node-contact model. The
   source example ``python -m examples.reduced_recruitment_workflow`` saves
