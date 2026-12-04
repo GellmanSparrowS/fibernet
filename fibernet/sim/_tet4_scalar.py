@@ -50,7 +50,7 @@ def checked_geometry_row(x, cell, row, *, purpose):
     return g, volume
 
 
-def batched_geometry(x, cells, *, batch_size, checked_row):
+def batched_geometry(x, cells, *, batch_size, checked_row, scalar_volume_power=False):
     """Compute gradients and volumes in blocks; keep scalar cutoffs at the margins."""
     gradients = np.empty((len(cells), 4, 3))
     volume = np.empty(len(cells))
@@ -95,7 +95,15 @@ def batched_geometry(x, cells, *, batch_size, checked_row):
             inverse = batch_inverse / scale[regular, None, None]
             grads[regular, 1:] = inverse
             grads[regular, 0] = -inverse.sum(axis=1)
-            vols[regular] = np.abs(np.linalg.det(verts)) * scale[regular]**3 / 6.
+            regular_scale = scale[regular]
+            if scalar_volume_power:
+                # The direct heat solver's scalar cube defines the exact
+                # cell-volume bits used by the Joule transfer contract.
+                scale_cubed = np.fromiter((item**3 for item in regular_scale),
+                                          dtype=np.float64, count=len(regular))
+            else:
+                scale_cubed = regular_scale**3
+            vols[regular] = np.abs(np.linalg.det(verts)) * scale_cubed / 6.
             abs_g = np.abs(grads[regular]).max(axis=(1, 2))
             # At or outside a numerical boundary, defer to the original
             # scalar evaluation. That preserves its exact admission rule.

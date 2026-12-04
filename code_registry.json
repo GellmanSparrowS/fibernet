@@ -6639,7 +6639,7 @@
    "checked_geometry_row",
    "batched_geometry"
   ],
-  "sha256": "98114b9a4f01d6ef1777783030e15b312c3e9dbe301d500627dbe6b9aa159d58"
+  "sha256": "232b73f595877bdbcc10abd271d0e51dd916a6f28e8ab976a3cfdddce8631c38"
  },
  "fibernet/sim/tet4_conduction.py": {
   "purpose": "Bounded scalar P1 Tet4 steady conduction with volumetric sources, prescribed surface flux, and linear convection.",
@@ -6751,7 +6751,7 @@
    "_batched_geometry",
    "solve_dc_tet4"
   ],
-  "sha256": "cf86bbc470e316971e85667ffdd0c9c0087bbd90d8c40d074a2a837a830387ae"
+  "sha256": "a0d2e8e81d8b47449c99846dcf9421b508b26f28e414ca9528a634c65c2a47cd"
  },
  "fibernet/sim/tet4_dc_thermal.py": {
   "purpose": "Same-mesh solid DC to steady heat with verified Joule transfer and optional convection.",
@@ -6814,9 +6814,10 @@
    "test_singular_batch_falls_back_to_first_scalar_geometry_error",
    "test_looped_solid_physical_dc_dilation_and_unit_conversion",
    "test_banded_dc_reuses_validated_batches_on_a_deformed_solid",
-   "test_banded_dc_reports_the_first_invalid_cell"
+   "test_banded_dc_reports_the_first_invalid_cell",
+   "test_banded_volume_preserves_scalar_multiplication_for_joule_transfer"
   ],
-  "sha256": "1db1b4bfc848b336aec4f6362621c3d5d410eb37f81c227eded9d6cf775e35b1"
+  "sha256": "77fd6df0dfb9a49a07b0b2d2966b5502fe3d4bfa7c989f52bcb87e073369afc1"
  },
  "fibernet/sim/_tet4_amg.py": {
   "purpose": "Bounded iterative Tet4 stiffness assembly and AMG factorization.",
