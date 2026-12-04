@@ -4,9 +4,10 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from examples.tet4_static_two_material import build_example
 from examples.tet4_stable_material_retag import mesh_identity, reassign_cells
 from fibernet.io.tet4_meshio import Tet4Bundle
-from fibernet.sim.tet4 import inspect_static_tet4_admission
+from fibernet.sim.tet4 import inspect_static_tet4_admission, solve_static_tet4
 
 TOP = 2**64 - 1
 RED = {'young_modulus_pa': 3e9, 'poisson_ratio': .25}
@@ -82,3 +83,33 @@ def test_exact_binary64_admission_before_selection_or_fingerprint():
         points[1,0] = np.nextafter(np.longdouble(1),np.longdouble(2))
         with pytest.raises(ValueError, match='exactly representable'):
             mesh_identity(replace(b, points=points))
+
+
+def test_same_mesh_material_selection_changes_local_solved_response():
+    source, loads, holds = build_example()
+    left, right = sorted(source.materials)
+    phase = source.material_ids.copy()
+    signature = mesh_identity(source)
+    uniform = reassign_cells(
+        source, expected_mesh_identity=signature, cell_ids=source.cell_ids, material_id=left
+    )
+    stiff = {'young_modulus_pa': 4e6, 'poisson_ratio': 0.0}
+    results = []
+    for before, half, middle_um in ((source, right, 0.5), (uniform, left, 0.125)):
+        edited = reassign_cells(
+            before, expected_mesh_identity=signature,
+            cell_ids=source.cell_ids[phase == half], material_id=7, material=stiff,
+        )
+        assert mesh_identity(edited) == signature
+        result = solve_static_tet4(edited, forces_by_id=loads, fixed_dofs_by_id=holds)
+        x = edited.points[:, 0]
+        midpoint = result.displacement_m[x == 0.5, 0]
+        tip = result.displacement_m[x == 1.0, 0]
+        # Series layers under the same 1000 Pa traction: swapping the stiff
+        # half cannot change the tip displacement, but changes the midpoint.
+        np.testing.assert_allclose(midpoint, middle_um * 1e-6, rtol=2e-12)
+        np.testing.assert_allclose(tip, 0.625e-6, rtol=2e-12)
+        np.testing.assert_allclose(result.reaction_N[:, 0].sum(), -1e-3, rtol=2e-12)
+        results.append(result.strain_energy_J)
+    np.testing.assert_allclose(results, 0.5 * 1e-3 * 0.625e-6, rtol=2e-12)
+    np.testing.assert_array_equal(source.material_ids, phase)
