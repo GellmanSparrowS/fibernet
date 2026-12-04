@@ -1,3 +1,8 @@
+## [4.74.0]
+
+- Batch geometry in the default direct Tet4 DC solver without changing its limits or invalid-cell diagnostics.
+- See the [4.74.0 release notes](docs/RELEASE_4_74_0.md).
+
 ## [4.73.0]
 
 - Read stored energy, dissipation and fracture work in one sphere–fiber adhesion ledger.
