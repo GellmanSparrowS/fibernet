@@ -8047,5 +8047,16 @@
    "FracturePreBreakPositions"
   ],
   "sha256": "d75235674d097002f226d1d4575dfb47af27b7782c83effa41dcf54b3eeb7642"
+ },
+ "fibernet/examples/tet4_four_terminal_mechanoelectric.py": {
+  "purpose": "Read four-terminal voltage in a fused 3D fiber network under load.",
+  "status": "active",
+  "symbols": [
+   "model",
+   "readout",
+   "run",
+   "main"
+  ],
+  "sha256": "49d49f1e4f371f681ceb68080cd62051965c134e4f6da9d9ea9698a5f58d2e1c"
  }
 }
