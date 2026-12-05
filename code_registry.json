@@ -7161,7 +7161,7 @@
   "purpose": "Reproduce a square duct and a generated three-path pore, using the load API.",
   "status": "active",
   "symbols": [],
-  "sha256": "8106890784e8e89ee24a4bf15f230e3c2473dafb6f385ecd7de16a995cdc2e58"
+  "sha256": "95dd57721db0da4d74908606e4ae7d11eb11cbafad29a67cb4e60f95c58d1add"
  },
  "scripts/smoke_tet4_open_stokes_quadratic.py": {
   "purpose": "Validate the opt-in complete P2 field through native solve and VTU readers.",
