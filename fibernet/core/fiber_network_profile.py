@@ -110,6 +110,10 @@ or JSON result is allocated merely to determine whether it fits.
         elif kind is str:
             if len(value) + 2 > self.limit - self.used:
                 raise MemoryError(self.label + ' budget exceeded')
+            # ASCII identifiers need no JSON escaping, including object keys.
+            if value.isascii() and value.isidentifier():
+                self.add(len(value) + 2)
+                return
             self.add(2)
             for char in value:
                 code = ord(char)

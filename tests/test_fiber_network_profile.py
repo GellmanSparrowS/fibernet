@@ -348,7 +348,12 @@ def test_profile_frozen_and_public_aliases():
     with pytest.raises(TypeError): simple().to_fiber_network(profile={})
 
 
-@pytest.mark.parametrize('value', ['\x7f', {'\x7f': ['\x7f' * 5]}, '\"\\\b\f\n\r\t\u0080\U0001f600'])
+@pytest.mark.parametrize('value', [
+    'plain_key_012',
+    {'radius_m': ['unit_scalar', '']},
+    ''.join(chr(code) for code in range(128)),
+    '\x7f', {'\x7f': ['\x7f' * 5]}, '\"\\\b\f\n\r\t\u0080\U0001f600',
+])
 def test_json_byte_budget_matches_ascii_escape_boundaries(value):
     from fibernet.core.fiber_network_profile import _JsonBudget
     actual = len(json.dumps(value, ensure_ascii=True, separators=(',', ':')).encode('ascii'))
