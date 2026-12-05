@@ -1333,7 +1333,7 @@ Separate the effect of displacement and prescribed conductivity changes on two-t
 - **Input:** Reference Tet4Bundle, displacements in m by node ID, two conductivity tables in S/m, and one node-ID voltage map with exactly two levels (V).
 - **Output:** Four resistance values in ohms and the shape, conductivity and interaction contributions to the change in log resistance.
 
-> Electrode membership and contact topology stay fixed. Reuse the same conductivity table for a geometry-only comparison; no material response is inferred.
+> Use the same conductivity table for a geometry-only comparison. Electrodes and contact stay fixed. For the initial slope, see geometric sensitivity in the method guide.
 
 <details>
 <summary>Documented handoffs · 2</summary>
@@ -3416,7 +3416,7 @@ graph = fn.pattern_2d(
 - **输入:** 参考 Tet4Bundle、按节点 ID 对齐的位移（m）、两份材料电导率表（S/m）及按节点 ID 指定的电极电压表（恰好两个不同电位，V）。
 - **输出:** 四个电阻值（Ω），以及几何、电导率及其交互对电阻对数变化的贡献。
 
-> 电极归属和接触拓扑保持不变。只比较几何效应时，两份表使用相同的电导率；接口不推断材料响应。
+> 只比较几何效应时，两份电导率表相同。电极归属和接触固定。若要算初始斜率，见方法文档中的几何灵敏度。
 
 <details>
 <summary>文档中的数据传递 · 2</summary>
