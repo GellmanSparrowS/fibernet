@@ -106,8 +106,13 @@ python -m fibernet.examples.tet4_solid_to_pore_flow --open-pressure
 ```
 
 Add `--refined` for 18,144 pore tetrahedra. The JSON compares loaded and
-unloaded cap flow at 3.5 mPa for the same bonded scaffold at 0.6 N. Both
-materials start from the same geometry. To save the unloaded and both loaded
+unloaded cap flow at 3.5 mPa for the same bonded scaffold at 0.6 N. Equal
+force lets the two materials reach different grip displacements. For this
+linear-elastic scaffold, doubling Young's modulus everywhere at fixed
+Poisson's ratio and prescribed grip displacement instead doubles the
+reaction, leaving the deformed pore and its flow unchanged to solver tolerance.
+
+To save the unloaded and both loaded
 velocity fields for ParaView, add `--velocity-vtu-dir results` (requires
 Meshio and a new directory). The three VTUs contain tetra10 cells, velocity in
 m/s and stable source IDs; the JSON names the files relative to that directory.
