@@ -197,6 +197,25 @@ When using your own mesh, align mechanics displacements to the reference
 `node_ids` before converting metres to the mesh length unit and adding them
 to the points. Checking element orientation alone does not catch a mismatch.
 
+### Calculate four-terminal voltage directly from the drive current
+
+```python
+from fibernet.sim.tet4_dc import solve_terminal_dc_tet4
+
+reading = solve_terminal_dc_tet4(
+    mesh,
+    conductivity_S_per_m_by_material=conductivity,
+    electrode_node_ids=(drive_high_ids, drive_low_ids, sense_high_ids, sense_low_ids),
+    currents_A=(10e-6, -10e-6, 0, 0),
+)
+sense_voltage_V = reading.terminal_voltage_V[2] - reading.terminal_voltage_V[3]
+```
+
+The last pad sets the voltage reference. Each sense pad stays equipotential
+with zero net current. This returns terminal readouts on one connected solid;
+use the fixed-voltage solver for spatial fields, or the sweep below when
+reusing one geometry across many voltage settings.
+
 ### Sweep voltages without repeating the DC solves
 
 For a fixed mesh, conductivity, and four disjoint electrode pads, three
