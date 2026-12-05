@@ -1,3 +1,9 @@
+## [4.74.3]
+
+- Batch stress and strain recovery across load cases in the existing Tet4 solid solver.
+- Reduce temporary connectivity allocation in Tet4 solid DC solves.
+- See the [4.74.3 release notes](docs/RELEASE_4_74_3.md).
+
 ## [4.74.2]
 
 - Reuse stable node and edge ID checks when preparing LAMMPS coarse-bead inputs.
