@@ -1088,7 +1088,7 @@ Compare two steady open-pore Stokes solves under identical driving conditions.
 - **Input:** Reference and deformed pore bundles; signed pressure drop in Pa and viscosity in Pa·s.
 - **Output:** Two OpenStokesResult instances in reference/deformed order.
 
-> One-way geometry transfer; fluid loads are not fed back to the solid.
+> For several loaded geometries with the same pressure drop and viscosity, use the batch comparison in the method guide. Fluid loads are not fed back to the solid.
 
 <details>
 <summary>Documented handoffs · 1</summary>
@@ -1333,7 +1333,7 @@ Separate the effect of displacement and prescribed conductivity changes on two-t
 - **Input:** Reference Tet4Bundle, displacements in m by node ID, two conductivity tables in S/m, and one node-ID voltage map with exactly two levels (V).
 - **Output:** Four resistance values in ohms and the shape, conductivity and interaction contributions to the change in log resistance.
 
-> Use the same conductivity table for a geometry-only comparison. Electrodes and contact stay fixed. For the initial slope, see geometric sensitivity in the method guide.
+> To isolate geometry, use the same conductivity table and keep electrode membership fixed. For separate drive and sense pads, see the four-terminal example in the method guide.
 
 <details>
 <summary>Documented handoffs · 2</summary>
@@ -3171,7 +3171,7 @@ graph = fn.pattern_2d(
 - **输入:** 参考与变形孔隙网格；带符号的压降（Pa）与黏度（Pa·s）。
 - **输出:** 两个 OpenStokesResult，按参考态、变形态排列。
 
-> 仅单向传递几何；流体载荷不反馈给实体。
+> 压降和黏度相同、要比较多组加载后几何时，见方法文档中的批量对照。流体载荷不反馈给实体。
 
 <details>
 <summary>文档中的数据传递 · 1</summary>
@@ -3416,7 +3416,7 @@ graph = fn.pattern_2d(
 - **输入:** 参考 Tet4Bundle、按节点 ID 对齐的位移（m）、两份材料电导率表（S/m）及按节点 ID 指定的电极电压表（恰好两个不同电位，V）。
 - **输出:** 四个电阻值（Ω），以及几何、电导率及其交互对电阻对数变化的贡献。
 
-> 只比较几何效应时，两份电导率表相同。电极归属和接触固定。若要算初始斜率，见方法文档中的几何灵敏度。
+> 只比较几何效应时，电导率和电极归属保持不变。若驱动与测压使用不同电极，见方法文档中的四端测压示例。
 
 <details>
 <summary>文档中的数据传递 · 2</summary>
