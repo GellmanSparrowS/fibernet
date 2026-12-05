@@ -119,6 +119,42 @@ def test_electrically_weak_disconnected_body_independent():
         want=sigma*delta*np.ptp(y)*np.ptp(z)/np.ptp(x)*1.e-3
         np.testing.assert_allclose(dc.electrode_current_into_solid_A[ih].sum(),want,rtol=1e-8)
 
+def test_sparse_component_partition_matches_full_topology(monkeypatch):
+    first = cuboid((4, 3, 3))
+    second = cuboid((3, 3, 3))
+    n = len(first.points)
+    points = np.vstack((first.points, second.points + [0., 9., 0.]))
+    cells = np.vstack((first.tetrahedra[:, [2, 0, 3, 1]], second.tetrahedra + n))
+    node_ids = np.arange(len(points), dtype=np.uint64) + np.uint64(2**63)
+    body = replace(first, points=points, tetrahedra=cells, node_ids=node_ids,
+                   cell_ids=np.arange(len(cells)), material_ids=np.ones(len(cells), dtype=int))
+    ends = kw(first)["electrode_voltage_V_by_id"]
+    volts = {int(new): ends[old] for new, old in zip(node_ids[:n], first.node_ids) if old in ends}
+    volts[int(node_ids[n])] = .25
+
+    components = candidate.connected_components
+    full = candidate.core._free_node_topology(cells, len(points), np.arange(len(points)))
+    want_count, want_labels = components(full, directed=False)
+    count = []
+
+    def compare(graph, *, directed):
+        assert directed is False
+        assert graph.nnz <= 3 * len(cells) < full.nnz
+        got_count, got_labels = components(graph, directed=directed)
+        assert got_count == want_count == 2
+        np.testing.assert_array_equal(got_labels, want_labels)
+        count.append(got_count)
+        return got_count, got_labels
+
+    monkeypatch.setattr(candidate, "connected_components", compare)
+    result = solve_dc_tet4(body, conductivity_S_per_m_by_material={1: 2.5},
+                           electrode_voltage_V_by_id=volts, solver="cg")
+    assert count == [2]
+    np.testing.assert_array_equal(result.voltage_V[n:], np.full(len(points)-n, .25))
+    np.testing.assert_array_equal(result.electrode_current_into_solid_A[n:], 0.)
+    np.testing.assert_allclose(result.total_joule_power_W, 2.5 * 1.2**2 * 4e-3 / 3, rtol=1e-10)
+
+
 def test_legacy_scipy_tolerance_compatibility_path(monkeypatch):
     b=cuboid((4,3,3)); real=scalar.cg
     original_keyword=scalar._CG_RTOL_NAME
