@@ -1950,8 +1950,8 @@
         "zh": "两个 OpenStokesResult，按参考态、变形态排列。"
       },
       "caveat": {
-        "en": "One-way geometry transfer; fluid loads are not fed back to the solid.",
-        "zh": "仅单向传递几何；流体载荷不反馈给实体。"
+        "en": "For several loaded geometries with the same pressure drop and viscosity, use the batch comparison in the method guide. Fluid loads are not fed back to the solid.",
+        "zh": "压降和黏度相同、要比较多组加载后几何时，见方法文档中的批量对照。流体载荷不反馈给实体。"
       },
       "docsPath": "docs/TET4_OPEN_STOKES.md",
       "availability": "source_documented_not_runtime_certified",
@@ -2366,8 +2366,8 @@
         "zh": "四个电阻值（Ω），以及几何、电导率及其交互对电阻对数变化的贡献。"
       },
       "caveat": {
-        "en": "Use the same conductivity table for a geometry-only comparison. Electrodes and contact stay fixed. For the initial slope, see geometric sensitivity in the method guide.",
-        "zh": "只比较几何效应时，两份电导率表相同。电极归属和接触固定。若要算初始斜率，见方法文档中的几何灵敏度。"
+        "en": "To isolate geometry, use the same conductivity table and keep electrode membership fixed. For separate drive and sense pads, see the four-terminal example in the method guide.",
+        "zh": "只比较几何效应时，电导率和电极归属保持不变。若驱动与测压使用不同电极，见方法文档中的四端测压示例。"
       },
       "docsPath": "docs/TET4_DC_JOULE.md",
       "availability": "source_documented_not_runtime_certified",
