@@ -187,6 +187,43 @@ grids the relative change was +0.096% to +0.098%. Start with the default
 coarse example; `--refinement 2` and `--refinement 3` use the
 `solid-iterative` extra.
 
+### Sweep voltages without repeating the DC solves
+
+For a fixed mesh, conductivity, and four disjoint electrode pads, three
+unit-voltage solves give the terminal currents for any supported set of
+voltages. The fourth pad fixes the reference. Rebuild the basis if the mesh, material
+conductivities or assignment, or pad node IDs change.
+
+```python
+import numpy as np
+from fibernet.sim.tet4_dc import solve_dc_tet4
+
+# pad_node_ids: four ordered groups of stable node IDs.
+# voltage_cases_V: one row of four prescribed voltages per case.
+# solver: "banded" for the default example, "cg" for the refinements.
+def pad_currents(volts):
+    result = solve_dc_tet4(
+        mesh, conductivity_S_per_m_by_material=conductivity, solver=solver,
+        electrode_voltage_V_by_id={
+            node: float(v) for pad, v in zip(pad_node_ids, volts) for node in pad
+        },
+    )
+    by_node = dict(zip(map(int, result.node_ids), result.electrode_current_into_solid_A))
+    return np.array([sum(by_node[node] for node in pad) for pad in pad_node_ids])
+
+basis_A_per_V = np.column_stack([pad_currents(v) for v in np.eye(4)[:3]])
+v = np.asarray(voltage_cases_V, dtype=float)
+centered_V = v - v[:, 3:4]
+currents_A = centered_V[:, :3] @ basis_A_per_V.T
+joule_power_W = np.sum(centered_V * currents_A, axis=1)
+```
+
+Compute power from each case's voltage and current; power itself is not
+linear in voltage. In the 28,512-cell example, a 24-case sweep took
+about 0.32 s using three basis solves versus 2.60 s with separate solves
+(one cloud benchmark, iterative DC). The largest relative disagreement
+in terminal current across both geometry states was below 6 × 10⁻¹¹.
+
 ## Include heat exchange with an ambient
 
 Use the same-mesh DC and thermal entry point with a convective boundary:
