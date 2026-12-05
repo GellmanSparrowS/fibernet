@@ -182,6 +182,11 @@ pad is equipotential and has zero **net** current; it can still redistribute
 current locally. The signed sense-voltage difference divided by the drive
 current is transfer resistance, not the resistance of the drive pair.
 
+For a fixed drive voltage, use that voltage times `r4_ohm / drive_r_ohm`
+in each state, with the sense pads still present. In the 28,512-cell example,
+keeping the drive voltage at the value that gave 10 µA before loading changed
+the sense voltage by +5.69 µV.
+
 In this synthetic model, the 28,512-cell case gave a +17.3 µV change in
 sense voltage, or +0.096% in transfer resistance. Across the three tested
 grids the relative change was +0.096% to +0.098%. Start with the default
