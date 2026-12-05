@@ -1,3 +1,8 @@
+## [4.74.1]
+
+- Reject unsupported endpoint-only motion on curved edges in the PyVista view. To show a deformed curve, render a saved centerline snapshot.
+- See the [4.74.1 release notes](docs/RELEASE_4_74_1.md).
+
 ## [4.74.0]
 
 - Batch geometry in the default direct Tet4 DC solver without changing its limits or invalid-cell diagnostics.
