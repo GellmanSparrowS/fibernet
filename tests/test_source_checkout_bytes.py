@@ -51,6 +51,8 @@ PROTECTED = (
     'tests/fixtures/result_processing_v1/accelerated_delta.json',
     'tests/fixtures/compute_detailed_validation_v1/accelerated_delta.json',
     'fibernet/integrations/_lammps_cg.py',
+    'tests/fixtures/lammps_cg_fiber_only_acceptance.json',
+    'tests/fixtures/lammps_cg_crosslinked_observations.json',
     'fibernet/sim/_energy_accounting.py',
     'fibernet/viz/__init__.py',
     'tests/fixtures/observer_prior71_accelerated.txt',
