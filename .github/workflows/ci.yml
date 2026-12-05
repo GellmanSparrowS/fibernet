@@ -125,6 +125,43 @@ jobs:
         python -c "import importlib.metadata; import pyamg; assert importlib.metadata.version('pyamg') == '5.3.0'"
         timeout --kill-after=10s 90s python -m pytest -q --tb=short -o addopts= tests/test_tet4_static_iterative.py tests/test_tet4_tagged_grips_example.py tests/test_tet4_load_cases.py tests/test_tet4_mechanoelectric_patch_screen.py tests/test_tet4_electrode_axis_example.py
 
+    - name: Verify installed four-terminal example with PyAMG
+      if: runner.os != 'Linux' && matrix.python-version == '3.12'
+      shell: bash
+      env:
+        OPENBLAS_NUM_THREADS: "1"
+        OMP_NUM_THREADS: "1"
+      run: |
+        python -m pip install --only-binary=pyamg ".[solid-iterative]"
+        python -I - <<'PYCODE'
+        import importlib.metadata
+        import importlib.util
+        import json
+        import subprocess
+        import sys
+        import sysconfig
+        import tempfile
+        from pathlib import Path
+
+        assert importlib.metadata.version("pyamg") == "5.3.0"
+        spec = importlib.util.find_spec("fibernet")
+        assert spec and spec.origin
+        assert Path(spec.origin).resolve().is_relative_to(Path(sysconfig.get_path("purelib")).resolve())
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run(
+                [sys.executable, "-I", "-m", "fibernet.examples.tet4_four_terminal_mechanoelectric",
+                 "--refinement", "2"], cwd=tmp, capture_output=True, text=True, timeout=45
+            )
+        if result.returncode:
+            raise SystemExit(result.stderr)
+        data = json.loads(result.stdout)
+        assert (data["nodes"], data["cells"]) == (2175, 8448)
+        assert 16e-6 < data["sense_voltage_change_V"] < 19e-6, data
+        for state in ("unloaded", "loaded"):
+            assert data[state]["current_residual"] < 1e-8, data
+        print(result.stdout, end="")
+        PYCODE
+
     - name: Verify graph VTU interchange with Meshio
       if: runner.os == 'Linux' && matrix.python-version == '3.12'
       env:
