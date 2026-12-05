@@ -171,6 +171,22 @@ The same rate was used on all three meshes; it is an example input, not a
 fitted material coefficient. Cancellation of a slope does not imply zero
 resistance change at finite displacement.
 
+## Read a four-terminal voltage under load
+
+From the checkout, run `python -m examples.tet4_four_terminal_mechanoelectric`.
+The example uses the existing static and DC solvers on the same fused 3D
+network before and after a 1.5 µm grip displacement. It drives 10 µA
+through one pad pair and reads the voltage of a second pair. Each sense
+pad is equipotential and has zero **net** current; it can still redistribute
+current locally. The signed sense-voltage difference divided by the drive
+current is transfer resistance, not the resistance of the drive pair.
+
+In this synthetic model, the 28,512-cell case gave a +17.3 µV change in
+sense voltage, or +0.096% in transfer resistance. Across the three tested
+grids the relative change was +0.096% to +0.098%. Start with the default
+coarse example; `--refinement 2` and `--refinement 3` use the
+`solid-iterative` extra.
+
 ## Include heat exchange with an ambient
 
 Use the same-mesh DC and thermal entry point with a convective boundary:
