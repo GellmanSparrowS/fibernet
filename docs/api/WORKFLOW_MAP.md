@@ -1035,7 +1035,7 @@ Match a closed solid–pore interface and prepare reusable pore mesh motion.
 
 - **Namespace:** `fibernet.sim.tet4_pore_interface.prepare_conforming_pore_wall`
 - **Input:** Reference solid and pore Tet4Bundle on a common length unit with matching interface geometry.
-- **Output:** PoreWallMotion tied to the reference solid geometry.
+- **Output:** PoreWallMotion tied to the reference solid. If displacement is already solved, call its deform(displacement_m, node_ids=...) with metre-valued rows and their matching stable node IDs.
 
 > The interface match does not certify global non-overlap.
 
@@ -3118,7 +3118,7 @@ graph = fn.pattern_2d(
 
 - **命名空间:** `fibernet.sim.tet4_pore_interface.prepare_conforming_pore_wall`
 - **输入:** 参考实体、孔隙的 Tet4Bundle，网格长度单位一致且界面几何吻合。
-- **输出:** 绑定参考实体几何的 PoreWallMotion。
+- **输出:** 绑定参考实体的 PoreWallMotion。若已算出位移，用 deform(displacement_m, node_ids=...)，传入以米为单位的位移及逐行对应的稳定节点 ID。
 
 > 界面匹配不等于全域无重叠认证。
 
