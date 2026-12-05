@@ -2366,8 +2366,8 @@
         "zh": "四个电阻值（Ω），以及几何、电导率及其交互对电阻对数变化的贡献。"
       },
       "caveat": {
-        "en": "Electrode membership and contact topology stay fixed. Reuse the same conductivity table for a geometry-only comparison; no material response is inferred.",
-        "zh": "电极归属和接触拓扑保持不变。只比较几何效应时，两份表使用相同的电导率；接口不推断材料响应。"
+        "en": "Use the same conductivity table for a geometry-only comparison. Electrodes and contact stay fixed. For the initial slope, see geometric sensitivity in the method guide.",
+        "zh": "只比较几何效应时，两份电导率表相同。电极归属和接触固定。若要算初始斜率，见方法文档中的几何灵敏度。"
       },
       "docsPath": "docs/TET4_DC_JOULE.md",
       "availability": "source_documented_not_runtime_certified",

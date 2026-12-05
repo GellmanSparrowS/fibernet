@@ -9,6 +9,10 @@ component needs at least one prescribed electrode node; a component with
 only one prescribed potential level is passive, with exactly zero current
 and Joule heat.
 
+For resistance under deformation, choose the calculation by what you need:
+- A **finite change**: use `compare_tet4_resistance` to compare two states.
+- The **initial slope**: use [geometric resistance sensitivity](#check-a-geometric-resistance-sensitivity) at the reference shape.
+
 ```python
 from fibernet.sim.tet4_dc_thermal import solve_dc_thermal_tet4
 
