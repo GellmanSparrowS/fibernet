@@ -1,3 +1,8 @@
+## [4.76.0]
+
+- Solve current-driven terminal voltages on a connected Tet4 solid with `solve_terminal_dc_tet4`.
+- See the [4.76.0 release notes](docs/RELEASE_4_76_0.md).
+
 ## [4.75.0]
 
 - Solve one reference for up to eight loaded pore geometries at the same pressure drop and viscosity, reusing its initial guess when the mesh checks allow it.
