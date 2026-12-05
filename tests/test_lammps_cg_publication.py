@@ -36,7 +36,47 @@ class CGPublicationTests(unittest.TestCase):
                 self.assertEqual(prepared.identity, case['prepared_sha256'])
                 for field, key in [('graph_json', 'graph_sha256'), ('data_text', 'model_data_sha256'), ('input_text', 'input_sha256')]:
                     self.assertEqual(hashlib.sha256(getattr(prepared, field).encode()).hexdigest(), case[key])
-        self.assertEqual(hashlib.sha256((ROOT/'fibernet/integrations/_lammps_cg.py').read_bytes()).hexdigest(), record['accepted_compiler_sha256'])
+
+    def test_active_compiler_has_separate_native_replay(self):
+        fixtures = ROOT/'tests/fixtures'
+        replay = json.loads((fixtures/'lammps_cg_compiler_replay.json').read_text())
+        self.assertEqual(replay['schema'], 'fibernet.lammps.cg_compiler_replay/1')
+        compiler = ROOT/'fibernet/integrations/_lammps_cg.py'
+        self.assertEqual(hashlib.sha256(compiler.read_bytes()).hexdigest(),
+                         replay['current_compiler_sha256'])
+        self.assertNotEqual(replay['current_compiler_sha256'],
+                            replay['original_compiler_sha256'])
+        suite_names = ('fiber_only_acceptance', 'crosslinked_observations')
+        self.assertEqual(set(replay['historical_receipts_sha256']),
+                         {f'lammps_cg_{suite}.json' for suite in suite_names})
+        expected_cases = set()
+        for suite in suite_names:
+            filename = f'lammps_cg_{suite}.json'
+            data = (fixtures/filename).read_bytes()
+            self.assertEqual(hashlib.sha256(data).hexdigest(),
+                             replay['historical_receipts_sha256'][filename])
+            historical = json.loads(data)
+            self.assertEqual(historical['accepted_compiler_sha256'],
+                             replay['original_compiler_sha256'])
+            if 'runtime' in historical:
+                for key in ('runtime_version', 'runtime_executable_sha256'):
+                    self.assertEqual(replay[key], historical['runtime'][key])
+            else:
+                self.assertEqual(replay['runtime_version'],
+                                 historical['engine']['expected_version'])
+            for name, expected in historical['cases'].items():
+                with self.subTest(suite=suite, case=name):
+                    key = f'{suite}/{name}'
+                    expected_cases.add(key)
+                    result = replay['cases'][key]
+                    self.assertEqual(result['prepared'], expected['prepared_sha256'])
+                    self.assertEqual(result['frames'], expected['steps'] + 1)
+                    for digest_key in ('trajectory_sha256', 'selected_result_sha256'):
+                        self.assertRegex(result[digest_key], r'^[0-9a-f]{64}$')
+                    if 'raw_trajectory_sha256' in expected:
+                        self.assertEqual(result['trajectory_sha256'],
+                                         expected['raw_trajectory_sha256'])
+        self.assertEqual(set(replay['cases']), expected_cases)
 
     def assert_portable_inputs(self, prepared, retained):
         self.assertEqual(prepared.graph_json, retained.graph_json)

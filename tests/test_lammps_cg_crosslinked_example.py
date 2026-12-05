@@ -140,8 +140,6 @@ class CrosslinkedExampleTests(unittest.TestCase):
         self.assertEqual(record['scientific_status'], 'PASS_FROZEN_SCENE_GATES')
         self.assertEqual(record['overall_resource_acceptance'], 'FAIL')
         self.assertIs(record['native_rerun_for_publication'], False)
-        self.assertEqual(hashlib.sha256((ROOT/'fibernet/integrations/_lammps_cg.py').read_bytes()).hexdigest(),
-                         record['accepted_compiler_sha256'])
         self.assertEqual(record['parameters']['angle_rest_radians'], 'pi')
         self.assertEqual(record['parameters']['cycle_rank'], 57)
         for name, steps, dt in [('static', 0, 1e-7), ('coarse', 500, 1e-7), ('fine', 1000, 5e-8)]:
