@@ -1,3 +1,8 @@
+## [4.75.0]
+
+- Solve one reference for up to eight loaded pore geometries at the same pressure drop and viscosity, reusing its initial guess when the mesh checks allow it.
+- See the [4.75.0 release notes](docs/RELEASE_4_75_0.md).
+
 ## [4.74.4]
 
 - Run the included four-terminal force-electric example with `python -m fibernet.examples.tet4_four_terminal_mechanoelectric`.
