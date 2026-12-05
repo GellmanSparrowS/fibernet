@@ -1,3 +1,9 @@
+## [4.74.2]
+
+- Reuse stable node and edge ID checks when preparing LAMMPS coarse-bead inputs.
+- Reduce JSON metadata validation time for graph projection and deformed 3D transport preparation.
+- See the [4.74.2 release notes](docs/RELEASE_4_74_2.md).
+
 ## [4.74.1]
 
 - Reject unsupported endpoint-only motion on curved edges in the PyVista view. To show a deformed curve, render a saved centerline snapshot.

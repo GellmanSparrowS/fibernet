@@ -1,21 +1,22 @@
-# FiberNet 4.74.1
+# FiberNet 4.74.2
 
 **Generate fiber-network graphs, measure their structure, and run reproducible small-deformation simulations in Python.**
 
 FiberNet connects native graph generation, topology and planar snapshot analysis, beam-FEM simulation, and JSON persistence. FiberScope is the separate desktop application in the same [repository](https://github.com/GellmanSparrowS/fibernet).
 
-## Changes in 4.74.1
+## Changes in 4.74.2
 
-- Reject unsupported endpoint-only motion on curved edges in the PyVista view. To show a deformed curve, render a saved centerline snapshot.
+- Reuse stable node and edge ID checks when preparing LAMMPS coarse-bead inputs.
+- Reduce JSON metadata validation time for graph projection and deformed 3D transport preparation.
 
-See the [4.74.1 release notes](https://github.com/GellmanSparrowS/fibernet/blob/main/docs/RELEASE_4_74_1.md).
+See the [4.74.2 release notes](https://github.com/GellmanSparrowS/fibernet/blob/main/docs/RELEASE_4_74_2.md).
 
 ## Install
 
 Python 3.9 or newer is required. The core dependencies are NumPy, SciPy, NetworkX, and Matplotlib.
 
 ```bash
-python -m pip install "fibernet==4.74.1"
+python -m pip install "fibernet==4.74.2"
 ```
 
 Run the installed example from any directory:
@@ -32,7 +33,7 @@ It generates its own network and writes `network.json`, `network.png`,
 In a fresh Linux CPython 3.12 virtual environment:
 
 ```sh
-python -m pip install "fibernet[mcp]==4.74.1"
+python -m pip install "fibernet[mcp]==4.74.2"
 fibernet-mcp doctor
 ```
 
@@ -44,7 +45,7 @@ needed. See the [local client setup](https://github.com/GellmanSparrowS/fibernet
 Try the generated two-material case first:
 
 ```bash
-python -m pip install "fibernet[solid-iterative]==4.74.1" "meshio==5.3.5"
+python -m pip install "fibernet[solid-iterative]==4.74.2" "meshio==5.3.5"
 python -m fibernet.examples.tet4_tagged_grip_iterative --output solid-demo --write-vtu --material-sensitivities
 ```
 
@@ -56,7 +57,7 @@ volumes to material properties. See the [Gmsh input recipe](https://github.com/G
 Use Python 3.10 or newer:
 
 ```bash
-python -m pip install "fibernet[solid-iterative,pore-flow]==4.74.1"
+python -m pip install "fibernet[solid-iterative,pore-flow]==4.74.2"
 python -m fibernet.examples.tet4_iterative_mechanoelectric_sweep
 python -m fibernet.examples.tet4_solid_to_pore_flow --matched-force
 ```
@@ -73,8 +74,8 @@ From an empty directory, download the matching source distribution to get the
 standalone example without cloning the repository:
 
 ```bash
-python -m pip download --no-deps --no-binary=fibernet "fibernet==4.74.1"
-python -c "import pathlib, tarfile; p='examples/tet4_static_welded_junction.py'; t=tarfile.open('fibernet-4.74.1.tar.gz'); pathlib.Path(p.rsplit('/', 1)[-1]).write_bytes(t.extractfile('fibernet-4.74.1/' + p).read()); t.close()"
+python -m pip download --no-deps --no-binary=fibernet "fibernet==4.74.2"
+python -c "import pathlib, tarfile; p='examples/tet4_static_welded_junction.py'; t=tarfile.open('fibernet-4.74.2.tar.gz'); pathlib.Path(p.rsplit('/', 1)[-1]).write_bytes(t.extractfile('fibernet-4.74.2/' + p).read()); t.close()"
 python tet4_static_welded_junction.py --tier quick
 python tet4_static_welded_junction.py --tier reference
 ```
@@ -103,12 +104,12 @@ published individually without overwrite; the pair is not transactional.
 The example below needs no Torch, Taichi, GPU, or desktop application. Install optional dependencies for the workflow you choose:
 
 ```bash
-python -m pip install "fibernet[solid-iterative]==4.74.1"  # AMG-CG for larger solids
-python -m pip install "fibernet[pore-flow]==4.74.1"      # periodic Tet4 pore flow (Python 3.10+)
-python -m pip install "fibernet[ml]==4.74.1"             # scikit-learn, pandas, tqdm
-python -m pip install "fibernet[manufacturing]==4.74.1"  # solid geometry tools
-python -m pip install "fibernet[fracture]==4.74.1"       # experimental fracture backend
-python -m pip install "fibernet==4.74.1" "meshio==5.3.5" # Tet4 mesh I/O and result export
+python -m pip install "fibernet[solid-iterative]==4.74.2"  # AMG-CG for larger solids
+python -m pip install "fibernet[pore-flow]==4.74.2"      # periodic Tet4 pore flow (Python 3.10+)
+python -m pip install "fibernet[ml]==4.74.2"             # scikit-learn, pandas, tqdm
+python -m pip install "fibernet[manufacturing]==4.74.2"  # solid geometry tools
+python -m pip install "fibernet[fracture]==4.74.2"       # experimental fracture backend
+python -m pip install "fibernet==4.74.2" "meshio==5.3.5" # Tet4 mesh I/O and result export
 ```
 
 Installing an extra supplies dependencies; model definitions and input requirements are in the corresponding methods documentation.
