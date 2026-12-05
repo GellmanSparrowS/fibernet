@@ -480,17 +480,23 @@ def _exact_field_vector(items):
     return [Fraction(*_binary64_ratio(word)) for word in items.view(np.uint64).tolist()]
 
 
-def _field_dot(matrix, vector, exact_vector=None):
-    """Small dense products, with exact fallback near under/overflow."""
+def _field_products(matrix, vector):
+    """Reduce over the last axis and flag products that need exact evaluation."""
     with np.errstate(under='ignore', over='ignore', invalid='ignore'):
         products = matrix * vector
-        result = products.sum(axis=1)
+        result = products.sum(axis=-1)
     mag = _magnitude_bits(products)
     nonzero_inputs = (_magnitude_bits(matrix) != 0) & (_magnitude_bits(vector) != 0)
     # Even two exact binary64 significands have at most 106 significant
     # product bits. Cancellation of products >= 2**-900 cannot leave a
     # nonzero subnormal residual, but can produce ordinary rounded zero.
-    risky = np.any(nonzero_inputs & (mag < _FIELD_FAST_PRODUCT_MIN_BITS), axis=1) | ~np.isfinite(result)
+    risky = np.any(nonzero_inputs & (mag < _FIELD_FAST_PRODUCT_MIN_BITS), axis=-1) | ~np.isfinite(result)
+    return result, risky
+
+
+def _field_dot(matrix, vector, exact_vector=None):
+    """Small dense products, with exact fallback near under/overflow."""
+    result, risky = _field_products(matrix, vector)
     if exact_vector is not None:
         risky[:] = True
     if np.any(risky):
@@ -507,14 +513,21 @@ def _tensor_rows(rows):
     return rows[:, [[0, 3, 5], [3, 1, 4], [5, 4, 2]]]
 
 
-def _engineering_strain(b, u):
+def _strain_delta(u):
     # Local displacement differences improve translation cancellation.
     with np.errstate(under='ignore', over='ignore'):
-        delta = (u[1:] - u[0]).ravel()
+        delta = u[..., 1:, :] - u[..., :1, :]
     mag = _magnitude_bits(delta)
-    lost = ((mag == 0).reshape(3, 3) & (u[1:] != u[0])).any()
+    lost = np.any((mag == 0) & (u[..., 1:, :] != u[..., :1, :]))
+    risky = (lost or np.any((mag != 0) & (mag < _MIN_NORMAL_BITS))
+             or not np.isfinite(delta).all())
+    return delta.reshape(u.shape[:-2] + (9,)), risky
+
+
+def _engineering_strain(b, u):
+    delta, risky = _strain_delta(u)
     exact_delta = None
-    if lost or np.any((mag != 0) & (mag < _MIN_NORMAL_BITS)) or not np.isfinite(delta).all():
+    if risky:
         exact_u = _exact_field_vector(u.ravel())
         exact_delta = [value - exact_u[k % 3]
                        for k, value in enumerate(exact_u[3:])]
@@ -1098,10 +1111,22 @@ def _recover_load_case_fields(mesh, results):
     for cell, (tet, b, tensor, cell_volume) in enumerate(_element_kinematics(mesh)):
         volume[cell] = cell_volume
         i = cell % chunk
-        for k, u in enumerate(displacements):
-            engineering = _engineering_strain(b, u[tet])
-            local_stress[k, i] = _field_dot(tensor, engineering)
-            local_strain[k, i] = engineering
+        local = np.stack([u[tet] for u in displacements])
+        delta, risky = _strain_delta(local)
+        if not risky:
+            engineering, need_exact = _field_products(b[None, :, 3:], delta[:, None, :])
+            risky = np.any(need_exact)
+        if not risky:
+            physical, need_exact = _field_products(tensor[None, :, :], engineering[:, None, :])
+            risky = np.any(need_exact)
+        if risky:
+            # Reuse scalar exact arithmetic and original case order.
+            for k, u in enumerate(local):
+                engineering = _engineering_strain(b, u)
+                local_stress[k, i] = _field_dot(tensor, engineering)
+                local_strain[k, i] = engineering
+        else:
+            local_strain[:, i], local_stress[:, i] = engineering, physical
         if i + 1 == chunk or cell + 1 == n:
             sl = slice(cell - i, cell + 1)
             for k in range(count):
