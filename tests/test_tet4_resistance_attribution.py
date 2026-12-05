@@ -396,6 +396,57 @@ def test_combined_sensitivity_passive_material_does_not_change_terminal_resistan
     assert d[8] == 0. and result.geometry.log_derivative == 0.
 
 
+def test_axial_cancellation_does_not_cancel_transverse_readout():
+    from fibernet.examples.tet4_mechanoelectric_looped_network import _bundle, _fixture, _lattice
+    from fibernet.sim.tet4 import solve_static_tet4
+    from fibernet.sim.tet4_dc import solve_dc_tet4
+    from fibernet.sim.tet4_resistance_attribution import tet4_resistance_sensitivity
+
+    points, cells = _lattice()
+    mesh = _bundle(points, cells, "stiff_half")
+    _, grip, fixed, axial, _ = _fixture(mesh)
+    mechanical = solve_static_tet4(
+        mesh, forces_by_id={}, fixed_dofs_by_id=fixed,
+        prescribed_displacements_m_by_id={i: {"x": 1.5e-6} for i in grip},
+    )
+    sigma = {7: 1., 19: .7}
+    y = points[:, 1]
+    transverse = {int(i): float(v == y.max()) for i, v in zip(mesh.node_ids, y)
+                  if v == y.min() or v == y.max()}
+
+    def sensitivity(electrodes, rate):
+        return tet4_resistance_sensitivity(
+            mesh, mechanical.displacement_m, node_ids=mechanical.node_ids,
+            conductivity_S_per_m_by_material=sigma,
+            log_conductivity_derivative_by_material={7: rate, 19: 0.},
+            electrode_voltage_V_by_id=electrodes, solver="cg",
+        )
+
+    axial_unit_rate = sensitivity(axial, 1.)
+    rate = -axial_unit_rate.geometry.log_derivative / axial_unit_rate.material_log_derivative
+    assert 0.001 < rate < 0.003
+    axial_slope = sensitivity(axial, rate).log_derivative
+    transverse_slope = sensitivity(transverse, rate).log_derivative
+    assert abs(axial_slope) < 1e-14
+    assert transverse_slope < -1e-3
+
+    # Direct finite DC solves use the same conductivity path for both readouts.
+    # At span=1 V, resistance is 1/P with P from integrated cell power.
+    step = .25
+    for electrodes, expected in ((axial, axial_slope), (transverse, transverse_slope)):
+        resistance = []
+        for t in (-step, step):
+            moved = replace(mesh, points=points + 1000. * t * mechanical.displacement_m)
+            dc = solve_dc_tet4(
+                moved, conductivity_S_per_m_by_material={7: sigma[7] * np.exp(t * rate), 19: sigma[19]},
+                electrode_voltage_V_by_id=electrodes, solver="banded",
+            )
+            np.testing.assert_allclose(dc.total_joule_power_W, dc.terminal_power_W, rtol=1e-9)
+            resistance.append(1. / dc.total_joule_power_W)
+        observed = (log(resistance[1]) - log(resistance[0])) / (2. * step)
+        assert observed == pytest.approx(expected, abs=1e-9)
+
+
 def test_finite_cell_geometry_power_matches_affine_bar():
     from fibernet.sim.tet4_dc import solve_dc_tet4
     from fibernet.sim.tet4_resistance_attribution import _finite_geometry_power_distribution

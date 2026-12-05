@@ -163,6 +163,14 @@ The result separates geometry and material terms; the sum is the
 first-order change. Supply material rates from your model or experiment.
 This calculation does not fit a material law or predict finite changes.
 
+Cancellation can depend on electrode placement. In the synthetic three-path
+lattice, a prescribed soft-phase log conductivity increase of about 0.176%
+per 1.5 µm of axial grip motion nearly cancels the axial initial resistance
+change, while transverse electrodes still read about −0.12% per 1.5 µm.
+The same rate was used on all three meshes; it is an example input, not a
+fitted material coefficient. Cancellation of a slope does not imply zero
+resistance change at finite displacement.
+
 ## Include heat exchange with an ambient
 
 Use the same-mesh DC and thermal entry point with a convective boundary:
