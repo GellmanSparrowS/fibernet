@@ -1,3 +1,9 @@
+## [4.74.4]
+
+- Run the included four-terminal force-electric example with `python -m fibernet.examples.tet4_four_terminal_mechanoelectric`.
+- Align displaced solid mesh nodes by ID and convert displacement units before solving DC.
+- See the [4.74.4 release notes](docs/RELEASE_4_74_4.md).
+
 ## [4.74.3]
 
 - Batch stress and strain recovery across load cases in the existing Tet4 solid solver.
