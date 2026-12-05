@@ -99,6 +99,34 @@ tetrahedra, from solids with up to 4,096 vertices and 16,000 tetrahedra.
 The outer box stays fixed. Keep the same pressure drop when comparing
 geometries. The fluid does not load the solid.
 
+### Move a grip transverse to the flow
+
+The pressure still drives flow along x. To move the right grip along
+y without moving it along x or z, prescribe all three components. The
+example below uses the left and right face node IDs of the bonded scaffold
+and compares the two moves at the same pressure drop.
+
+```python
+# Reuse solid_bundle, pore_bundle and wall from the checked setup above.
+options = dict(viscosity_Pa_s=1e-3, pressure_drop_Pa=3.5e-3, solver="amg")
+reference = solve_open_pressure_stokes(pore_bundle, **options).axial_flow_m3_s
+clamp = dict.fromkeys(left_ids, ("x", "y", "z"))
+
+for stroke_m in (-8e-6, 8e-6):
+    grip = {node: {"x": 0.0, "y": stroke_m, "z": 0.0} for node in right_ids}
+    mechanics, loaded = wall.solve_static_and_deform(
+        solid_bundle, forces_by_id={}, fixed_dofs_by_id=clamp,
+        prescribed_displacements_m_by_id=grip,
+    )
+    flow = solve_open_pressure_stokes(loaded, **options).axial_flow_m3_s
+    print(stroke_m, flow / reference - 1.0)
+```
+
+On the synthetic three-path scaffold, +8 µm reduced flow and −8 µm
+increased it, both by about 0.2% on the two tested grids (2,268 and 18,144
+pore tetrahedra). The grip reactions differed between grids, so
+this is a fixed-displacement comparison, not an equal-force prediction.
+
 ### Compare two solid materials at equal grip force
 
 ```sh
