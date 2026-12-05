@@ -369,6 +369,10 @@ class APINavigationTests(unittest.TestCase):
         self.assertNotIn(('edge_materials', 'simulate'), edges)
         for language in ('en', 'zh'):
             self.assertIn("length_unit='m'", edges['edge_materials', 'fem']['label'][language])
+        for language, tokens in ('en', ('node IDs', 'metres to mesh units')), (
+                'zh', ('参考节点 ID', '米换为网格单位')):
+            for token in tokens:
+                self.assertIn(token, edges['tet4_static', 'tet4_dc']['label'][language])
         self.assertIn('orientation', edges['tet4_static', 'tet4_dc']['label']['en'])
         self.assertIn('单元取向', edges['tet4_static', 'tet4_dc']['label']['zh'])
 
