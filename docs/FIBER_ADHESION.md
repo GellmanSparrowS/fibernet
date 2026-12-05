@@ -8,9 +8,11 @@ contact force, minimum surface gap and energy.
 
 Use `work_per_length_J_per_m=0` for the repulsive control. Positive values
 add a reversible, finite-range cohesive potential. The axial springs
-carry tension and compression. The model does not include bending,
-fiber–fiber contact, friction or fiber-body fracture. A negative gap denotes soft
-contact overlap, not an impenetrability constraint.
+carry tension and compression. The default fibers remain intact. Optional
+[breakable crossings](#breakable-crossings) and
+[breakable strand seams](#breakable-strands) can fail at preselected sites.
+The model has no bending, fiber–fiber contact or friction. A negative gap
+denotes soft contact overlap, not an impenetrability constraint.
 
 ## Fiber dissipation
 
