@@ -7148,17 +7148,20 @@
    "OpenStokesDriveSummary",
    "sweep_open_pressure_stokes",
    "solve_matched_open_pressure_stokes",
+   "solve_matched_open_pressure_stokes_cases",
+   "_open_pressure_seed",
+   "_open_pressure_with_seed",
    "_compatible_seed",
    "_flow_conditions",
    "_solve_open_pressure_stokes"
   ],
-  "sha256": "f1c6894eb794c49a257c1138aef762a6a4cf10220dd48336deaec0be6e2f4969"
+  "sha256": "6c808db9f829710dbffe647aa5e4f43fb09fff96c67e84db632942491ef26d44"
  },
  "scripts/smoke_tet4_open_stokes.py": {
   "purpose": "Reproduce a square duct and a generated three-path pore, using the load API.",
   "status": "active",
   "symbols": [],
-  "sha256": "8106890784e8e89ee24a4bf15f230e3c2473dafb6f385ecd7de16a995cdc2e58"
+  "sha256": "95dd57721db0da4d74908606e4ae7d11eb11cbafad29a67cb4e60f95c58d1add"
  },
  "scripts/smoke_tet4_open_stokes_quadratic.py": {
   "purpose": "Validate the opt-in complete P2 field through native solve and VTU readers.",

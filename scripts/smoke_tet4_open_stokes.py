@@ -8,7 +8,8 @@ from fibernet.examples.tet4_periodic_pore import _scaffold_voxels,_voxel_bundle
 
 from fibernet.sim.tet4_open_stokes import solve_open_pressure_stokes as solve
 from fibernet.sim.tet4_open_stokes import (
-    solve_matched_open_pressure_stokes, sweep_open_pressure_stokes,
+    solve_matched_open_pressure_stokes, solve_matched_open_pressure_stokes_cases,
+    sweep_open_pressure_stokes,
 )
 
 delta_p=.0035
@@ -63,6 +64,17 @@ flow_matched = solve(narrow, viscosity_Pa_s=mu, pressure_drop_Pa=delta_p / ratio
 assert math.isclose(flow_matched.axial_flow_m3_s, before.axial_flow_m3_s, rel_tol=1e-8)
 assert math.isclose(flow_matched.dissipated_power_W / before.dissipated_power_W,
                     1. / squeeze**4, rel_tol=5e-4)
+# The installed batch API reuses one reference for two nearby pore shapes.
+scales = (.995, 1.005)
+cases = tuple(replace(square, points=square.points * [1., a, a]) for a in scales)
+reference, loaded = solve_matched_open_pressure_stokes_cases(
+    square, cases, viscosity_Pa_s=mu, pressure_drop_Pa=delta_p,
+)
+assert len(loaded) == len(scales)
+assert math.isclose(reference.axial_flow_m3_s, before.axial_flow_m3_s, rel_tol=1e-8)
+for a, outcome in zip(scales, loaded):
+    assert math.isclose(outcome.axial_flow_m3_s/reference.axial_flow_m3_s, a**4, rel_tol=5e-4)
+    assert outcome.cap_mass_relative_error < 1e-8 and outcome.dissipation_relative_error < 1e-8
 r=2
 voxels=set(product(range(8),range(7),range(7)))-_scaffold_voxels()
 dense={tuple(r*i+j for i,j in zip(v,d)) for v in voxels for d in product(range(r),repeat=3)}
@@ -79,5 +91,6 @@ scaled=replace(b,points=b.points*scale)
 reverse=solve(scaled,viscosity_Pa_s=mu*2,pressure_drop_Pa=-delta_p)
 assert math.isclose(reverse.axial_flow_m3_s,-.5*flow.axial_flow_m3_s*scale**3,rel_tol=1e-8)
 print(json.dumps(dict(tetrahedra=len(b.tetrahedra),square_analytic_relative_error=abs(blank.axial_flow_m3_s/expect-1),
+     batch_layouts_verified=len(loaded),
      flow_m3_s=flow.axial_flow_m3_s,reverse_m3_s=reverse.axial_flow_m3_s,iterations=flow.iterations,
      cap_mass_relative_error=max(flow.cap_mass_relative_error,reverse.cap_mass_relative_error))))

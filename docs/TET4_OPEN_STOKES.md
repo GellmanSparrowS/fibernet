@@ -99,6 +99,14 @@ tetrahedra, from solids with up to 4,096 vertices and 16,000 tetrahedra.
 The outer box stays fixed. Keep the same pressure drop when comparing
 geometries. The fluid does not load the solid.
 
+### Compare several loaded pore geometries
+
+Use `solve_matched_open_pressure_stokes_cases(reference, loaded_cases, viscosity_Pa_s=..., pressure_drop_Pa=...)`
+when several material choices share the same unloaded pore and fluid drive.
+It returns one reference result and an ordered tuple of case results (1–8).
+Each loaded pore is solved separately; eligible small displacements can use the
+same checked reference solution as an initial guess.
+
 ### Move a grip transverse to the flow
 
 The pressure still drives flow along x. To move the right grip along
