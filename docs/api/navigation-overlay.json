@@ -3466,8 +3466,8 @@
       "target": "tet4_dc",
       "type": "dataflow",
       "label": {
-        "en": "For one-way coupling, add displacements in the mesh unit to the same reference points, check element orientation, and solve DC on the updated solid",
-        "zh": "单向耦合：将位移换成网格单位后加到同一参考坐标，检查单元取向，再在变形实体上求解直流"
+        "en": "Match displacement to reference node IDs, convert metres to mesh units, and check orientation before solving DC on the moved solid",
+        "zh": "按参考节点 ID 对齐位移，将米换为网格单位，检查单元取向后再求解变形实体直流"
       },
       "automatic": false
     },

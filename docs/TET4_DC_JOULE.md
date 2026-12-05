@@ -187,6 +187,10 @@ grids the relative change was +0.096% to +0.098%. Start with the default
 coarse example; `--refinement 2` and `--refinement 3` use the
 `solid-iterative` extra.
 
+When using your own mesh, align mechanics displacements to the reference
+`node_ids` before converting metres to the mesh length unit and adding them
+to the points. Checking element orientation alone does not catch a mismatch.
+
 ### Sweep voltages without repeating the DC solves
 
 For a fixed mesh, conductivity, and four disjoint electrode pads, three
