@@ -110,8 +110,12 @@ def solve_dc_tet4(bundle, *, conductivity_S_per_m_by_material, electrode_voltage
     core._check_normal_or_zero(list(v.values()),'electrode V')
     n=len(x); held=np.zeros(n,dtype=bool); absolute=np.zeros(n)
     for key,value in v.items(): held[rows[key]]=True; absolute[rows[key]]=value
-    graph=core._free_node_topology(cells,n,np.arange(n))
-    component_count,labels=connected_components(graph,directed=False)
+    # Three undirected links connect each cell's four vertices. This
+    # partition needs no clique; band ordering below still uses the clique.
+    links=sparse.coo_matrix((np.ones(3*e,dtype=bool),
+                            (np.repeat(cells[:,0],3),cells[:,1:].ravel())),shape=(n,n)).tocsr()
+    component_count,labels=connected_components(links,directed=False)
+    del links
     if solver == "cg" and component_count>64:
         raise ValueError("DC CG component limit")
     if set(labels[held])!=set(labels):

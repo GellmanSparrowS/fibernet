@@ -6751,7 +6751,7 @@
    "_batched_geometry",
    "solve_dc_tet4"
   ],
-  "sha256": "a0d2e8e81d8b47449c99846dcf9421b508b26f28e414ca9528a634c65c2a47cd"
+  "sha256": "0695e9b0954ef8dc0febbf75e2ce32c4349fadcc530a3b2fffe23847f2037b2e"
  },
  "fibernet/sim/tet4_dc_thermal.py": {
   "purpose": "Same-mesh solid DC to steady heat with verified Joule transfer and optional convection.",
