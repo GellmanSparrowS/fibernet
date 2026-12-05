@@ -52,6 +52,7 @@
   "examples/fiber_strand_web.py": "166e33af2df68a1f28ab22734de3558e9c0210866132d89a2a1e471f6d883e70",
   "examples/interlayer_fiber_adhesion_demo.py": "2b05f9327e948c327ad716a54e0bf74032de8145653de33eb970e62e13a3ec2b",
   "examples/linear_static_network.py": "fa7d5758e95b106f0e057507ef32c22151173420ae7b08b87080fceeedefba1d",
+  "examples/tet4_four_terminal_mechanoelectric.py": "49d49f1e4f371f681ceb68080cd62051965c134e4f6da9d9ea9698a5f58d2e1c",
   "examples/tet4_iterative_mechanoelectric_sweep.py": "8cc47d2259a4f530f0aa92bc0e2afca64f4e785aee1dc6fbd0f3fdb6492cca04",
   "examples/tet4_mechanoelectric_looped_network.py": "83887de9c2659b4fddb3c8f71b47ef12e542fa2e303e0e6ffb739ec97cf33847",
   "examples/tet4_periodic_pore.py": "92ee7d478be0239c02870d2a8d68dd48f9ff5a59e9a2f36e11a6dfc29eb37828",

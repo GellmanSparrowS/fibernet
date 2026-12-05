@@ -173,7 +173,8 @@ resistance change at finite displacement.
 
 ## Read a four-terminal voltage under load
 
-From the checkout, run `python -m examples.tet4_four_terminal_mechanoelectric`.
+After installing this checkout with `python -m pip install .`, run `python -m fibernet.examples.tet4_four_terminal_mechanoelectric`.
+The checkout command `python -m examples.tet4_four_terminal_mechanoelectric` still works.
 The example uses the existing static and DC solvers on the same fused 3D
 network before and after a 1.5 µm grip displacement. It drives 10 µA
 through one pad pair and reads the voltage of a second pair. Each sense
