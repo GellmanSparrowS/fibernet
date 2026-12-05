@@ -323,3 +323,30 @@ def test_shared_recovery_keeps_exact_shear_normal_floor():
                     lambda: tet4._recover_load_case_fields(mesh, wrapped)):
         with pytest.raises(ValueError, match='nonzero Tet4 cell strain outside'):
             recover()
+
+
+@pytest.mark.parametrize("scale", [1., np.ldexp(1., -975)])
+def test_shared_recovery_is_bitwise_equal_for_identical_displacements(scale, monkeypatch):
+    from types import SimpleNamespace
+
+    physical, _, _, _ = face_joined_mesh()
+    mesh = tet4._validate_static_mesh(physical)
+    position = mesh.points
+    first = position @ np.array([[.25, -.125, .0625], [.5, .25, -.125], [.0625, .125, .25]])
+    cases = [first, -first * scale, np.zeros_like(first)]
+    expected = tuple(tet4._recover_cell_fields(mesh, u) for u in cases)
+    scalar_calls = []
+    original = tet4._engineering_strain
+
+    def scalar_recovery(b, u):
+        scalar_calls.append(1)
+        return original(b, u)
+
+    monkeypatch.setattr(tet4, "_engineering_strain", scalar_recovery)
+    actual = tet4._recover_load_case_fields(
+        mesh, tuple(SimpleNamespace(displacement_m=u) for u in cases)
+    )
+    assert bool(scalar_calls) == (scale != 1.)
+    for a, b in zip(actual, expected):
+        for field in ("strain", "stress_Pa", "volume_m3"):
+            assert getattr(a, field).tobytes() == getattr(b, field).tobytes()

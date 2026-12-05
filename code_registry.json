@@ -5956,8 +5956,10 @@
    "_element_kinematics",
    "_element_blocks",
    "_exact_field_vector",
+   "_field_products",
    "_field_dot",
    "_tensor_rows",
+   "_strain_delta",
    "_engineering_strain",
    "_recover_cell_fields",
    "_assemble",
@@ -5983,7 +5985,7 @@
    "_recover_load_case_fields",
    "_halve_engineering_shear"
   ],
-  "sha256": "ebd5acdc8d37a78bbe4ee9893d6303fdbeeac3e9ab0c424ac43d9ef41838dd32"
+  "sha256": "fb98a700fa3b9ae4b8dbaf86862a6e5d4d5e9acdbb7276bb2519e6e17ee687e4"
  },
  "tests/test_tet4_load_cases.py": {
   "purpose": "Verify per-case physics, validation and result ownership for ordered Tet4 load cases.",
