@@ -17,7 +17,7 @@ from fibernet.sim._tet4_amg import topology_parents
 __all__ = [
     "OpenStokesResult", "OpenStokesQuadraticVelocity", "solve_open_pressure_stokes",
     "write_open_stokes_velocity_vtu",
-    "solve_matched_open_pressure_stokes",
+    "solve_matched_open_pressure_stokes", "solve_matched_open_pressure_stokes_cases",
     "OpenStokesDriveSummary", "sweep_open_pressure_stokes",
 ]
 _NODES = 8000
@@ -461,16 +461,47 @@ def solve_matched_open_pressure_stokes(reference, deformed, *, viscosity_Pa_s,
     """
     options = dict(viscosity_Pa_s=viscosity_Pa_s, pressure_drop_Pa=pressure_drop_Pa,
                    include_quadratic_velocity=include_quadratic_velocity)
+    before, seed = _open_pressure_seed(reference, **options)
+    return before, _open_pressure_with_seed(deformed, seed, **options)
+
+
+def solve_matched_open_pressure_stokes_cases(
+        reference, deformed_cases, *, viscosity_Pa_s, pressure_drop_Pa,
+        include_quadratic_velocity=False):
+    """Return (reference result, ordered case results) at the same fluid drive.
+
+    Supply 1–8 deformed pore bundles as a list or tuple. The reference is
+    solved once. Each case gets its own native solve; a compatible mesh can
+    use the checked numerical initial guess from that same reference.
+    Incompatible cases solve independently. The reference and case fields
+    follow the same opt-in P2 result contract as the two-state solve.
+    """
+    if type(deformed_cases) not in (list, tuple) or not 1 <= len(deformed_cases) <= 8:
+        raise ValueError("Provide 1 to 8 deformed Open Stokes bundles as a list or tuple")
+    cases = tuple(deformed_cases)
+    if not all(isinstance(case, Tet4Bundle) for case in cases):
+        raise TypeError("Expected Tet4Bundle for each deformed Open Stokes case")
+    options = dict(viscosity_Pa_s=viscosity_Pa_s, pressure_drop_Pa=pressure_drop_Pa,
+                   include_quadratic_velocity=include_quadratic_velocity)
+    before, seed = _open_pressure_seed(reference, **options)
+    return before, tuple(_open_pressure_with_seed(case, seed, **options) for case in cases)
+
+
+def _open_pressure_seed(reference, **options):
     hint = {}
     before = _solve_open_pressure_stokes(reference, **options, hint=hint)
-    hint["solution"], hint["pattern"] = hint.pop("captured")
+    solution, pattern = hint.pop("captured")
+    return before, dict(solution=solution, pattern=pattern, mesh=hint["mesh"])
+
+
+def _open_pressure_with_seed(deformed, seed, **options):
+    hint = dict(seed)
     try:
-        after = _solve_open_pressure_stokes(deformed, **options, hint=hint)
+        return _solve_open_pressure_stokes(deformed, **options, hint=hint)
     except ValueError:
         if not hint.get("used", False):
             raise
-        after = _solve_open_pressure_stokes(deformed, **options)
-    return before, after
+        return _solve_open_pressure_stokes(deformed, **options)
 
 
 def _compatible_seed(previous, bundle, xyz, mesh, native_vertex):

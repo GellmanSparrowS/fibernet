@@ -7148,11 +7148,14 @@
    "OpenStokesDriveSummary",
    "sweep_open_pressure_stokes",
    "solve_matched_open_pressure_stokes",
+   "solve_matched_open_pressure_stokes_cases",
+   "_open_pressure_seed",
+   "_open_pressure_with_seed",
    "_compatible_seed",
    "_flow_conditions",
    "_solve_open_pressure_stokes"
   ],
-  "sha256": "f1c6894eb794c49a257c1138aef762a6a4cf10220dd48336deaec0be6e2f4969"
+  "sha256": "6c808db9f829710dbffe647aa5e4f43fb09fff96c67e84db632942491ef26d44"
  },
  "scripts/smoke_tet4_open_stokes.py": {
   "purpose": "Reproduce a square duct and a generated three-path pore, using the load API.",
