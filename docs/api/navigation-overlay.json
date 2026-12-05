@@ -630,8 +630,8 @@
         "zh": "采用明确设备与物理输入运行 Taichi 轴向弹簧路径。"
       },
       "input": {
-        "en": "Graph, coefficients, masses, supports, forces and time controls.",
-        "zh": "图、系数、质量、支座、力和时间控制。"
+        "en": "Graph, coefficients, masses, supports, forces and time controls. For schedules keyed by stable node ID, use `fibernet.sim.nodal_controls.prepare_taichi_schedule_by_id` and unpack `**schedule.taichi_kwargs(graph)` in `dynamics`. Waypoints use integration steps, not seconds.",
+        "zh": "图、系数、质量、支座、力和时间控制。按稳定节点 ID 指定位移时程时，用 `fibernet.sim.nodal_controls.prepare_taichi_schedule_by_id` 准备，再在 `dynamics` 调用中用 `**schedule.taichi_kwargs(graph)` 展开关键字参数。时间点使用积分步，不是秒。"
       },
       "output": {
         "en": "SimResult with selected history/state records.",

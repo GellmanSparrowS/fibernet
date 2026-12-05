@@ -722,7 +722,7 @@ Dispatch supported combinations of backend, loading protocol and material contro
 Run the Taichi axial-spring route with explicit device and physical inputs.
 
 - **Namespace:** `fibernet.TaichiEngine`
-- **Input:** Graph, coefficients, masses, supports, forces and time controls.
+- **Input:** Graph, coefficients, masses, supports, forces and time controls. For schedules keyed by stable node ID, use `fibernet.sim.nodal_controls.prepare_taichi_schedule_by_id` and unpack `**schedule.taichi_kwargs(graph)` in `dynamics`. Waypoints use integration steps, not seconds.
 - **Output:** SimResult with selected history/state records.
 
 > Both dynamics() and stretch_test() default to geometry_policy='reject_internal_points'; explicit 'endpoint_chord' ignores edge interior points mechanically, not curved-fiber mechanics. Requires the supported Taichi runtime; imports do not prove readiness or GPU speedup.
@@ -2805,7 +2805,7 @@ graph = fn.pattern_2d(
 采用明确设备与物理输入运行 Taichi 轴向弹簧路径。
 
 - **命名空间:** `fibernet.TaichiEngine`
-- **输入:** 图、系数、质量、支座、力和时间控制。
+- **输入:** 图、系数、质量、支座、力和时间控制。按稳定节点 ID 指定位移时程时，用 `fibernet.sim.nodal_controls.prepare_taichi_schedule_by_id` 准备，再在 `dynamics` 调用中用 `**schedule.taichi_kwargs(graph)` 展开关键字参数。时间点使用积分步，不是秒。
 - **输出:** 包含所选历史或状态记录的 SimResult。
 
 > dynamics() 和 stretch_test() 均默认采用 geometry_policy='reject_internal_points'；显式选择 'endpoint_chord' 会在力学计算中忽略边内部点，并不提供曲纤维力学。需要受支持的 Taichi 运行时；导入成功不证明运行就绪或 GPU 加速效果。
