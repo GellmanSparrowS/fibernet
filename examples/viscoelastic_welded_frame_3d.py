@@ -5,19 +5,20 @@ The example holds Poisson ratio fixed and uses small harmonic displacements.
 It does not model inertia or resonance.
 """
 
+from contextlib import redirect_stdout
 import json
 from math import fsum, pi
+import sys
 
 import numpy as np
 from scipy.sparse import diags
 from scipy.sparse.linalg import spsolve
 
-from fibernet import LinearViscoelasticMaterial, pattern_3d
-from fibernet.ml.beam_frame_fem import BeamFrameFEM
-
-
 def run_example():
     """Return cycle losses for equal-volume layouts at two angular frequencies."""
+    from fibernet import LinearViscoelasticMaterial, pattern_3d
+    from fibernet.ml.beam_frame_fem import BeamFrameFEM
+
     modulus, nu = 1e9, 0.3
     graph = pattern_3d(unit="bcc", box=(0.004,) * 3, grid=(3,) * 3, radius=1e-4)
     frame = BeamFrameFEM(E=modulus, nu=nu)
@@ -82,4 +83,7 @@ def run_example():
 
 
 if __name__ == "__main__":
-    print(json.dumps(run_example(), indent=2, allow_nan=False))
+    # Optional provider banners are diagnostics, not part of the JSON report.
+    with redirect_stdout(sys.stderr):
+        report = run_example()
+    print(json.dumps(report, indent=2, allow_nan=False))
