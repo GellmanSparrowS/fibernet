@@ -42,22 +42,22 @@ from fibernet.core._grid_contract import normalize_grid
 
 
 _NUMPY_SCALARS = tuple(np.dtype(name).type for name in (
-    'int8', 'int16', 'int32', 'int64', 'uint8', 'uint16', 'uint32',
-    'uint64', 'float16', 'float32', 'float64', 'complex64', 'complex128',
-))
+    'int8', 'int16', 'int32', 'int64', 'uint8', 'uint16', 'uint32', 'uint64',
+    'float16', 'float32', 'float64', 'complex64', 'complex128'))
+_NUMERIC_TYPE_IDS = frozenset(map(id, (int, float, complex) + _NUMPY_SCALARS))
 
 
 def _known_equal(left, right, depth=0):
     """Compare plain data without consulting arbitrary user equality hooks.
 
-    Unrecognized values and cyclic/deep containers are not evidence that two
-    physical fibers are the same, so they conservatively prevent deduplication.
+    Unrecognized values and cyclic/deep containers prevent deduplication.
+    Class IDs avoid invoking a custom metaclass's hashing or equality hooks.
     """
     if depth > 32:
         return False
-    numeric = (int, float, complex) + _NUMPY_SCALARS
-    if (any(type(left) is known for known in numeric)
-            and any(type(right) is known for known in numeric)):
+    left_type_id = id(type(left))
+    if (left_type_id in _NUMERIC_TYPE_IDS
+            and id(type(right)) in _NUMERIC_TYPE_IDS):
         # Built-in int/float comparison retains exact integer identity, unlike
         # NumPy promotion of a large integer and a float to the same float64.
         a = left.item() if isinstance(left, np.generic) else left

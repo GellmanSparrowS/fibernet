@@ -8,7 +8,7 @@ import pytest
 import fibernet as fn
 from fibernet.core.material import Material
 from fibernet.core.structure_graph import StructureGraph
-from fibernet.core.tiling import tile_2d, tile_3d, tile_with_transforms
+from fibernet.core.tiling import _known_equal, tile_2d, tile_3d, tile_with_transforms
 from fibernet.gen import pattern
 
 
@@ -222,6 +222,23 @@ def test_equivalent_builtin_and_numpy_numbers_match_shared_fibers(tiler, field, 
         else:
             setattr(edge, field, value)
     assert tiler(cell, grid=_grid(tiler, 2)).num_edges == 7
+
+
+def test_numeric_type_recognition_does_not_consult_an_unknown_metaclass():
+    class UnknownType(type):
+        def __hash__(cls):
+            raise AssertionError("an unrecognized type must not be hashed")
+
+        def __eq__(cls, other):
+            raise AssertionError("an unrecognized type must not be compared")
+
+    class Unknown(metaclass=UnknownType):
+        pass
+
+    value = Unknown()
+    assert not _known_equal(value, 1)
+    assert not _known_equal(1, value)
+    assert not _known_equal(value, value)
 
 
 class IntegerEqualityTrap(int):
