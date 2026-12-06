@@ -1,6 +1,8 @@
 """Real MCP SDK client acceptance, no direct server handler calls."""
 import asyncio,base64,hashlib,json,os,sys,time,uuid,signal
 import psutil
+from mcp import types as mt
+from mcp.shared.exceptions import McpError
 from pathlib import Path
 import anyio
 from mcp import ClientSession,StdioServerParameters
@@ -46,19 +48,28 @@ async def run(timeout=10,audit='acceptance.json',cancel=False,force_kill=False):
             g=cat['graphs'][0];assert g['node_count']==4340 and g['edge_count']==5073
             if cancel:
                 # Cancel a real requested topology process, not a fake sleep tool.
-                async with anyio.create_task_group() as group:
-                    async def invoke():
-                        await session.call_tool('fibernet_analyze_topology',{'graph_id':g['graph_id']})
-                    group.start_soon(invoke)
-                    deadline=time.monotonic()+3
-                    while True:
-                        workers=[p for p in psutil.Process().children(recursive=True) if 'fibernet_mcp.worker' in p.cmdline()]
-                        if workers: break
-                        assert time.monotonic()<deadline
-                        await anyio.sleep(.01)
-                    if force_kill: os.kill(workers[0].pid,signal.SIGSTOP)
-                    await anyio.sleep(.1)
-                    group.cancel_scope.cancel()
+                # Cancelling the SDK wait alone does not notify the server.
+                request_id = session._request_id
+                with anyio.fail_after(5):
+                    async with anyio.create_task_group() as group:
+                        async def invoke():
+                            try:
+                                await session.call_tool('fibernet_analyze_topology',{'graph_id':g['graph_id']})
+                            except McpError as exc:
+                                assert (exc.error.code, exc.error.message) == (0, "Request cancelled"), exc
+                            else:
+                                raise AssertionError('expected server cancellation response')
+                        group.start_soon(invoke)
+                        deadline=time.monotonic()+3
+                        while True:
+                            workers=[p for p in psutil.Process().children(recursive=True) if 'fibernet_mcp.worker' in p.cmdline()]
+                            if workers: break
+                            assert time.monotonic()<deadline
+                            await anyio.sleep(.01)
+                        if force_kill: os.kill(workers[0].pid,signal.SIGSTOP)
+                        await session.send_notification(mt.ClientNotification(
+                            mt.CancelledNotification(params=mt.CancelledNotificationParams(
+                                requestId=request_id, reason="adapter acceptance"))))
                 await anyio.sleep(.5)
                 assert not (await session.call_tool('fibernet_catalog',{})).isError
                 return {'cancel_client_remained_responsive':True}
