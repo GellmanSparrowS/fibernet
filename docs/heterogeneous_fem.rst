@@ -206,3 +206,17 @@ forces, clamp/load rows, per-case bar moduli and displacement/rotation arrays.
 The last array has shape ``(case, node, 6)``: its first three components are
 translations in m, followed by rotations in rad. The energy in the summary
 comes from ``beam_energy``, not the legacy axial-only ``SimResult.energy``.
+
+Same lattice, different material placement
+------------------------------------------
+
+With FiberNet installed, compare equal amounts of stiff material placed along
+or across the load in a 360-member 3D lattice::
+
+    python examples/heterogeneous_3d_direction_workflow.py
+
+The two layouts stiffen 48 equal-length members each. At 0.1% stretch with the
+entire end faces gripped, the simulated axial grip reaction is about 2.15 N
+for the parallel layout and 0.66 N for the transverse layout. The script
+reports the full beam strain energy and checks it against grip work. Its
+``pct`` selects all nodes on each end face for this particular lattice.
