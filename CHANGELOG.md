@@ -1,3 +1,8 @@
+## [4.77.0]
+
+- Reuse one DC matrix for up to eight current settings on the same Tet4 solid and electrode groups.
+- See the [4.77.0 release notes](docs/RELEASE_4_77_0.md).
+
 ## [4.76.0]
 
 - Solve current-driven terminal voltages on a connected Tet4 solid with `solve_terminal_dc_tet4`.
