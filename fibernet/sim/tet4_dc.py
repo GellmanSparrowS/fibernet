@@ -5,7 +5,7 @@ import math
 
 import numpy as np
 from scipy import sparse
-from scipy.sparse.csgraph import connected_components
+from scipy.sparse.csgraph import connected_components, reverse_cuthill_mckee
 
 from fibernet.io.tet4_meshio import Tet4Bundle, _validate
 from fibernet.sim import tet4 as core
@@ -227,6 +227,7 @@ class Tet4TerminalDCResult:
 
 def solve_terminal_dc_tet4(
     bundle, *, conductivity_S_per_m_by_material, electrode_node_ids, currents_A,
+    solver="cg",
 ):
     """Solve terminal voltages for prescribed net currents on a connected Tet4 solid.
 
@@ -238,14 +239,20 @@ def solve_terminal_dc_tet4(
 
     Limits are 16,000 nodes, 60,000 tetrahedra, and nonzero current magnitudes
     of 1e-12 to 1 A. Returns terminal readouts, not spatial electrical fields.
+
+    Use the default "cg" unless the reduced matrix has a narrow band.
+    The explicit "banded" option checks its factor-entry budget before band
+    allocation and does not fall back. Direct solves have zero CG iterations.
     """
     return _run_terminal_dc_cases(
         bundle, conductivity_S_per_m_by_material, electrode_node_ids, (currents_A,),
+        solver=solver,
     )[0]
 
 
 def solve_terminal_dc_tet4_cases(
     bundle, *, conductivity_S_per_m_by_material, electrode_node_ids, current_cases_A,
+    solver="cg",
 ):
     """Solve 1–8 ordered net-current cases on the same solid and electrode groups.
 
@@ -254,15 +261,65 @@ def solve_terminal_dc_tet4_cases(
     group order and current limits of :func:`solve_terminal_dc_tet4`.
     Returns a tuple of :class:`Tet4TerminalDCResult` in input order. Each
     case is solved and checked independently using the same DC matrix.
+    "banded" reuses one checked factor within the call; the default is "cg".
     """
     return _run_terminal_dc_cases(
         bundle, conductivity_S_per_m_by_material, electrode_node_ids, current_cases_A,
+        solver=solver,
     )
 
 
-def _run_terminal_dc_cases(bundle, conductivity_S_per_m_by_material, pads, current_cases_A):
+def _terminal_band_factor(matrix, coordinates, stable_ids):
+    """Select and bound an ordering on the assembled reduced DC matrix."""
+    n = matrix.shape[0]
+    rows, cols = matrix.nonzero()
+    rank = np.empty(n, dtype=np.intp)
+    best_width, best_order = n, None
+    # A slender solid may not align with the world axes. Consider its main
+    # geometric direction as one additional ordering, not a capacity waiver.
+    centered = coordinates - coordinates.mean(axis=0)
+    try:
+        direction = np.linalg.eigh(centered.T @ centered)[1][:, -1]
+    except np.linalg.LinAlgError:
+        projected = None
+    else:
+        if direction[np.argmax(np.abs(direction))] < 0.:
+            direction = -direction
+        projected = centered @ direction
+    for axis in range(5):
+        if axis == 3:
+            if projected is None:
+                continue
+            order = np.lexsort((stable_ids, projected))
+        elif axis == 4:
+            order = reverse_cuthill_mckee(matrix, symmetric_mode=True)
+        else:
+            a, b, c = np.roll(coordinates, -axis, axis=1).T
+            order = np.lexsort((stable_ids, c, b, a))
+        rank[order] = np.arange(n)
+        width = int(np.max(np.abs(rank[rows] - rank[cols]), initial=0))
+        if width < best_width:
+            best_width, best_order = width, order
+    width = best_width
+    plan = core._BandPlan(np.arange(n), best_order, width,
+                          (2*n-width)*(width+1), n*(width+1))
+    if max(plan.L_plus_U_capacity, plan.padded_factor_entries) > core._MAX_FACTOR_ENTRIES:
+        raise core._BandBudgetExceeded(plan)
+    scale = float(np.max(np.asarray(abs(matrix).sum(axis=1)), initial=0.))
+    if not np.isfinite(scale) or scale <= 0.:
+        raise ValueError("unresolved terminal DC operator scale")
+    factor = core._factor_band(
+        matrix/scale, 64*np.finfo(float).eps*max(1, n), plan,
+    )
+    return factor, scale
+
+
+def _run_terminal_dc_cases(bundle, conductivity_S_per_m_by_material, pads, current_cases_A,
+                           *, solver="cg"):
     if not isinstance(bundle,Tet4Bundle):
         raise TypeError("expected Tet4Bundle")
+    if not isinstance(solver, str) or solver not in ("cg", "banded"):
+        raise ValueError("terminal DC solver must be cg or banded")
     n=core._row_count(bundle.points,"points")
     e=core._row_count(bundle.tetrahedra,"tetrahedra")
     if not 4<=n<=16000 or not 1<=e<=60000:
@@ -321,6 +378,18 @@ def _run_terminal_dc_cases(bundle, conductivity_S_per_m_by_material, pads, curre
     anchor=count-1
     free=np.r_[0:anchor,anchor+1:size]
     A_free = A[free,:][:,free] if any(iref for I, iref in checked) else None
+    band_factor = None
+    if solver == "banded" and A_free is not None:
+        pad_rows = ~unheld
+        pad_xyz = np.zeros((count, 3))
+        np.add.at(pad_xyz, cols[pad_rows], x[pad_rows])
+        pad_xyz /= np.bincount(cols[pad_rows], minlength=count)[:, None]
+        pad_ids = np.full(count, np.iinfo(np.uint64).max, dtype=np.uint64)
+        np.minimum.at(pad_ids, cols[pad_rows], known.node_ids[pad_rows])
+        coordinates = np.concatenate((pad_xyz, x[unheld]))[free]
+        stable = np.concatenate((pad_ids, known.node_ids[unheld]))[free]
+        band_factor, band_scale = _terminal_band_factor(A_free, coordinates, stable)
+        A_free = None
     cell_weights = sig * vol
 
     def solve_case(I, iref):
@@ -328,7 +397,10 @@ def _run_terminal_dc_cases(bundle, conductivity_S_per_m_by_material, pads, curre
         u=np.zeros(size)
         iterations=0
         if iref:
-            u[free],iterations=_iterative_dc(A_free,f[free])
+            if band_factor is None:
+                u[free],iterations=_iterative_dc(A_free,f[free])
+            else:
+                u[free] = band_factor(f[free]/band_scale)
         au=A@u
         if not (np.isfinite(u).all() and np.max(abs(u))<=100.):
             raise ValueError("terminal DC potential outside admitted range")
