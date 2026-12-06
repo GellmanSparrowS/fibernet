@@ -135,6 +135,20 @@ increased it, both by about 0.2% on the two tested grids (2,268 and 18,144
 pore tetrahedra). The grip reactions differed between grids, so
 this is a fixed-displacement comparison, not an equal-force prediction.
 
+For larger solids, pass `solver="amg-cg"` to
+`wall.solve_static_and_deform` if the default banded elasticity factor exceeds
+its budget. This chooses the **solid** solver; `solver="cg"` on
+`prepare_conforming_pore_wall` chooses the **wall-motion transfer** solver.
+Use that same displacement and its stable node IDs to move the solid mesh
+for DC conduction; use the returned pore mesh for Stokes flow.
+
+In the fused round scaffold (12,730 and 19,511 pore tetrahedra), we moved
+the right grip by ±2 µm along y and swapped the 0.5 and 1 GPa solid regions,
+keeping the conductivity table fixed (left 500, right 1,000 S/m). At a fixed
+3.5 mPa pressure drop and 1 mPa·s viscosity, +2 µm decreased flow by
+0.15–0.18% and resistance by 2.5–3.1 ppm; −2 µm reversed both signs.
+Neither transport solve feeds back into elasticity.
+
 ### Compare two solid materials at equal grip force
 
 ```sh
