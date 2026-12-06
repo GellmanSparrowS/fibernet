@@ -158,3 +158,69 @@ def test_current_cases_reject_disconnected_solid_even_if_all_currents_zero():
             mesh, conductivity_S_per_m_by_material={1: 1.},
             electrode_node_ids=((a,), (b,)), current_cases_A=[(0., 0.)],
         )
+
+
+def test_terminal_banded_reuses_one_factor_with_checked_currents(monkeypatch):
+    _, mesh, masks, _ = model(1)
+    pads = [tuple(map(int, mesh.node_ids[mask])) for mask in masks]
+    # Admission tracks stable IDs and must not depend on raw mesh row order.
+    mesh = replace(mesh, points=mesh.points[::-1], node_ids=mesh.node_ids[::-1],
+                   tetrahedra=len(mesh.points)-1-mesh.tetrahedra)
+    args = dict(conductivity_S_per_m_by_material={7: 1., 19: .7},
+                electrode_node_ids=pads)
+    cases = ((1e-5, -1e-5, 0., 0.), (0., 0., 0., 0.),
+             (0., 0., 1e-5, -1e-5), (-1e-5, 1e-5, 0., 0.),
+             (1e-5, 2e-5, -1e-5, -2e-5))
+    baseline = solve_terminal_dc_tet4_cases(mesh, current_cases_A=cases, **args)
+    factor = tet4_dc.core._factor_band
+    plans = []
+
+    def watch(a, floor, plan):
+        plans.append(plan)
+        return factor(a, floor, plan)
+
+    def unexpected_cg(*args):
+        pytest.fail("explicit banded solve fell back to CG")
+
+    monkeypatch.setattr(tet4_dc.core, "_factor_band", watch)
+    monkeypatch.setattr(tet4_dc, "_iterative_dc", unexpected_cg)
+    got = solve_terminal_dc_tet4_cases(mesh, current_cases_A=cases, solver="banded", **args)
+    assert len(plans) == 1
+    single = solve_terminal_dc_tet4(mesh, currents_A=cases[0], solver="banded", **args)
+    np.testing.assert_array_equal(got[0].terminal_voltage_V, single.terminal_voltage_V)
+    for currents, a, b in zip(cases, got, baseline):
+        np.testing.assert_allclose(a.terminal_voltage_V, b.terminal_voltage_V, rtol=1e-8, atol=1e-13)
+        assert a.total_joule_power_W == pytest.approx(b.total_joule_power_W, rel=1e-8)
+        assert a.max_current_residual_A <= 1e-8*max(abs(i) for i in currents)
+        assert a.iterations == 0 and not a.terminal_voltage_V.flags.writeable
+    only_zero = solve_terminal_dc_tet4_cases(mesh, current_cases_A=cases[1:2],
+                                            solver="banded", **args)
+    assert len(plans) == 2
+    np.testing.assert_array_equal(only_zero[0].terminal_voltage_V, np.zeros(4))
+
+
+def test_terminal_banded_guard_precedes_packing(monkeypatch):
+    m = tetra()
+    a, b, c, d = map(int, m.node_ids)
+    args = dict(conductivity_S_per_m_by_material={1: 1.},
+                electrode_node_ids=((b,), (a,), (c,d)), currents_A=(1e-5,-1e-5,0.))
+
+    baseline = solve_terminal_dc_tet4(m, **args).terminal_voltage_V
+
+    def unexpected_factor(*_):
+        pytest.fail("budget was not checked before factor initialization")
+
+    monkeypatch.setattr(tet4_dc.core, "_MAX_FACTOR_ENTRIES", 1)
+    monkeypatch.setattr(tet4_dc.core, "_factor_band", unexpected_factor)
+    with pytest.raises(ValueError, match="factor-entry budget"):
+        solve_terminal_dc_tet4(m, solver="banded", **args)
+    with pytest.raises(ValueError, match="solver must be"):
+        solve_terminal_dc_tet4(m, solver="auto", **args)
+    np.testing.assert_array_equal(solve_terminal_dc_tet4(m, **args).terminal_voltage_V, baseline)
+
+
+def test_terminal_band_rejects_indefinite_factor():
+    from scipy.sparse import csr_matrix
+    m = csr_matrix([[1.,2.],[2.,1.]])
+    with pytest.raises(ValueError, match="shifted band floor rejected"):
+        tet4_dc._terminal_band_factor(m, np.array([[0.,0.,0.],[1.,0.,0.]]), np.arange(2))

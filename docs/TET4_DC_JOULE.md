@@ -237,6 +237,12 @@ This is for terminal readouts on one geometry, not for swapping materials
 or transferring a loaded shape. For spatial current fields, use the
 fixed-voltage solve below.
 
+On a mesh with a narrow reduced matrix band, pass `solver="banded"` to
+either current-driven terminal call. A batch reuses one factor while checking
+each result separately. This option refuses plans beyond the existing
+factor-entry budget; use the default `"cg"` for wider bands. A direct solve
+reports zero CG iterations.
+
 ### Compare equal amounts of stiff material at a matched grip force
 
 With FiberNet 4.77 or newer, compare the same solid and pad IDs while varying
