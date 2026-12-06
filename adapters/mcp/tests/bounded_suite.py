@@ -9,11 +9,14 @@ import ctypes
 import json
 import os
 from pathlib import Path
+import re
 import resource
+import stat
 import subprocess
 import sys
 import time
 import uuid
+from xml.etree import ElementTree
 import psutil
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -248,6 +251,37 @@ def run_bounded(command, directory, disk_root, limits=None, interval=.05):
         raise caught
     return report
 
+def failed_pytest_cases(path):
+    """Read only bounded pytest case identifiers, never captured output."""
+    if path is None:
+        return []
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, 'rb') as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                return []
+            raw = stream.read(256 * 1024 + 1)
+        if len(raw) > 256 * 1024 or b'<!' in raw or b'\x00' in raw:
+            return []
+        report = ElementTree.fromstring(raw)
+    except (OSError, ElementTree.ParseError, ValueError):
+        return []
+    names = []
+    for case in report.iter('testcase'):
+        if case.find('failure') is None and case.find('error') is None:
+            continue
+        match = re.fullmatch(r'(test_[a-zA-Z0-9_]{1,120})(?:\[([^\r\n\[\]]*)\])?',
+                             case.get('name', ''))
+        if match:
+            name, mode = match.groups()
+            if mode in ('timeout', 'cancel', 'kill'):
+                name += f'[{mode}]'
+            if name not in names:
+                names.append(name)
+                if len(names) == 8:
+                    break
+    return names
+
 
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == '--worker':
@@ -258,18 +292,24 @@ def main():
         for name in SCRIPTS:
             start = time.monotonic()
             child_cpu_start = usage_cpu(resource.RUSAGE_CHILDREN)
+            junit = None
             with (directory / (name + '.log')).open('wb') as log:
                 command = [sys.executable, '-B', str(ROOT / 'tests' / name)]
                 if name in ('test_electrical.py', 'test_projection_fixtures.py', 'test_projection.py', 'test_projection_lifecycle.py'):
+                    junit = directory / (name + '.junit.xml')
                     command = [sys.executable, '-B', '-m', 'pytest', '-p', 'no:cacheprovider',
                                '-o', 'addopts=', '--basetemp', str(directory / (name + '-pytest')),
-                               '--junitxml', str(directory / (name + '.junit.xml')),
+                               '--junitxml', str(junit),
                                '-q', str(ROOT / 'tests' / name)]
                 result = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT)
             stages.append({'script': name, 'returncode': result.returncode,
                            'elapsed_s': time.monotonic() - start,
                            'waited_child_cpu_seconds':
                                usage_cpu(resource.RUSAGE_CHILDREN) - child_cpu_start})
+            if result.returncode:
+                failed = failed_pytest_cases(junit)
+                if failed:
+                    stages[-1]['failed_cases'] = failed
             (directory / 'stages.json').write_text(json.dumps(stages, indent=2))
             if result.returncode:
                 raise SystemExit(result.returncode)
