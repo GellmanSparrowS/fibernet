@@ -68,3 +68,35 @@ plt.close(existing)
         text=True, timeout=30,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("dimensions", [2, 3])
+def test_length_coloring_uses_physical_polyline_not_endpoint_distance(dimensions):
+    from matplotlib import colormaps
+    from matplotlib import pyplot as plt
+    from fibernet.viz.render import render_graph
+
+    graph = StructureGraph(dimension=dimensions)
+    a = graph.add_node([0., 0., 0.])
+    b = graph.add_node([2., 0., 0.])
+    c = graph.add_node([5., 0., 0.])
+    # In both cases the curved edge has two segments of physical length 2,
+    # although its endpoint distance is only 2. Network order is intentional.
+    deflection = np.sqrt(3.)
+    p = [1., deflection, 0.] if dimensions == 2 else [1., 0., deflection]
+    graph.add_edge(a, b)
+    graph.add_edge(b, c)
+    d = graph.add_node([0., 1., 0.])
+    e = graph.add_node([2., 1., 0.])
+    p[1] += 1.
+    graph.add_edge(d, e, internal_points=np.array([p]))
+    np.testing.assert_array_equal(graph.edge_lengths(), [2., 3., 2.])
+
+    figure = render_graph(graph, color_by="length", colormap="viridis")
+    try:
+        figure.canvas.draw()
+        colors = figure.axes[0].collections[0].get_colors()
+        expected = colormaps["viridis"](np.array([0., 1., 2., 2.]) / (2. + 1e-12))
+        np.testing.assert_array_equal(colors, expected)
+    finally:
+        plt.close(figure)
