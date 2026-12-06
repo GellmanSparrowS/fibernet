@@ -220,3 +220,9 @@ entire end faces gripped, the simulated axial grip reaction is about 2.15 N
 for the parallel layout and 0.66 N for the transverse layout. The script
 reports the full beam strain energy and checks it against grip work. Its
 ``pct`` selects all nodes on each end face for this particular lattice.
+
+Add ``--compare-resistance`` to compare the same layouts with a one-way
+graph-DC solve. At equal 0.1% strain the resistance increases by about
+0.0555% and 0.0571%; at equal 0.65 N grip reaction the increases are
+0.0168% and 0.0561%. The electrode IDs, cross-sections and conductivity
+stay fixed. The difference here comes from the changed geometry.
