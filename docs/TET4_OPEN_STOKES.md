@@ -207,13 +207,19 @@ For a force distributed across the solid surface instead of a translating
 grip, use:
 
 ```bash
-python -m fibernet.examples.tet4_round_pore --graph reference --dc --surface-force-n -0.3
+python -m fibernet.examples.tet4_round_pore --graph reference --dc --refined --surface-force-n -0.06
 ```
 
 The right cap is free to deform, and the reported traction (Pa) is the
 signed force divided by its undeformed mesh area. The pore pressure drop
 is a separate input. `--surface-force-n` and `--grip-force-n` cannot be
 combined.
+
+To compare boundary conditions at the same force, replace the final option
+with `--grip-force-n -0.06`. At the default pressure drop, the refined scaffold
+shows a flow increase of 0.0266% under surface traction and 0.0192% under a
+translating grip. Resistance decreases by about 0.085% in both cases. A coarser
+mesh gives the same flow ordering.
 
 Set the shared pore conditions with `--pressure-drop-pa 0.0035 --viscosity-pa-s 0.001`
 (the defaults). Use a nonzero difference p(x-min) minus p(x-max). A negative
