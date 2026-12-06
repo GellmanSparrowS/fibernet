@@ -798,8 +798,8 @@
         "zh": "包含模型与身份记录的 PreparedRun。"
       },
       "caveat": {
-        "en": "Straight, nonperiodic 3D geometry; no automatic chemistry or material-to-force-field conversion.",
-        "zh": "限直边、非周期三维几何；不自动生成化学模型或将材料转换为力场。"
+        "en": "Nonperiodic. For sampled edges, call expand_edge_samples first and assign bond inputs to new IDs. No automatic force-field conversion.",
+        "zh": "限非周期结构。采样边先用 expand_edge_samples 转为直段，并为新 ID 指定键参数。不自动转换力场。"
       },
       "docsPath": "docs/integrations/LAMMPS_HARMONIC_CLI.md",
       "availability": "source_documented_not_runtime_certified",
@@ -3083,8 +3083,8 @@
       "target": "lammps_prepare",
       "type": "dataflow",
       "label": {
-        "en": "explicit 3D geometry",
-        "zh": "明确的三维几何"
+        "en": "straight 3D geometry",
+        "zh": "直边三维几何"
       },
       "automatic": false
     },
@@ -3935,5 +3935,5 @@
       "automatic": false
     }
   ],
-  "sourceCommit": "28062e78bbf1d273f1c4e1b848f2882d0f4907b1"
+  "sourceCommit": "cd89187eaa9a169cb35bdadb5d4746a5db8b3583"
 }
