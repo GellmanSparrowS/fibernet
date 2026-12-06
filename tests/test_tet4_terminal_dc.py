@@ -224,3 +224,21 @@ def test_terminal_band_rejects_indefinite_factor():
     m = csr_matrix([[1.,2.],[2.,1.]])
     with pytest.raises(ValueError, match="shifted band floor rejected"):
         tet4_dc._terminal_band_factor(m, np.array([[0.,0.,0.],[1.,0.,0.]]), np.arange(2))
+
+
+def test_terminal_banded_can_order_a_rotated_slender_mesh(monkeypatch):
+    from scipy.spatial.transform import Rotation
+
+    mesh, _, masks, _ = model(1)
+    pads = [tuple(map(int, mesh.node_ids[mask])) for mask in masks]
+    points = Rotation.from_euler("z", 45, degrees=True).apply(mesh.points)
+    turned = replace(mesh, points=points)
+    args = dict(conductivity_S_per_m_by_material={7: 1., 19: .4},
+                electrode_node_ids=pads, currents_A=(1e-5,-1e-5,0.,0.))
+    cg = solve_terminal_dc_tet4(turned, **args)
+    # The principal direction fits this budget even when the specimen's axis
+    # is not aligned with the coordinate system.
+    monkeypatch.setattr(tet4_dc.core, "_MAX_FACTOR_ENTRIES", 28000)
+    band = solve_terminal_dc_tet4(turned, solver="banded", **args)
+    np.testing.assert_allclose(band.terminal_voltage_V, cg.terminal_voltage_V, rtol=1e-8)
+    assert band.total_joule_power_W == pytest.approx(cg.total_joule_power_W, rel=1e-8)

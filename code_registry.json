@@ -6759,7 +6759,7 @@
    "_terminal_band_factor",
    "_run_terminal_dc_cases"
   ],
-  "sha256": "47a068f5225a2633aea726d03bda525a6bfb06626e7473156cb2a4cee7c490b5"
+  "sha256": "b4eb9856c2acb83e3b4f98bad6ee72716e074b8d95aba21def12d921f36cbed4"
  },
  "fibernet/sim/tet4_dc_thermal.py": {
   "purpose": "Same-mesh solid DC to steady heat with verified Joule transfer and optional convection.",

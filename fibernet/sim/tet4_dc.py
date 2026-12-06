@@ -275,8 +275,23 @@ def _terminal_band_factor(matrix, coordinates, stable_ids):
     rows, cols = matrix.nonzero()
     rank = np.empty(n, dtype=np.intp)
     best_width, best_order = n, None
-    for axis in range(4):
+    # A slender solid may not align with the world axes. Consider its main
+    # geometric direction as one additional ordering, not a capacity waiver.
+    centered = coordinates - coordinates.mean(axis=0)
+    try:
+        direction = np.linalg.eigh(centered.T @ centered)[1][:, -1]
+    except np.linalg.LinAlgError:
+        projected = None
+    else:
+        if direction[np.argmax(np.abs(direction))] < 0.:
+            direction = -direction
+        projected = centered @ direction
+    for axis in range(5):
         if axis == 3:
+            if projected is None:
+                continue
+            order = np.lexsort((stable_ids, projected))
+        elif axis == 4:
             order = reverse_cuthill_mckee(matrix, symmetric_mode=True)
         else:
             a, b, c = np.roll(coordinates, -axis, axis=1).T
