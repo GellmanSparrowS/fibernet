@@ -44,6 +44,19 @@ class APIGraphMaintenance(unittest.TestCase):
         self.assertEqual(len(matches[0]["path"]), 1)
         self.assertIs(matches[0]["path"][0]["automatic"], False)
 
+    def test_lammps_compiler_documents_straight_geometry(self):
+        snapshot = invoke("--json")
+        self.assertEqual(snapshot.returncode, 0, snapshot.stderr)
+        graph = json.loads(snapshot.stdout)
+        compiler = next(n for n in graph["nodes"] if n["id"] == "lammps_prepare")
+        self.assertTrue(compiler["docsUrl"].endswith("/LAMMPS_HARMONIC_CLI.md"))
+        self.assertIn("expand_edge_samples", compiler["caveat"]["en"])
+        self.assertIn("expand_edge_samples", compiler["caveat"]["zh"])
+        transfer = next(e for e in graph["edges"] if (e["source"], e["target"])
+                        == ("graph", "lammps_prepare"))
+        self.assertEqual(transfer["label"]["en"], "straight 3D geometry")
+        self.assertIs(transfer["automatic"], False)
+
     def test_unknown_api_is_not_success(self):
         failure = invoke("--impact", "fibernet.unknown")
         self.assertEqual(failure.returncode, 1)
