@@ -94,6 +94,17 @@ same option uses the smaller limits above. The MCP interface does not expose it.
 
 ## Check a geometric resistance sensitivity
 
+To see how current-aligned stretch and transverse contraction contribute
+to the resistance slope in the small fused lattice, run:
+
+~~~sh
+python -m fibernet.examples.tet4_mechanoelectric_looped_network --geometry-breakdown
+~~~
+
+At fixed conductivity, transverse contraction contributes about one-third
+of the initial slope in this example. The fixed-area graph model excludes
+that contribution by design.
+
 The fused three-path solid example holds scalar conductivity and electrode
 membership fixed while moving the ends. To obtain the small-stroke
 geometric resistance slope, run:
