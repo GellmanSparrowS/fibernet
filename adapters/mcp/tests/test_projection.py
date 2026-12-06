@@ -312,6 +312,7 @@ def test_real_stdio_inflight_cancellation_and_reaping(tmp_path,mode):
                         failed=await session.call_tool(TOOL,args)
                         assert failed.isError and failed.structuredContent['error']['code']=='WORKER_TIMEOUT'
                     else:
+                        request_id = session._request_id
                         async with anyio.create_task_group() as group:
                             async def invoke():await session.call_tool(TOOL,args)
                             group.start_soon(invoke)
@@ -321,6 +322,10 @@ def test_real_stdio_inflight_cancellation_and_reaping(tmp_path,mode):
                                     if workers:break
                                     await anyio.sleep(.002)
                             if mode=='kill':os.kill(workers[0].pid,signal.SIGSTOP)
+                            # Cancelling the local SDK wait does not cancel the server request.
+                            await session.send_notification(mt.ClientNotification(
+                                mt.CancelledNotification(params=mt.CancelledNotificationParams(
+                                    requestId=request_id, reason="test cancellation"))))
                             group.cancel_scope.cancel()
                         await anyio.sleep(.5)
                     assert not (await session.call_tool('fibernet_catalog',{})).isError
