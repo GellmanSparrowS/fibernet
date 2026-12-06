@@ -576,7 +576,10 @@ with excessive connectivity, over-budget preconditioners, failed
 convergence, or unverifiable residuals and energies are rejected. This
 method does not inherit the direct solver's shifted-band conditioning
 test. Prefer well-shaped cells and verify the quantities you care about
-under mesh refinement. The fixed-support force-case API uses these same
+under mesh refinement. Near incompressibility, solver agreement on one mesh
+is not a substitute. For matched grip-force studies, verify that the reaction
+to the reference motion and the material ranking are both stable under
+refinement. The fixed-support force-case API uses these same
 iterative limits when explicitly selected. The coupled solvers keep their
 existing method and limits. The separate material-energy summary still
 uses its original 8,000-cell limit.
