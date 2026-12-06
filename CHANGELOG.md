@@ -1,3 +1,9 @@
+## [4.78.0]
+
+- Convert selected sampled StructureGraph curves to straight segments for the optional harmonic LAMMPS backend.
+- Find the explicit curve preparation step in the existing LAMMPS API route.
+- See the [4.78.0 release notes](docs/RELEASE_4_78_0.md).
+
 ## [4.77.0]
 
 - Reuse one DC matrix for up to eight current settings on the same Tet4 solid and electrode groups.
