@@ -85,6 +85,32 @@ def test_round_field_archive_path_preflight(tmp_path, monkeypatch):
     assert existing.read_bytes() == b"already here"
 
 
+def _quadratic_vtu_cap_flux(mesh, x, outward):
+    """Integrate the exported P2 velocity on a planar x-cap in SI units."""
+    import numpy as np
+
+    cells = mesh.cells[0].data
+    endpoints = np.array(((0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3)))
+    mids = {frozenset(pair): i + 4 for i, pair in enumerate(endpoints)}
+    velocity = mesh.point_data["velocity_m_s"]
+    contributions = []
+    for face in ((0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3)):
+        corner = cells[:, face]
+        points = mesh.points[corner]
+        on_cap = np.all(np.abs(points[:, :, 0] - x) <= 1e-13, axis=1)
+        points = points[on_cap]
+        midpoint_slots = (mids[frozenset(face[:2])], mids[frozenset(face[1:])],
+                          mids[frozenset((face[0], face[2]))])
+        tri_velocity = velocity[cells[on_cap][:, midpoint_slots], 0]
+        area = np.linalg.norm(np.cross(points[:, 1] - points[:, 0],
+                                       points[:, 2] - points[:, 0]), axis=1) / 2
+        # P2 triangle corner basis functions integrate to zero; each edge
+        # midpoint basis integrates to one third of the face area.
+        contributions.extend(area * tri_velocity.mean(axis=1))
+    assert contributions
+    return outward * math.fsum(contributions)
+
+
 def test_round_field_archive_native(tmp_path, capsys):
     import hashlib
     from zipfile import ZipFile
@@ -140,12 +166,24 @@ def test_round_field_archive_native(tmp_path, capsys):
                                 attribution["cell_sum_W"], rel_tol=1e-10)
             for mesh, state in ((a, "before"), (b, "after")):
                 assert mesh.cells[0].type == "tetra"
-                assert mesh.cell_data["current_density_A_per_m2"][0].shape == (summary["solid_tetrahedra"], 3)
+                current = mesh.cell_data["current_density_A_per_m2"][0]
+                assert current.shape == (summary["solid_tetrahedra"], 3)
+                tet = mesh.points[mesh.cells[0].data]
+                volume = np.abs(np.linalg.det(tet[:, 1:] - tet[:, :1])) / 6
+                watts_from_current = np.sum(current * current, axis=1) * volume
+                watts_from_current /= summary["solid_dc"]["conductivity_S_per_m"]
+                np.testing.assert_allclose(watts_from_current, mesh.cell_data["joule_power_W"][0],
+                                           rtol=1e-9, atol=1e-22)
                 assert math.isclose(mesh.cell_data["joule_power_W"][0].sum(),
                                     summary["solid_dc"][state]["joule_power_W"], rel_tol=1e-10)
         else:
-            for mesh in (a, b):
+            for mesh, state in ((a, "before"), (b, "after")):
                 assert mesh.cells[0].type == "tetra10"
+                xmin, xmax = mesh.points[:, 0].min(), mesh.points[:, 0].max()
+                fluxes = [_quadratic_vtu_cap_flux(mesh, x, sign)
+                          for x, sign in ((xmin, -1.), (xmax, 1.))]
+                np.testing.assert_allclose(fluxes, summary[state]["cap_outward_flow_m3_s"],
+                                           rtol=1e-9, atol=0.)
                 assert mesh.point_data["velocity_m_s"].shape == mesh.points.shape
                 assert np.any(mesh.point_data["velocity_m_s"])
                 pressure = mesh.point_data["pressure_Pa"]
