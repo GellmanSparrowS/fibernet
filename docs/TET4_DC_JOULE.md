@@ -216,6 +216,71 @@ with zero net current. This returns terminal readouts on one connected solid;
 use the fixed-voltage solver for spatial fields, or the sweep below when
 reusing one geometry across many voltage settings.
 
+### Locate the regions that affect the four-terminal reading
+
+The drive-current heating map and the four-terminal sensitivity map answer
+different questions. For sensitivity, solve with the drive pair powered
+and then apply the same current to the sense pair. Keep the other
+pair equipotential with zero net current. The dot product of the two current
+densities gives the signed [reciprocal-field sensitivity](https://doi.org/10.1109/TBME.1971.4502787).
+
+The example below uses the millimetre meshes from the four-terminal demo
+and requires FiberNet 4.76.0 or newer. The first array is the derivative of
+transfer resistance (Ω) with respect to each cell's log conductivity. The
+second is the derivative of the **loaded-minus-reference sense voltage**
+(µV) with respect to the same log-conductivity change in both states, at
+fixed drive current.
+
+```python
+import numpy as np
+from fibernet.examples.tet4_four_terminal_mechanoelectric import model
+from fibernet.examples.tet4_mechanoelectric_looped_network import BASE_ID, STIFF_ID
+from fibernet.sim.tet4_dc import solve_dc_tet4, solve_terminal_dc_tet4
+
+reference, loaded, masks, solver = model(refine=1)
+pads = [list(map(int, reference.node_ids[mask])) for mask in masks]
+conductivity = {BASE_ID: 1.0, STIFF_ID: 0.7}  # S/m
+current_A = 10e-6
+
+def log_conductivity_sensitivity(mesh):
+    def current_density(currents_A):
+        readout = solve_terminal_dc_tet4(
+            mesh, conductivity_S_per_m_by_material=conductivity,
+            electrode_node_ids=pads, currents_A=currents_A,
+        )
+        field = solve_dc_tet4(
+            mesh, conductivity_S_per_m_by_material=conductivity, solver=solver,
+            electrode_voltage_V_by_id={
+                node: float(V) for pad, V in zip(pads, readout.terminal_voltage_V)
+                for node in pad
+            },
+        )
+        np.testing.assert_array_equal(field.cell_ids, mesh.cell_ids)
+        return field.current_density_A_per_m2
+
+    drive = current_density((current_A, -current_A, 0.0, 0.0))
+    sense = current_density((0.0, 0.0, current_A, -current_A))
+    assert mesh.length_unit == "mm"
+    vertices_m = mesh.points[mesh.tetrahedra] * 1e-3
+    volume_m3 = np.abs(np.linalg.det(vertices_m[:, 1:] - vertices_m[:, :1])) / 6
+    sigma = np.array([conductivity[int(i)] for i in mesh.material_ids])
+    return -volume_m3 * np.einsum("ij,ij->i", drive, sense) / (sigma * current_A**2)
+
+np.testing.assert_array_equal(reference.cell_ids, loaded.cell_ids)
+baseline_sensitivity_ohm = log_conductivity_sensitivity(reference)
+signal_sensitivity_uV = 1e6 * current_A * (
+    log_conductivity_sensitivity(loaded) - baseline_sensitivity_ohm
+)
+```
+
+Sum the cell values in a region to estimate the effect of a small uniform
+log-conductivity change there. On the unloaded 28,512-cell demo mesh,
+cells with centroids at `y ≥ 1 mm` accounted for about **7% of drive heating**
+but **44% of net transfer-resistance sensitivity**. Cells with centroids in
+a 0.25 mm cube starting at (2.25, 0.75, 0.25) mm had a positive summed
+derivative: increasing their conductivity increased the signed transfer resistance. This does not imply that the drive resistance increases
+or that the load signal follows the same trend.
+
 ### Sweep voltages without repeating the DC solves
 
 For a fixed mesh, conductivity, and four disjoint electrode pads, three
