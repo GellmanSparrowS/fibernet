@@ -1,3 +1,10 @@
+## [4.81.0]
+
+- Speed up common numeric metadata processing in regular lattice tiling.
+- Preserve 3D geometry proportions and use one displacement legend.
+- Add a runnable 3D material placement example.
+- See the [4.81.0 release notes](docs/RELEASE_4_81_0.md).
+
 ## [4.80.0]
 
 - Defer SciPy spatial imports until an advanced Voronoi generator is called.
