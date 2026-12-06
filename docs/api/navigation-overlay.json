@@ -2170,8 +2170,8 @@
         "zh": "米制三维直纤维图；显式给定节点质量、锚点、轴向刚度、小球初始状态、接触和时间参数。"
       },
       "output": {
-        "en": "Sampled fiber positions, per-step sphere, gap and energy traces, optional failure records.",
-        "zh": "纤维位置采样、小球逐步轨迹、间隙和能量，以及可选失效记录。"
+        "en": "Sampled fiber positions, per-step sphere, gap and energy traces, and optional failure records. Use `energy_ledger_J` to check energy balance including viscous losses and fracture work.",
+        "zh": "纤维位置采样、小球逐步轨迹、间隙和能量，以及可选失效记录。用 `energy_ledger_J` 核对包含黏性耗能与断裂功的能量平衡。"
       },
       "caveat": {
         "en": "No fiber–fiber contact, beam bending or friction. Contact at the end of a run does not establish capture.",

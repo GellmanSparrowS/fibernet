@@ -1258,7 +1258,7 @@ Advance a free sphere and an anchored axial-fiber network under soft contact.
 
 - **Namespace:** `fibernet.sim.fiber_adhesion.simulate_fiber_sphere_adhesion`
 - **Input:** Straight 3D graph in metres, explicit nodal masses, anchors and axial rigidity, sphere state, contact and time controls.
-- **Output:** Sampled fiber positions, per-step sphere, gap and energy traces, optional failure records.
+- **Output:** Sampled fiber positions, per-step sphere, gap and energy traces, and optional failure records. Use `energy_ledger_J` to check energy balance including viscous losses and fracture work.
 
 > No fiber–fiber contact, beam bending or friction. Contact at the end of a run does not establish capture.
 
@@ -3369,7 +3369,7 @@ graph = fn.pattern_2d(
 
 - **命名空间:** `fibernet.sim.fiber_adhesion.simulate_fiber_sphere_adhesion`
 - **输入:** 米制三维直纤维图；显式给定节点质量、锚点、轴向刚度、小球初始状态、接触和时间参数。
-- **输出:** 纤维位置采样、小球逐步轨迹、间隙和能量，以及可选失效记录。
+- **输出:** 纤维位置采样、小球逐步轨迹、间隙和能量，以及可选失效记录。用 `energy_ledger_J` 核对包含黏性耗能与断裂功的能量平衡。
 
 > 不含纤维间接触、梁弯曲或摩擦；计算结束时仍接触不能说明已截留。
 
