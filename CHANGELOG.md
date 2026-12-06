@@ -1,3 +1,9 @@
+## [4.80.0]
+
+- Defer SciPy spatial imports until an advanced Voronoi generator is called.
+- Validate full-network 3D DC results over MCP stdio, including multi-chunk artifact readback.
+- See the [4.80.0 release notes](docs/RELEASE_4_80_0.md).
+
 ## [4.79.0]
 
 - Add an opt-in banded solver to the existing Tet4 terminal DC APIs for repeated current patterns on the same solid.
