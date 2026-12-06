@@ -13,7 +13,6 @@ Includes:
 
 import numpy as np
 from typing import Optional, Tuple, List, Dict, Any
-from scipy.spatial import Voronoi, Delaunay
 from fibernet.core.fiber import Fiber
 from fibernet.core.network import FiberNetwork, Crosslink
 from fibernet.core.material import Material
@@ -70,6 +69,8 @@ def voronoi_network_2d(
         seeds + [Lx, -Ly], seeds - [Lx, -Ly],
     ])
     
+    from scipy.spatial import Voronoi
+
     vor = Voronoi(all_seeds)
     
     net = FiberNetwork(
@@ -156,6 +157,8 @@ def voronoi_network_3d(
                 all_seeds.append(seeds + np.array([dx, dy, dz]))
     all_seeds = np.vstack(all_seeds)
     
+    from scipy.spatial import Voronoi
+
     vor = Voronoi(all_seeds)
     
     net = FiberNetwork(

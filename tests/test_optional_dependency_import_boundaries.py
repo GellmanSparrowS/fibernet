@@ -92,6 +92,24 @@ def _run_python(source, tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def test_regular_lattice_defers_spatial_import_until_voronoi(tmp_path):
+    _run_python('''
+        import fibernet as fn
+
+        assert 'scipy.spatial' not in sys.modules
+        graph = fn.pattern_3d(unit='bcc', box=(3, 3, 3), grid=(3, 3, 3))
+        assert (graph.num_nodes, graph.num_edges) == (91, 360)
+        assert 'scipy.spatial' not in sys.modules
+
+        from fibernet.gen import voronoi_network_2d, voronoi_network_3d
+        for generate, box in ((voronoi_network_2d, (10., 10.)),
+                              (voronoi_network_3d, (10., 10., 10.))):
+            network = generate(num_seeds=16, box_size=box, seed=17)
+            assert len(network.fibers) > 0
+            assert 'scipy.spatial' in sys.modules
+    ''', tmp_path)
+
+
 def test_utilities_and_graph_io_do_not_probe_optional_dependencies(tmp_path):
     _run_python('''
         import fibernet as fn

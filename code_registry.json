@@ -442,7 +442,7 @@
    "auxetic_structure",
    "kirigami_structure"
   ],
-  "sha256": "a1fdaffa3c014a17d10452da86a1c62efa7a0668af0337a20cef9f7e9063c951"
+  "sha256": "43df2eac3c3f8e946a44c9f9cf64a7b792e5560505eb9722672382690f428c78"
  },
  "fibernet/gen/bundles.py": {
   "purpose": "Fiber Bundle Generators",
