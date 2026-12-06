@@ -275,7 +275,7 @@
   "sim/saved_temperature.py": "c176f4108ed0f7cc5baea2bce9f33c8201c8a25a8263bad5fdb175c2dd42736a",
   "sim/tet4.py": "fb98a700fa3b9ae4b8dbaf86862a6e5d4d5e9acdbb7276bb2519e6e17ee687e4",
   "sim/tet4_conduction.py": "31f72ca85ef20ea16ec32b625263adf4eba843c9681973c4d7635e9c264eb99e",
-  "sim/tet4_dc.py": "588a46b2737a89b420e79da23ceef9c56396928ac294236d86e713680f3d1d28",
+  "sim/tet4_dc.py": "4e3105c29bad6497e21f449b558f22c4312d11b5e85b9a4c120c9e009216d78f",
   "sim/tet4_dc_thermal.py": "220d0d01c5b576873dbf10a76f878beab2e675ec6a8f8c5557a6e2e80d9aa551",
   "sim/tet4_loads.py": "59c4377274effa58746e2c501a2c10a624df7ffac4eb88123656d57a5940fd06",
   "sim/tet4_modal.py": "407660909087624d38b079fc2b2deb20730f87bc6ada482338ee57bc8dddcd9e",

@@ -13,7 +13,7 @@ from fibernet.sim._tet4_scalar import (
     CELL_BATCH_SIZE, CG_RELATIVE_TOLERANCE, batched_geometry, checked_geometry_row, equilibrated_cg,
 )
 
-__all__ = ['Tet4DCResult', 'Tet4TerminalDCResult', 'solve_dc_tet4', 'solve_terminal_dc_tet4']
+__all__ = ['Tet4DCResult', 'Tet4TerminalDCResult', 'solve_dc_tet4', 'solve_terminal_dc_tet4', 'solve_terminal_dc_tet4_cases']
 
 def _locked(array):
     return np.frombuffer(array.tobytes(),dtype=array.dtype).reshape(array.shape)
@@ -239,18 +239,43 @@ def solve_terminal_dc_tet4(
     Limits are 16,000 nodes, 60,000 tetrahedra, and nonzero current magnitudes
     of 1e-12 to 1 A. Returns terminal readouts, not spatial electrical fields.
     """
+    return _run_terminal_dc_cases(
+        bundle, conductivity_S_per_m_by_material, electrode_node_ids, (currents_A,),
+    )[0]
+
+
+def solve_terminal_dc_tet4_cases(
+    bundle, *, conductivity_S_per_m_by_material, electrode_node_ids, current_cases_A,
+):
+    """Solve 1–8 ordered net-current cases on the same solid and electrode groups.
+
+    The mesh, conductivity and electrode groups are identical across cases.
+    Supply a list or tuple of current vectors in A; each vector follows the
+    group order and current limits of :func:`solve_terminal_dc_tet4`.
+    Returns a tuple of :class:`Tet4TerminalDCResult` in input order. Each
+    case is solved and checked independently using the same DC matrix.
+    """
+    return _run_terminal_dc_cases(
+        bundle, conductivity_S_per_m_by_material, electrode_node_ids, current_cases_A,
+    )
+
+
+def _run_terminal_dc_cases(bundle, conductivity_S_per_m_by_material, pads, current_cases_A):
     if not isinstance(bundle,Tet4Bundle):
         raise TypeError("expected Tet4Bundle")
     n=core._row_count(bundle.points,"points")
     e=core._row_count(bundle.tetrahedra,"tetrahedra")
     if not 4<=n<=16000 or not 1<=e<=60000:
         raise ValueError("terminal DC mesh limit")
-    pads = electrode_node_ids
     if not isinstance(pads,(list,tuple)) or not 2<=len(pads)<=8:
         raise ValueError("expected 2–8 electrode groups")
     count=len(pads)
-    if not isinstance(currents_A,(list,tuple)) or len(currents_A)!=count:
-        raise ValueError("expected one current per electrode group")
+    if not isinstance(current_cases_A, (list, tuple)) or not 1 <= len(current_cases_A) <= 8:
+        raise ValueError("expected one to eight terminal current cases")
+    cases = tuple(current_cases_A[k] for k in range(len(current_cases_A)))
+    for currents_A in cases:
+        if not isinstance(currents_A, (list, tuple)) or len(currents_A) != count:
+            raise ValueError("expected one current per electrode group")
     known=_validate(bundle.points,bundle.tetrahedra,bundle.node_ids,bundle.cell_ids,
                     bundle.material_ids,bundle.materials,bundle.length_unit)
     core._validate_packed_topology(known.tetrahedra)
@@ -267,12 +292,15 @@ def solve_terminal_dc_tet4(
             cols[row]=j
     unheld=cols<0
     cols[unheld]=count+np.arange(np.count_nonzero(unheld))
-    I=np.asarray([core._float64(i,"current in A") for i in currents_A])
-    iref=float(np.max(abs(I)))
-    if iref>1. or (0.<iref<1e-12) or np.any((I!=0.)&(abs(I)<1e-12)):
-        raise ValueError("unsupported terminal DC current magnitude")
-    if abs(math.fsum(I))>8*np.finfo(float).eps*math.fsum(abs(I)):
-        raise ValueError("prescribed terminal currents must sum to zero")
+    checked = []
+    for currents_A in cases:
+        I=np.asarray([core._float64(i,"current in A") for i in currents_A])
+        iref=float(np.max(abs(I)))
+        if iref>1. or (0.<iref<1e-12) or np.any((I!=0.)&(abs(I)<1e-12)):
+            raise ValueError("unsupported terminal DC current magnitude")
+        if abs(math.fsum(I))>8*np.finfo(float).eps*math.fsum(abs(I)):
+            raise ValueError("prescribed terminal currents must sum to zero")
+        checked.append((I, iref))
     x=known.points*core._LENGTH_TO_M[known.length_unit]
     cells=known.tetrahedra
     if np.max(abs(x))>1.:
@@ -288,31 +316,38 @@ def solve_terminal_dc_tet4(
     g,vol=_batched_geometry(x,cells)
     sig = np.asarray([sig[int(i)] for i in known.material_ids])
     size = int(cols.max())+1
-    A = _dc_conductance(g, vol, sig, cols[cells], size)
+    cell_cols = cols[cells]
+    A = _dc_conductance(g, vol, sig, cell_cols, size)
     anchor=count-1
     free=np.r_[0:anchor,anchor+1:size]
-    f=np.zeros(size); f[:count]=I
-    u=np.zeros(size)
-    iterations=0
-    if iref:
-        u[free],iterations=_iterative_dc(A[free,:][:,free],f[free])
-    au=A@u
-    if not (np.isfinite(u).all() and np.max(abs(u))<=100.):
-        raise ValueError("terminal DC potential outside admitted range")
-    error=float(np.max(abs(au-f)))
-    if not error<=1e-8*iref:
-        raise ValueError("terminal or interior current does not close")
-    driven=I!=0.
-    if np.any(abs(au[:count][driven]-I[driven])>1e-8*abs(I[driven])):
-        raise ValueError("a driven terminal does not meet relative current tolerance")
-    if not math.isclose(float(u@au),float(u@f),rel_tol=1e-8,abs_tol=0.):
-        raise ValueError("DC work does not close")
-    # Cell-wise work uses potential differences, independently of sparse COO
-    # contraction. Contraction-induced local entry cancellation must not pass.
-    nodal=u[cols[cells]]
-    grad=np.einsum("ni,nik->nk",nodal[:,1:]-nodal[:,:1],g[:,1:])
-    cell_power=math.fsum(sig*vol*np.einsum("ni,ni->n",grad,grad))
-    power=float(u@f)
-    if not math.isclose(cell_power,power,rel_tol=1e-8,abs_tol=0.):
-        raise ValueError("direct terminal work differs from cell Joule work")
-    return Tet4TerminalDCResult(_locked(u[:count]), error, cell_power, iterations)
+    A_free = A[free,:][:,free] if any(iref for I, iref in checked) else None
+    cell_weights = sig * vol
+
+    def solve_case(I, iref):
+        f=np.zeros(size); f[:count]=I
+        u=np.zeros(size)
+        iterations=0
+        if iref:
+            u[free],iterations=_iterative_dc(A_free,f[free])
+        au=A@u
+        if not (np.isfinite(u).all() and np.max(abs(u))<=100.):
+            raise ValueError("terminal DC potential outside admitted range")
+        error=float(np.max(abs(au-f)))
+        if not error<=1e-8*iref:
+            raise ValueError("terminal or interior current does not close")
+        driven=I!=0.
+        if np.any(abs(au[:count][driven]-I[driven])>1e-8*abs(I[driven])):
+            raise ValueError("a driven terminal does not meet relative current tolerance")
+        if not math.isclose(float(u@au),float(u@f),rel_tol=1e-8,abs_tol=0.):
+            raise ValueError("DC work does not close")
+        # Cell-wise work uses potential differences, independently of sparse COO
+        # contraction. Contraction-induced local entry cancellation must not pass.
+        nodal=u[cell_cols]
+        grad=np.einsum("ni,nik->nk",nodal[:,1:]-nodal[:,:1],g[:,1:])
+        cell_power=math.fsum(cell_weights*np.einsum("ni,ni->n",grad,grad))
+        power=float(u@f)
+        if not math.isclose(cell_power,power,rel_tol=1e-8,abs_tol=0.):
+            raise ValueError("direct terminal work differs from cell Joule work")
+        return Tet4TerminalDCResult(_locked(u[:count]), error, cell_power, iterations)
+
+    return tuple(solve_case(I, iref) for I, iref in checked)
