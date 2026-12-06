@@ -58,7 +58,7 @@
   "examples/tet4_periodic_pore.py": "92ee7d478be0239c02870d2a8d68dd48f9ff5a59e9a2f36e11a6dfc29eb37828",
   "examples/tet4_round_multipath.py": "9632c5b4e765c2d98b60fa27cbd00307dad46438ea9e50fc96d0d8da6d49c327",
   "examples/tet4_round_pore.py": "ce85b1620426687d4229e4b06907270efb9d850e010ea8494912e9028c8776e6",
-  "examples/tet4_solid_to_pore_flow.py": "bb393189de08244f9aed74dc3ca7bf12024e036021fc38dfe48239ec45842da3",
+  "examples/tet4_solid_to_pore_flow.py": "f0e27504aa16343e2db3310823d3de16bd0b322c3ee96af8a91a774d4de5c8f7",
   "examples/tet4_stokes_browser_demo.py": "219b0a37bfa32af85e42a740a8f16188034cf5b413f53298adf753685ca9d22c",
   "examples/tet4_tagged_grip_iterative.py": "3ce7ba57cbda32d4e0ab0797b53f7bbaec92a7400bf6988c95262f4dc7576c0e",
   "gen/__init__.py": "2c19578df05617b97d39b36a2bf1888b0b09fbea0de5e3d731a7494f6f176eaf",
