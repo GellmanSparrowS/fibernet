@@ -310,7 +310,7 @@
   "viz/graph_plot.py": "1139e1ac87d1072c947fc58d194245f11be14023feb17c26cec6320fe8cc6c49",
   "viz/plot2d.py": "0f7cf902d59feb2975f6b6e921fb2eedbeb588db6c9d33cfa06a9804df09d8b4",
   "viz/plotly_viz.py": "9cf845c5a745ed43dff906181cfdf4e9489a39cf24d18d37b0df318a659b39bb",
-  "viz/render.py": "b240218e601187a26dfad265b420fbc47b5b60bf2ffd9f016a6c6c418a2be82b",
+  "viz/render.py": "b891fe8bab16ccd86ba4b18bde40f83f7ff99a35cceed6127f7f47299b85c0ef",
   "viz/render3d.py": "232e8e9a269946bcc4ac71ce798a063950ac1c34db522473cc5fad7d36a6d683",
   "viz/renderer.py": "1f07093ebf1e73ecdccd43a27bb12297f302de03729a67ce92b6e2d15a9be34f",
   "viz/showcase.py": "86d861c861f49bc640873bbdd6effc6e37d098e294089ca11ea0aa0477b4962a",

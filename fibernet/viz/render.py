@@ -791,6 +791,10 @@ def render_graph_3d(
             mn, mx = bb_min[dim], bb_max[dim]
             margin = max((mx - mn) * 0.05, float((bb_max - bb_min).max()) * 0.01, 1e-12)
             ax_obj(mn - margin, mx + margin)
+        # Use the displayed spans so each coordinate unit has the same scale.
+        limits = (ax.get_xlim3d(), ax.get_ylim3d(), ax.get_zlim3d())
+        spans = np.diff(limits, axis=1).ravel()
+        ax.set_box_aspect(spans / spans.max())
 
     ax.view_init(elev=elevation, azim=azimuth)
     ax.set_axis_off()
