@@ -920,26 +920,15 @@ def render_deformation_3d(
 
         # Color by displacement magnitude
         disp_mags = np.linalg.norm(disp[:, :3], axis=1) if disp.shape[1] >= 3 else np.linalg.norm(disp, axis=1)
-        _render_3d_colored(ax2, deformed, disp_mags, t, line_width, elevation, azimuth, "Deformed")
+        mappable = _render_3d_colored(ax2, deformed, disp_mags, t, line_width,
+                                      elevation, azimuth, "Deformed", False)
+        if mappable is not None:
+            cbar = fig.colorbar(mappable, ax=[ax1, ax2], shrink=0.6, pad=0.02, aspect=30)
+            cbar.set_label("Displacement", color=t["text"], fontsize=11)
+            cbar.ax.tick_params(colors=t["text"])
+            cbar.outline.set_edgecolor(t["text"])
     else:
         _render_3d_segments(ax2, graph, t, line_width, elevation, azimuth, "Deformed")
-
-    # Add colorbar for displacement
-    if sim_result is not None and sim_result.displacements is not None:
-        from matplotlib.cm import ScalarMappable
-        from matplotlib.colors import Normalize as _Norm
-        disp_mags = np.linalg.norm(sim_result.displacements[:, :3], axis=1)
-        d_vmin = float(np.min(disp_mags)) + 0.05 * (float(np.max(disp_mags)) - float(np.min(disp_mags)))
-        d_vmax = float(np.max(disp_mags))
-        if d_vmax - d_vmin < 1e-12:
-            d_vmax = d_vmin + 1
-        sm = ScalarMappable(cmap=plt.cm.viridis, norm=_Norm(vmin=d_vmin, vmax=d_vmax))
-        sm.set_array([])
-        cbar = fig.colorbar(sm, ax=[ax1, ax2], shrink=0.6, pad=0.02, aspect=30)
-        cbar.set_label("Displacement", color=t["text"], fontsize=11)
-        cbar.ax.yaxis.label.set_color(t["text"])
-        cbar.ax.tick_params(colors=t["text"])
-        cbar.outline.set_edgecolor(t["text"])
 
     if title:
         fig.suptitle(title, color=t["text"], fontsize=14, fontweight="bold", y=0.98)
@@ -980,7 +969,8 @@ def _render_3d_segments(ax, graph, theme, line_width, elev, azim, title):
         ax.set_title(title, color=theme["text"], fontsize=12, pad=5)
 
 
-def _render_3d_colored(ax, graph, node_values, theme, line_width, elev, azim, title):
+def _render_3d_colored(ax, graph, node_values, theme, line_width, elev, azim, title,
+                       show_colorbar=True):
     """Helper to render 3D structure colored by node values."""
     from matplotlib.cm import ScalarMappable
     from matplotlib.colors import Normalize
@@ -1025,8 +1015,10 @@ def _render_3d_colored(ax, graph, node_values, theme, line_width, elev, azim, ti
     # Add colorbar
     sm = ScalarMappable(cmap=cmap, norm=norm)
     sm.set_array([])
-    cbar = plt.colorbar(sm, ax=ax, shrink=0.6, pad=0.05)
-    cbar.ax.yaxis.label.set_color(theme["text"])
+    if show_colorbar:
+        cbar = plt.colorbar(sm, ax=ax, shrink=0.6, pad=0.05)
+        cbar.ax.yaxis.label.set_color(theme["text"])
+    return sm
 
 
 def render_trajectory_3d(

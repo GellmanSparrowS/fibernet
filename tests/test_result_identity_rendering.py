@@ -46,6 +46,25 @@ def synthetic(graph):
                      metadata={'node_ids': [42, 7], 'edge_ids': list(graph.edges)})
 
 
+@pytest.mark.parametrize("stationary", [False, True])
+def test_deformation_3d_has_one_legend_for_the_plotted_colors(stationary):
+    graph = graph_fixture()
+    result = synthetic(graph)
+    if stationary:
+        result.displacements[...] = 0.0
+    fig = render.render_deformation_3d(graph, result)
+    legends = [ax for ax in fig.axes if ax.name != "3d"]
+    assert len(legends) == 1
+    assert legends[0].get_ylabel() == "Displacement"
+    np.testing.assert_allclose(fig.axes[0].get_position().bounds[2:],
+                               fig.axes[1].get_position().bounds[2:])
+    # This is the scale used to color the edge, including in the constant case.
+    norm = plt.Normalize(*legends[0].get_ylim())
+    value = np.linalg.norm(result.displacements, axis=1).mean()
+    np.testing.assert_allclose(fig.axes[1].collections[0].get_colors()[0],
+                               plt.cm.viridis(norm(value)), atol=1e-12)
+
+
 @pytest.mark.parametrize('dim', [2, 3])
 def test_real_fem_sparse_reversed_reload_fixed_node(dim, tmp_path, monkeypatch):
     graph = graph_fixture(dim)
