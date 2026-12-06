@@ -294,7 +294,7 @@
    "tile_with_transforms",
    "fit_unit_to_box"
   ],
-  "sha256": "f73cbd41aa7a6b26808a762e69d9f505e1b51789a080820f3b3343f76b7f12a4"
+  "sha256": "8caec016f92c04fa90bf5d91ab53640bff945339626b5c17e0c5205c40bcf386"
  },
  "fibernet/core/transform.py": {
   "purpose": "Network transformation operations.",
