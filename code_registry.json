@@ -8066,5 +8066,17 @@
    "main"
   ],
   "sha256": "49d49f1e4f371f681ceb68080cd62051965c134e4f6da9d9ea9698a5f58d2e1c"
+ },
+ "fibernet/integrations/lammps_geometry.py": {
+  "purpose": "Explicit geometry-only preparation for the bounded LAMMPS adapter.",
+  "status": "active",
+  "symbols": [
+   "_real_coordinates",
+   "_ordinary_real",
+   "_require_xyz",
+   "_bounded_samples",
+   "expand_edge_samples"
+  ],
+  "sha256": "a58789c9f0ef68fdf4131b34e8a21103dac785d4db45b0a565ceb90dd4b154fa"
  }
 }

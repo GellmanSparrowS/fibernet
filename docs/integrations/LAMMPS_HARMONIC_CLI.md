@@ -30,6 +30,9 @@ Every site mass must be finite and positive in kg. Every physical bond requires 
 
 Without a named resource profile, the compiler requires 3D, straight nonzero edges, a fixed orthogonal nonperiodic box, 2–256 sites, 1–1024 physical bonds, at most 100,000 steps, and every step retained. Curves/internal points and parallel physical edges are explicitly rejected rather than flattened or deduplicated. Shared graph junctions become one site. Crossing edges do not create new welded junctions or contact.
 
+For an existing `StructureGraph`, [promote stored edge samples to explicit
+nodes](LAMMPS_SAMPLE_EXPANSION.md) before preparing the run.
+
 For a nonperiodic 3-D `FiberNetwork` with sampled circular fibers and welds
 recorded at matching sample points, use
 `fibernet.core.sampled_weld_import.convert_sampled_welded_fibers` first.
