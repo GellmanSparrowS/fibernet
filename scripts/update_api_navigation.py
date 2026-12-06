@@ -271,7 +271,7 @@ def section(data, l):
                     detail = (f' — {text(edge["label"],l)} · '
                               f'[{"源码" if zh else "Source"}][api-{l}-src-{other["id"]}]'
                               if direction == '→' else '')
-                    s += [f'- {direction} [`{other["namespace"]}`]({entry_href(other["id"], l)}){detail}']
+                    s += [f'- {direction} [`{other["label"]}`]({entry_href(other["id"], l)}){detail}']
                 s += ['','</details>','']
             source_label = "源码" if zh else "Source"
             source_link = (f'[{source_label}][api-{l}-src-{n["id"]}]' if links else
