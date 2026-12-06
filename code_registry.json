@@ -7043,7 +7043,7 @@
    "compare_open_pressure",
    "main"
   ],
-  "sha256": "bb393189de08244f9aed74dc3ca7bf12024e036021fc38dfe48239ec45842da3"
+  "sha256": "f0e27504aa16343e2db3310823d3de16bd0b322c3ee96af8a91a774d4de5c8f7"
  },
  "fibernet/examples/tet4_tagged_grip_iterative.py": {
   "purpose": "Run iterative Tet4 mechanics on a Gmsh mesh with named grips and materials.",

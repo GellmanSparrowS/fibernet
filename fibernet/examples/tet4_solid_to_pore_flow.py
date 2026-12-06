@@ -124,7 +124,9 @@ def compare_open_pressure(*, refined=False, velocity_vtu_dir=None):
 
     Optionally write the full P2 velocity to a new output directory.
     """
-    from fibernet.sim.tet4_open_stokes import solve_open_pressure_stokes, write_open_stokes_velocity_vtu
+    from fibernet.sim.tet4_open_stokes import (
+        solve_matched_open_pressure_stokes_cases, write_open_stokes_velocity_vtu,
+    )
 
     destination = Path(velocity_vtu_dir) if velocity_vtu_dir is not None else None
     if destination is not None:
@@ -150,22 +152,13 @@ def compare_open_pressure(*, refined=False, velocity_vtu_dir=None):
     wall = prepare_conforming_pore_wall(soft, fluid, solver="cg" if refined else "direct")
     drop_Pa, viscosity_Pa_s, target_N = .0035, .001, .6
 
-    fields = {}
-
-    def open_flow(domain, case):
-        result = solve_open_pressure_stokes(
-            domain, viscosity_Pa_s=viscosity_Pa_s, pressure_drop_Pa=drop_Pa, solver="amg",
-            include_quadratic_velocity=destination is not None,
-        )
-        if destination is not None:
-            fields[case] = result.quadratic_velocity
+    def describe_flow(result):
         return dict(flow_m3_s=result.axial_flow_m3_s,
                     cap_outward_flow_m3_s=list(result.outward_cap_flow_m3_s),
                     cap_mass_relative_error=result.cap_mass_relative_error,
                     pressure_work_relative_error=result.dissipation_relative_error)
 
-    baseline = open_flow(fluid, "baseline")
-    cases = []
+    preparations = []
     for name, solid in (("loaded_1gpa", soft), ("loaded_2gpa", stiff)):
         _, calibration_N = _mechanics(solid, 2e-6)
         stroke_m = 2e-6 * target_N / calibration_N
@@ -177,17 +170,29 @@ def compare_open_pressure(*, refined=False, velocity_vtu_dir=None):
         reaction_N = _grip_reaction(solid, motion, left, right, stroke_m)
         if not np.isclose(reaction_N, target_N, rtol=2e-10, atol=0.):
             raise ValueError("actual grip reaction does not match the target")
-        pressure = open_flow(loaded, name)
-        ratio = pressure["flow_m3_s"] / baseline["flow_m3_s"] - 1.
+        preparations.append((name, solid, stroke_m, reaction_N, loaded))
+    reference, loaded_results = solve_matched_open_pressure_stokes_cases(
+        fluid, [item[4] for item in preparations],
+        viscosity_Pa_s=viscosity_Pa_s, pressure_drop_Pa=drop_Pa,
+        include_quadratic_velocity=destination is not None,
+    )
+    baseline = describe_flow(reference)
+    cases = []
+    for (_, solid, stroke_m, reaction_N, _), result in zip(preparations, loaded_results):
+        flow = describe_flow(result)
+        ratio = flow["flow_m3_s"] / baseline["flow_m3_s"] - 1.
         cases.append(dict(young_modulus_Pa=solid.materials[1]["young_modulus_pa"],
                           grip_stroke_m=stroke_m, grip_reaction_N=reaction_N,
-                          relative_flow_change=ratio, **pressure))
+                          relative_flow_change=ratio, **flow))
     summary = dict(scope="one-way stationary flow at fixed open-end pressure after solid loading",
                 tier="refined" if refined else "standard", solid_tetrahedra=len(soft.cell_ids),
                 pore_tetrahedra=len(fluid.cell_ids), pressure_drop_Pa=drop_Pa,
                 viscosity_Pa_s=viscosity_Pa_s, target_grip_reaction_N=target_N,
                 baseline=baseline, cases=cases)
     if destination is not None:
+        fields = {"baseline": reference.quadratic_velocity}
+        fields.update((item[0], result.quadratic_velocity)
+                      for item, result in zip(preparations, loaded_results))
         destination.mkdir()
         files = {case: f"{case}.vtu" for case in fields}
         written = []

@@ -108,11 +108,13 @@ def test_velocity_writer_failure_removes_only_completed_outputs(tmp_path, monkey
         target = tmp_path / f"fields-{leave_unknown}"
         attempted = []
 
-        def simulate(*args, **kwargs):
+        def simulate(reference, cases, **kwargs):
+            assert len(cases) == 2
             assert kwargs["include_quadratic_velocity"]
-            return SimpleNamespace(axial_flow_m3_s=1., outward_cap_flow_m3_s=(-1., 1.),
+            response = SimpleNamespace(axial_flow_m3_s=1., outward_cap_flow_m3_s=(-1., 1.),
                                    cap_mass_relative_error=0., dissipation_relative_error=0.,
                                    quadratic_velocity=object())
+            return response, (response, response)
 
         def write(path, field):
             attempted.append(path.name)
@@ -123,7 +125,7 @@ def test_velocity_writer_failure_removes_only_completed_outputs(tmp_path, monkey
                 (target / "unrelated.txt").write_text("keep")
             raise expected
 
-        monkeypatch.setattr(tet4_open_stokes, "solve_open_pressure_stokes", simulate)
+        monkeypatch.setattr(tet4_open_stokes, "solve_matched_open_pressure_stokes_cases", simulate)
         monkeypatch.setattr(tet4_open_stokes, "write_open_stokes_velocity_vtu", write)
         with pytest.raises(OSError) as exc:
             example.compare_open_pressure(velocity_vtu_dir=target)
