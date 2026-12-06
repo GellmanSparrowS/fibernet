@@ -2028,6 +2028,7 @@
   "status": "active",
   "symbols": [
    "_display_bounds",
+   "_edge_polyline_points",
    "_polyline_segments",
    "_require_known_curve_motion",
    "_identity_order",
@@ -2051,7 +2052,7 @@
    "render_multi_angle_3d",
    "render_fem_stress"
   ],
-  "sha256": "615bf05fd1bcf42150f35a05c4f3e4ad738aa76335c1262260b497a00c1b9896"
+  "sha256": "3cebf7c2a310f492bef98718736b15c7b953297620fd29f19b01549370f620fc"
  },
  "fibernet/viz/render3d.py": {
   "purpose": "3D visualization for fiber networks using PyVista.",

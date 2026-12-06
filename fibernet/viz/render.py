@@ -48,15 +48,19 @@ def _display_bounds(graph):
     return lower, upper
 
 
+def _edge_polyline_points(graph, edge):
+    start = graph.nodes[edge.node_i].position
+    end = graph.nodes[edge.node_j].position
+    internal = edge.internal_points
+    return (np.vstack([start, internal, end])
+            if internal is not None and len(internal) else np.asarray([start, end]))
+
+
 def _polyline_segments(graph):
     """Display segments and owning physical-edge rows, never new graph edges."""
     segments, owners = [], []
     for row, edge in enumerate(graph.edges.values()):
-        endpoints = [graph.nodes[edge.node_i].position,
-                     graph.nodes[edge.node_j].position]
-        internal = edge.internal_points
-        points = (np.vstack([endpoints[0], internal, endpoints[1]])
-                  if internal is not None and len(internal) else np.asarray(endpoints))
+        points = _edge_polyline_points(graph, edge)
         for start, end in zip(points[:-1], points[1:]):
             segments.append([start, end])
             owners.append(row)
@@ -259,7 +263,7 @@ def render_graph(
         Edge coloring mode:
         - "uniform": Single color
         - "orientation": Color by edge angle
-        - "length": Color by edge length
+        - "length": Color by the 3D length of the stored edge polyline
         - "stress": Color by stress (requires color_data)
         - "strain": Color by strain (requires color_data)
         - "custom": User-provided color_data array
@@ -321,6 +325,10 @@ def render_graph(
         cdata = (cdata + np.pi) / (2 * np.pi)  # normalize to [0, 1]
     elif color_by == "length":
         cdata = graph.edge_lengths()
+        for row, edge in enumerate(edges_list):
+            if edge.internal_points is not None and len(edge.internal_points):
+                points = _edge_polyline_points(graph, edge)
+                cdata[row] = np.linalg.norm(np.diff(points, axis=0), axis=1).sum()
         if cdata.size:
             cdata = (cdata - cdata.min()) / (cdata.max() - cdata.min() + 1e-12)
     elif color_by == "fiber":
@@ -339,16 +347,8 @@ def render_graph(
         cdata = None
 
     for i, edge in enumerate(edges_list):
-        pi = graph.nodes[edge.node_i].position[:2]
-        pj = graph.nodes[edge.node_j].position[:2]
+        pts = _edge_polyline_points(graph, edge)[:, :2]
 
-        # Build polyline through internal points if available
-        if edge.internal_points is not None and len(edge.internal_points) > 0:
-            pts = np.vstack([pi[None, :2], edge.internal_points[:, :2], pj[None, :2]])
-        else:
-            pts = np.vstack([pi[None, :2], pj[None, :2]])
-
-        # Create segments from consecutive point pairs
         for k in range(len(pts) - 1):
             segments.append([pts[k], pts[k + 1]])
 
