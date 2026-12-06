@@ -1,3 +1,8 @@
+## [4.79.0]
+
+- Add an opt-in banded solver to the existing Tet4 terminal DC APIs for repeated current patterns on the same solid.
+- See the [4.79.0 release notes](docs/RELEASE_4_79_0.md).
+
 ## [4.78.0]
 
 - Convert selected sampled StructureGraph curves to straight segments for the optional harmonic LAMMPS backend.
