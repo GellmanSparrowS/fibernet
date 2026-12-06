@@ -5,7 +5,8 @@ import numpy as np
 import pytest
 
 from fibernet.io.tet4_meshio import Tet4Bundle
-from fibernet.sim.tet4_dc import solve_terminal_dc_tet4
+from fibernet.sim import tet4_dc
+from fibernet.sim.tet4_dc import solve_terminal_dc_tet4, solve_terminal_dc_tet4_cases
 from examples.tet4_four_terminal_mechanoelectric import model
 from test_tet4_four_terminal_mechanoelectric import collapsed
 
@@ -82,3 +83,78 @@ def test_three_dimensional_four_terminal_loaded_against_independent_assembly():
             r, power = collapsed(m, masks)
             v = got.terminal_voltage_V[2] - got.terminal_voltage_V[3]
             np.testing.assert_allclose([v, got.total_joule_power_W], [r*1e-5, power], rtol=1e-9)
+
+
+def test_current_cases_reuse_one_matrix_and_keep_order(monkeypatch):
+    mesh, _, masks, _ = model(1)
+    pads = [tuple(map(int, mesh.node_ids[mask])) for mask in masks]
+    args = dict(conductivity_S_per_m_by_material={7: 1., 19: .7}, electrode_node_ids=pads)
+    cases = [
+        (1e-5, -1e-5, 0., 0.),
+        (0., 0., 0., 0.),
+        (0., 0., 1e-5, -1e-5),
+        (-1e-5, 1e-5, 0., 0.),
+        (1e-5, 2e-5, -1e-5, -2e-5),
+    ]
+    expected = tuple(solve_terminal_dc_tet4(mesh, currents_A=c, **args) for c in cases)
+    build = tet4_dc._dc_conductance
+    solve = tet4_dc._iterative_dc
+    builds, reduced = [], []
+
+    def observe_build(*a):
+        builds.append(1)
+        return build(*a)
+
+    def observe_solve(matrix, rhs):
+        reduced.append(matrix)
+        return solve(matrix, rhs)
+
+    monkeypatch.setattr(tet4_dc, "_dc_conductance", observe_build)
+    monkeypatch.setattr(tet4_dc, "_iterative_dc", observe_solve)
+    actual = solve_terminal_dc_tet4_cases(mesh, current_cases_A=cases, **args)
+    assert isinstance(actual, tuple) and len(actual) == len(cases)
+    assert len(builds) == 1 and len(reduced) == 4
+    assert all(m is reduced[0] for m in reduced)
+    for got, want in zip(actual, expected):
+        np.testing.assert_array_equal(got.terminal_voltage_V, want.terminal_voltage_V)
+        assert not got.terminal_voltage_V.flags.writeable
+        assert (got.total_joule_power_W, got.max_current_residual_A, got.iterations) == (
+            want.total_joule_power_W, want.max_current_residual_A, want.iterations,
+        )
+    assert actual[0].terminal_voltage_V[-1] == 0
+    assert not np.shares_memory(actual[0].terminal_voltage_V, actual[2].terminal_voltage_V)
+
+
+@pytest.mark.parametrize("cases, message", [
+    ([], "one to eight"),
+    ([(0., 0., 0.)] * 9, "one to eight"),
+    ([(0., 0., 0.), (0., 0.)], "one current per electrode group"),
+    ([(0., 0., 0.), (1e-5, -1e-5 + 1e-16, 0.)], "sum to zero"),
+    ([(0., 0., 0.), (1e-13, -1e-13, 0.)], "current magnitude"),
+    ([(0., 0., 0.), (float("nan"), 0., 0.)], "current in A"),
+])
+def test_reject_invalid_current_batch_before_assembly(monkeypatch, cases, message):
+    mesh = tetra()
+    a, b, c, d = map(int, mesh.node_ids)
+
+    def should_not_assemble(*args):
+        pytest.fail("assembled DC matrix for an invalid batch")
+
+    monkeypatch.setattr(tet4_dc, "_dc_conductance", should_not_assemble)
+    with pytest.raises(ValueError, match=message):
+        solve_terminal_dc_tet4_cases(
+            mesh, conductivity_S_per_m_by_material={1: 1.},
+            electrode_node_ids=((b,), (a,), (c, d)), current_cases_A=cases,
+        )
+
+
+def test_current_cases_reject_disconnected_solid_even_if_all_currents_zero():
+    mesh = tetra()
+    mesh = tetra(np.vstack((mesh.points, mesh.points + 2.)),
+                 ((0, 1, 2, 3), (4, 5, 6, 7)))
+    a, b = map(int, mesh.node_ids[:2])
+    with pytest.raises(ValueError, match="one connected solid"):
+        solve_terminal_dc_tet4_cases(
+            mesh, conductivity_S_per_m_by_material={1: 1.},
+            electrode_node_ids=((a,), (b,)), current_cases_A=[(0., 0.)],
+        )

@@ -216,6 +216,27 @@ with zero net current. This returns terminal readouts on one connected solid;
 use the fixed-voltage solver for spatial fields, or the sweep below when
 reusing one geometry across many voltage settings.
 
+### Compare several drive currents on the same mesh
+
+Use `solve_terminal_dc_tet4_cases` to share one DC matrix across 1–8
+current cases. The mesh, conductivity and ordered electrode groups stay fixed.
+Each case returns the same terminal result as a single solve, in input order.
+
+```python
+from fibernet.sim.tet4_dc import solve_terminal_dc_tet4_cases
+
+forward, reciprocal = solve_terminal_dc_tet4_cases(
+    mesh,
+    conductivity_S_per_m_by_material=conductivity,
+    electrode_node_ids=(drive_high_ids, drive_low_ids, sense_high_ids, sense_low_ids),
+    current_cases_A=((10e-6, -10e-6, 0, 0), (0, 0, 10e-6, -10e-6)),
+)
+```
+
+This is for terminal readouts on one geometry, not for swapping materials
+or transferring a loaded shape. For spatial current fields, use the
+fixed-voltage solve below.
+
 ### Locate the regions that affect the four-terminal reading
 
 The drive-current heating map and the four-terminal sensitivity map answer
