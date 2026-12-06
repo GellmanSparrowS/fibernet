@@ -237,6 +237,82 @@ This is for terminal readouts on one geometry, not for swapping materials
 or transferring a loaded shape. For spatial current fields, use the
 fixed-voltage solve below.
 
+### Compare equal amounts of stiff material at a matched grip force
+
+With FiberNet 4.77 or newer, compare the same solid and pad IDs while varying
+only elastic material placement. Put 0.75 mm³ of the 2 GPa phase at the ends
+or in the center of the 1 GPa scaffold. Both phases conduct at 1 S/m. Scale
+the small-strain rigid-grip displacement to match a 0.25 N total reaction.
+Solve terminal voltages at the same prescribed currents on each deformed
+geometry separately.
+
+```python
+from dataclasses import replace
+import numpy as np
+from fibernet.examples.tet4_mechanoelectric_looped_network import (
+    BASE_ID, STIFF_ID, _bundle, _lattice,
+)
+from fibernet.sim.tet4 import solve_static_tet4
+from fibernet.sim.tet4_dc import solve_terminal_dc_tet4_cases
+
+# Reuse the synthetic example's millimetre fixture.
+refinement = 1
+points, tets = _lattice(refinement=refinement)
+mesh = _bundle(points, tets, "stiff_half")
+left = points[:, 0] == points[:, 0].min()
+right = points[:, 0] == points[:, 0].max()
+drive = (points[:, 1] < 1) & (points[:, 2] < 1)
+sense = (points[:, 1] > 1) & (points[:, 2] < 1)
+ids = lambda mask: tuple(map(int, mesh.node_ids[mask]))
+pads = tuple(ids(mask) for mask in (right & drive, left & drive, right & sense, left & sense))
+fixed = {**dict.fromkeys(ids(left), ("x", "y", "z")), **dict.fromkeys(ids(right), ("y", "z"))}
+conductivity = dict.fromkeys(mesh.materials, 1.0)
+grip_m = 1.5e-6
+
+def sense_voltage(b):
+    forward, reverse = solve_terminal_dc_tet4_cases(
+        b, conductivity_S_per_m_by_material=conductivity, electrode_node_ids=pads,
+        current_cases_A=((10e-6, -10e-6, 0, 0), (0, 0, 10e-6, -10e-6)),
+    )
+    v, w = forward.terminal_voltage_V, reverse.terminal_voltage_V
+    np.testing.assert_allclose(v[2] - v[3], w[0] - w[1], rtol=1e-8)
+    return v[2] - v[3]
+
+def oriented_volumes(b):
+    p = b[tets]
+    return np.linalg.det(p[:, 1:] - p[:, :1]) / 6
+
+cell_x = points[tets, 0]
+regions = {
+    "ends": (cell_x.max(axis=1) <= .5) | (cell_x.min(axis=1) >= 2.5),
+    "center": (cell_x.min(axis=1) >= 1) & (cell_x.max(axis=1) <= 2),
+}
+volume = oriented_volumes(points)
+before = sense_voltage(mesh)  # Same unloaded geometry and conductivity for both layouts.
+for label, stiff in regions.items():
+    np.testing.assert_allclose(np.abs(volume[stiff]).sum(), .75)
+    case = replace(mesh, material_ids=np.where(stiff, STIFF_ID, BASE_ID))
+    result = solve_static_tet4(
+        case, forces_by_id={}, fixed_dofs_by_id=fixed,
+        prescribed_displacements_m_by_id={i: {"x": grip_m} for i in ids(right)},
+        solver="banded" if refinement == 1 else "amg-cg",
+    )
+    np.testing.assert_array_equal(result.node_ids, mesh.node_ids)
+    reaction_N = result.reaction_N[right, 0].sum()
+    if reaction_N <= 0:
+        raise ValueError("Expected a positive tensile grip reaction")
+    loaded = points + (1000 * .25 / reaction_N) * result.displacement_m
+    if np.any(oriented_volumes(loaded) * volume <= 0):
+        raise ValueError("Invalid deformed tetrahedron")
+    print(label, f"{1e6 * (sense_voltage(replace(case, points=loaded)) - before):+.3f} µV")
+```
+
+The default grid gives +9.208 and +5.847 µV. At refinement 3, with
+`solid-iterative` installed, those become +9.488 and +5.996 µV. Matching
+0.75 µm displacement instead preserves the sense-voltage ordering on that grid,
+while the drive-resistance change ranks the two layouts in the opposite order
+under matched force. This is a one-way, geometry-driven result for this fixture.
+
 ### Locate the regions that affect the four-terminal reading
 
 The drive-current heating map and the four-terminal sensitivity map answer
