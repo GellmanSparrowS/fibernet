@@ -28,6 +28,9 @@ def test_curved_fiber_is_inside_plot_bounds(dimensions):
         limits = [axis.get_xlim(), axis.get_ylim()]
         if dimensions == 3:
             limits.append(axis.get_zlim())
+            spans = np.diff(limits, axis=1).ravel()
+            scales = axis.get_box_aspect() / spans
+            np.testing.assert_allclose(scales / scales[0], np.ones(3), rtol=1e-12)
         for dim, (lower, upper) in enumerate(limits):
             assert lower < points[:, dim].min()
             assert upper > points[:, dim].max()
