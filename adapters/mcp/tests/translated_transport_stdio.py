@@ -1,6 +1,9 @@
 """Real SDK test for tilted parallel members and two domain failures."""
 import asyncio,base64,json,math,os,sys,tempfile
+from itertools import product
 from pathlib import Path
+
+import numpy as np
 from fibernet.core.structure_graph import StructureGraph
 from fibernet_mcp.safety import canonical,sha
 from fibernet_mcp.server import TREE
@@ -91,7 +94,106 @@ async def run(root):
     audit=json.loads((root/'audit.json').read_text())
     assert audit['artifacts']==1 and len(audit['workers'])==3 and all(x['reaped'] for x in audit['workers'])
     return gold|{'artifact_count':audit['artifacts']}
+async def run_bcc(root):
+    """Installed stdio and multi-chunk readback vs an independent graph DC solve."""
+    root.mkdir()
+    graph = StructureGraph(dimension=3, box_size=(3, 3, 3))
+    graph.metadata.update(coordinate_frame="lab_xyz", length_unit="mm")
+    corner = {q: graph.add_node(q) for q in product(range(4), repeat=3)}
+    for q, i in corner.items():
+        for axis in range(3):
+            if q[axis] < 3:
+                end = tuple(x + (j == axis) for j, x in enumerate(q))
+                graph.add_edge(i, corner[end], n_internal=0)
+    for cell in product(range(3), repeat=3):
+        center = graph.add_node(tuple(x + .5 for x in cell))
+        for local in product(range(2), repeat=3):
+            graph.add_edge(center, corner[tuple(a + b for a, b in zip(cell, local))],
+                           n_internal=0)
+
+    xyz = {i: np.asarray(node.position) * .001 for i, node in graph.nodes.items()}
+    ends = {i: (edge.node_i, edge.node_j) for i, edge in graph.edges.items()}
+    assert len(xyz) == 91 and len(ends) == 360
+    affine = np.array([[.032, .014, -.008], [-.011, .018, .004], [.022, -.016, -.025]])
+    motion = {i: affine @ x for i, x in xyz.items()}
+    conductance = {i: (.13 if .5*(xyz[a][1] + xyz[b][1]) < .0015 else .41)
+                   for i, (a, b) in ends.items()}
+    electrode = {i: (-.17 if x[0] == 0. else .29)
+                 for i, x in xyz.items() if x[0] in (0., .003)}
+    assert len(electrode) == 32
+
+    source = root / "graph.json"
+    raw = canonical(graph.to_dict())
+    source.write_bytes(raw)
+    manifest = root / "manifest.json"
+    manifest.write_bytes(canonical(dict(source_tree=TREE, graphs=[
+        dict(path=str(source), sha256=sha(raw), length_unit="mm", frame_id="lab_xyz"),
+    ])))
+    parameters = StdioServerParameters(command=sys.executable, args=[
+        "-I", "-B", "-m", "fibernet_mcp.server", "--manifest", str(manifest),
+        "--output-root", str(root), "--enable-translated-transport-3d",
+    ], env=dict(os.environ, OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1"))
+    async with stdio_client(parameters) as (r, w), ClientSession(r, w) as session:
+        await session.initialize()
+        result = await session.call_tool("fibernet_catalog", {})
+        graph_id = result.structuredContent["graphs"][0]["graph_id"]
+        result = await session.call_tool(TOOL, dict(
+            graph_id=graph_id, frame_id="lab_xyz", length_unit="mm",
+            translations_m=[dict(node_id=i, value_m=motion[i].tolist()) for i in reversed(motion)],
+            reference_conductance_S=[dict(edge_id=i, value_S=conductance[i]) for i in reversed(conductance)],
+            dirichlet_voltage_V=[dict(node_id=i, value_V=v) for i, v in electrode.items()],
+        ))
+        assert not result.isError, result
+        artifact = result.structuredContent["artifact"]
+        chunks, offset = [], 0
+        for _ in range(32):  # At most 1 MiB of public artifact data.
+            result = await session.call_tool("fibernet_artifact_read", dict(
+                artifact_id=artifact["artifact_id"], offset=offset,
+            ))
+            assert not result.isError, result
+            item = result.structuredContent
+            chunk = base64.b64decode(item["data"], validate=True)
+            assert 0 < len(chunk) <= 32768
+            chunks.append(chunk)
+            offset += len(chunk)
+            if item["eof"]:
+                break
+        else:
+            raise AssertionError("artifact exceeded chunk budget")
+    raw = b"".join(chunks)
+    assert len(chunks) > 1 and sha(raw) == artifact["sha256"]
+    dc = json.loads(raw)["transport"]
+    nodes, edges = dc["node_ids"], dc["edge_ids"]
+    assert len(nodes) == len(xyz) and set(nodes) == set(xyz)
+    assert len(edges) == len(ends) and set(edges) == set(ends)
+    assert len(dc["endpoints_by_id"]) == len(edges)
+    index = {i: j for j, i in enumerate(nodes)}
+    incidence = np.zeros((len(edges), len(nodes)))
+    g_moved = np.zeros(len(edges))
+    for j, (i, (a, b)) in enumerate(zip(edges, dc["endpoints_by_id"])):
+        assert (a, b) == ends[i]
+        incidence[j, index[a]], incidence[j, index[b]] = 1., -1.
+        chord = xyz[b] - xyz[a]
+        g_moved[j] = conductance[i] * np.linalg.norm(chord) / np.linalg.norm(chord + motion[b] - motion[a])
+    laplacian = incidence.T @ (g_moved[:, None] * incidence)
+    voltage = np.zeros(len(nodes))
+    held = [index[i] for i in electrode]
+    free = [index[i] for i in nodes if i not in electrode]
+    voltage[held] = list(electrode.values())
+    voltage[free] = np.linalg.solve(laplacian[np.ix_(free, free)],
+                                   -laplacian[np.ix_(free, held)] @ voltage[held])
+    current = g_moved * (incidence @ voltage)
+    for field, expected in (("conductance_S", g_moved), ("voltage_V", voltage), ("current_A", current),
+                            ("dissipated_power_W", current @ (incidence @ voltage))):
+        np.testing.assert_allclose(dc[field], expected, rtol=0., atol=2e-12)
+    return dict(nodes=len(nodes), edges=len(edges), chunks=len(chunks))
+
+
 async def main():
-    with tempfile.TemporaryDirectory() as name: print(json.dumps(await run(Path(name)),indent=2))
+    with tempfile.TemporaryDirectory() as name:
+        root = Path(name)
+        result = await run(root)
+        result["bcc"] = await run_bcc(root / "bcc")
+        print(json.dumps(result, indent=2))
 if __name__ == "__main__":
     asyncio.run(main())
