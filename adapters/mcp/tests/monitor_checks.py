@@ -7,7 +7,8 @@ import uuid
 from unittest.mock import patch
 
 from bounded_suite import (DEFAULT_LIMITS, FINISHING_CPU_RESERVE, REPORT_RESERVE,
-                           ROOT, disk_bytes, encode_resource_report, run_bounded, subreaper)
+                           ROOT, disk_bytes, encode_resource_report, failed_pytest_cases,
+                           run_bounded, subreaper)
 
 def check_report_rendering():
     source = {"returncode": 0, "failures": [], "remaining_descendants": [],
@@ -45,6 +46,29 @@ assert FINISHING_CPU_RESERVE == 1.0 and REPORT_RESERVE == 16384
 records.append({'case': 'default_budget_contract', 'limits': dict(DEFAULT_LIMITS),
                 'finishing_cpu_reserve_seconds': FINISHING_CPU_RESERVE,
                 'report_disk_reserve_bytes': REPORT_RESERVE})
+xml = AREA / 'pytest.xml'
+xml.write_text(
+    '<testsuites><testsuite>'
+    '<testcase name="test_success"/>'
+    '<testcase name="test_cancellation[cancel]"><failure>not reported</failure></testcase>'
+    '<testcase name="test_solver[sample-private]"><error>not reported</error></testcase>'
+    '<testcase name="invalid name"><failure/></testcase>'
+    '</testsuite></testsuites>'
+)
+assert failed_pytest_cases(None) == failed_pytest_cases(AREA / 'missing-junit.xml') == []
+assert failed_pytest_cases(xml) == ['test_cancellation[cancel]', 'test_solver']
+link = AREA / 'linked.xml'
+link.symlink_to(xml)
+assert failed_pytest_cases(link) == []
+fifo = AREA / 'named-pipe.xml'
+os.mkfifo(fifo)
+assert failed_pytest_cases(fifo) == []
+xml.write_text('<!DOCTYPE testsuites><testsuites/>')
+assert failed_pytest_cases(xml) == []
+xml.write_bytes(b'x' * (256 * 1024 + 1))
+assert failed_pytest_cases(xml) == []
+records.append({'case': 'failure_diagnostics_contract', 'safe_identifiers_only': True})
+
 inventory = AREA / 'disk_inventory'
 inventory.mkdir()
 (inventory / 'nested').mkdir()
