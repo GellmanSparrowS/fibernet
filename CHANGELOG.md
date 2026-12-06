@@ -1,3 +1,10 @@
+## [4.82.0]
+
+- Color curved fibers by their stored path length, not the distance between endpoints.
+- Reuse the existing matched-case solver in the 3D solid-to-pore flow example.
+- Add a source example comparing material placement in a spatial welded network at two frequencies.
+- See the [4.82.0 release notes](docs/RELEASE_4_82_0.md).
+
 ## [4.81.0]
 
 - Speed up common numeric metadata processing in regular lattice tiling.
