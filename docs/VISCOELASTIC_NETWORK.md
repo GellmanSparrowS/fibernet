@@ -93,6 +93,20 @@ grip-loop work and backward-Euler numerical loss separate. Use
 The example demonstrates a reversal for this synthetic fixture and loading;
 the constitutive parameters are not a calibration.
 
+### Compare two placements in a spatial welded frame
+
+Run the [3-D example](../examples/viscoelastic_welded_frame_3d.py) from a
+checkout or source distribution:
+
+```sh
+python examples/viscoelastic_welded_frame_3d.py
+```
+
+The same 360-member lattice assigns equal volumes of the longer-time
+material to x- or y-aligned members. Under a mixed-axis grip motion, the
+placement with higher loss changes between 5 and 28.57 rad/s. This
+small-motion, fixed-Poisson-ratio example neglects inertia.
+
 ## Installation and compatibility
 
 The material/history API uses the base NumPy and SciPy dependencies. It does
@@ -236,8 +250,9 @@ shapes. JSON preserves float64 roundtrips without deliberate rounding.
 
 ## Applicability and reference grounding
 
-No claim is made here for large rotation/strain, fracture, nonlinear fibers,
-contact, temperature shifting, 3-D beams, or cross-backend equivalence.
+The spatial harmonic example does not extend the 2-D `history` solver
+to 3-D. These examples assume small deformation and do not model fracture,
+nonlinear fibers, contact, or temperature shifting.
 
 Reference architecture: [MOOSE GeneralizedMaxwellModel, 2024-11-11](https://mooseframework.inl.gov/releases/moose/2024-11-11/source/materials/GeneralizedMaxwellModel.html).
 Analytical benchmark background: [COMET-FEniCS linear viscoelasticity](https://comet-fenics.readthedocs.io/en/latest/demo/viscoelasticity/linear_viscoelasticity.html).
