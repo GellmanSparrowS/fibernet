@@ -1874,8 +1874,8 @@
         "zh": "三维实体恒流测压"
       },
       "description": {
-        "en": "Read terminal voltages from prescribed net currents on one connected solid.",
-        "zh": "由指定净电流计算单个连通实体的端口电压。"
+        "en": "Solve terminal voltages on one connected solid. For 1–8 cases with fixed mesh, conductivity and pads, use solve_terminal_dc_tet4_cases.",
+        "zh": "由净电流求单个连通实体的端口电压；固定网格、电导率和电极的 1–8 组工况用 solve_terminal_dc_tet4_cases。"
       },
       "input": {
         "en": "Tet4Bundle; material conductivity (S/m); 2–8 disjoint equipotential node groups; balanced net currents (A), positive into the solid.",
@@ -1886,8 +1886,8 @@
         "zh": "Tet4TerminalDCResult：按输入顺序返回端口电压（V）、最大电流残差与总焦耳功率。"
       },
       "caveat": {
-        "en": "Zero-net-current groups float; the last group sets the voltage reference. No spatial fields.",
-        "zh": "净电流为零的端口浮置，末组为电压参考。不返回空间场。"
+        "en": "Zero-net groups float; last group sets the reference. CG is default; banded is opt-in and bounded. No spatial fields.",
+        "zh": "净电流为零的端口浮置，末组为电压参考。默认 CG；带状求解需显式选择且受容量限制。不返回空间场。"
       },
       "docsPath": "docs/TET4_DC_JOULE.md#calculate-four-terminal-voltage-directly-from-the-drive-current",
       "availability": "source_documented_not_runtime_certified",
@@ -3935,5 +3935,5 @@
       "automatic": false
     }
   ],
-  "sourceCommit": "cd89187eaa9a169cb35bdadb5d4746a5db8b3583"
+  "sourceCommit": "e2e1788d87274adebfa1a9e96ef7ca5355823a29"
 }
