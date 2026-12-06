@@ -57,6 +57,20 @@ class APIGraphMaintenance(unittest.TestCase):
         self.assertEqual(transfer["label"]["en"], "straight 3D geometry")
         self.assertIs(transfer["automatic"], False)
 
+    def test_terminal_dc_keeps_batch_and_optional_solver_on_one_route(self):
+        snapshot = invoke("--json")
+        self.assertEqual(snapshot.returncode, 0, snapshot.stderr)
+        graph = json.loads(snapshot.stdout)
+        nodes = [n for n in graph["nodes"] if n["namespace"].startswith(
+            "fibernet.sim.tet4_dc.solve_terminal_dc_tet4")]
+        self.assertEqual([n["id"] for n in nodes], ["tet4_terminal_dc"])
+        for language in ("en", "zh"):
+            self.assertIn("solve_terminal_dc_tet4_cases", nodes[0]["description"][language])
+            self.assertIn("CG", nodes[0]["caveat"][language])
+        self.assertIn("fixed mesh, conductivity and pads", nodes[0]["description"]["en"])
+        self.assertIn("固定网格、电导率和电极", nodes[0]["description"]["zh"])
+        self.assertIn("banded", nodes[0]["caveat"]["en"])
+
     def test_unknown_api_is_not_success(self):
         failure = invoke("--impact", "fibernet.unknown")
         self.assertEqual(failure.returncode, 1)
