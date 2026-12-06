@@ -19,10 +19,13 @@ Quick Start
 
    graph = fn.pattern_2d(unit="honeycomb", box=(10, 10), grid=(2, 2),
                          radius=0.05, seed=23)
-   result = fn.simulate(graph, backend="fem", mode="stretch", strain=1.01)
+   result = fn.simulate(
+       graph, backend="fem", mode="stretch", stretch_ratio=1.01,
+       nonlinear=False,
+   )
    print(graph.num_nodes, graph.num_edges, result.max_displacement)
 
-Here ``strain=1.01`` means a stretch ratio of 1.01 (1% extension).
+A stretch ratio of 1.01 means 1% extension.
 Follow :doc:`quickstart` to save a figure and reload the simulation result.
 Read :doc:`getting_started` before choosing a different mechanical model.
 
@@ -63,7 +66,14 @@ Features Overview
    :caption: Contents:
 
    getting_started
+   tet4_periodic_pore
    quickstart
+   graph_scaling
+   graph_betweenness
+   static_network_workflow
+   heterogeneous_fem
+   linear_beam_energy
+   heterogeneous_radius_workflow
    api/index
    tutorials
    changelog

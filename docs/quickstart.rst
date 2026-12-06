@@ -1,20 +1,30 @@
 Quick Start Guide
 =================
 
-This guide uses the current 4.3.0 development checkout, not the published PyPI
-4.2.0 API, which does not accept the ``stretch_ratio`` keyword below. From the
-cloned repository's root, install the development checkout and its base Python
-dependencies before running the examples:
+An installed FiberNet 4.7.0 wheel includes a runnable example. From any
+directory, run:
+
+.. code-block:: bash
+
+   python -m fibernet.examples.basic_usage --output-dir fibernet_demo
+
+It generates its input network and writes ``network.json``, ``network.png``,
+``fem_result.json``, and ``summary.json``. No checkout or input files are needed.
+
+From the root of a FiberNet source checkout, install the library and its base
+Python dependencies before running the examples:
 
 .. code-block:: bash
 
    python -m pip install -e .
 
-This command installs the source checkout rather than a PyPI release.
+For a PyPI installation, use the example for your installed version on the
+`FiberNet package page <https://pypi.org/project/fibernet/>`_.
 See :doc:`getting_started` for other installation options. The example
 generates a graph, runs a small-extension beam-FEM simulation, and verifies that
 a saved result can be read back. It does not require FiberScope or an optional
-GPU backend.
+GPU backend. For a solid Tet4 example with optional ParaView output,
+see the `4.7.0 welded-junction and VTU recipe <RELEASE_4_7_0.md>`_.
 
 Generate, simulate, and save
 ----------------------------
@@ -60,7 +70,10 @@ that a structure remains within small-deformation assumptions.
 The example checks the software workflow; it is not a calibrated material
 prediction. ``max_force`` is the largest individual beam axial force, not a
 grip reaction or effective modulus. The result's ``energy`` is an axial-stress
-proxy rather than total bending-plus-contact energy.
+proxy rather than total bending-plus-contact energy. Linear FEM additionally
+retains axial/bending/torsional strain energy in
+``result.metadata["beam_energy"]``; see :doc:`linear_beam_energy` for
+availability and units. This does not add contact physics.
 
 Analyze tensile recruitment
 ---------------------------
@@ -125,3 +138,16 @@ Next steps
 
 Read :doc:`getting_started` for model choices and optional dependencies, or
 :doc:`api/index` for the API reference.
+
+Stored materials and a complete static workflow
+-----------------------------------------------
+
+For an actual graph → static FEM → saved-result analysis → VTK journey, see
+:doc:`static_network_workflow`.
+The example preserves multiple material records while explicitly using the
+FEM stretch API's uniform material, and distinguishes axial proxy energy
+from full beam energy.
+
+For actual per-edge isotropic elasticity in the same graph, see
+:doc:`heterogeneous_fem`. It explicitly selects graph materials and linear
+kinematics, while the default uniform-material route remains unchanged.

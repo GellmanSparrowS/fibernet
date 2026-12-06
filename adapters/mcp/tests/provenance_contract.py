@@ -68,6 +68,23 @@ def public(value):
     if isinstance(value,(list,tuple)): return [public(v) for v in value]
     return value
 
+def route_names():
+    # The isolated bodies run without their module globals. Read their literal
+    # dispatch constants from source without importing a scientific backend.
+    routes = {
+        'tet4_contract.py': {key: key for key in ('TET4_TOOL', 'TET4_OP', 'TET4_KIND')},
+        'translated_transport.py': {key: 'XYZ_' + key for key in ('TOOL', 'OP', 'KIND')},
+    }
+    values = {}
+    for filename, keys in routes.items():
+        tree = ast.parse((SOURCE / filename).read_text())
+        literals = {target.id: ast.literal_eval(node.value)
+                    for node in tree.body if isinstance(node, ast.Assign)
+                    for target in node.targets if isinstance(target, ast.Name) and target.id in keys}
+        assert set(literals) == set(keys)
+        values.update({alias: literals[key] for key, alias in keys.items()})
+    return values
+
 def server_namespace():
     s=NEW
     tree=ast.parse((SOURCE/'server.py').read_text())
@@ -83,6 +100,9 @@ def server_namespace():
               jsonschema=jsonschema,
               mt=SimpleNamespace(**{k:Model for k in ('Resource','Annotations','ResourceTemplate','ErrorData','CallToolResult','TextContent','Tool')}),
               McpError=ProtocolError,ReadResourceContents=Model)
+    ns.update(route_names())
+    ns['xyz_enabled']=False
+    ns['XYZOperationError']=type('UnusedXYZOperationError',(RuntimeError,),{})
     ns['_verify_core_result']=NEW._verify_core_result
     ns['TransportContractError']=type('TransportContractError',(NEW.ContractError,),{})
     ns['MAX_TRANSPORT_RESULT_BYTES']=1024*1024
@@ -409,6 +429,7 @@ class ProvenanceContract(unittest.TestCase):
                 def fresh():calls.append(digest);return NEW._CoreVerification('/private',digest,2)
                 ns={k:getattr(NEW,k) for k in ('canonical','strict_json','read_file','write_at','open_directory','sha')}
                 ns.update(os=os,sys=SimpleNamespace(argv=['worker','topology',str(source),str(output),NEW.sha(raw)]),_verify_core_result=fresh)
+                ns.update(route_names())
                 exec(compile(ast.Module(body=[main],type_ignores=[]),'<extracted-worker-main>','exec'),ns)
                 with patch.dict(sys.modules,modules):ns['main']()
                 value=json.loads(output.read_text())

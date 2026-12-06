@@ -23,6 +23,41 @@ def _real_coordinates(value, label):
         raise LAMMPSContractError(str(exc)) from exc
 
 
+def _ordinary_real(value):
+    if isinstance(value, np.generic):
+        return value.dtype.kind in 'iuf'
+    return type(value) in (int, float)
+
+
+def _require_xyz(value, label):
+    if type(value) is np.ndarray and value.shape == (3,):
+        return
+    if (type(value) in (tuple, list) and len(value) == 3
+            and all(_ordinary_real(c) for c in value)):
+        return
+    raise LAMMPSContractError(f'{label} requires three unmasked real coordinates')
+
+
+def _bounded_samples(value, remaining):
+    if type(value) is np.ndarray:
+        if value.shape == (0,):
+            return np.empty((0, 3))
+        if value.ndim != 2 or value.shape[1] != 3:
+            raise LAMMPSContractError('internal points must have shape (N, 3)')
+        if value.shape[0] > remaining:
+            raise LAMMPSContractError('input sample count exceeds bound')
+    elif type(value) in (tuple, list):
+        if len(value) > remaining:
+            raise LAMMPSContractError('input sample count exceeds bound')
+        if not value:
+            return np.empty((0, 3))
+        for row in value:
+            _require_xyz(row, 'internal point')
+    else:
+        raise LAMMPSContractError('internal points must be an unmasked list, tuple or ndarray')
+    return _real_coordinates(value, 'internal points')
+
+
 def expand_edge_samples(graph, *, edge_ids):
     """Promote explicitly selected edge samples to independent graph nodes.
 
@@ -54,44 +89,52 @@ def expand_edge_samples(graph, *, edge_ids):
     Any unselected internal points remain and the backend may still reject them.
     Count/JSON limits do not certify total peak memory or downstream runtime.
     """
-    if (type(graph) is not StructureGraph or isinstance(graph.dimension, (bool, np.bool_))
-            or not isinstance(graph.dimension, Integral) or graph.dimension != 3):
+    if (type(graph) is not StructureGraph or
+            (type(graph.dimension) is not int and
+             not (isinstance(graph.dimension, np.generic) and graph.dimension.dtype.kind in 'iu')) or
+            graph.dimension != 3):
         raise LAMMPSContractError('requires an ordinary 3D StructureGraph')
     if type(edge_ids) not in (tuple, list) or not edge_ids:
         raise LAMMPSContractError('edge_ids must be an explicit nonempty list or tuple')
     if len(edge_ids) > 1024:
         raise LAMMPSContractError('edge selection exceeds bound')
     def stable_id(x):
-        if isinstance(x, (bool, np.bool_)) or not isinstance(x, Integral) or not 0 <= x < 2**31:
+        ordinary = (
+            x.dtype.kind in 'iu' if isinstance(x, np.generic)
+            else isinstance(x, Integral) and not isinstance(x, bool)
+        )
+        if not ordinary or not 0 <= int(x) < 2**31:
             raise LAMMPSContractError('IDs must be nonnegative signed-32-bit integers')
         return int(x)
-    chosen = [stable_id(x) for x in edge_ids]
-    if len(set(chosen)) != len(chosen) or not set(chosen) <= set(graph.edges):
-        raise LAMMPSContractError('selected edge IDs must be unique and present')
     if len(graph.nodes) > 256 or len(graph.edges) > 1024:
         raise LAMMPSContractError('input graph exceeds geometry preparation bounds')
-    if graph.box_size is not None and _real_coordinates(graph.box_size, 'box size').shape != (3,):
-        raise LAMMPSContractError('box size must have three coordinates')
+    chosen = [stable_id(x) for x in edge_ids]
+    if len(set(chosen)) != len(chosen) or any(eid not in graph.edges for eid in chosen):
+        raise LAMMPSContractError('selected edge IDs must be unique and present')
+    if graph.box_size is not None:
+        _require_xyz(graph.box_size, 'box size')
+        _real_coordinates(graph.box_size, 'box size')
+    positions = {}
     for nid, node in graph.nodes.items():
         if stable_id(nid) != stable_id(node.node_id):
             raise LAMMPSContractError('node record ID mismatch')
-        if _real_coordinates(node.position, 'node position').shape != (3,):
-            raise LAMMPSContractError('node positions must have three coordinates')
+        _require_xyz(node.position, 'node position')
+        positions[nid] = tuple(_real_coordinates(node.position, 'node position'))
+        if (type(node.boundary) not in (tuple, list) or len(node.boundary) != 6 or
+                any(not isinstance(flag, (bool, np.bool_)) for flag in node.boundary)):
+            raise LAMMPSContractError('node boundaries must be six unmasked boolean flags')
     samples, total = {}, 0
     for eid, edge in graph.edges.items():
         if stable_id(eid) != stable_id(edge.edge_id):
             raise LAMMPSContractError('edge record ID mismatch')
-        stable_id(edge.node_i); stable_id(edge.node_j)
+        if stable_id(edge.node_i) not in graph.nodes or stable_id(edge.node_j) not in graph.nodes:
+            raise LAMMPSContractError('edge endpoint missing')
+        if not _ordinary_real(edge.radius) or _real_coordinates(edge.radius, 'edge radius') <= 0:
+            raise LAMMPSContractError('edge radius must be a positive unmasked scalar')
         if edge.internal_points is None:
             continue
-        arr = _real_coordinates(edge.internal_points, 'internal points')
-        if arr.shape == (0,):
-            arr = np.empty((0, 3))
-        if arr.ndim != 2 or arr.shape[1] != 3:
-            raise LAMMPSContractError('internal points must have shape (N, 3)')
+        arr = _bounded_samples(edge.internal_points, 256 - total)
         total += len(arr)
-        if total > 256:
-            raise LAMMPSContractError('input sample count exceeds bound')
         samples[eid] = arr
     if any(eid not in samples or len(samples[eid]) == 0 for eid in chosen):
         raise LAMMPSContractError('selected edges require internal points')
@@ -102,16 +145,13 @@ def expand_edge_samples(graph, *, edge_ids):
             stable_id(graph._next_edge_id) + added + len(chosen) > 2**31):
         raise LAMMPSContractError('new IDs would exceed the LAMMPS stable ID range')
     # A geometry point never becomes a junction merely because positions match.
-    existing = [tuple(_real_coordinates(n.position, 'node position')) for n in graph.nodes.values()]
     promoted = [tuple(p) for eid in chosen for p in samples[eid]]
-    existing_positions = set(existing)
+    existing_positions = set(positions.values())
     if len(set(promoted)) != len(promoted) or any(p in existing_positions for p in promoted):
         raise LAMMPSContractError('promoted sample coincides with another node or sample; resolve topology explicitly')
     for eid in chosen:
         edge = graph.edges[eid]
-        if edge.node_i not in graph.nodes or edge.node_j not in graph.nodes:
-            raise LAMMPSContractError('edge endpoint missing')
-        points = [graph.nodes[edge.node_i].position, *samples[eid], graph.nodes[edge.node_j].position]
+        points = [positions[edge.node_i], *samples[eid], positions[edge.node_j]]
         if any(math.dist(a, b) == 0 for a, b in zip(points, points[1:])):
             raise LAMMPSContractError('zero-length segment is unsupported')
     try:

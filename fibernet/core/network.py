@@ -10,13 +10,40 @@ from __future__ import annotations
 import numpy as np
 # from scipy.spatial import cKDTree  # Lazy import to avoid C extension loading
 from dataclasses import dataclass, field
-from typing import Optional, List, Dict, Tuple, Any, Union
+from typing import Optional, List, Dict, Tuple, Any, Union, TYPE_CHECKING
 import json
+import operator
 from fibernet._json import unique_object_pairs as _unique_json_object_pairs
 import warnings
 
 from fibernet.core.fiber import Fiber, CrossSection
 from fibernet.core.material import Material
+
+if TYPE_CHECKING:
+    from scipy.sparse import csr_matrix as _CSRMatrix
+else:
+    _CSRMatrix = Any  # Runtime type inspection does not import SciPy.
+
+
+def _hdf5_section_params_json(params: Dict[str, Any]) -> str:
+    """Encode section parameters without coercing object keys to strings."""
+    if not isinstance(params, dict):
+        raise TypeError("HDF5 cross_section_params must be a JSON object")
+
+    def require_string_keys(value):
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if not isinstance(key, str):
+                    raise TypeError("HDF5 cross_section_params object keys must be strings")
+                require_string_keys(child)
+        elif isinstance(value, (list, tuple)):
+            for child in value:
+                require_string_keys(child)
+
+    # Let the JSON encoder report unsupported values and cycles before traversal.
+    encoded = json.dumps(params, allow_nan=False)
+    require_string_keys(params)
+    return encoded
 
 
 @dataclass
@@ -109,12 +136,14 @@ class FiberNetwork:
         return np.mean([f.radius for f in self.fibers])
 
     def density(self) -> float:
-        """Volume fraction (solid volume / bounding box volume).
-        
-        For 2D networks, returns area fraction.
-        For 3D networks, returns volume fraction.
+        """Estimate the fraction occupied by fibers in the network box.
+
+        The planar estimate divides the sum of nominal fiber strip areas by
+        the XY box area. Each strip has width twice that fiber's radius and
+        length equal to its centerline arc length. Overlapping strips
+        contribute separately. The 3D estimate uses fiber volumes based
+        on the cross-sectional areas and the box volume.
         """
-        vol = self.total_volume
         if self.box_size is not None:
             dims = np.array(self.box_size, dtype=float)
         else:
@@ -127,11 +156,12 @@ class FiberNetwork:
             area = dims[0] * dims[1] if dims[0] > 0 and dims[1] > 0 else 0.0
             if area <= 0:
                 return 0.0
-            # Approximate fiber area as total_length * 2 * mean_radius
-            fiber_area = self.total_length * 2 * self.mean_radius
+            # Keep the strip products and sum in native float precision.
+            fiber_area = sum((2.0 * fiber.length) * float(fiber.radius) for fiber in self.fibers)
             return fiber_area / area
         else:
             # 3D: volume fraction
+            vol = self.total_volume
             box_vol = float(np.prod(np.maximum(dims, 1e-12)))
             return vol / box_vol if box_vol > 0 else 0.0
 
@@ -181,9 +211,38 @@ class FiberNetwork:
     def fiber_lengths(self) -> np.ndarray:
         return np.array([f.length for f in self.fibers])
 
-    def connectivity_matrix(self) -> np.ndarray:
-        """Sparse connectivity matrix (NxN) where N is number of fibers."""
+    def connectivity_matrix(self, *, sparse: bool = False) -> Union[np.ndarray, _CSRMatrix]:
+        """Return the symmetric crosslink-count matrix in fiber list order.
+
+        The default is a dense NumPy array. Use ``sparse=True`` for a SciPy
+        CSR matrix without a dense allocation. Each crosslink increments
+        both directions, including two increments for a self-link.
+
+        Sparse coordinates must be Python or NumPy integer scalars other
+        than booleans. Negative indices in range wrap as in NumPy.
+        """
+        if not isinstance(sparse, (bool, np.bool_)):
+            raise TypeError('sparse must be a boolean')
         n = self.num_fibers
+        if sparse:
+            from scipy.sparse import coo_matrix
+
+            def coordinate(value):
+                if (isinstance(value, (bool, np.bool_, np.timedelta64))
+                        or not isinstance(value, (int, np.integer))):
+                    raise TypeError('sparse connectivity requires integer fiber indices')
+                index = operator.index(value)
+                if not -n <= index < n:
+                    raise IndexError(f'fiber index {index} is out of bounds for {n} fibers')
+                return index % n
+
+            endpoints = np.empty((len(self.crosslinks), 2), dtype=np.intp)
+            for row, link in enumerate(self.crosslinks):
+                endpoints[row] = coordinate(link.fiber_i), coordinate(link.fiber_j)
+            entries = (endpoints.ravel(), endpoints[:, ::-1].ravel())
+            return coo_matrix((np.ones(endpoints.size, dtype=int), entries),
+                              shape=(n, n)).tocsr()
+
         conn = np.zeros((n, n), dtype=int)
         for cl in self.crosslinks:
             conn[cl.fiber_i, cl.fiber_j] += 1
@@ -288,10 +347,10 @@ class FiberNetwork:
 
 
     def connect_components(self, max_gap: float = None, strategy: str = "nearest") -> int:
-        """Connect disconnected components by adding bridging fibers.
-        
-        Finds the nearest points between disconnected components and adds
-        short bridging fibers with crosslinks to merge them.
+        """Join disconnected components at their selected nearest samples.
+
+        Exactly coincident samples receive one weld and no new fiber. When
+        the samples differ, a bridging fiber carries one weld at each end.
         
         Parameters
         ----------
@@ -302,7 +361,7 @@ class FiberNetwork:
             
         Returns
         -------
-        int : Number of bridges added.
+        int : Number of components successfully joined.
         """
         from collections import defaultdict
         
@@ -335,7 +394,7 @@ class FiberNetwork:
             max_gap = 10 * self.mean_fiber_length if self.mean_fiber_length > 0 else 50.0
         
         mat = self.fibers[0].material if self.fibers else Material()
-        bridges_added = 0
+        components_joined = 0
         
         # Sort components by size (largest first)
         components.sort(key=len, reverse=True)
@@ -347,6 +406,7 @@ class FiberNetwork:
             best_dist = float('inf')
             best_pts = None
             best_fibers = None
+            best_samples = None
             
             # Find nearest pair of fibers between main and this component
             main_fibers = list(main_comp)
@@ -374,39 +434,51 @@ class FiberNetwork:
                     if d < best_dist:
                         best_dist = d
                         best_pts = (ci[idx[0]], cj[idx[1]])
-                        best_fibers = (fi, fj)
+                        best_fibers = (int(fi), int(fj))
+                        best_samples = idx
             
             if best_dist <= max_gap and best_pts is not None:
                 p1, p2 = best_pts
                 fi, fj = best_fibers
+                si, sj = best_samples
+                # A single-sample fiber attaches at parameter zero.
+                pi = int(si) / max(1, len(self.fibers[fi].centerline) - 1)
+                pj = int(sj) / max(1, len(self.fibers[fj].centerline) - 1)
                 
-                # Add bridging fiber
-                bridge = Fiber.straight(
-                    p1, p2,
-                    radius=self.fibers[fi].radius,
-                    material=mat,
-                    fiber_id=self.num_fibers,
-                    segments=4,
-                )
-                self.add_fiber(bridge)
-                
-                # Add crosslinks at both ends
-                self.add_crosslink(Crosslink(
-                    fiber_i=fi, fiber_j=self.num_fibers - 1,
-                    param_i=0.5, param_j=0.0,
-                    position=p1.copy(), crosslink_type="welded",
-                ))
-                self.add_crosslink(Crosslink(
-                    fiber_i=fj, fiber_j=self.num_fibers - 1,
-                    param_i=0.5, param_j=1.0,
-                    position=p2.copy(), crosslink_type="welded",
-                ))
-                
+                if np.array_equal(p1, p2):
+                    self.add_crosslink(Crosslink(
+                        fiber_i=fi, fiber_j=fj,
+                        param_i=pi, param_j=pj,
+                        position=p1.copy(), crosslink_type="welded",
+                    ))
+                else:
+                    # Add bridging fiber
+                    bridge = Fiber.straight(
+                        p1, p2,
+                        radius=self.fibers[fi].radius,
+                        material=mat,
+                        fiber_id=self.num_fibers,
+                        segments=4,
+                    )
+                    self.add_fiber(bridge)
+
+                    # Add crosslinks at both ends
+                    self.add_crosslink(Crosslink(
+                        fiber_i=fi, fiber_j=self.num_fibers - 1,
+                        param_i=pi, param_j=0.0,
+                        position=p1.copy(), crosslink_type="welded",
+                    ))
+                    self.add_crosslink(Crosslink(
+                        fiber_i=fj, fiber_j=self.num_fibers - 1,
+                        param_i=pj, param_j=1.0,
+                        position=p2.copy(), crosslink_type="welded",
+                    ))
+
                 # Merge this component into main
                 main_comp.update(comp)
-                bridges_added += 1
+                components_joined += 1
         
-        return bridges_added
+        return components_joined
 
     def to_networkx(self):
         """Convert to a NetworkX graph for topology analysis."""
@@ -501,8 +573,12 @@ class FiberNetwork:
             data = json.load(f, object_pairs_hook=_unique_json_object_pairs)
         return cls.from_dict(data)
 
-    def save_hdf5(self, filepath: str):
+    def save_hdf5(self, filepath: str, *, format_version: str = '0.1.0'):
         """Atomically replace a new or writable single-link regular HDF5 file.
+
+        The default format, 0.1.0, preserves the legacy layout. Format 0.2.0
+        also saves JSON cross-section parameters and the strength and stiffness
+        of each crosslink.
 
         Accept str or PathLike[str], not bytes. Existing targets with no write
         mode bits, symlinks and nonregular/multiply-linked files are rejected.
@@ -516,12 +592,18 @@ class FiberNetwork:
         import tempfile
         import h5py
 
+        if not isinstance(format_version, str) or format_version not in ('0.1.0', '0.2.0'):
+            raise ValueError("HDF5 format_version must be '0.1.0' or '0.2.0'")
+        extended = format_version == '0.2.0'
         path = os.fspath(filepath)
         if not isinstance(path, str):
             raise TypeError("save_hdf5 requires str or PathLike[str], not bytes")
         target = os.path.abspath(path)
         metadata_json = json.dumps(self.metadata)
         materials_json = [json.dumps(f.material.to_dict()) for f in self.fibers]
+        if extended:
+            section_params_json = [_hdf5_section_params_json(f.cross_section_params)
+                                   for f in self.fibers]
         try:
             previous = os.lstat(target)
         except FileNotFoundError:
@@ -544,7 +626,7 @@ class FiberNetwork:
                 raise
             hf = h5py.File(temporary, 'w')
             try:
-                hf.attrs['version'] = '0.1.0'
+                hf.attrs['version'] = '0.2.0' if extended else '0.1.0'
                 hf.attrs['dimension'] = self.dimension
                 hf.attrs['periodic'] = self.periodic
                 if self.box_size is not None:
@@ -559,6 +641,8 @@ class FiberNetwork:
                     fg.attrs['cross_section'] = f.cross_section.value
                     fg.attrs['segments'] = f.segments
                     fg.attrs['material'] = materials_json[i]
+                    if extended:
+                        fg.attrs['cross_section_params'] = section_params_json[i]
                 cl_grp = hf.create_group('crosslinks')
                 for i, cl in enumerate(self.crosslinks):
                     cg = cl_grp.create_group(f'cl_{i}')
@@ -568,6 +652,14 @@ class FiberNetwork:
                     cg.attrs['param_j'] = cl.param_j
                     cg.create_dataset('position', data=cl.position)
                     cg.attrs['crosslink_type'] = cl.crosslink_type
+                    if extended:
+                        for name in ('strength', 'stiffness'):
+                            value = getattr(cl, name)
+                            array = np.asarray(value)
+                            if (array.ndim != 0 or array.dtype.kind not in 'iuf'
+                                    or np.ma.is_masked(value)):
+                                raise TypeError(f"HDF5 crosslink {name} must be a real numeric scalar")
+                            cg.attrs[name] = value
             except BaseException as error:
                 try:
                     hf.close()
@@ -811,10 +903,9 @@ class FiberNetwork:
 
         Checks for:
         - Empty networks
-        - Invalid fiber geometries (zero-length, NaN values)
-        - Invalid crosslinks (out-of-bounds fiber IDs)
+        - Invalid fiber geometries (zero-length, nonfinite coordinates)
+        - Invalid crosslinks (invalid fiber list indices)
         - Disconnected components
-        - Overlapping fibers (optional)
 
         Returns
         -------
@@ -825,6 +916,10 @@ class FiberNetwork:
             - 'warnings': list of str - Non-critical issues
             - 'stats': dict - Network statistics
 
+        If there are crosslink records, component counts use all fibers and
+        only the records with valid references. Nonfinite coordinates leave
+        the length statistics as NaN.
+
         Examples
         --------
         >>> net = gen.random_straight_2d(num_fibers=50, fiber_length=10, box_size=(30, 30))
@@ -834,7 +929,7 @@ class FiberNetwork:
         ... else:
         ...     print(f"Errors: {result['errors']}")
         """
-        import numpy as np
+        from collections import defaultdict
         
         errors = []
         warnings = []
@@ -849,48 +944,63 @@ class FiberNetwork:
             errors.append("Network has no fibers")
             return {'valid': False, 'errors': errors, 'warnings': warnings, 'stats': stats}
 
-        # Check each fiber
+        # Check each fiber and retain its length for the summary.
         zero_length_count = 0
         nan_count = 0
+        infinite_count = 0
+        lengths = []
         for i, fiber in enumerate(self.fibers):
-            # Check for NaN in centerline
-            if np.any(np.isnan(fiber.centerline)):
-                nan_count += 1
-            
-            # Check for zero length
-            if fiber.length < 1e-12:
-                zero_length_count += 1
-            
+            coordinates = fiber.centerline
+            if np.isfinite(coordinates).all():
+                length = fiber.length
+                if length < 1e-12:
+                    zero_length_count += 1
+            else:
+                nan_count += int(np.isnan(coordinates).any())
+                infinite_count += int(np.isinf(coordinates).any())
+                if len(coordinates) == 1:
+                    zero_length_count += 1
+                length = np.nan
+            lengths.append(length)
             # Check radius
             if fiber.radius <= 0:
                 warnings.append(f"Fiber {i} has non-positive radius: {fiber.radius}")
 
         if nan_count > 0:
             errors.append(f"{nan_count} fiber(s) have NaN values in centerline")
+        if infinite_count > 0:
+            errors.append(f"{infinite_count} fiber(s) have infinite values in centerline")
         
         if zero_length_count > 0:
             errors.append(f"{zero_length_count} fiber(s) have zero length")
 
-        # Check crosslinks
+        def fiber_index(value):
+            if (isinstance(value, (bool, np.bool_, np.timedelta64))
+                    or not isinstance(value, (int, np.integer))):
+                return None
+            try:
+                index = operator.index(value)
+            except TypeError:
+                return None
+            return index if 0 <= index < self.num_fibers else None
+
+        # Use only fully valid records for connectivity.
+        adj = defaultdict(set)
         invalid_crosslinks = 0
         for cl in self.crosslinks:
-            if cl.fiber_i < 0 or cl.fiber_i >= self.num_fibers:
+            i = fiber_index(cl.fiber_i)
+            j = fiber_index(cl.fiber_j)
+            if i is None or j is None:
                 invalid_crosslinks += 1
-            if cl.fiber_j < 0 or cl.fiber_j >= self.num_fibers:
-                invalid_crosslinks += 1
+                continue
+            adj[i].add(j)
+            adj[j].add(i)
 
         if invalid_crosslinks > 0:
             errors.append(f"{invalid_crosslinks} crosslink(s) reference invalid fiber IDs")
 
         # Check connectivity (if crosslinks exist)
         if self.num_crosslinks > 0:
-            # Build adjacency
-            from collections import defaultdict
-            adj = defaultdict(set)
-            for cl in self.crosslinks:
-                adj[cl.fiber_i].add(cl.fiber_j)
-                adj[cl.fiber_j].add(cl.fiber_i)
-            
             # BFS to find connected components
             visited = set()
             components = 0
@@ -912,7 +1022,6 @@ class FiberNetwork:
             warnings.append("No crosslinks - fibers may not be mechanically connected")
 
         # Add statistics
-        lengths = [f.length for f in self.fibers]
         stats['mean_length'] = np.mean(lengths)
         stats['total_length'] = np.sum(lengths)
         stats['mean_radius'] = np.mean([f.radius for f in self.fibers])
@@ -922,10 +1031,10 @@ class FiberNetwork:
 
 
     def connect_components(self, max_gap: float = None, strategy: str = "nearest") -> int:
-        """Connect disconnected components by adding bridging fibers.
-        
-        Finds the nearest points between disconnected components and adds
-        short bridging fibers with crosslinks to merge them.
+        """Join disconnected components at their selected nearest samples.
+
+        Exactly coincident samples receive one weld and no new fiber. When
+        the samples differ, a bridging fiber carries one weld at each end.
         
         Parameters
         ----------
@@ -936,7 +1045,7 @@ class FiberNetwork:
             
         Returns
         -------
-        int : Number of bridges added.
+        int : Number of components successfully joined.
         """
         from collections import defaultdict
         
@@ -969,7 +1078,7 @@ class FiberNetwork:
             max_gap = 10 * self.mean_fiber_length if self.mean_fiber_length > 0 else 50.0
         
         mat = self.fibers[0].material if self.fibers else Material()
-        bridges_added = 0
+        components_joined = 0
         
         # Sort components by size (largest first)
         components.sort(key=len, reverse=True)
@@ -981,6 +1090,7 @@ class FiberNetwork:
             best_dist = float('inf')
             best_pts = None
             best_fibers = None
+            best_samples = None
             
             # Find nearest pair of fibers between main and this component
             main_fibers = list(main_comp)
@@ -1008,48 +1118,60 @@ class FiberNetwork:
                     if d < best_dist:
                         best_dist = d
                         best_pts = (ci[idx[0]], cj[idx[1]])
-                        best_fibers = (fi, fj)
+                        best_fibers = (int(fi), int(fj))
+                        best_samples = idx
             
             if best_dist <= max_gap and best_pts is not None:
                 p1, p2 = best_pts
                 fi, fj = best_fibers
+                si, sj = best_samples
+                # A single-sample fiber attaches at parameter zero.
+                pi = int(si) / max(1, len(self.fibers[fi].centerline) - 1)
+                pj = int(sj) / max(1, len(self.fibers[fj].centerline) - 1)
                 
-                # Add bridging fiber
-                bridge = Fiber.straight(
-                    p1, p2,
-                    radius=self.fibers[fi].radius,
-                    material=mat,
-                    fiber_id=self.num_fibers,
-                    segments=4,
-                )
-                self.add_fiber(bridge)
-                
-                # Add crosslinks at both ends
-                self.add_crosslink(Crosslink(
-                    fiber_i=fi, fiber_j=self.num_fibers - 1,
-                    param_i=0.5, param_j=0.0,
-                    position=p1.copy(), crosslink_type="welded",
-                ))
-                self.add_crosslink(Crosslink(
-                    fiber_i=fj, fiber_j=self.num_fibers - 1,
-                    param_i=0.5, param_j=1.0,
-                    position=p2.copy(), crosslink_type="welded",
-                ))
-                
+                if np.array_equal(p1, p2):
+                    self.add_crosslink(Crosslink(
+                        fiber_i=fi, fiber_j=fj,
+                        param_i=pi, param_j=pj,
+                        position=p1.copy(), crosslink_type="welded",
+                    ))
+                else:
+                    # Add bridging fiber
+                    bridge = Fiber.straight(
+                        p1, p2,
+                        radius=self.fibers[fi].radius,
+                        material=mat,
+                        fiber_id=self.num_fibers,
+                        segments=4,
+                    )
+                    self.add_fiber(bridge)
+
+                    # Add crosslinks at both ends
+                    self.add_crosslink(Crosslink(
+                        fiber_i=fi, fiber_j=self.num_fibers - 1,
+                        param_i=pi, param_j=0.0,
+                        position=p1.copy(), crosslink_type="welded",
+                    ))
+                    self.add_crosslink(Crosslink(
+                        fiber_i=fj, fiber_j=self.num_fibers - 1,
+                        param_i=pj, param_j=1.0,
+                        position=p2.copy(), crosslink_type="welded",
+                    ))
+
                 # Merge this component into main
                 main_comp.update(comp)
-                bridges_added += 1
+                components_joined += 1
         
-        return bridges_added
+        return components_joined
 
     def to_networkx(self):
-        """Convert fiber network to NetworkX graph.
+        """Return the simple undirected NetworkX graph of fiber adjacencies.
 
-        Creates a graph where:
-        - Nodes represent fibers
-        - Edges represent crosslinks between fibers
-        - Node attributes: length, radius, material
-        - Edge attributes: stiffness, strength
+        Nodes are keyed by fiber list index. Each node includes the stored
+        ``fiber_id`` label, length, radius, material name and Young's modulus.
+        Edges represent crosslinks. For a repeated pair, the last record
+        supplies the stiffness, strength and crosslink type. Keep the source
+        network for individual crosslink records and physical joint geometry.
 
         Returns
         -------
@@ -1072,8 +1194,9 @@ class FiberNetwork:
         G = nx.Graph()
 
         # Add nodes (fibers)
-        for fiber in self.fibers:
-            G.add_node(fiber.fiber_id,
+        for index, fiber in enumerate(self.fibers):
+            G.add_node(index,
+                      fiber_id=fiber.fiber_id,
                       length=fiber.length,
                       radius=fiber.radius,
                       material=fiber.material.name,

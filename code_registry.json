@@ -129,9 +129,16 @@
   "purpose": "94-dimensional graph feature extractor for fiber networks.",
   "status": "active",
   "symbols": [
-   "GraphFeatureExtractor"
+   "_mark_status",
+   "_image_unavailable",
+   "FeatureUnavailableError",
+   "_validate_allow_unavailable",
+   "GraphFeatureExtractor",
+   "_feature_status_rules",
+   "_checked_feature_policy",
+   "_checked_feature_contract"
   ],
-  "sha256": "9568b20b7562d32b8278f17d48c4c2ebe47e067ae7cc56ecf6799b3cd238b1c2"
+  "sha256": "f0b7077309565ef942499319497a52c52d82df347ff707b1ddaf24ba2506c035"
  },
  "fibernet/analysis/graph_features_3d.py": {
   "purpose": "3D-aware graph feature extractor for fiber networks and metamaterials.",
@@ -139,7 +146,7 @@
   "symbols": [
    "GraphFeatureExtractor3D"
   ],
-  "sha256": "9c3e771113ff64398e5d19ce7246288b92c55c1d7de963a4c8e608aa6f2337de"
+  "sha256": "7a03e21bf27f8641cd3ed485355df856fe83eea6a83144ccb1f2a293c5e5a402"
  },
  "fibernet/api.py": {
   "purpose": "High-level convenience API for FiberNet.",
@@ -164,6 +171,8 @@
    "_numpy_dynamics",
    "simulate_thermal",
    "analyze",
+   "analyze",
+   "analyze",
    "export",
    "load",
    "plot",
@@ -173,7 +182,7 @@
    "create_metamaterial",
    "print_metamaterial_info"
   ],
-  "sha256": "ec9148c263ab0a80cc600f52e8d67bf36a5d1c5c4c59346782b3f9991adc5078"
+  "sha256": "6a852c9c3c27badc69d985635e6b3799d6f67021edc76ebc9c68e03d8bb09cfd"
  },
  "fibernet/core/__init__.py": {
   "purpose": "Core data structures for FiberNet.",
@@ -211,16 +220,17 @@
    "IonicBond",
    "create_crosslink"
   ],
-  "sha256": "a4197a41b04131a6fbc7ffe8a8b301abd09d32787bc16f6956fc867fb8a5dff6"
+  "sha256": "3ff2aa7cea5b3a88203c62797885baa4284fe5126fdf2f3f55066dffa48a5158"
  },
  "fibernet/core/fiber.py": {
   "purpose": "Fiber class - represents a single fiber with 3D geometry, cross-section, and material.",
   "status": "active",
   "symbols": [
    "CrossSection",
+   "_centerline_has_mask",
    "Fiber"
   ],
-  "sha256": "5e3ff11fa60cdde6c17a01cd3795f05839e412698483ccba51e03101556118b4"
+  "sha256": "0150667a51e9cb409b42d82ab41b5fadc410c3e846bacabdff2072bdc38fd06f"
  },
  "fibernet/core/material.py": {
   "purpose": "Material properties database for fiber network simulations.",
@@ -230,16 +240,17 @@
    "get_material",
    "list_materials"
   ],
-  "sha256": "73035226ae3959d44c2a7fadf69fff2f814599a53104fdbbee8bae3dba84d87a"
+  "sha256": "3129f432cf7728ae604e1d709bc42f1113f5dda5329bda0d898342beb7be9245"
  },
  "fibernet/core/network.py": {
   "purpose": "FiberNetwork - core data structure for a collection of fibers with connectivity.",
   "status": "active",
   "symbols": [
+   "_hdf5_section_params_json",
    "Crosslink",
    "FiberNetwork"
   ],
-  "sha256": "2ccd8ef0769bb928fdea9dde94e52c9aadbd30fb7096501449edff0633b93449"
+  "sha256": "719c045e62179c9faff1a422c8d90f2e9d115f9f3375aed5ba8b57a05e2e3167"
  },
  "fibernet/core/pbc.py": {
   "purpose": "Periodic boundary conditions for fiber networks.",
@@ -256,28 +267,41 @@
   "purpose": "StructureGraph — The unified graph representation for FiberNet.",
   "status": "active",
   "symbols": [
+   "_reject_masked_coordinates",
+   "_graph_identifier",
+   "_serialized_internal_points",
+   "_material_record",
    "SNode",
    "SEdge",
    "StructureGraph"
   ],
-  "sha256": "79004f2275787fee77668a4200cc0a41d900173ed5cc5d89569b9a5b96120d85"
+  "sha256": "6dd9740034c25c0c4d7c0255127108258b42ac0b7d4412c3017883ea8b7e25be"
  },
  "fibernet/core/tiling.py": {
   "purpose": "Tiling and welding engine for StructureGraph.",
   "status": "active",
   "symbols": [
+   "_known_equal",
+   "_canonical_curve",
+   "_same_curve",
+   "_place_node",
+   "_maximum_shared_matching",
+   "_place_cell_edges",
+   "_geometry_bounds",
    "_detect_boundary_nodes",
    "tile_2d",
    "tile_3d",
    "tile_with_transforms",
    "fit_unit_to_box"
   ],
-  "sha256": "b7a0d8236cd2508dc884419f1cb58327bb77862614a4080bd308afe66b69e084"
+  "sha256": "f73cbd41aa7a6b26808a762e69d9f505e1b51789a080820f3b3343f76b7f12a4"
  },
  "fibernet/core/transform.py": {
   "purpose": "Network transformation operations.",
   "status": "active",
   "symbols": [
+   "_unique_entities",
+   "_copy_crosslink_position",
    "mirror",
    "rotate",
    "scale",
@@ -285,11 +309,12 @@
    "merge",
    "tile",
    "trim_to_box",
+   "_trim_crosslink_parameter",
    "duplicate_and_transform",
    "align_by_anchor",
    "create_pattern"
   ],
-  "sha256": "e15d8c0b2d3597fa69f7583cedb7d25617561d680918b6cce317962f7f7489e1"
+  "sha256": "69d0c01cb9f7166dbb0e90519b7313e7ad536dbb8ac28afdca87c33c2efabc87"
  },
  "fibernet/core/transforms.py": {
   "purpose": "Geometric transforms for StructureGraph.",
@@ -311,7 +336,7 @@
    "make_mirror",
    "make_scale"
   ],
-  "sha256": "6c6082846e110946b13a7acfb2c1b95885bbe4ebec49944b99448f0d2b453831"
+  "sha256": "5909270435c51da173ba329b50b2be2fb0944b0d35c3bad8b7e68b32e2fcb6fc"
  },
  "fibernet/doe.py": {
   "purpose": "Design of Experiments (DOE) Module for Fiber Networks",
@@ -330,14 +355,35 @@
   "purpose": "FiberNet Easy API — 一行代码完成常见任务",
   "status": "active",
   "symbols": [
+   "_taichi_engine_class",
    "show",
    "simulate",
+   "_batch_report_inputs",
+   "_write_batch_report",
+   "_batch_config_inputs",
    "batch_simulate",
    "train_model",
+   "_train_native_dataset",
+   "_new_xgb_regressor",
+   "_xgb_point_predictions",
+   "_model_save_overwrites_csv",
+   "_save_model_artifact",
+   "predict_named",
    "train_rl",
-   "batch_simulate_from_json"
+   "_batch_canonical_json",
+   "_batch_value_sha256",
+   "_batch_parameters",
+   "_batch_input_sha256",
+   "_batch_implementation_binding",
+   "_batch_binding",
+   "_batch_validate_binding",
+   "_batch_graph_from_bytes",
+   "_batch_saved_sim_result",
+   "batch_simulate_from_json",
+   "__getattr__",
+   "__dir__"
   ],
-  "sha256": "937180615f224dedf3e0eb8483df12ac7c60d3ab433626667398ba2a7b1b9f22"
+  "sha256": "4653d7f1f6549dc4e740ce11d6ac546f13ba50519f80aa9dab146b480f0b0160"
  },
  "fibernet/examples/__init__.py": {
   "purpose": "__init__",
@@ -461,7 +507,7 @@
    "poisson_line_network_2d",
    "random_curved_fibers_3d"
   ],
-  "sha256": "f3d817981e1209e3b469bfe085a7d1bcacb61044faa4f8b352f502b23675e9ab"
+  "sha256": "324409b966719cb2463e8b6bb1dc7fb648912d8517236afa68190910960f9564"
  },
  "fibernet/gen/field_guided.py": {
   "purpose": "Field-guided fiber network generator.",
@@ -601,10 +647,12 @@
    "_check_boundary_contact",
    "_extend_to_boundary",
    "_bridge_small_components",
+   "_bridge_owned_components",
+   "_bridge_components_inplace",
    "_clip_segment_to_box",
    "_unit_voronoi"
   ],
-  "sha256": "bcfa1962b9afe2bb0d49fd80fc80e13ede43b154b8274cc215d83896e836aa03"
+  "sha256": "875fb9b56f6c671f23f7c50b5dc54fc12e543576f4170a9bf5f079c59f736619"
  },
  "fibernet/gen/regular.py": {
   "purpose": "Regular fiber network generators.",
@@ -668,7 +716,7 @@
    "biomimetic_network",
    "hierarchical_lattice"
   ],
-  "sha256": "42f2ec5ab75340f5b680efa0e159c97fb9fbb8b6eca8193685bed9da4eb668e7"
+  "sha256": "70a75f6d30a8bfde76197796007221d84dd6f55a5c465eb62aa5985eb885ad91"
  },
  "fibernet/gen/variants.py": {
   "purpose": "Enhanced variants of existing generators with 2D/3D support and more options.",
@@ -701,7 +749,7 @@
   "symbols": [
    "ZigZagGenerator"
   ],
-  "sha256": "0d863a081af0f1b3fafc61f3f4d32e80132fdfc55b4adaaa19bfcb5bd03404ac"
+  "sha256": "fb1deae814d9c367a80791781f445d0138a36e4df9b01ee7678aecc927d9aec3"
  },
  "fibernet/graph/__init__.py": {
   "purpose": "Graph-based operations for fiber networks.",
@@ -735,7 +783,7 @@
   "purpose": "FiberNet Integrations Module",
   "status": "active",
   "symbols": [],
-  "sha256": "46de04cb33ad3252aeb8dff6ce785132bea62a98bae08bb02a6fd641e52a7f59"
+  "sha256": "04ede86e77633fbd77983c2a85345f10601740aca3346cabca79366de5519c7a"
  },
  "fibernet/integrations/lammps_integration.py": {
   "purpose": "LAMMPS Integration for FiberNet",
@@ -800,7 +848,7 @@
   "symbols": [
    "to_gmsh"
   ],
-  "sha256": "5fb7635fb2fb1a8a00d93e1a1d3b38bd3f11cd37476e1ebcf1885d5fc83e67c4"
+  "sha256": "8992640c03b019d9dc98a5c09d0364dadfcfee3eb7b2b94dcb016c0b5ff60438"
  },
  "fibernet/io/lammps.py": {
   "purpose": "LAMMPS data file I/O.",
@@ -822,19 +870,20 @@
    "export_obj",
    "export_ply"
   ],
-  "sha256": "e7a67be27cd0d354ba9f410d8d6fd635f9b7987cad24a628dc94f2e090ff5b01"
+  "sha256": "04961468ccc4780e0994bc49a5560ba5cdf8da96b4c3b4a0df00ed1d4290b4fd"
  },
  "fibernet/io/pandas_io.py": {
   "purpose": "Pandas integration for FiberNet.",
   "status": "active",
   "symbols": [
    "_require_pandas",
+   "_integer_positions",
    "to_dataframe",
    "from_dataframe",
    "network_summary",
    "parametric_to_dataframe"
   ],
-  "sha256": "2099a6a0fb555d6df4330eef9b5f4ce84536dbb06214d8ef76032bdcd655817a"
+  "sha256": "01c795ace70b76dc26b13d1f9ce642804c6b23d37bf1b6d7e54abe08d0f38722"
  },
  "fibernet/io/pdb.py": {
   "purpose": "PDB (Protein Data Bank) file format I/O.",
@@ -843,16 +892,21 @@
    "to_pdb",
    "from_pdb"
   ],
-  "sha256": "4adc6f923c8cc9926d6bd06be4053d08d0ed31f24acebc16571683b3d07168c0"
+  "sha256": "9acb6b79e6a7ddc5882fb3b5e0128e594bc9e1ab7a31244adfa109f00c0f61cc"
  },
  "fibernet/io/vtk.py": {
   "purpose": "VTK file export for visualization in Paraview/VisIt.",
   "status": "active",
   "symbols": [
+   "_vtp_float_token",
+   "_vtp_values",
+   "_write_vtp_attributes",
+   "_has_masked_value",
+   "_vtk_attributes",
    "to_vtk",
    "to_vtk_xml"
   ],
-  "sha256": "8aa93ccfe8fd158aebe27fabe84c9c2973df2ca941a30466e6b218cfc45202f0"
+  "sha256": "3e56f2273f81f51e341f8924595776748fd9f062bc8a42c09378f48b5ce8c295"
  },
  "fibernet/io/xyz.py": {
   "purpose": "XYZ file format I/O.",
@@ -941,9 +995,10 @@
   "purpose": "Beam Frame FEM - Corrected & Enhanced",
   "status": "active",
   "symbols": [
+   "_beam_resultant_contract",
    "BeamFrameFEM"
   ],
-  "sha256": "1e34ab0e2a2a51612db8817416b7fbdeaa63c78318cedb02c1b8610feaf0639f"
+  "sha256": "3915d1e5c5923d5495ad8c434f3a069a813e39d0054acb25c0d4d36397d954ec"
  },
  "fibernet/ml/beam_frame_fem_sparse.py": {
   "purpose": "Sparse Beam Frame FEM for large-scale fiber networks",
@@ -951,7 +1006,7 @@
   "symbols": [
    "SparseBeamFrameFEM"
   ],
-  "sha256": "ea886b2cc6d16fe13f733f4b13a9d9baa38c887585ce5ce229c6dcfb8bfc529e"
+  "sha256": "14668501dabca16d6639a99964fdf47ad58256529379d06758db1403848f6732"
  },
  "fibernet/ml/beam_frame_fem_v6.py": {
   "purpose": "Backward-compatibility shim. Use fibernet.ml.beam_frame_fem instead.",
@@ -972,13 +1027,22 @@
   "status": "active",
   "symbols": [
    "_extract_graph_features",
+   "_source_group_split_indices",
    "DatasetSample",
    "FiberNetDataset",
+   "_load_dataset_matrix",
+   "_load_dataset_value",
+   "_DatasetSaveRecoveryError",
+   "_dataset_file_mode",
+   "_dataset_private_file",
+   "_dataset_file_hash",
+   "_warn_dataset_cleanup",
+   "_save_dataset_files",
    "_make_id",
    "_json_safe",
    "_save_checkpoint"
   ],
-  "sha256": "430f694e3456745caf0f180599eb657a0f048da75355ecbce75e43c2305c2fce"
+  "sha256": "e6b8bc235801abd62a11343a2b1c375daf17cf3f68f0fce3dd5f7d32856a8eb0"
  },
  "fibernet/ml/differentiable_physics.py": {
   "purpose": "Differentiable Physics Simulation for FiberNet.",
@@ -1194,12 +1258,14 @@
   "purpose": "RL Algorithm Wrappers for FiberNet.",
   "status": "active",
   "symbols": [
+   "_check_sb3_compatibility",
+   "_check_eval_env_isolation",
    "train_rl",
    "evaluate_rl",
    "replay_best",
    "get_algorithm_info"
   ],
-  "sha256": "1e913ac87cfc0d3253ec42ded2b1f587a337ad8ee8251bc6904fc38128b61746"
+  "sha256": "1d0634e357d71ed77799a4650a029d7f40d4d44bed18c81bf9c7154ee2cb68c6"
  },
  "fibernet/rl/curriculum.py": {
   "purpose": "Curriculum Learning for FiberNet RL — Progressive Difficulty Training.",
@@ -1679,20 +1745,47 @@
   "purpose": "Taichi-accelerated simulations for fiber networks.",
   "status": "active",
   "symbols": [
+   "_finite_real_array",
+   "_strict_state_ids",
+   "_state_units",
+   "_native_axial_event_dataclass",
+   "NativeAxialObserverEvent",
+   "_emit_axial_observation",
+   "_validated_fixed_rows",
+   "_resolve_nodal_masses",
+   "_checked_kinetic_energy",
+   "_resolve_initial_velocities",
+   "_canonical_rest_lengths",
+   "_resolve_rest_lengths",
+   "_validate_mass_inputs",
+   "_validate_dynamics_state",
+   "_validate_result_state",
+   "_dynamics_state_summary",
+   "_legacy_damping",
+   "_validate_mechanical_json",
+   "_spring_coefficient_record",
+   "_spring_provenance",
+   "_validate_spring_provenance",
+   "_populate_spring_result",
    "SimResult",
+   "_taichi_runtime_state",
+   "_check_taichi_owner",
+   "_discard_taichi_caches",
    "_ensure_taichi",
    "_graph_to_arrays",
    "_get_boundary_indices",
    "_element_data",
+   "_normalize_spring_stiffness",
+   "_prepare_displacement_schedule",
    "TaichiEngine"
   ],
-  "sha256": "c610d42339ed566c326bfbbc24796220211f582aa09a90518cbcf8413e43e82d"
+  "sha256": "cd8c99669b511bbdbbf1c913974ae739959103402119f910051e0e853554ff16"
  },
  "fibernet/sim/fem.py": {
-  "purpose": "BeamFEM has been removed. All simulation now uses TaichiEngine (mass-spring dynamics).",
+  "purpose": "Finite-element analysis of beam frames.",
   "status": "active",
   "symbols": [],
-  "sha256": "b9d29bbe958bcb25419991e5a35539336f91df5b0b5e81c75aedfd627e142119"
+  "sha256": "f738064e00c94ba5b25038c8ce32c836b46c428cdd25374fa62b0572c20aebf9"
  },
  "fibernet/sim/rl_env.py": {
   "purpose": "Reinforcement learning environment for fiber network optimization.",
@@ -1727,7 +1820,7 @@
    "scale_network_properties",
    "parse_unit_string"
   ],
-  "sha256": "cc38121f133000f2a9a740c1ffecc1b84f0973600f6144c251832d6325f07202"
+  "sha256": "5d7facb9af710e6af8f380f553b70ba0c5fc3bbf34844845e492ffeb1501b963"
  },
  "fibernet/utils/__init__.py": {
   "purpose": "Utility modules for FiberNet.",
@@ -1854,7 +1947,7 @@
   "purpose": "FiberNet Version Information",
   "status": "active",
   "symbols": [],
-  "sha256": "d0ea0be8b12792020b3002d20796e4e6692f7570e746435afe19e56e040c791c"
+  "sha256": "6b624ff1ba3dfe73e5319e0a577109ae8b16292408ffb847f32542a3cc918a9c"
  },
  "fibernet/visualization.py": {
   "purpose": "Visualization Module for Fiber Networks",
@@ -1934,6 +2027,12 @@
   "purpose": "Publication-quality visualization for StructureGraph.",
   "status": "active",
   "symbols": [
+   "_display_bounds",
+   "_polyline_segments",
+   "_require_known_curve_motion",
+   "_identity_order",
+   "_aligned_array",
+   "_align_result",
    "_get_theme",
    "render_graph",
    "render_deformation",
@@ -1952,7 +2051,7 @@
    "render_multi_angle_3d",
    "render_fem_stress"
   ],
-  "sha256": "282e7d449e0e8d0ad7e6019b358c5b70e13f40e8a239fd4b855dd97c531ac5bc"
+  "sha256": "b240218e601187a26dfad265b420fbc47b5b60bf2ffd9f016a6c6c418a2be82b"
  },
  "fibernet/viz/render3d.py": {
   "purpose": "3D visualization for fiber networks using PyVista.",
@@ -1963,7 +2062,7 @@
    "render_structure_graph_3d",
    "render_stress_pyvista"
   ],
-  "sha256": "58d4a38c773e268b77fa7a9b50e293cc829129dd8c5237a3fbfef4f1083628a1"
+  "sha256": "232e8e9a269946bcc4ac71ce798a063950ac1c34db522473cc5fad7d36a6d683"
  },
  "fibernet/viz/renderer.py": {
   "purpose": "FiberNet Publication-Quality Renderer",
@@ -2015,6 +2114,8 @@
    "_get_colormap",
    "plot",
    "_style_axes",
+   "_studio_backdrop",
+   "_studio_fibers",
    "plot_3d",
    "theme_axis_color",
    "plot_comparison",
@@ -2029,7 +2130,7 @@
    "visualize_deformation",
    "visualize_damage_evolution"
   ],
-  "sha256": "7f6d8d1d866348fbc1bba1914f6b900c2adcfd9b0f291c6efa308d1754febf7b"
+  "sha256": "16caf7d51f42421d9e0a33be862065bb31a3f442a3c949053e4bbfcd4d13eec5"
  },
  "tests/_archived/test_accelerated.py": {
   "purpose": "Tests for Taichi-accelerated simulations.",
@@ -2875,7 +2976,7 @@
    "TestIonicBond",
    "TestCrosslinkState"
   ],
-  "sha256": "07cd8b9392f36ebe83e1e6447413b30f540ad56ece5f346806775450bc6c66fa"
+  "sha256": "47f82080582d7e1061992467db3117a6a8bdd357255d4faf80df4c54a8fa3d18"
  },
  "tests/test_doe.py": {
   "purpose": "Tests for design of experiments module.",
@@ -3512,9 +3613,10 @@
   "purpose": "Check that the public package reports its packaged version.",
   "status": "active",
   "symbols": [
-   "test_version_matches_package_metadata"
+   "test_version_matches_package_metadata",
+   "test_release_installation_guides_match_package_version"
   ],
-  "sha256": "9f4ce1bb254e68296884311cf46586a41bfde7f22f98d11455c83166798a9970"
+  "sha256": "844ed2e03447c5fc4392c0d8a005350144d7030e41ffd56abbc9fe9ac777b2b9"
  },
  "benchmarks/percolation_pruning_pilot.py": {
   "purpose": "Small, resumable intervention audit for thresholded tensile recruitment.",
@@ -3526,17 +3628,19 @@
   "sha256": "b2ad3b060a908effa69f40e04022e8622060e1641edb788053e75d4359144544"
  },
  "fibernet/analysis/tensile_recruitment.py": {
-  "purpose": "Thresholded tensile-strain recruitment on a network trajectory.",
+  "purpose": "Thresholded tensile-strain recruitment with float64 replayable onset thresholds.",
   "status": "active",
   "symbols": [
    "PercolationResult",
    "_UnionFind",
    "_frame_analysis",
    "_grip_prune",
+   "_require_unmasked",
+   "_node_indices",
    "analyze_tensile_recruitment",
    "compute_percolation"
   ],
-  "sha256": "d07de49e170122e4e459d948ebd10509b3620831f2dc991e365bbd7710e12c89"
+  "sha256": "5ef1f5ea0dcbebed942430ae214c81ceddc206638aa53edf0331fe948512704c"
  },
  "tests/test_tensile_recruitment.py": {
   "purpose": "Public API and APP compatibility checks for tensile recruitment.",
@@ -3688,7 +3792,7 @@
    "manufacturable_graph",
    "compile_surface"
   ],
-  "sha256": "2f54cab763cf528f03f166df63b1688d96ad8ef7e1e5860923131bac34c104c6"
+  "sha256": "e33364a0a5d7f012a840be4f950c401c2b60a96db16c1963a4c6e76a2f4929e6"
  },
  "fibernet/gen/surface_geometry.py": {
   "purpose": "Pure quad mapping and bounded surface coarsening helpers.",
@@ -3739,7 +3843,7 @@
    "export_solid",
    "export_route"
   ],
-  "sha256": "5b77e8d7d4760bd87e46f91f65c32d359505d608bdf8631b5283cb280a9f08a5"
+  "sha256": "cfe4b7642f864f07f3dc027cd7ab407e3183c1835752dc6dae23b35146110503"
  },
  "fibernet/gen/tube_solid.py": {
   "purpose": "Analytic polygonal cylinders and round joints with manifold Boolean union.",
@@ -3747,7 +3851,7 @@
   "symbols": [
    "tube_mesh"
   ],
-  "sha256": "129eb464f8f01deec310f7d26194f5bb1f65c717078cff8f2120c4f80aa0b7f2"
+  "sha256": "c80b8fffb84e5ad61638752c98c8982c02d9a9f792ddb6275d577256e5470685"
  },
  "tests/test_manufacturing_export.py": {
   "purpose": "Exercise installable-library solid exports without FiberScope imports.",
@@ -3771,15 +3875,19 @@
   "symbols": [
    "load_obj"
   ],
-  "sha256": "8e54787f85474ad22096d1388fad296b54cefe692b6a0aba880b650791660529"
+  "sha256": "d630f51293afc528453fde3dd7f673ed6e3663fc77208b17c468d1d68bda5b8e"
  },
  "fibernet/gen/obj_polygons.py": {
   "purpose": "Bounded projected ear clipping for ordinary OBJ polygon faces.",
   "status": "active",
   "symbols": [
-   "triangulate"
+   "_cross_2d",
+   "_cross_roundoff",
+   "_clip_ears",
+   "triangulate",
+   "_split_planar_concave_faces"
   ],
-  "sha256": "17855317c1e6326de7d7a319125e2335ef1a71620e3a2f2bf9795cd705a8e1b0"
+  "sha256": "1db8138ed3e033be7218aab2314eb74801405100af890a1cc31105b4c50e33f2"
  },
  "tests/test_surface_obj_import.py": {
   "purpose": "Public OBJ import should match the APP and reject invalid geometry.",
@@ -3787,9 +3895,18 @@
   "symbols": [
    "test_import_bundled_surface_without_app_import",
    "test_invalid_obj_indices",
-   "test_obj_to_closed_route_workflow"
+   "test_obj_to_closed_route_workflow",
+   "_write_obj",
+   "_signed_areas",
+   "_crosses_notch",
+   "test_concave_obj_preserves_area_winding_and_notch",
+   "test_concave_obj_retains_short_boundary_edges",
+   "test_skinny_concave_obj_is_still_quadrangulated",
+   "test_concave_quad_is_repaired_in_all_quad_obj",
+   "test_concave_face_keeps_collinear_shared_edges_with_convex_quads",
+   "test_concave_obj_workflows_leave_the_notch_unmapped"
   ],
-  "sha256": "86d12394c5fe6424af9a4563cde1e305839bd34d667f8b9abda5ae6370f4cba8"
+  "sha256": "0f95759e08577aef4d373d99017b9447b8bb7cec47ac799a88bf81fb440f4fe5"
  },
  "examples/obj_surface_workflow.py": {
   "purpose": "Import an OBJ and compile a continuous curved fiber route.",
@@ -3857,7 +3974,7 @@
    "bilinear",
    "map_cells"
   ],
-  "sha256": "4395a41a37f852f36673eb856accea305430a41ff4be32d135e34f7555fc6171"
+  "sha256": "f310eddfba8030e7de78ba29022dede790e3276f1114df244e34c91a635c9bb1"
  },
  "tests/test_surface_mapping_cross_end.py": {
   "purpose": "Verify the independent surface map preserves APP geometry and seam edges.",
@@ -3866,9 +3983,10 @@
    "test_surface_map_matches_app_and_old_output",
    "test_surface_map_rejects_tiny_budget",
    "test_surface_mapping_public_workflow",
-   "test_surface_mapping_invalid_inputs"
+   "test_surface_mapping_invalid_inputs",
+   "test_surface_map_preserves_base_cell_edges_after_node_deletion"
   ],
-  "sha256": "3c8f1cca6a83d415beb2185b3d98f24f1e82a231b9da2065657865fc80180129"
+  "sha256": "20021068c45fd3f026582afb779f29456fd3fd6a58f0e77b667d2da9cd20cd45"
  },
  "examples/surface_mapping_workflow.py": {
   "purpose": "Map repeated fiber cells to an OBJ surface with explicit seam stitches.",
@@ -3885,9 +4003,11 @@
    "register_model",
    "register_acquisition",
    "select_candidate",
-   "Regressor"
+   "_checked_predictions",
+   "Regressor",
+   "_require_unmasked"
   ],
-  "sha256": "f3a137bef505f4d0eaf9ebdc8aef13f648bc8d778f6152db3e6f4a34c7347102"
+  "sha256": "db06605f52e044bea4da6ce3140755ebbabe5f5ac3e0ef34ae3ebaefad709194"
  },
  "fibernet/ml/physical_surrogate.py": {
   "purpose": "NumPy-only structural descriptors and three-target surrogate MLP.",
@@ -3895,9 +4015,10 @@
   "symbols": [
    "light_features",
    "MLP",
-   "r2_score"
+   "r2_score",
+   "_partition_validation_indices"
   ],
-  "sha256": "b6af91e37fcdc50cbc1064a391bb29995324a40ca65582db8b9b2ee5d68c591e"
+  "sha256": "381bb3a96b71d38b26c350706d17455ff1c51c5767e2245ae0ab0785c016bb55"
  },
  "tests/test_physical_learning_cross_end.py": {
   "purpose": "Shared APP physical surrogate keeps training and acquisition behavior.",
@@ -3923,13 +4044,15 @@
   "status": "active",
   "symbols": [
    "Engine2Config",
+   "_validate_config",
    "Engine2Result",
    "_grips",
    "_degree2_triplets",
    "_excluded_pairs",
+   "_validate_planar_geometry",
    "Engine2"
   ],
-  "sha256": "bdf554a0c1b096d2f88fbd4a6d7ed7f44ad6bdf9d41ecdc9ea511e40cbe6f1b7"
+  "sha256": "36bc96c37262f919a4b5f49bb124a6d869f47a6ce1a241df51ee8986ba5914bf"
  },
  "tests/test_reduced_beam_cross_end.py": {
   "purpose": "Public reduced solver matches the APP and feeds recruitment directly.",
@@ -3954,7 +4077,7 @@
   "symbols": [
    "ReducedRecruitmentWorkflow"
   ],
-  "sha256": "8dfa13268b9159679bc79927d819f2021a121a06351a7376361ab7aeb206212e"
+  "sha256": "548264c7bcccdc40f1f1848f9500499a6ae1e385cc2a2516e2a447c84a451f4b"
  },
  "benchmarks/early_recruitment_prediction.py": {
   "purpose": "Topology-held-out early recruitment screen on the shared reduced solver.",
@@ -3982,7 +4105,7 @@
    "save_log",
    "CurveInverseDesigner"
   ],
-  "sha256": "e800514d30210eb50c51730719d31d872bfa0cb99965c79ca5365dd62217c67d"
+  "sha256": "ad8cc197b1ba4fb6e998ab13445fdf6a397847742747551fbb7c655093c8e8f1"
  },
  "tests/test_curve_inverse_cross_end.py": {
   "purpose": "The desktop adapter and public inverse search choose the same candidates.",
@@ -4012,7 +4135,7 @@
    "_PlanarCandidate",
    "PlanarPhysicalDataset"
   ],
-  "sha256": "5e524777522229525fbf5fe98ab08bd9762f58bfefa35b5bdd1ac6da4c0f1c83"
+  "sha256": "01c71485fa5b816a6f3ac934e3ec68972958cdbb4cbbe01a9689e8da2884a5c0"
  },
  "tests/test_physical_dataset_cross_end.py": {
   "purpose": "Resumable public physical labels agree with the desktop APP.",
@@ -4029,15 +4152,7 @@
   "symbols": [
    "PhysicalDatasetWorkflow"
   ],
-  "sha256": "fd9b811f629ce7a5c039f13d8c1ce07e2c429f4f1de51b534d7940e875e91ee9"
- },
- "manuscript/scripts/build_figures_ppt.py": {
-  "purpose": "Build editable working figures for the FiberNet software Methods draft.",
-  "status": "active",
-  "symbols": [
-   "FigureDeckBuilder"
-  ],
-  "sha256": "b4dd6b6831a31b8af554538095fc805af1c72a3f407d221fe217012b85a1774f"
+  "sha256": "73111748395d0dfc6f0eb94497158bd21e9da8eaba4f501c9a95928c0a1248e1"
  },
  "tests/test_constrained_cycle_intervention.py": {
   "purpose": "Matched cycle deletions preserve a complete route and checkpoint identity.",
@@ -4057,7 +4172,7 @@
   "sha256": "21abf5cacc33b7ce51f800e96303ac53d41ce8360916cf56a9fe8faefd05ab58"
  },
  "fibernet/analysis/snapshot_features.py": {
-  "purpose": "Structure feature extraction for fiber networks (pure numpy).",
+  "purpose": "Snapshot structure, nested planar-face pore and optional finite-width contact features.",
   "status": "active",
   "symbols": [
    "feature_name",
@@ -4073,12 +4188,14 @@
    "_poly_area",
    "_poly_perim",
    "_faces",
+   "_inside_boundary",
    "_pore_features",
    "_contact_features",
    "compute_features",
-   "SnapshotFeatureExtractor"
+   "SnapshotFeatureExtractor",
+   "_normalized_pore_features"
   ],
-  "sha256": "a7afe442ed2d5a80effbc065310e3b9f5bd02c7ef803019232266a6c66923fcd"
+  "sha256": "ec1e7bb0161b4ec9eb4ffc344ab976f6265fe0f48d9117ba9cb4db3938423811"
  },
  "fibernet/analysis/width_contact.py": {
   "purpose": "Finite-width geometric overlap, with explicit resolution and memory budgets.",
@@ -4087,7 +4204,7 @@
    "candidate_pairs",
    "ContactConfig"
   ],
-  "sha256": "6139c7aaebd82ab032f052cc64b30a2674155bf3c4a45981843a9914e55798f7"
+  "sha256": "47ba97424dd46d6e8068a9ed45ed9c210cc1a54ec8916d27fe74b76aea26667c"
  },
  "tests/test_snapshot_features_cross_end.py": {
   "purpose": "The desktop snapshot-feature contract remains numerically unchanged.",
@@ -4166,7 +4283,7 @@
    "CustomCell",
    "CustomCellRegistry"
   ],
-  "sha256": "50acf198fd8290d847ed62d3e81308853ca904eb9e37aa635cd11984f8aeea34"
+  "sha256": "3ac34aa4384a5121fbc4606298550ba802ad2a7fe7375c482f969a03e4e1725e"
  },
  "tests/test_custom_cell_registry.py": {
   "purpose": "Custom cells share APP JSON and compile through the public library API.",
@@ -4209,14 +4326,6 @@
    "CustomCellWorkflow"
   ],
   "sha256": "093d9c5e143a11db382ee1b1f9acb3e33bc39f36849aff77d4b82268ef8f9dc3"
- },
- "scripts/build_work_bundle.py": {
-  "purpose": "Make one bounded, reproducible Work-mode handoff ZIP from committed source.",
-  "status": "active",
-  "symbols": [
-   "WorkBundleBuilder"
-  ],
-  "sha256": "f21e969a430e9cc078ab5d4ce96f01c9d962477ab1e10aa5e8b6de084c3d61e9"
  },
  "scripts/preflight_publish.py": {
   "purpose": "Check source file boundaries, common credential formats and homepage links.",
@@ -4397,8 +4506,3577 @@
    "_index_gate",
    "_preflight",
    "_complete_map",
-   "prepare_deformed_transport"
+   "prepare_deformed_transport",
+   "prepare_deformed_transport_3d",
+   "_prepare_deformed_transport"
   ],
-  "sha256": "5611345cfcf3c1872a9bb763534cc23b1d8f192c5df0e7fa603429de05c62d4e"
+  "sha256": "b0035bbce50804d5860782d1998eb80998ad00c2b984d2f1ab300ab961d186ba"
+ },
+ "tests/test_graph_feature_3d_kcore.py": {
+  "purpose": "Public 3D k-core values use unweighted degree over all graph nodes.",
+  "status": "active",
+  "symbols": [
+   "test_public_kcore_values_and_vector_order"
+  ],
+  "sha256": "49d3f2b1ef25f6f222d472649d760646183892a6ec9121c2a7abdddd61caa6f8"
+ },
+ "tests/test_rotation_axis_normalization.py": {
+  "purpose": "Public 3D rotations depend on axis direction, not finite axis magnitude.",
+  "status": "active",
+  "symbols": [
+   "graph",
+   "test_axis_magnitude_does_not_change_rotation",
+   "test_extreme_finite_coordinate_axes_use_right_hand_rule",
+   "test_invalid_3d_axis_is_rejected_before_copy",
+   "test_default_and_2d_axis_behavior_is_unchanged"
+  ],
+  "sha256": "a8551e9c72d2d17ff9b97629c9470ff642e4e5f45d5481901cf664c10a0cd25e"
+ },
+ "tests/test_transformed_tiling_boundaries.py": {
+  "purpose": "Transformed tiling labels the nominal outer XY faces after welding.",
+  "status": "active",
+  "symbols": [
+   "_square",
+   "_assert_faces",
+   "test_identity_tiling_matches_tile_2d_labels_and_geometry",
+   "test_transformed_cells_recompute_faces_in_the_final_frame",
+   "test_faces_are_nominal_cell_planes_not_transformed_geometry_extrema",
+   "test_face_tolerance_is_strict_and_uses_effective_tolerance",
+   "test_merged_labels_belong_to_retained_representative_not_union",
+   "test_xy_tiling_keeps_z_faces_false_and_respects_box_override",
+   "test_empty_grid_stays_empty_and_does_not_invoke_transforms",
+   "test_empty_cell_stays_empty"
+  ],
+  "sha256": "d81d26fa4199e110f850c8c3ddf11849fd333784bdb95a7d8f7ebd16c9ec72a4"
+ },
+ "tests/test_crosslink_force_contract.py": {
+  "purpose": "Endpoint, energy-gradient and compatibility checks for crosslink forces.",
+  "status": "active",
+  "symbols": [
+   "_negative_gradient",
+   "test_ionic_force_is_negative_first_endpoint_energy_gradient",
+   "test_ionic_direction_energy_and_endpoint_reversal",
+   "test_existing_elastic_models_share_first_endpoint_convention",
+   "test_ionic_breaking_threshold_and_transition_force_are_preserved",
+   "test_ionic_near_coincidence_guard_is_unchanged",
+   "test_ionic_force_with_zero_charge_remains_zero"
+  ],
+  "sha256": "8441cd1556b04315276069e758c3ab21b78bc055c84bcda8a9e4e7f284a195dd"
+ },
+ "tests/test_kagome_perturbation_contract.py": {
+  "purpose": "Seeded lattice displacement after connectivity construction, before rotation.",
+  "status": "active",
+  "symbols": [
+   "create_lattice",
+   "centerlines",
+   "incidences",
+   "test_kagome_seed_controls_geometry_without_changing_incidence",
+   "test_displacement_uses_common_cell_size_and_existing_node_order",
+   "test_kagome_rotates_after_displacement_and_preserves_material",
+   "test_kagome_keeps_distinct_coincident_node_identities",
+   "test_legacy_no_displacement_is_seed_independent",
+   "test_kagome_does_not_consume_global_random_state"
+  ],
+  "sha256": "288937cccbed51e897443dfd523cead1d749ff8debfc3b9a468342d002f70a93"
+ },
+ "tests/test_manifold_provider_contract.py": {
+  "purpose": "Optional native manufacturing APIs fail before geometry work.",
+  "status": "active",
+  "symbols": [
+   "test_manufacturing_extras_declare_simplify_floor",
+   "test_native_provider_remains_optional_for_core",
+   "test_missing_native_capability_fails_before_geometry"
+  ],
+  "sha256": "0ec8b50df3cc972598f00a74ef5f20b90228609918263846acde69843710d120"
+ },
+ "tests/test_manifold_native_workflow.py": {
+  "purpose": "Small real-provider manufacturing journeys, not general mesh qualification.",
+  "status": "active",
+  "symbols": [
+   "provider",
+   "_assert_owned_closed_mesh",
+   "test_real_capsule_binary64_geometry_and_input_ownership",
+   "test_real_public_solid_export_and_readback",
+   "test_real_cancellation_then_retry_preserves_inputs"
+  ],
+  "sha256": "1167370838b7489799a552765bcc2a52b7d7ba551edf8c66597b86a16b87e7b1"
+ },
+ "tests/test_reduced_recruitment_export.py": {
+  "purpose": "Saved reduced recruitment can be reanalyzed using only native public APIs.",
+  "status": "active",
+  "symbols": [
+   "_sparse_graph",
+   "_json",
+   "test_export_replays_native_analysis_and_solver_without_hidden_defaults",
+   "test_default_export_keeps_legacy_arrays_and_real_graph_roundtrip",
+   "test_failed_archive_replace_preserves_previous_outputs",
+   "test_non_json_metadata_does_not_modify_outputs"
+  ],
+  "sha256": "1ff7c8f0f8e301327b0139254ca12ce707f0930cea20bbe112c30c548fce0789"
+ },
+ "fibernet/integrations/lammps_backend.py": {
+  "purpose": "Bounded CLI adapter for explicit SI bead-and-harmonic-bond models.",
+  "status": "active",
+  "symbols": [
+   "LAMMPSContractError",
+   "_number",
+   "_integer",
+   "_vector",
+   "_json",
+   "_digest",
+   "HarmonicBond",
+   "RunSpec",
+   "PreparedRun",
+   "prepare_harmonic_beads",
+   "validate_prepared",
+   "TrajectoryFrame",
+   "ThermoFrame",
+   "LAMMPSRunResult",
+   "parse_outputs",
+   "TaskState",
+   "ResourceLimits",
+   "_check_serial_static_elf",
+   "_check_serial_static_runtime",
+   "RuntimeSpec",
+   "LAMMPSTask",
+   "parse_output_files",
+   "EdgeLengthHistory",
+   "edge_length_history"
+  ],
+  "sha256": "83ed3d9424adaabaf502e33ee34696292b1d3359b55d51114522c4f55245d5ff"
+ },
+ "tests/test_lammps_unprofiled_output_admission.py": {
+  "purpose": "No-engine lower-bound admission tests; no native physics claims.",
+  "status": "active",
+  "symbols": [
+   "forbid_launch",
+   "chain",
+   "test_impossible_maximum_rejected_without_runtime_or_files",
+   "test_budget_boundary_is_strict_and_checks_each_limit",
+   "test_small_and_run_zero_admitted_without_preparation_changes",
+   "test_floor_is_loose_and_admission_does_not_promise_fit",
+   "test_public_dispatch_rejects_before_native_runtime_validation",
+   "test_tampered_schedule_cannot_lower_the_bound"
+  ],
+  "sha256": "b4353811c37c8f3b5087aacec1faa03ce07007b6f27b3d922db9ed2561965f68"
+ },
+ "tests/test_pattern_3d_box_contract.py": {
+  "purpose": "Reject invalid native 3-D cell extents before factories or meshing run.",
+  "status": "active",
+  "symbols": [
+   "test_cubic_rejects_collapsed_reflected_or_nonreal_cells",
+   "test_invalid_box_precedes_factory_tiling_repair_and_rng",
+   "test_invalid_box_does_not_bypass_admission_with_zero_grid",
+   "test_overridden_unit_kwargs_cannot_rescue_invalid_top_level_box",
+   "test_valid_top_level_box_still_overrides_unit_kwargs",
+   "test_valid_box_objects_reach_custom_factory_unchanged_and_detach_from_output",
+   "test_valid_rectangular_builtin_geometry_and_native_roundtrip",
+   "test_real_tpms_rectangular_box_preserves_provider_geometry_and_native_roundtrip",
+   "test_valid_box_keeps_empty_tiling_contract"
+  ],
+  "sha256": "a29024b0c510828de9b803818d475df301ab302fcd65e83faeed78c7b578518a"
+ },
+ "fibernet/ml/graph_data.py": {
+  "purpose": "Versioned, detached NumPy views of authoritative StructureGraph objects.",
+  "status": "active",
+  "symbols": [
+   "_float64_identity",
+   "_distance",
+   "_array",
+   "_id",
+   "_freeze",
+   "_metadata",
+   "_coordinates",
+   "GraphBatchProvenance",
+   "GraphBatch",
+   "_stored_provenance",
+   "graph_batch",
+   "_reject_masked_geometry",
+   "MaterialFeatureView",
+   "_material_bits",
+   "_material_number",
+   "_material_normalize",
+   "_material_identity",
+   "material_features_from_batch"
+  ],
+  "sha256": "c06a15cc2079af76893d6da5ba36d6db85341ebe182cf9ec8a607e9f7ab8c80f"
+ },
+ "tests/test_graph_data_nested_masks.py": {
+  "purpose": "Reject nested masked geometry before building detached learning inputs.",
+  "status": "active",
+  "symbols": [
+   "_batch",
+   "_nested",
+   "test_nested_masked_geometry_is_not_a_valid_snapshot",
+   "test_masked_empty_internal_array_still_rejects",
+   "test_generated_transport_and_bound_learning_rows_agree"
+  ],
+  "sha256": "ba9adb9535427bc288c72a0376b12ebc38ed7f4420ae8dd002f47999acb9be1b"
+ },
+ "tests/test_fem_radius_admission.py": {
+  "purpose": "Beam radii are physical inputs, not signed or truth-valued graph labels.",
+  "status": "active",
+  "symbols": [
+   "FEMRadiusAdmissionTests"
+  ],
+  "sha256": "7b0fbe0bca2732f54cc722574165c19bea67d5b93cfbd90084607e8a05da2a07"
+ },
+ "tests/test_stretch_boundary_fraction_source.py": {
+  "purpose": "Source-only FEM grip admission checks; no project import or physical solve.",
+  "status": "active",
+  "symbols": [
+   "extract",
+   "graph_fixture",
+   "legacy_percentile_rows",
+   "SolverCapture",
+   "GripAdmission"
+  ],
+  "sha256": "ff79b9a752359aa70a2dc64ba90192c9bd8d93a24a3e27f0479b39486f3eea6a"
+ },
+ "tests/test_vtk_attribute_admission.py": {
+  "purpose": "Reject malformed legacy VTK attributes before opening the destination.",
+  "status": "active",
+  "symbols": [
+   "_network",
+   "test_invalid_values_do_not_touch_destination",
+   "test_invalid_names_do_not_open_destination",
+   "test_nonmapping_attributes_are_not_silently_ignored",
+   "test_valid_numeric_and_boolean_fields_keep_legacy_format",
+   "test_all_false_masks_remain_accepted",
+   "test_255_character_name_is_supported",
+   "test_valid_numpy_dtypes_do_not_warn"
+  ],
+  "sha256": "b526bee2f1016052f6bd2ea442e69811474ec3868db6653b471692b95c18e3ae"
+ },
+ "tests/test_static_network_workflow.py": {
+  "purpose": "Exercise real static network mechanics, saved analysis and VTK with an independent beam-energy oracle.",
+  "status": "active",
+  "symbols": [
+   "synthetic_graph",
+   "quadrature_matrix",
+   "dense_oracle",
+   "recruitment_oracle",
+   "export_and_read",
+   "network_case",
+   "series_material_gap",
+   "test_material_metadata_static_network_workflow",
+   "test_optional_native_vtk_static_network_readback",
+   "test_stored_materials_do_not_enable_heterogeneous_static_mechanics",
+   "test_quadrature_oracle_axial_bending_and_rigid_motion"
+  ],
+  "sha256": "f2f1c6e615be22ddc2c7767404149e7b40f1235c6e6f68f78064d8a9559823b5"
+ },
+ "tests/test_taichi_event_compat_source.py": {
+  "purpose": "Exact reversible historical and current source admission; optional-import and detailed-result identity layers.",
+  "status": "active",
+  "symbols": [
+   "isolated",
+   "EventCompatibility",
+   "StateContract",
+   "LazyFacade",
+   "canonical_ast",
+   "public_baseline",
+   "reviewed_facade",
+   "prior_sim_facade",
+   "result_detail_method",
+   "_result_detail_span",
+   "reviewed_result_identity_method",
+   "reviewed_result_identity_source",
+   "reviewed_spring_provenance_source",
+   "candidate_result_processing_source",
+   "candidate_compute_detailed_validation_source",
+   "reviewed_compute_detailed_validation_source",
+   "normalize_result_identity_method",
+   "reviewed_easy_stretch_ratio_source",
+   "reviewed_easy_rl_failure_source",
+   "reviewed_nodal_controls_facade",
+   "reviewed_thermoelastic_facade",
+   "reviewed_fiber_network_profile_facade",
+   "reviewed_octet_fcc_facade",
+   "reviewed_lammps_capability_facade",
+   "reviewed_archived_ge_facade",
+   "reviewed_easy_show_source",
+   "reviewed_easy_batch_report_source",
+   "reviewed_native_io_source",
+   "reviewed_legacy_analysis_source",
+   "reviewed_taichi_geometry_source",
+   "reviewed_saved_energy_diagnostics_source",
+   "lammps_metadata_source_delta",
+   "reviewed_lammps_metadata_source",
+   "restore_reviewed_lammps_metadata_source",
+   "reviewed_taichi_controls_source",
+   "remove_reviewed_saved_energy_diagnostics",
+   "reviewed_lammps_reference_source",
+   "remove_reviewed_lammps_reference",
+   "reviewed_easy_optional_import_source",
+   "_reviewed_pr108_source_delta",
+   "reviewed_root_train_policy_source",
+   "reviewed_easy_train_policy_source",
+   "reviewed_mechanical_json_scalar_source",
+   "reviewed_taichi_import_source",
+   "reviewed_json_helper_source",
+   "_reviewed_release_input_delta",
+   "reviewed_easy_json_source",
+   "reviewed_api_json_source",
+   "reviewed_api_vtp_fields_source",
+   "reviewed_easy_batch_input_source",
+   "reviewed_easy_collision_source",
+   "reviewed_easy_training_csv_source",
+   "reviewed_easy_training_csv_entry_source",
+   "reviewed_easy_fem_material_source",
+   "reviewed_easy_batch_resume_collision_source",
+   "reviewed_easy_batch_saved_result_source",
+   "restore_reviewed_release_easy_source",
+   "require_public_source",
+   "remove_public_lammps_branch",
+   "restore_historical_save",
+   "ReleaseInputSourceAdmission",
+   "PR108ReviewedSourceAdmission",
+   "EasyOptionalImportSourceAdmission",
+   "StretchRatioSourceAdmission",
+   "RLFailureSourceAdmission",
+   "GeometryPolicySourceAdmission",
+   "SavedEnergyDiagnosticsSourceAdmission",
+   "LammpsMetadataSourceAdmission",
+   "TaichiControlsSourceAdmission",
+   "LammpsReferenceSourceAdmission",
+   "LammpsReferenceControlsComposition",
+   "TaichiOptionalImportSourceAdmission",
+   "BackendLazySourceComposition",
+   "ResultProcessingSourceAdmission",
+   "ComputeDetailedValidationSourceAdmission",
+   "SourceShape"
+  ],
+  "sha256": "e89f0c1349df563f72d9c7c486b0a4f7a092b77b22e8b48dd25f9776a84a97d0"
+ },
+ "tests/test_fem_heterogeneous_contract.py": {
+  "purpose": "Admission, ownership and precedence for opt-in isotropic edge materials.",
+  "status": "active",
+  "symbols": [
+   "graph_fixture",
+   "graph_solve",
+   "test_graph_mode_retains_uniform_defaults_and_reuses_solver",
+   "test_graph_controls_reject_before_preparation",
+   "test_facade_conflicting_override_rejects_before_construction",
+   "test_history_does_not_admit_static_graph_mode",
+   "test_all_material_rows_reject_before_solve_including_discarded_parallel",
+   "test_graph_missing_or_custom_material_has_edge_identity_error",
+   "test_material_subclass_not_silently_downgraded",
+   "test_raw_material_count_is_input_count",
+   "test_optional_shear_is_derived_and_float32_consistency_is_accepted",
+   "test_uniform_mode_does_not_start_consuming_material_records",
+   "test_graph_mode_does_not_claim_projected_or_skipped_members",
+   "test_solver_snapshot_survives_input_mutation_during_solve_and_later_conversion",
+   "test_material_provenance_corruption_rejects_conversion",
+   "test_material_snapshot_survives_summary_and_detailed_json",
+   "test_material_rows_reject_without_graph",
+   "test_raw_caller_converted_metre_millimetre_series"
+  ],
+  "sha256": "3fbf0868676797f8084e9092016b09b738fa1bd727f6541ae6eb5cdc5a89e924"
+ },
+ "tests/test_fem_heterogeneous_physics.py": {
+  "purpose": "Bounded heterogeneous linear-beam checks against independent energy laws.",
+  "status": "active",
+  "symbols": [
+   "materials",
+   "test_unequal_series_force_displacement_and_recovery",
+   "test_parallel_distinct_materials_first_row_deduplication",
+   "test_bent_honeycomb_dense_quadrature_identity_and_roundtrip",
+   "test_3d_two_material_cantilever_bending_closed_form",
+   "test_3d_mixed_poisson_torsion_series_prescribed_rotation",
+   "test_raw_permuted_rows_and_ids_preserve_material_and_physics"
+  ],
+  "sha256": "d2c8b85448144e09fc0dc0d0184cb94f2d67fb8405c7dd789ec611bafdc7590f"
+ },
+ "tests/test_graph_scalar_scale.py": {
+  "purpose": "Scalar representation must not change a graph's cross-section scaling.",
+  "status": "active",
+  "symbols": [
+   "graph",
+   "test_numpy_scalar_matches_python_geometry_radii_and_ownership",
+   "test_signed_zero_fractional_and_empty_scalar_parity",
+   "test_vectors_retain_historical_coordinate_only_policy",
+   "test_masked_scalar_rejects_without_mutation_even_for_empty_graph",
+   "test_composed_transform_and_json_roundtrip",
+   "test_timedelta_is_not_reclassified_as_a_numeric_scalar",
+   "test_numpy_integer_extrema_use_float64_radius_arithmetic",
+   "test_existing_float64_scalar_radius_promotion_is_preserved",
+   "test_scaled_cantilever_fem_matches_analytical_response"
+  ],
+  "sha256": "dcd0b5d08e12521d1fafa411342be890bfcb95d3f767c4048475ff6199eba994"
+ },
+ "tests/test_graph_feature_cylinder_sums.py": {
+  "purpose": "Per-member cylinder estimates retain the radius/length association.",
+  "status": "active",
+  "symbols": [
+   "expected_metrics",
+   "nonuniform_graph",
+   "test_independent_member_sums",
+   "test_radius_length_association_is_not_averaged",
+   "test_equal_lengths_still_require_mean_square_radius",
+   "test_native_generated_members_and_json_roundtrip",
+   "test_geometric_similarity",
+   "test_edgeless_positions_retain_zero_estimates",
+   "test_geometry_analysis_does_not_mutate_input"
+  ],
+  "sha256": "b444d8a88cad5aca66f021d38630adef5330baa1b8dbfd1a1d4a513eae91c193"
+ },
+ "tests/test_heterogeneous_radius_workflow.py": {
+  "purpose": "Real native generation, linear solve, persisted analysis and VTK ordering.",
+  "status": "active",
+  "symbols": [
+   "test_generated_radius_workflow"
+  ],
+  "sha256": "b6e3fb6fe04143dcee27068fe8b6576db43769545bb55e5fa1039e31457bbd19"
+ },
+ "examples/heterogeneous_radius_workflow.py": {
+  "purpose": "Generated octet radii through linear FEM, saved analysis and VTK fields.",
+  "status": "active",
+  "symbols": [
+   "run"
+  ],
+  "sha256": "78dea315ab52c120bafeb7d82d55d7e2b4916920acf92309aa0e2a245f85c3a5"
+ },
+ "fibernet/sim/_transport_graph.py": {
+  "purpose": "Lossless admission of graph identities and coordinate provenance for transport.",
+  "status": "active",
+  "symbols": [
+   "_identifier",
+   "_position",
+   "transport_graph_snapshot"
+  ],
+  "sha256": "d08c4f6cb3464c74f941da5daf097c9c989eca76b4cabe91d108ca7d35baa6c7"
+ },
+ "fibernet/sim/linear_transport.py": {
+  "purpose": "Steady scalar electrical transport with explicit edge conductances.",
+  "status": "active",
+  "symbols": [
+   "FloatingComponentError",
+   "TransportSolveError",
+   "_identifier",
+   "_number",
+   "_voltage_identity",
+   "_voltage_as_binary64",
+   "_metadata",
+   "_readonly",
+   "LinearTransportResult",
+   "solve_linear_transport"
+  ],
+  "sha256": "39ca9ea331230f0df471612be6d82f91fd90d3c043616b93987192f975daf0ab"
+ },
+ "fibernet/sim/transient_thermal.py": {
+  "purpose": "Explicit lumped thermal network; constant inputs and backward Euler only.",
+  "status": "active",
+  "symbols": [
+   "ThermalSolveError",
+   "_ro",
+   "TransientThermalResult",
+   "_id",
+   "_num",
+   "_mapping",
+   "_solve_transient_thermal",
+   "solve_transient_thermal",
+   "_solve_thermal_interval"
+  ],
+  "sha256": "e99162e17f5c63b35f92077abdd2b216068472a60fcbe1bce8075061a73823f0"
+ },
+ "tests/test_transport_graph_admission.py": {
+  "purpose": "Graph identity and coordinate admission shared by both transport owners.",
+  "status": "active",
+  "symbols": [
+   "graph",
+   "electrical",
+   "thermal",
+   "solve",
+   "invalid_positions",
+   "test_invalid_geometry_rejected_before_sparse_assembly",
+   "test_record_id_must_be_valid_and_match_key",
+   "test_extended_precision_conversion_cannot_erase_nonzero",
+   "test_supported_coordinates_preserve_fields_and_fingerprint",
+   "test_stable_order_parallel_inactive_and_detached_results",
+   "test_max_int64_ids_and_singleton_transport_remain_supported",
+   "test_thermal_saved_temperature_binding_retains_exact_graph_fields",
+   "test_geometry_is_provenance_not_a_conductance_law"
+  ],
+  "sha256": "04a83e6782d82dc9094bd1a0aeefbca215357e1b3e6ba35a18d92e41ecaeb6cd"
+ },
+ "tests/test_recruitment_threshold_precision.py": {
+  "purpose": "Independent threshold-history replay through strict boundaries, hysteresis, JSON and saved FEM networks.",
+  "status": "active",
+  "sha256": "bf65e4e5a542d78f9b0a2db83f35be403177f0f9e95c98f02962efb129d1d37b",
+  "symbols": []
+ },
+ "tests/test_width_contact_scale.py": {
+  "purpose": "Finite-width raster decisions must not depend on the length unit.",
+  "status": "active",
+  "symbols": [
+   "exact_crossing_pixels",
+   "test_crossing_contacts_match_exact_pixel_oracle_at_every_unit",
+   "test_translation_edge_reversal_and_no_input_mutation",
+   "test_non_crossing_overlapping_capsules_and_shared_nodes",
+   "test_coincident_zero_length_segments_are_disks",
+   "test_snapshot_public_route_preserves_contact_unit_contract",
+   "test_pixel_budget_is_not_changed_by_units",
+   "test_unrepresentable_pixel_area_fails_explicitly",
+   "test_unrepresentable_coordinate_extent_fails_explicitly",
+   "test_zero_width_and_empty_edges_preserve_short_circuits",
+   "test_large_integer_coordinates_normalize_without_integer_overflow"
+  ],
+  "sha256": "933ad923ef0aa3ede345eb896c7c729d3c78f458843b26bbcd31b5e9d7134616"
+ },
+ "docs/static_network_workflow.rst": {
+  "purpose": "Stored-material static FEM, analysis, threshold replay and export workflow.",
+  "status": "active",
+  "sha256": "da837adb8b829f77ecacc7843d1252a35cc897a7757facd57be4439eacafb830"
+ },
+ "tests/test_reduced_beam_config_validation.py": {
+  "purpose": "Admission contracts for the mutable reduced-model configuration.",
+  "status": "active",
+  "symbols": [
+   "_bar",
+   "test_nonfinite_config_is_rejected",
+   "test_numeric_controls_require_real_scalars",
+   "test_step_controls_require_integers",
+   "test_out_of_range_controls_are_rejected",
+   "test_mutated_config_is_rejected_before_geometry",
+   "test_mutation_after_solver_construction_cannot_produce_nonfinite_result",
+   "test_valid_numpy_scalars_keep_analytical_spring_response",
+   "test_zero_stiffness_remains_supported",
+   "test_extended_precision_scalars_cannot_reach_float64_force_accumulation",
+   "test_feature_switches_require_booleans",
+   "test_supported_numpy_floating_precisions_and_booleans_run",
+   "test_overlapping_grip_bands_keep_legacy_midpoint_fallback",
+   "test_large_python_integer_coefficient_does_not_require_numpy_int64",
+   "test_real_control_outside_float64_conversion_range_is_rejected",
+   "test_low_precision_bending_fraction_uses_float64_coefficient_arithmetic",
+   "test_invalid_mutation_does_not_partially_normalize_other_fields"
+  ],
+  "sha256": "4fd3a3ff734b9917b5a5619795f6ab9451d7867170a3ca9bd327f3f24cfaf9ac"
+ },
+ "tests/test_fiberscope_geometry_cache.py": {
+  "purpose": "Runner/NPZ/UI contracts with isolated caches and a small solver roundtrip.",
+  "status": "active",
+  "symbols": [
+   "graph",
+   "Factory",
+   "result",
+   "engine",
+   "tag",
+   "test_required_graph_and_no_build",
+   "test_consumed_changes_miss",
+   "test_hit_sentinel_runtime_fields_and_old_namespace",
+   "test_unreadable_is_miss",
+   "test_no_cache_does_not_require_factory_key",
+   "test_nonfinite_config_rejects_before_cache_lookup",
+   "test_app_step_validation_precedes_scaling",
+   "test_numpy_controls_survive_real_solver_cache_roundtrip",
+   "test_post_weld_graph_built_once",
+   "test_numeric_canonicalization_and_unused_fields",
+   "test_unsupported_geometry_cannot_reuse_a_planar_cache",
+   "test_unsupported_source_geometry_rejects_before_weld_and_cache",
+   "test_discretized_planar_factory_runs_and_caches_with_weld_option",
+   "test_invalid_inputs_rejected",
+   "test_worker_uses_actual_status",
+   "test_actual_legacy_generator_change_rejects_saved_xy",
+   "test_write_failure_is_fresh_status"
+  ],
+  "sha256": "8383fade572c4c2904ab3456dd4f2424b4e804f88073d811c22366a69f33f1ae"
+ },
+ "tests/test_legacy_trim_crosslinks.py": {
+  "purpose": "Crosslink preservation in the legacy sampled-vertex trim operation.",
+  "status": "active",
+  "symbols": [
+   "fiber",
+   "link",
+   "network",
+   "test_keep_order_multiplicity_remap_indices_and_preserve_fields",
+   "test_whole_fiber_mode_keeps_outside_links_when_both_fibers_survive",
+   "test_sampled_mode_remaps_vertices_and_segment_interiors",
+   "test_sampled_mode_drops_removed_or_invalid_endpoint_parameters",
+   "test_separated_runs_do_not_move_links_onto_artificial_chords",
+   "test_roundoff_at_surviving_vertex_next_to_removed_segment",
+   "test_empty_no_crosslinks_and_no_geometric_intersection_insertion",
+   "test_signature_defaults_unchanged"
+  ],
+  "sha256": "a551fea326b3105d32db6fa9cae7b278f60ea2c6bb73dfa7630e3be5ff15d41c"
+ },
+ "tests/test_legacy_trim_bridge_integration.py": {
+  "purpose": "Native junctions remain usable after the legacy sampled trim bridge.",
+  "status": "active",
+  "symbols": [
+   "test_native_chain_trim_preserves_topology_and_json_roundtrip"
+  ],
+  "sha256": "8181a97e370ad8596d24ae721f1e0119cb233d982378ef1bd3be33ce4aa1a2fc"
+ },
+ "tests/test_result_identity_contract.py": {
+  "purpose": "Detailed-result identity, geometry admission and atomic result persistence contracts.",
+  "status": "active",
+  "symbols": [],
+  "sha256": "37b34872da116afb17af78ad462a82ce8a2fa16e5857a8818255b8cf2b2ec2c6"
+ },
+ "tests/test_source_checkout_bytes.py": {
+  "purpose": "Byte-sealed source and fixture Git checkout preservation.",
+  "status": "active",
+  "symbols": [
+   "_staging_size",
+   "_diagnostic_tail",
+   "_git",
+   "_stage_checkout_inventory",
+   "test_checkout_inventory_covers_the_native_core_manifest",
+   "test_byte_sealed_checkout_preserves_raw_hashes",
+   "test_bulk_add_file_count_boundary",
+   "test_bulk_add_byte_boundary",
+   "test_bulk_add_rejects_invalid_inputs_before_git",
+   "test_bulk_add_rejects_implicit_pathspecs",
+   "test_bulk_add_rejects_symlink_component_without_launch",
+   "test_diagnostic_tail_handles_empty_text_and_bytes",
+   "test_git_budget_and_options",
+   "test_bulk_add_failure_diagnostics_and_no_retry",
+   "test_diagnostic_failure_preserves_original_error",
+   "test_roundtrip_stops_before_checkout_when_staging_fails",
+   "test_checkout_staging_prevalidates_cross_batch_duplicates_and_total_bytes",
+   "test_checkout_accepts_bounded_total_larger_than_one_batch",
+   "test_checkout_staging_keeps_exact_inventory_in_small_batches"
+  ],
+  "sha256": "d4cae7137d17b018ccd71a709a68d11e5f2cad5aefb1a7326e2fc31b2486a7d5"
+ },
+ "fibernet/core/single_junction_import.py": {
+  "purpose": "Strict opt-in exact single and multiple explicit weld geometry/topology bridges.",
+  "status": "active",
+  "symbols": [
+   "_real_coordinates",
+   "convert_single_welded_crosslink",
+   "_bounded_vector",
+   "convert_exact_welded_crosslinks",
+   "contains_mask",
+   "check_integers",
+   "find"
+  ],
+  "sha256": "7119a58e30281ec3dc03671200beec3b3c7539a0a0a0cfd824ebd13faba62b68"
+ },
+ "tests/test_single_junction_import.py": {
+  "purpose": "Original exact single-weld compatibility and rejection contracts.",
+  "status": "active",
+  "symbols": [
+   "fixture",
+   "SingleJunction",
+   "test_exact_crossing_has_one_shared_node_and_mapping",
+   "test_three_dimensional_reversed_indices_and_material_mapping",
+   "test_masked_complex_and_nonintegral_dimension_are_rejected",
+   "test_rejects_ambiguous_or_lossy_cases",
+   "nearby",
+   "curve",
+   "near_other_fiber",
+   "material",
+   "material_subclass",
+   "connection",
+   "finite",
+   "endpoint",
+   "extra",
+   "periodic",
+   "refs",
+   "CustomMaterial"
+  ],
+  "sha256": "0c646835b9608c7f8f7fe87cbc234b76da6aa7275d494a10ff673e0ebc307aba"
+ },
+ "tests/test_multi_junction_import.py": {
+  "purpose": "Explicit multi-weld mapping, ownership, rejection and resource-bound contracts.",
+  "status": "active",
+  "symbols": [
+   "straight",
+   "fixture",
+   "MultiJunction",
+   "test_two_junctions_one_fiber_and_detached_materials",
+   "test_transitive_weld_and_disjoint_same_coordinate",
+   "test_rejects_duplicate_invalid_or_nonexact_links",
+   "test_resource_bounds_and_endpoint_at_unrelated_weld",
+   "test_same_fiber_same_position_with_distinct_parameters_rejected",
+   "duplicate",
+   "reversed_duplicate",
+   "nearby",
+   "endpoint",
+   "bad_ref",
+   "self_link",
+   "pinned",
+   "finite",
+   "curved",
+   "noncircular",
+   "periodic",
+   "no_links",
+   "coincident_end"
+  ],
+  "sha256": "e5c4609311e52584e186eb443db1abae86f543c61bbfbae63b0a074c253c3563"
+ },
+ "tests/test_multi_junction_saved_workflow.py": {
+  "purpose": "Real saved legacy-to-native multi-weld workflow, joint source mapping and detached ownership without solving.",
+  "status": "active",
+  "symbols": [
+   "saved_design",
+   "components",
+   "MultiJunctionSavedWorkflow",
+   "assert_joint_mapping",
+   "test_saved_legacy_to_native_keeps_joint_mapping",
+   "test_nested_ownership_is_independent_in_both_directions",
+   "reject_constant"
+  ],
+  "sha256": "2ee588c3bb5f483604efb4a11e9a6bba8c1ea5241e8c0bbd4e74b7f1aba0df44"
+ },
+ "tests/test_graph_feature_3d_betweenness.py": {
+  "sha256": "5c6cd5a75fe3c527160bc1993c054bd01b3de545f24ad76a81bc040b1cc214f8",
+  "status": "active",
+  "symbols": [
+   "pairwise_gini",
+   "shortest_path_counts",
+   "positioned",
+   "test_public_values_vector_and_batch_layout",
+   "test_exact_shortest_path_oracle_and_insertion_order",
+   "test_structure_graph_saved_workflow_and_sparse_ids",
+   "test_generated_network_persistence",
+   "test_fiber_network_keeps_centerline_segment_conversion",
+   "test_existing_compute_cutoff_is_unchanged",
+   "test_existing_failure_fallback_is_unchanged"
+  ],
+  "purpose": "The 3D betweenness concentration feature agrees with pairwise inequality."
+ },
+ "docs/graph_betweenness.rst": {
+  "sha256": "63b51f550fb1ba7d50d79c95e2278a60503caea264a7fef3477cfccd7c3ab27d",
+  "status": "active",
+  "purpose": "Population edge-betweenness concentration and revision-aware feature usage."
+ },
+ "fibernet/analysis/geometry_paths.py": {
+  "purpose": "Bounded explicit-edge geometry and selected pair distances, schema 1.",
+  "status": "active",
+  "symbols": [
+   "GeometryPathMetricsV1",
+   "_integer",
+   "_finite",
+   "_ratio",
+   "_distance",
+   "_geometry",
+   "analyze_geometry_paths",
+   "compare_lammps_node_displacements"
+  ],
+  "sha256": "ec85d4b8695caccc17514d2e3a5410dc69fcd47a122db23b0bb49dc57089132d"
+ },
+ "tests/test_geometry_paths_admission.py": {
+  "purpose": "Geometry analysis must not invent observations during NumPy promotion.",
+  "status": "active",
+  "symbols": [
+   "graph",
+   "analyze",
+   "masked_position",
+   "test_nested_masked_positions_rejected_even_on_isolates",
+   "test_nested_masked_rows_rejected_before_path_selection",
+   "test_scalar_and_empty_masks_are_not_laundered",
+   "test_boolean_coordinates_rejected_before_numeric_promotion",
+   "test_numeric_containers_and_explicit_unmasking_preserve_results",
+   "test_shared_containers_and_recursive_invalid_inputs_terminate"
+  ],
+  "sha256": "85411551b69db05ab400e8c5d7ad5149ed036f38de331cbc1ae703ab0e9f581c"
+ },
+ "tests/test_fem_energy_contract.py": {
+  "purpose": "Additive, detached linear-beam energy without changing the legacy proxy.",
+  "status": "active",
+  "symbols": [
+   "graph_fixture",
+   "raw_fixture",
+   "test_additive_snapshot_without_graph_and_with_other_converter",
+   "test_graph_si_route_and_json_persistence",
+   "test_legacy_raw_dictionary_does_not_infer_energy_from_stiffness",
+   "test_malformed_snapshot_rejects_conversion_without_mutation",
+   "test_missing_snapshot_fields_reject",
+   "test_non_json_and_unrepresentable_values_reject",
+   "test_invalid_quadratic_is_unavailable_not_zero",
+   "test_nonlinear_inner_energy_is_not_retained_as_final_energy"
+  ],
+  "sha256": "d632fa829286f395e51399d274a5eeafb31ef56f097812380707776ec67debc1"
+ },
+ "tests/test_fem_energy_physics.py": {
+  "purpose": "Physical beam energy against analytical laws and independent quadrature.",
+  "status": "active",
+  "symbols": [
+   "energy",
+   "test_cantilever_energy_closed_form_and_length_unit_rescaling",
+   "test_3d_mixed_axial_biaxial_bending_and_torsion_energy",
+   "test_heterogeneous_series_torsion_energy_uses_each_poisson_ratio",
+   "test_rigid_motion_has_zero_physical_energy",
+   "test_heterogeneous_network_energy_quadrature_and_regularized_work",
+   "test_numerical_regularization_is_excluded_from_force_loaded_energy"
+  ],
+  "sha256": "d5000c18ec1bc3b9be6ecd1fa93c6d2bc657dcd75733efbf4a68d2d1468db84a"
+ },
+ "tests/test_snapshot_nested_pores.py": {
+  "purpose": "Analytical nested-face area, perimeter, adjacency, slit and graph/JSON workflow regressions.",
+  "status": "active",
+  "sha256": "364cc0b0944a4d51622c3f90e1ae396d08a958dac69426e1ee7b567d86faac96",
+  "symbols": [
+   "add_polygon",
+   "square",
+   "nested",
+   "check",
+   "test_nested_cycles_partition_area_and_share_boundaries",
+   "test_multiple_holes_and_three_nesting_levels",
+   "test_subdivided_inner_component_is_subtracted_once",
+   "test_concave_parent_does_not_capture_component_in_its_notch",
+   "test_disconnected_trees_contribute_both_sides_only_to_containing_pore",
+   "test_connected_annulus_with_bridge_and_inner_tree",
+   "test_component_with_internal_bridge_has_one_exterior_boundary",
+   "test_order_direction_parallel_edges_and_isolates_preserve_face_metrics",
+   "test_sparse_structure_graph_json_and_direct_array_routes",
+   "test_generated_network_inside_frame_obeys_euler_and_area_partition",
+   "test_tree_roundoff_does_not_hide_slit_or_remove_area",
+   "test_contact_enabled_preserves_nested_pore_metrics",
+   "test_point_touching_cycles_have_no_edge_adjacency",
+   "test_inner_loop_outward_branch_is_part_of_annular_boundary",
+   "test_loop_in_bridged_annular_face_removes_area_from_that_face_only"
+  ]
+ },
+ "docs/SNAPSHOT_PORE_SCALING.md": {
+  "purpose": "Pore scale, nested-boundary semantics, usage and numerical migration.",
+  "status": "active",
+  "sha256": "7d1c098064d8c27eb372f74652c961521611ac8a257371aa3a62de7b81aca9d6"
+ },
+ "docs/architecture/snapshot-identity-contract.md": {
+  "purpose": "Stable graph identity and snapshot feature semantics.",
+  "status": "active",
+  "sha256": "8e2da8fd0b8dd59801a28793de812e81602b14dec64c534183ce051f034ed48b"
+ },
+ "tests/test_structure_graph_polyline_coordinates.py": {
+  "purpose": "A rejected polyline coordinate leaves the existing graph ready for reuse.",
+  "status": "active",
+  "symbols": [
+   "existing_graph",
+   "state",
+   "test_late_bad_coordinate_preserves_graph_and_future_use",
+   "test_valid_flattened_and_repeated_points_preserve_identity"
+  ],
+  "sha256": "47e5c536c3315f022a51465151f72cbc573955baa6fdfb8a7f7c32457401f61c"
+ },
+ "tests/test_snapshot_pore_owner_prefilter.py": {
+  "purpose": "Exact pore ownership with fewer winding queries for disjoint components.",
+  "status": "active",
+  "symbols": [
+   "add_polygon",
+   "squares",
+   "pore_metrics",
+   "test_disjoint_loops_skip_all_winding_queries",
+   "test_many_inner_loops_keep_only_actual_parent_candidates",
+   "test_concave_bbox_is_only_prefilter_not_membership",
+   "test_inclusive_bbox_keeps_boundary_aligned_query"
+  ],
+  "sha256": "f758db5139bcce27009114021451e7d9bc72dfb754704d91a304818202c49fbb"
+ },
+ "tests/test_structure_graph_polyline_rollback.py": {
+  "purpose": "Edge-building failures undo only elements allocated by that polyline.",
+  "status": "active",
+  "symbols": [
+   "fixture_graph",
+   "state",
+   "identities",
+   "assert_reusable",
+   "test_edge_parameter_failure_restores_state_and_ids",
+   "test_later_edge_failure_restores_duplicates_and_parallel_representative",
+   "test_hash_rollback_preserves_existing_populated_and_empty_buckets",
+   "test_existing_noop_self_loop_duplicate_admission_is_unchanged",
+   "test_single_new_vertex_still_succeeds_without_edge_parameter_validation"
+  ],
+  "sha256": "3302ab502cc943d275f77fe208d7a1f9397c331a5c8477d2bee68aa3e5bdb568"
+ },
+ "tests/test_fiber_network_import_ownership.py": {
+  "purpose": "Independent material parameter edits after legacy endpoint import stay local.",
+  "status": "active",
+  "symbols": [
+   "source_network",
+   "change",
+   "test_parameter_edits_do_not_change_source_or_other_imports",
+   "test_import_keeps_existing_endpoint_projection_and_default_material",
+   "test_omitted_collapsed_fiber_does_not_copy_material",
+   "test_custom_material_copy_protocol_runs_once_per_retained_fiber"
+  ],
+  "sha256": "b8b634684788d45adeb29fa61c88a3c8ee24b647515a3c17eebd21ffc65f19d2"
+ },
+ "tests/test_core_material_input_contract.py": {
+  "purpose": "Direct core material contracts, runnable with the stdlib unittest runner.",
+  "status": "active",
+  "symbols": [
+   "CoreMaterialInputContractTests"
+  ],
+  "sha256": "050a85c51c8c2649f252a98ac1715505320819faea3f4aba63a1e1612b400325"
+ },
+ "fibernet/sim/_frame_linear_common.py": {
+  "purpose": "Shared existing planar frame geometry and strict constrained sparse solve.",
+  "status": "active",
+  "symbols": [
+   "_reject_masked_values",
+   "_finite",
+   "_geometry",
+   "_histories",
+   "_check_supports",
+   "_solve_constrained_sparse"
+  ],
+  "sha256": "aeb7139ce887f34b0f0e080f1aa5db20c1794c28a486e8fc6a6ace3a152f1a61"
+ },
+ "fibernet/sim/_viscoelastic_fem.py": {
+  "purpose": "History extension of BeamFrameFEM's existing 2-D sparse assembly.",
+  "status": "active",
+  "symbols": [
+   "_json",
+   "_hash",
+   "ViscoelasticResult",
+   "_assemble",
+   "_section",
+   "_residual",
+   "_stored",
+   "_history_shapes",
+   "_mapped_numbers",
+   "_mapped_material_records",
+   "_admit_mapped_state",
+   "_admit_mapped_result",
+   "_admit_mapped_size",
+   "_law_groups",
+   "_decode_group_state",
+   "_MappedLaws",
+   "solve_history"
+  ],
+  "sha256": "06c7cd1929e50481f917a8a3465a24b6b5a49a1abd2153e9864cdb63dfd1c622"
+ },
+ "tests/test_linear_transport.py": {
+  "purpose": "Analytical/software checks; explicit conductance is not inferred physics.",
+  "status": "active",
+  "symbols": [
+   "network",
+   "solve",
+   "test_saved_analytic_fixture",
+   "test_series",
+   "test_small_signal_with_common_mode_matches_series_parallel_oracle",
+   "test_small_signal_on_long_chain_has_exact_current_and_power",
+   "test_unrepresentable_absolute_voltages_still_fail_conservation",
+   "test_parallel_members_sum_and_orientation",
+   "test_zero_conductance_no_path_is_valid_with_all_components_anchored",
+   "test_floating_components_rejected",
+   "test_separate_anchored_components_and_isolated_node",
+   "test_singleton_without_edges",
+   "test_invalid_conductance",
+   "test_nonzero_fraction_conductance_cannot_become_an_inactive_edge",
+   "test_binary64_conductance_preserves_ordinary_rounding_and_signed_zeros",
+   "test_wide_numpy_conductance_cannot_become_an_inactive_edge",
+   "test_conductance_keys",
+   "test_invalid_dirichlet",
+   "test_identical_boundary_duplicates_coalesce",
+   "test_voltage_rejects_unverifiable_generic_real",
+   "test_voltage_duplicates_compare_before_binary64_narrowing",
+   "test_prescribed_voltage_rejects_lossy_binary64_conversion",
+   "test_lossless_voltage_scalars_and_explicit_reference_shift",
+   "test_extended_float_voltage_is_not_silently_narrowed",
+   "test_permutation_reruns_voltage_scaling_and_nonmutation",
+   "test_solver_nonfinite_and_conservation_failures",
+   "test_canonical_square_network_e2e",
+   "test_sparse_rank_warning_is_failure",
+   "test_invalid_controls",
+   "test_geometry_unit_has_no_electrical_rescaling",
+   "test_zero_edge_does_not_short_circuit_components",
+   "test_assembly_overflow_is_explicit_failure",
+   "test_large_branch_cannot_mask_wrong_small_node",
+   "test_default_controls_reject_wrong_tiny_solution",
+   "test_nonrepresentable_fields_rejected",
+   "test_clean_uniform_scales_default_controls",
+   "test_heterogeneous_equipotential_is_exact",
+   "test_boundary_power_uses_stable_gauge_shift"
+  ],
+  "sha256": "d22797da05d4fc42b2b269b02b76651317a9dcbe518db4aed6811289b2d2a463"
+ },
+ "tests/test_transport_roundoff.py": {
+  "purpose": "Local representation contracts, not representative-network substitutes.",
+  "status": "active",
+  "symbols": [
+   "graph",
+   "test_upward_budget_operations_and_negative_ulp",
+   "test_budget_rejects_invalid_values_before_arithmetic",
+   "test_budget_exact_signed_zero_and_normal_values",
+   "test_subnormal_input_boundary_and_true_signed_zero",
+   "test_lost_nonzero_endpoint_difference_and_equal_endpoint_control",
+   "test_stored_subnormal_solver_output_difference",
+   "test_true_signed_zero_endpoints_are_equal",
+   "test_electrical_gauges_scales_and_resolved_bad_solver",
+   "test_electrical_components_ids_orientation",
+   "test_thermal_deadend_components_and_bad_solver",
+   "test_thermal_all_fixed_component_and_zero_scale",
+   "test_thermal_scale_ids_orientation",
+   "test_thermal_unresolved_precision_cap_stays_closed",
+   "test_normal_budget_fast_path_preserves_subnormal_gate"
+  ],
+  "sha256": "7821d3b1a3b96126a1507d8bb09c3dc45e1a6148c196b56b6fda97f4d9811c16"
+ },
+ "tests/test_history_masked_controls.py": {
+  "purpose": "Missing history samples must not be silently replaced by masked payloads.",
+  "status": "active",
+  "symbols": [
+   "_case",
+   "_wrap",
+   "test_public_history_rejects_missing_controls_before_assembly",
+   "test_all_valid_masked_controls_preserve_public_solution_and_analytic_force",
+   "test_all_valid_masked_constraints_preserve_none_as_free_dof"
+  ],
+  "sha256": "76a73aae4328e376af11e2def83a103c49c3e24171ff6af8c9bce0a763b4f176"
+ },
+ "tests/test_dataframe_import_contract.py": {
+  "purpose": "Focused DataFrame import workflow regressions.",
+  "status": "active",
+  "symbols": [
+   "DataFrameImportContract"
+  ],
+  "sha256": "be4e903c46c59672de8d6e92839e3fa05b06e30de8c989b6c4d142686bd88712"
+ },
+ "tests/test_fiber_network_density.py": {
+  "purpose": "Analytical strip area and volume fractions for the public FiberNetwork.",
+  "status": "active",
+  "symbols": [
+   "test_planar_density_adds_each_fiber_strip_and_is_partition_invariant",
+   "test_planar_density_for_equal_radii_or_equal_lengths",
+   "test_3d_density_retains_actual_cross_section_volumes",
+   "test_planar_density_of_empty_network_or_degenerate_xy_box_is_zero",
+   "test_planar_density_accumulates_numpy_half_radii_in_native_precision",
+   "test_planar_density_avoids_overflow_when_a_wide_strip_is_short",
+   "test_planar_density_retains_a_representable_subnormal_strip"
+  ],
+  "sha256": "95229bafae6a30e96dbda581ba7953d038eba56656db61aa71dbaf82e702f033"
+ },
+ "tests/test_rl_plot_state.py": {
+  "purpose": "Small RL plotting contracts, isolated from the test collector's backend.",
+  "status": "active",
+  "symbols": [
+   "TestRLPlotState",
+   "_run_scenario"
+  ],
+  "sha256": "96a6ae23067423652871983064009c19f2bf3cc957df655f98557864be7177b4"
+ },
+ "tests/test_legacy_network_scaling_sections.py": {
+  "purpose": "Keep explicit cross-section dimensions consistent with legacy geometric scaling.",
+  "status": "active",
+  "symbols": [
+   "test_public_scale_preserves_mixed_section_area_and_volume_ratios",
+   "test_vector_inplace_scale_handles_shared_dimension_mappings_once_per_fiber",
+   "test_uniform_scale_keeps_implicit_section_dimensions_implicit",
+   "test_half_precision_scale_factor_keeps_large_sections_representable",
+   "test_half_precision_identity_scale_preserves_a_thin_wall",
+   "test_section_scaling_preserves_extended_precision"
+  ],
+  "sha256": "39571eb5b46b66abafb600e1d85df6dee524540abbb123a8bd72be24f525aad3"
+ },
+ "tests/test_legacy_transform_aliases.py": {
+  "purpose": "Legacy affine transforms apply one operation to every physical entity.",
+  "status": "active",
+  "symbols": [
+   "_network",
+   "test_legacy_affine_transforms_use_frozen_geometry_once",
+   "test_mirror_and_translate_retain_legacy_crosslink_container_and_dtype",
+   "test_scale_preserves_shared_radius_views_and_crosslink_coordinates",
+   "test_scale_retains_legacy_integer_radius_casting_refusal",
+   "test_inplace_transform_supports_crosslink_memoryview_positions"
+  ],
+  "sha256": "4ace6ce7aa597bf4de446172084df3825dd3e560da9abfcb8c6e422d68e72da1"
+ },
+ "tests/test_hdf5_safe_save_integration.py": {
+  "purpose": "Real h5py I/O plus explicitly injected filesystem commit failures.",
+  "status": "active",
+  "symbols": [
+   "StringPath",
+   "Hdf5SafeSaveIntegrationTests"
+  ],
+  "sha256": "4f31df98ab184f289646a6678d966bc9eea6a98806111827a881baf86a0b6b80"
+ },
+ "tests/test_zigzag_weld_parameters.py": {
+  "purpose": "Crosslinks on a generated zigzag reference the actual sampled endpoints.",
+  "status": "active",
+  "symbols": [
+   "assert_welds_match_samples",
+   "test_generated_zigzag_welds_preserve_fibers_and_locate_shared_nodes",
+   "test_mirrored_zigzag_native_json_keeps_weld_endpoints",
+   "test_trim_near_zigzag_peak_keeps_shared_endpoint_weld"
+  ],
+  "sha256": "83660a402e25f528f7c4eae522f4e65ac844b756e7799bcfe3db4a0a7c8420fd"
+ },
+ "fibernet/core/sampled_weld_import.py": {
+  "purpose": "Convert sampled legacy fiber geometry with explicitly recorded welds.",
+  "status": "active",
+  "symbols": [
+   "_sample_index",
+   "convert_sampled_welded_fibers"
+  ],
+  "sha256": "88b35512624aa8fb8a2eae59ea8d1b6368aaad12d7265b697c05ed6401645f7b"
+ },
+ "tests/test_sampled_weld_import.py": {
+  "purpose": "Analytical and generated-network checks for the sampled weld import.",
+  "status": "active",
+  "symbols": [
+   "check_sample_mapping",
+   "test_curve_shape_length_and_recorded_topology",
+   "test_canonical_sample_knot_and_nearby_parameter_rejection",
+   "test_parallel_edges_and_unwelded_coincident_occurrences",
+   "test_incompatible_records_are_rejected",
+   "test_generated_zigzag_json_geometry_and_topology"
+  ],
+  "sha256": "87ca382865ffc8fe9985bed72bd704206b922ecb20ab506a08414f5a4622aa66"
+ },
+ "tests/test_component_weld_parameters.py": {
+  "purpose": "Component bridges locate their welded attachments on the source samples.",
+  "status": "active",
+  "symbols": [
+   "assert_weld_positions",
+   "test_component_bridge_welds_reach_endpoint_and_non_midpoint_sample",
+   "test_component_repair_preserves_real_welds_in_multiple_curved_islands",
+   "test_bridge_can_still_attach_to_single_sample_fiber",
+   "test_sampled_large_components_keep_serializable_fiber_indices"
+  ],
+  "sha256": "24237c62517b32e7fe89e25f11e4dd5a54ab07573605bf8ad541a8a366f6d79b"
+ },
+ "tests/test_zero_gap_component_welds.py": {
+  "purpose": "Exact component coincidences become direct welds without artificial fibers.",
+  "status": "active",
+  "symbols": [
+   "test_direct_weld_preserves_geometry_and_correct_attachment",
+   "test_distinct_coordinates_keep_the_positive_gap_path",
+   "test_mixed_component_joins_keep_indices_through_json_and_graph_import",
+   "test_large_sampled_component_direct_weld_retains_json_integer_indices",
+   "test_direct_weld_leaves_degenerate_source_geometry_for_import_validation"
+  ],
+  "sha256": "88527ca86b9abbec3845dc7803b90abc7f24b29687c1ace4611fcee3ec901f5e"
+ },
+ "tests/test_sparse_fiber_connectivity.py": {
+  "purpose": "Counts and ordering for the opt-in legacy sparse fiber adjacency.",
+  "status": "active",
+  "symbols": [
+   "network_with_fibers",
+   "link",
+   "test_sparse_counts_every_record_and_uses_list_order",
+   "test_sparse_empty_and_isolated_fibers_keep_shape",
+   "test_sparse_uses_integer_indices_even_if_int_conversion_differs",
+   "test_sparse_rejects_noninteger_coordinate_types",
+   "test_sparse_bounds_are_checked_before_index_dtype_conversion",
+   "test_sparse_flag_is_boolean",
+   "test_legacy_dense_advanced_indexing_is_unchanged",
+   "test_large_zigzag_sparse_connectivity_uses_source_graph_degrees"
+  ],
+  "sha256": "d2c0e8455203033566b8296c5431129eb3a2734a8266b3b8998f583876223d99"
+ },
+ "tests/test_network_validation_references.py": {
+  "purpose": "Legacy network diagnostics use finite geometry and actual fiber references.",
+  "status": "active",
+  "symbols": [
+   "network_with_fibers",
+   "contact",
+   "test_empty_and_ordinary_reports_keep_existing_fields_and_warnings",
+   "test_infinite_coordinates_give_diagnostics_without_length_evaluation",
+   "test_nan_and_zero_length_diagnostics_remain_distinct",
+   "test_nonfinite_single_sample_retains_the_zero_length_diagnostic",
+   "test_bad_fiber_reference_returns_diagnostic",
+   "test_invalid_shared_reference_cannot_join_other_components",
+   "test_integer_index_protocol_keeps_valid_integer_subclasses",
+   "test_generated_zigzag_valid_report_matches_independent_geometry_counts"
+  ],
+  "sha256": "7043f8691026ddeb7260ed29d34a4ecd198df889caccba4c118ccc85873e546a"
+ },
+ "tests/test_fiber_network_networkx_identity.py": {
+  "purpose": "Fiber adjacency projections use list positions and retain source labels.",
+  "status": "active",
+  "symbols": [
+   "assert_fiber_attributes",
+   "test_projection_uses_list_indices_even_with_sparse_duplicate_labels",
+   "test_generated_network_projection_includes_every_fiber_and_matches_csr"
+  ],
+  "sha256": "8f7800ed68c6cefe8f6c63e945ac7c23da941aec42843abb6e726e2a1ce30d11"
+ },
+ "tests/test_vtp_result_arrays.py": {
+  "purpose": "VTP fields follow sampled points and whole-fiber polylines.",
+  "status": "active",
+  "symbols": [
+   "network",
+   "VTPResults"
+  ],
+  "sha256": "06c903646c4d9430223d2201c396dd0c71619e6019677d505acb314df8e62fc6"
+ },
+ "tests/test_pdb_export_capacity.py": {
+  "purpose": "PDB identifiers stay in their fields across export and re-import.",
+  "status": "active",
+  "symbols": [
+   "make_fiber",
+   "test_pdb_small_multifiber_export_preserves_atom_records_and_defers_connectivity",
+   "test_pdb_default_zigzag_roundtrip_keeps_fixed_width_and_chain_residue_ids",
+   "test_pdb_atom_serial_overflow_does_not_overwrite_existing_file",
+   "test_pdb_reused_chain_residue_overflow_does_not_overwrite_existing_file"
+  ],
+  "sha256": "d9eadd9d7e272d0db903ca8291db019875a1efd341499cfbedd600d20b21ea98"
+ },
+ "tests/test_tensile_recruitment_masks.py": {
+  "purpose": "Missing measurements and identities cannot define a recruitment path.",
+  "status": "active",
+  "symbols": [
+   "inputs",
+   "test_missing_values_are_rejected_before_numpy_conversion",
+   "test_unmasked_arrays_keep_the_complete_output",
+   "test_run_adapter_rejects_a_hidden_grip",
+   "test_generated_octet_missing_cut_cannot_determine_spanning"
+  ],
+  "sha256": "7619ea339898288ae9953afebf2b29ce79e0ae8d9379627b5de496346d31d699"
+ },
+ "tests/test_legacy_merge_contacts.py": {
+  "purpose": "Merge and tile add proximity welds only between their distinct inputs.",
+  "status": "active",
+  "sha256": "f7f3788512aae2a664b843c37b1f5eec3e2bdc822ead8720c26c21b783820a95",
+  "symbols": [
+   "test_far_apart_zigzag_tiles_keep_one_copy_of_each_original_weld_after_json",
+   "test_nonperiodic_merge_of_separated_zigzags_preserves_sampled_welds",
+   "test_repeated_input_at_shared_endpoint_gets_a_cross_input_weld",
+   "test_merge_keeps_original_parallel_records_and_detects_cross_input_contacts"
+  ]
+ },
+ "tests/test_dataframe_fiber_identity.py": {
+  "purpose": "Round-trip coverage for DataFrame fiber identity.",
+  "status": "active",
+  "sha256": "117fcb6787a78db4e54fd9ec6aa3520c5c92d51a18e2383dce29640d21abb9c6",
+  "symbols": [
+   "DataFrameFiberIdentity"
+  ]
+ },
+ "tests/test_gmsh_physical_line_group.py": {
+  "purpose": "The named physical group of a legacy MSH export contains all line elements.",
+  "status": "active",
+  "symbols": [
+   "_section",
+   "_check_mesh",
+   "test_default_export_names_every_zigzag_beam",
+   "test_explicit_3d_export_names_curves_without_changing_xyz"
+  ],
+  "sha256": "ef6648c1c2baad6557ed8a34e982b7db856ce191b03555193a3d6bdce51ba4ab"
+ },
+ "fibernet/integrations/lammps_bpm.py": {
+  "purpose": "Explicit rotational BPM models for the pinned 30 September 2026 CLI.",
+  "status": "active",
+  "symbols": [
+   "BPMParticle",
+   "RotationalBPMBond",
+   "BPMFrame",
+   "BPMBreak",
+   "BPMCheckpoint",
+   "BPMRunResult",
+   "_scale",
+   "_record",
+   "_pairs",
+   "_mapped",
+   "prepare_rotational_bpm",
+   "_compile",
+   "_fmt",
+   "_script",
+   "_dumps",
+   "regenerate",
+   "manifest_fields",
+   "check_runtime",
+   "_native_real",
+   "_native_int",
+   "_read_text",
+   "_rows",
+   "_atom_frame",
+   "_close_rows",
+   "_same_restart_atoms",
+   "parse_task_output",
+   "_parse_task_text"
+  ],
+  "sha256": "f964679fa9b6f37d35788502f9ad145230f4c48c41cbae48e2d2aeeafca9444b"
+ },
+ "tests/test_gmsh_geometry_identity.py": {
+  "purpose": "Legacy public MSH export preserves representable geometric distinctions.",
+  "status": "active",
+  "symbols": [
+   "_mesh",
+   "_export",
+   "test_nearby_distinct_sparse_label_rods_do_not_become_one_line",
+   "test_short_nonzero_segment_does_not_become_self_loop_or_round_off",
+   "test_exact_coincident_endpoint_still_shares_node_after_resampling",
+   "test_real_meshio_roundtrip_keeps_disjoint_rod_rows",
+   "test_unrepresentable_resampled_segment_rejected_before_write",
+   "test_far_offset_nodes_with_distinct_tags_keep_distinct_coordinates",
+   "test_exact_sampled_interior_intersection_keeps_legacy_shared_node",
+   "test_opt_in_original_polylines_keep_corner_length_and_shared_nodes",
+   "test_bad_original_polyline_is_rejected_before_opening_file"
+  ],
+  "sha256": "763fd95dcbeb80ac51b4b6d90ef66488bb97ccf3e941d29e9457b887ba20df4e"
+ },
+ "fibernet/io/meshio_adapter.py": {
+  "purpose": "Optional line VTU interoperability; not a solver or project format.",
+  "status": "active",
+  "symbols": [
+   "_json_copy",
+   "_ids",
+   "_unmasked_field",
+   "_source_inputs",
+   "_field_array",
+   "_fields",
+   "_fields_by_id",
+   "to_meshio",
+   "_sample_count",
+   "_exact_coordinate_row",
+   "to_polyline_meshio",
+   "_to_meshio",
+   "write_vtu_bundle",
+   "write_polyline_vtu_bundle",
+   "_write_bundle"
+  ],
+  "sha256": "5a8e7e30554f50feb01c136e86a8f818cdae6e7c30c99f893bc6cbc84e23648e"
+ },
+ "tests/test_meshio_exact_field_values.py": {
+  "purpose": "VTU numeric fields do not silently lose integer-valued external labels.",
+  "status": "active",
+  "symbols": [
+   "kwargs",
+   "test_unsigned_exact_by_physical_edge_id",
+   "test_signed_exact_vectors_keep_point_rows",
+   "test_unrepresentable_fields_reject_before_publication",
+   "test_existing_explicit_array_dtype_and_exact_mixed_float_unchanged",
+   "test_small_signed_unsigned_and_ordinary_floats_still_export",
+   "test_incomplete_ids_and_nan_are_not_missing_value_fills"
+  ],
+  "sha256": "31029fea97b24cedab4218d1cb4ef7696dfd55cc4a3cc6b3f8a3f9d2d9ffc46f"
+ },
+ "tests/test_beam_3d_edge_shape.py": {
+  "purpose": "A 3-D beam solve never treats extra connectivity rows as invisible nodes.",
+  "status": "active",
+  "symbols": [
+   "test_tet4_connectivity_rejected_before_assembly",
+   "test_two_endpoint_3d_series_beams_with_two_materials",
+   "test_empty_two_row_connectivity_keeps_existing_shape_contract"
+  ],
+  "sha256": "46eccb8061e429ae89b2a8021ab6b2945b8b48417d018abf38065ac7abf373c9"
+ },
+ "tests/test_fem_3d_stretch_zero_x_span.py": {
+  "purpose": "A nonunit x stretch must not silently become an undeformed 3-D result.",
+  "status": "active",
+  "symbols": [
+   "pinned_graph",
+   "test_nonunit_3d_x_stretch_without_x_span_refuses_before_output",
+   "test_nonzero_span_matches_series_beam_and_preserves_stable_ids",
+   "test_unit_ratio_and_manual_z_load_keep_valid_zero_x_span_uses",
+   "test_tiny_positive_x_span_does_not_trigger_zero_span_guard",
+   "test_existing_finite_input_boundaries_remain_unchanged"
+  ],
+  "sha256": "1f692282a78671131f5634aa84b75186709d9bfb94d14f2d1b11ac4679e413a3"
+ },
+ "fibernet/io/tet4_meshio.py": {
+  "purpose": "Strict optional Tet4 geometry/material interchange, not a solver.",
+  "status": "active",
+  "symbols": [
+   "Tet4Bundle",
+   "_meshio",
+   "_integer",
+   "_row_count",
+   "_bounded_counts",
+   "_integers",
+   "_float64",
+   "_points",
+   "_binary64_ratio",
+   "_outward",
+   "_interval_add",
+   "_interval_subtract",
+   "_interval_multiply",
+   "_nonzero_interval_certificate",
+   "_nondegenerate",
+   "_nondegenerate_exact",
+   "_validate",
+   "_hash",
+   "write_tet4_vtu_bundle",
+   "_unique_object",
+   "_manifest",
+   "_children",
+   "_array",
+   "_VTUTree",
+   "_check_vtu",
+   "_validate_zip_catalog",
+   "_read_mesh",
+   "read_tet4_vtu_bundle"
+  ],
+  "sha256": "2d25f28f62d02c831be3d97e8b20494dbb5599f087e985559a5b0e7ed3a89c4d"
+ },
+ "tests/test_tet4_meshio.py": {
+  "purpose": "Optional v1 Tet4 bundles: synthetic geometry and actual Meshio 5.x.",
+  "status": "active",
+  "symbols": [
+   "fixture",
+   "test_real_tet4_interchange_no_unit_or_id_change",
+   "test_int64_ids_and_large_offset_geometry",
+   "test_invalid_model_refused_before_optional_io",
+   "test_nonpositive_elastic_modulus_incompressibility_and_unknown_material_properties",
+   "test_no_clobber_and_cleanup_on_race_or_backend_failure",
+   "test_reader_refuses_non_v1_content",
+   "test_lazy_import_even_where_meshio_is_installed",
+   "test_writer_checks_row_limits_before_iterating_or_staging",
+   "test_reader_checks_header_row_limits_before_meshio",
+   "test_batched_dyadic_check_keeps_absolute_row_and_tiny_coordinates",
+   "test_outward_filter_keeps_exact_branch_for_subnormal_and_ambiguous_cells",
+   "test_outward_filter_fallback_reports_original_row_across_two_batches"
+  ],
+  "sha256": "8c334c03c55d9554ec0cf7be3d21c0d690c36ae22bd0f7d82bb5265ed3c3526f"
+ },
+ "examples/tet4_static_two_material.py": {
+  "purpose": "Force-controlled two-material Tet4 cube with an analytical reference.",
+  "status": "active",
+  "symbols": [
+   "build_example",
+   "main"
+  ],
+  "sha256": "403553066605bb26ba4d989b49d220815938c431427c17f7f0290837c5dd9dae"
+ },
+ "fibernet/sim/tet4.py": {
+  "purpose": "Bounded small-strain static elasticity on a conforming Tet4Bundle.",
+  "status": "active",
+  "symbols": [
+   "Tet4CellFields",
+   "Tet4StaticResult",
+   "static_tet4_strain_energy_by_material",
+   "Tet4StaticAdmission",
+   "_BandPlan",
+   "_BandBudgetExceeded",
+   "_row_lookup",
+   "_nodal_forces",
+   "_loads_and_constraints",
+   "_fixed_axes",
+   "_constraint_axes",
+   "_magnitude_bits",
+   "_check_normal_or_zero",
+   "_validate_topology",
+   "_packed_topology_face_keys",
+   "_packed_topology_shared_faces",
+   "_validate_packed_topology",
+   "_check_rigid_modes",
+   "_free_node_topology",
+   "_canonical_node_order",
+   "_plan_band",
+   "_pack_lower_band",
+   "_strain_matrix",
+   "_material_tensor",
+   "_shape_gradients_and_volume_m",
+   "_element_kinematics",
+   "_element_blocks",
+   "_exact_field_vector",
+   "_field_products",
+   "_field_dot",
+   "_tensor_rows",
+   "_strain_delta",
+   "_engineering_strain",
+   "_recover_cell_fields",
+   "_assemble",
+   "_checked_normal_rescale",
+   "_factor_band",
+   "_prepare_fixed_solve",
+   "_fixed_solve",
+   "_checked_products",
+   "_checked_action",
+   "_prescribed_element_response",
+   "_prescribed_solve",
+   "inspect_static_tet4_admission",
+   "solve_static_tet4",
+   "_owned_amg_mesh",
+   "_assemble_amg_system",
+   "_solve_static_amg",
+   "_owned_static_mesh",
+   "_validate_static_mesh",
+   "_static_topology_plan",
+   "_solve_static_validated",
+   "_solve_assembled_static",
+   "solve_static_tet4_load_cases",
+   "_recover_load_case_fields",
+   "_halve_engineering_shear"
+  ],
+  "sha256": "fb98a700fa3b9ae4b8dbaf86862a6e5d4d5e9acdbb7276bb2519e6e17ee687e4"
+ },
+ "tests/test_tet4_load_cases.py": {
+  "purpose": "Verify per-case physics, validation and result ownership for ordered Tet4 load cases.",
+  "status": "active",
+  "symbols": [
+   "test_batch_signature_resolves_runtime_type_hints",
+   "assert_result",
+   "test_fixed_controls_exact_parity_shared_preparation_distinct_result_ownership",
+   "test_shared_factor_does_not_mask_tiny_free_load_or_hide_zero_rhs_rank_check",
+   "test_count_and_late_invalid_case_fail_before_assembly",
+   "face_joined_mesh",
+   "test_physical_unrestrained_rotation_rejects_zero_first_rhs_same_as_scalar_without_mocks",
+   "test_all_held_same_mesh_gives_exact_reactions_without_mocks",
+   "test_maximum_eight_signed_cases_stable_uint64_order_no_alias_and_same_physics",
+   "test_amg_batch_reuses_one_hierarchy_on_nonproportional_cases",
+   "test_amg_batch_validates_every_case_before_installing_hierarchy",
+   "test_amg_batch_no_free_cases_and_underrestrained_zero_load",
+   "test_cell_fields_match_individual_cases_and_own_arrays",
+   "test_batch_field_flag_and_aggregate_limit_fail_before_assembly",
+   "test_multicase_field_recovery_visits_each_geometry_once",
+   "test_shared_recovery_keeps_exact_shear_normal_floor"
+  ],
+  "sha256": "4037faa932c0372b9c2507ca9464a03cf3e81267f2e1d3f4f46c14c6c0341779"
+ },
+ "tests/test_tet4_static.py": {
+  "purpose": "Physics, stable IDs, and admission checks for the explicit Tet4 solver.",
+  "status": "active",
+  "symbols": [
+   "solve",
+   "test_two_material_force_control_against_closed_form",
+   "test_welded_example_partitions_energy_by_same_geometric_core",
+   "test_mixed_axis_oblique_affine_patch_relabelled_and_reordered",
+   "test_forces_on_supported_axes_are_reactions_without_work",
+   "test_rejects_invalid_or_unrepresentable_free_force",
+   "test_wider_float_is_rejected_before_narrowing",
+   "test_rejects_unknown_id_missing_rigid_modes_and_invalid_axes",
+   "test_rejects_duplicate_and_nonmanifold_connectivity",
+   "test_band_budget_stops_before_assembly",
+   "test_lazy_optional_meshio_and_no_implicit_facade_export",
+   "test_shifted_factor_only_checks_positive_floor",
+   "test_canonical_mixed_band_plan_is_invariant_to_representable_row_reorder",
+   "test_default_does_not_recover_fields_and_legacy_positional_result",
+   "check_series_interface_transfer",
+   "test_cell_fields_two_material_fitted_physics_and_owned_ids",
+   "test_cell_fields_tilted_mixed_affine_signed_shear",
+   "test_cell_fields_zero_supported_only_and_tiny_arithmetic",
+   "test_admission_only_once_validates_and_never_assembles_or_factors",
+   "test_admission_budget_fit_does_not_claim_numerical_solvability"
+  ],
+  "sha256": "874fc92f2ebb7c973cba0abed1fed35e8698eecc3f9419fefdc5dd32f9b070ea"
+ },
+ "examples/tet4_static_welded_junction.py": {
+  "purpose": "Reproducible Tet4 static example: three orthogonal welded cylinders.",
+  "status": "active",
+  "symbols": [
+   "make_geometry",
+   "boundary",
+   "cap_loading",
+   "_integrate_strain_energy",
+   "strain_energy",
+   "run",
+   "run_axial_phase",
+   "main"
+  ],
+  "sha256": "2353b8774f4152f82006081a67feeb973725717445ff10f00361b51dff84d30d"
+ },
+ "fibernet/io/tet4_results.py": {
+  "purpose": "Optional VTU diagnostic exports of bounded Tet4 snapshots.",
+  "status": "active",
+  "symbols": [
+   "solve_static_tet4_to_vtu",
+   "solve_prescribed_temperature_tet4_to_vtu",
+   "_prepare_tet4_result_export",
+   "_publish_tet4_result",
+   "solve_dc_thermal_tet4_to_vtu"
+  ],
+  "sha256": "dc07b7ceee48f86b7d47e8fd8489deb99d5077e27c801c2e51d720808bc772ce"
+ },
+ "tests/test_tet4_results.py": {
+  "purpose": "One-way Tet4 VTU diagnostics: alignment, analytical recovery, atomic staging.",
+  "status": "active",
+  "symbols": [
+   "fitted_patch",
+   "test_meshio_real_fitted_normal_shear_roundtrip_and_v1_refusal",
+   "test_existing_target_including_dangling_symlink_not_touched",
+   "test_staged_write_no_partial_and_no_clobber",
+   "test_import_and_request_without_meshio",
+   "test_relative_target_stays_in_resolved_parent_when_cwd_changes",
+   "test_welded_example_rejects_cyclic_vtu_output_path",
+   "test_real_vtu_prescribed_displacement_same_diagnostic_layout"
+  ],
+  "sha256": "8f19aaae4a80cfc8f07dac8981ed629c0131ef77e07c48c4d29aef8a921defad"
+ },
+ "fibernet/sim/tet4_loads.py": {
+  "purpose": "Convert global constant face traction into bounded Tet4 nodal forces.",
+  "status": "active",
+  "symbols": [
+   "_is_triple",
+   "_reject_mask",
+   "_prepare_exterior_face_areas",
+   "_iter_exterior_face_areas",
+   "nodal_forces_from_traction",
+   "_owned_traction_mesh",
+   "_packed_selected_faces_are_exterior"
+  ],
+  "sha256": "59c4377274effa58746e2c501a2c10a624df7ffac4eb88123656d57a5940fd06"
+ },
+ "tests/test_tet4_loads.py": {
+  "purpose": "Analytical and integration tests for explicitly selected Tet4 face traction.",
+  "status": "active",
+  "symbols": [
+   "bundle",
+   "test_tilted_exact_resultant_moment_and_reordering",
+   "test_face_rejections",
+   "test_numeric_domain_never_silently_returns_zero_or_infinite",
+   "test_two_adjacent_faces_add_by_area",
+   "test_welded_quick_matches_analytic_cap_load",
+   "test_welded_preflight_is_opt_in_and_does_not_replace_solves",
+   "test_exact_cross_detects_skinny_but_represented_triangle",
+   "test_contributing_areas_can_sum_above_float_max_when_force_fits",
+   "test_malformed_selector_refused_before_area",
+   "test_traction_uses_shared_face_scan_exactly_once_without_solving",
+   "test_selector_size_is_checked_before_iteration",
+   "test_normal_range_checked_on_final_area_not_one_cross_component",
+   "test_refined_connected_solid_traction_preserves_force_moment_and_exact_ids",
+   "test_traction_resource_caps_precede_mesh_conversion"
+  ],
+  "sha256": "8635e15f5332563574e0a01215b20be318b2cece07974c6e5ee35918b4e7b068"
+ },
+ "fibernet/sim/nodal_controls.py": {
+  "purpose": "Explicit stable-ID control preparation for existing row-based solvers.",
+  "status": "active",
+  "symbols": [
+   "_signature",
+   "PreparedNodalControls",
+   "prepare_nodal_controls",
+   "PreparedTaichiSchedule",
+   "_schedule_scalar",
+   "_schedule_sequence",
+   "prepare_taichi_schedule_by_id"
+  ],
+  "sha256": "05b6b161e573b7d22131de5f026d68cfe4fac02f7efe41e4f27c93fffc13fe1b"
+ },
+ "tests/test_taichi_schedule_by_id.py": {
+  "purpose": "Stable-ID adapter for the existing row-keyed schedule, without Taichi.",
+  "status": "active",
+  "symbols": [
+   "graph",
+   "test_schedule_uses_native_rows_and_copies",
+   "test_real_wrapper_forwards_schedule_and_fixed_rows_unchanged",
+   "test_bad_schedule_ids_are_not_fallback_rows",
+   "test_rejects_invalid_waypoints",
+   "test_ordered_container_forms_are_equivalent",
+   "test_native_parser_still_owns_timeline_validation",
+   "test_preparation_without_touching_optional_accelerated_module",
+   "test_graph_edits_and_reordering_require_preparing_again"
+  ],
+  "sha256": "3ccdc30c73536ba5f9c068b5ac9c2794af13e27c73146cef5b9aec3c0d13ca59"
+ },
+ "fibernet/integrations/_harmonic_profile.py": {
+  "purpose": "Private compilation bounds, never permission to execute native software.",
+  "status": "active",
+  "symbols": [
+   "variable_steps",
+   "sampled",
+   "schedule",
+   "frame_counts",
+   "select",
+   "record",
+   "contract_profile",
+   "counts",
+   "string_bytes",
+   "json_bytes",
+   "pairs",
+   "check_contract",
+   "shape",
+   "result_guard",
+   "resource_forecast",
+   "export_metadata",
+   "named_runtime_hash_reserve"
+  ],
+  "sha256": "9c451034ff30a1452d9fdd6995f238612e6d3faeb960df5dd4a442bb649c8470"
+ },
+ "fibernet/integrations/lammps_planning.py": {
+  "purpose": "Pure planning for existing small pair-free CG inputs; never runtime admission.",
+  "status": "active",
+  "symbols": [
+   "_runtime_record",
+   "forecast_cg_fiber_only"
+  ],
+  "sha256": "8d94827f32d07f7677bb42d16f4fbfc50a75b7188326ed6eb6a6d604b37ac396"
+ },
+ "fibernet/sim/_lammps_result.py": {
+  "purpose": "Explicit CLI harmonic/CG adapter; no engine discovery or material inference.",
+  "status": "active",
+  "symbols": [
+   "_network_schedule",
+   "source_capabilities",
+   "_real_array",
+   "_validate_reference",
+   "_mapped_displacements",
+   "displacement_relationship_status",
+   "validate_state",
+   "state_summary",
+   "_state_summary_from_validated",
+   "_plain_json_tree",
+   "_plain_full_history_export",
+   "validate_result",
+   "_validate_geometry_metadata",
+   "validate_persisted_metadata",
+   "_validate_result",
+   "field_units",
+   "_ConvertedFrames",
+   "to_sim_result",
+   "simulate_lammps",
+   "_stable_lammps_metrics",
+   "_stable_graph_trajectory"
+  ],
+  "sha256": "4c04938e74c8aad2fce6dc47e024b3bd94aef73179da85050fe032e5fc844e3e"
+ },
+ "tests/test_lammps_easy_dispatch.py": {
+  "purpose": "Source/mocked adapter checks. No native engine execution or qualification.",
+  "status": "active",
+  "symbols": [
+   "graph",
+   "options",
+   "raw_result",
+   "mapped",
+   "test_cli_named_runtime_receipt_with_symlinks_and_recheck",
+   "AdapterTests",
+   "RendererTests",
+   "DispatchTests",
+   "SourceEncodingTests"
+  ],
+  "sha256": "f88c41cd28812d7b60b6b01569b0a9ee7963a6ac428e036e7670cf45b4c775ba"
+ },
+ "tests/test_lammps_pairfree_forecast.py": {
+  "purpose": "Provider-free storage and input-identity regressions for pair-free CG.",
+  "status": "active",
+  "symbols": [
+   "test_cli_named_hash_budget_is_exact_and_never_resolves_paths",
+   "TestPairFreeForecast"
+  ],
+  "sha256": "0a0add4f1f3c3bd6754f5a481f93f8a5e3abd42131432217ee6afe623963fbe3"
+ },
+ "fibernet/integrations/lammps_saved.py": {
+  "purpose": "Bounded offline saved-run reader; no engine, runtime admission, or restart.",
+  "status": "active",
+  "symbols": [
+   "LAMMPSSavedReadError",
+   "LAMMPSCompilerCompatibilityError",
+   "LAMMPSSavedReadLimits",
+   "SavedLAMMPSRead",
+   "_canonical",
+   "_sha",
+   "_hex_digest",
+   "_integer",
+   "_strict_json",
+   "_signature",
+   "_restore",
+   "read_saved_lammps_run"
+  ],
+  "sha256": "609b5c1ae93f6855d0fe33ff0656b2bb30d72dd19958b4e1fbef9d62b4eb6538"
+ },
+ "tests/test_tet4_prescribed.py": {
+  "purpose": "Independent analytic controls for signed Tet4 displacement constraints.",
+  "status": "active",
+  "symbols": [
+   "_tet",
+   "test_fully_prescribed_affine_with_external_force_on_actuated_axis",
+   "test_exactly_cancelled_effective_rhs_still_factors_and_does_work",
+   "test_free_mixed_force_and_prescribed_work_without_cancellation",
+   "test_fully_prescribed_rigid_translation_exactly_zero",
+   "test_zero_defaults_and_admission_do_not_assemble",
+   "_DuplicateAxes",
+   "test_reject_malformed_or_insufficient_driven_constraints",
+   "test_refuses_unrepresentable_nonzero_energy",
+   "test_large_coincident_applied_load_does_not_cancel_mechanical_work"
+  ],
+  "sha256": "dd6e28f8cd7ef473af7ad01839ef671d1d9f1d5991b413cb06d2797607c6a055"
+ },
+ "examples/tet4_static_fitted_placement.py": {
+  "purpose": "Compare two equal-volume stiffening placements on one fitted Tet4 mesh.",
+  "status": "active",
+  "symbols": [
+   "_fixture",
+   "_transverse_cap_faces",
+   "_cap_loads",
+   "_prepare",
+   "_solve",
+   "_compliance_sensitivity",
+   "_fixed_cap_summary",
+   "_fixed_cap_compliance",
+   "_fixed_cap_stroke",
+   "main"
+  ],
+  "sha256": "477a56e91a33ba518c7c486193e12a6b5b41bc97e9b863fada0afd4354f3b4ca"
+ },
+ "tests/test_tet4_static_fitted_placement.py": {
+  "purpose": "Input, no-solve preflight, and refusal tests for the fitted example.",
+  "status": "active",
+  "symbols": [
+   "test_fitted_preflight_uses_public_budget_without_solving",
+   "test_fitted_rejects_mismatched_frozen_input",
+   "test_fitted_rejects_failed_budget_before_default_solve",
+   "test_fitted_transverse_preflight_without_solving",
+   "test_fitted_refuses_unknown_load_axis_before_preparing",
+   "test_fitted_sensitivity_reuses_three_solutions_and_normalizes_to_uniform",
+   "test_fitted_sensitivity_cannot_run_with_preflight",
+   "test_fixed_cap_uses_same_read_only_weights_and_only_x_end_caps",
+   "_work_fixture",
+   "test_fixed_cap_nonzero_cross_work_and_generalized_extrema",
+   "test_fixed_cap_bad_reciprocity_and_uncertified_ranking",
+   "test_fixed_cap_cli_rejects_other_modes_before_prepare",
+   "test_stroke_cli_rejects_other_controls_before_preparing",
+   "test_stroke_requires_finite_nonzero_m",
+   "test_negative_stroke_prepares_guided_x_cap_without_any_traction"
+  ],
+  "sha256": "d932ee09cf340693c05b68a155d896e54b6f1d9c99fc27c78a3921507a70f229"
+ },
+ "examples/tet4_static_fitted_nested.py": {
+  "purpose": "Check a local nested refinement of the frozen same-stroke Tet4 junction.",
+  "status": "active",
+  "symbols": [
+   "_faces",
+   "_volume_mm3",
+   "_nested",
+   "_strain",
+   "_difference_energy",
+   "_measure",
+   "main"
+  ],
+  "sha256": "827978bba5a478141368c469e2005b7372b1fa0abe85858e3ad2b90c8955a43e"
+ },
+ "tests/test_tet4_static_fitted_nested.py": {
+  "purpose": "Check the frozen nested example without running mechanics.",
+  "status": "active",
+  "symbols": [
+   "test_nested_geometry_ids_and_materials",
+   "test_nested_default_reports_budget_without_solve",
+   "test_nested_rejects_budget_before_opted_in_solves"
+  ],
+  "sha256": "eb5aa262c2e9ce1e6a3d488d57568044e5bf6977eb7bd7794a3ba7ddfedf7a29"
+ },
+ "examples/saved_thermal_mechanics.py": {
+  "purpose": "Inspect a saved temperature frame; solve only with explicit --solve.",
+  "status": "active",
+  "symbols": [
+   "_id_mapping",
+   "main"
+  ],
+  "sha256": "b5057f233f58683d36707a847775d900f9ab41d072b6e3a5dbf9c7184a9ee352"
+ },
+ "tests/test_saved_temperature.py": {
+  "purpose": "Saved-temperature binding and CLI publication, including a native retry.",
+  "status": "active",
+  "symbols": [
+   "fixture",
+   "prepared",
+   "test_detached_order_and_explicit_delegation",
+   "test_graph_mutation_rejected_before_owner",
+   "test_invalid_transfer_rejected",
+   "test_frame_requires_explicit_existing_row",
+   "test_partial_and_units_remain_explicit",
+   "test_strict_json_reader",
+   "test_bundle_reopen_and_graph_order_independence",
+   "test_owner_error_propagates_without_partial_success",
+   "test_import_is_stdlib_only",
+   "test_example_import_does_not_load_solver",
+   "_example_inputs",
+   "_example_module",
+   "test_example_inspection_and_explicit_solve",
+   "test_example_native_rejection_can_retry_same_output",
+   "test_example_serialization_failure_never_publishes",
+   "test_example_preserves_output_created_during_solve",
+   "test_example_refuses_dangling_symlink_before_solve",
+   "test_example_reports_unsupported_publication_and_cleans_staging"
+  ],
+  "sha256": "1edf7c4b59e95e1735d5cac9c44803530797ca7e64d27363e95620d3ca7d0eac"
+ },
+ "tests/test_graph_data.py": {
+  "purpose": "Pure-data fixtures, not physical simulations or learning benchmarks.",
+  "status": "active",
+  "symbols": [
+   "fixture",
+   "batch",
+   "test_xyz_sparse_parallel_orientation_and_lengths",
+   "test_2d_and_insertion_order",
+   "test_multiple_graphs_local_ids_and_empty",
+   "test_detached_and_normal_write_protection",
+   "test_availability_no_material_or_bc_inference",
+   "test_invalid_features",
+   "test_nonfinite",
+   "test_invalid_ids",
+   "test_bad_identity_shapes_and_metadata",
+   "test_caller_declarations",
+   "test_reject_unordered_positional_inputs",
+   "test_ordered_inputs_bind_slots_and_features_across_hash_seeds",
+   "test_lazy_exports_without_learning_backends",
+   "test_masked_geometry_rejected_before_conversion",
+   "test_radius_must_remain_finite_in_float64",
+   "test_distance_preserves_representable_tiny_and_large_lengths",
+   "test_distance_uses_stable_xyz_and_polyline_sum",
+   "test_unrepresentable_endpoint_distance_rejected",
+   "test_polyline_sum_overflow_rejected_when_segments_are_finite",
+   "test_nonzero_source_must_not_underflow_during_float64_conversion"
+  ],
+  "sha256": "2a8e56d4f5c69cbffafba40bea4ef6e70185d2958c2563c9a4a5ec61551c856e"
+ },
+ "tests/test_batch_saved_result_input.py": {
+  "purpose": "Native result bytes cannot reenter batch resume as a new graph.",
+  "status": "active",
+  "symbols": [
+   "BatchSavedResultInputTests"
+  ],
+  "sha256": "413f15ccf3150287bf874652601438d42e73651ea065c33c252ae0744a907f94"
+ },
+ "tests/test_fiber_resample_import.py": {
+  "purpose": "Verify lazy SciPy import and exact fiber curve resampling.",
+  "status": "active",
+  "symbols": [
+   "test_fiber_requests_interpolation_only_when_resampling",
+   "test_fiber_curve_resampling_retains_componentwise_scipy_and_metadata"
+  ],
+  "sha256": "9ade0c98fc38520c6ac73f70b5f943c3349e1dc2b3e4118f99ca20c2c94cf540"
+ },
+ "tests/test_fiber_centerline_masks.py": {
+  "purpose": "Admission of observed geometry at the legacy public Fiber constructor.",
+  "status": "active",
+  "symbols": [
+   "FiberCenterlineMasks"
+  ],
+  "sha256": "f091e4e5460632fa997ae8100a11ac6b0e629bb92693a149e84e5102c9601a2d"
+ },
+ "tests/test_physical_dataset_resume_example.py": {
+  "purpose": "Resume semantics of the public physical-label example (no model or solver).",
+  "status": "active",
+  "symbols": [
+   "PhysicalDatasetResumeExampleTests"
+  ],
+  "sha256": "eaca627272bb64022aa5e4a4433a2327dd2761f0e28d121d8142f736d61d6510"
+ },
+ "tests/test_tet4_welded_axial_phase.py": {
+  "purpose": "Contract tests for the opt-in matched-grip Tet4 diagnostic.",
+  "status": "active",
+  "symbols": [
+   "WeldedAxialPhaseTests"
+  ],
+  "sha256": "410f4aa8fa5efd3aad1242c6fa8705c58bff64e946eac227e06e521aa97dcc0a"
+ },
+ "tests/test_legacy_metamaterial_compat.py": {
+  "purpose": "Provider-free contracts for the legacy metamaterial factory fallback.",
+  "status": "active",
+  "symbols": [
+   "tiled_reference",
+   "LegacyMetamaterialCompatTests"
+  ],
+  "sha256": "cc1d44037c3ecfa98b39ae0362b74ea3f3ca9681dbfabc52f1f1f7bf3fbae7ff"
+ },
+ "tests/test_isolated_taichi_boundary_flags.py": {
+  "purpose": "Provider-free exact boolean-face admission for isolated Taichi requests.",
+  "status": "active",
+  "symbols": [
+   "controls",
+   "IsolatedTaichiBoundaryFlagsTests"
+  ],
+  "sha256": "81e672c82b7ed6fadb7d4b635c6946bb249196f2453dfd6b83265f83eb325cf7"
+ },
+ "examples/taichi_isolated_bcc.py": {
+  "purpose": "Generate and run a small 3D BCC spring lattice on an isolated Taichi CPU.",
+  "status": "active",
+  "symbols": [
+   "prepare",
+   "summarize",
+   "main"
+  ],
+  "sha256": "50877959bb09eee7f4bdc4da49dc46408379364c6de07fd9edba3764cde621a0"
+ },
+ "tests/test_taichi_isolated_bcc_example.py": {
+  "purpose": "Provider-free tests of the standalone isolated BCC example.",
+  "status": "active",
+  "symbols": [
+   "IsolatedBCCExampleTests"
+  ],
+  "sha256": "43b56ba5c9fb5788f6400d94a30eff32f7c2616cd5a8e4e4df8b99f23371a462"
+ },
+ "tests/test_fem_3d_prescribed_width.py": {
+  "purpose": "Prevent a 3D prescribed displacement from constraining a different node.",
+  "status": "active",
+  "symbols": [
+   "FEM3DPrescribedWidthTests"
+  ],
+  "sha256": "01bb3163b79c12a5018fb0701e1d316c97220f9c0da54c53fa157e381a273413"
+ },
+ "examples/heterogeneous_3d_graph_workflow.py": {
+  "purpose": "Generate, solve and save a small 3D beam graph with two material moduli.",
+  "status": "active",
+  "symbols": [
+   "run",
+   "main"
+  ],
+  "sha256": "8f8a3639fd91c6ef814a857f009f9d93308a9a3d1393a560ddb5486e8fd2b195"
+ },
+ "tests/test_heterogeneous_3d_graph_workflow.py": {
+  "purpose": "Check the public spatial graph example and its file handoff.",
+  "status": "active",
+  "symbols": [
+   "HeterogeneousGraphWorkflowTest"
+  ],
+  "sha256": "53ca64c2cb80194087e066ee4a8c43c65a68e65cb1df4d76bd948d9e8fdff21d"
+ },
+ "examples/electrothermal_3d_cubic.py": {
+  "purpose": "Two-way DC heating on a small cubic network. Print a JSON report to stdout.",
+  "status": "active",
+  "symbols": [
+   "_reference",
+   "run_example"
+  ],
+  "sha256": "76db2df95785b376457813c5943c63b4937e943c29cdec15ea6e43de83633582"
+ },
+ "tests/test_electrothermal_3d_cubic.py": {
+  "purpose": "Run the spatial DC-heating example and check its output contract.",
+  "status": "active",
+  "symbols": [
+   "ElectrothermalCubicExampleTest"
+  ],
+  "sha256": "ee44922063b46ac61cee27f488fb9b62e0a1836894059f0e306872f4f4941e7a"
+ },
+ "fibernet/sim/_thermoelastic_3d.py": {
+  "purpose": "Private bounded 3D frame experiment: mean member thermal eigenstrain only.",
+  "status": "active",
+  "symbols": [
+   "_scalar",
+   "_items",
+   "_normal_geometry",
+   "_validated_limits",
+   "_admit",
+   "_norm3",
+   "_edge_applicability",
+   "_solve_thermoelastic_3d"
+  ],
+  "sha256": "1aadc9ccc5bb89674aeae449f94b3799f107950943176bcaf16ffada7b8c2df2"
+ },
+ "fibernet/sim/thermoelastic_3d.py": {
+  "purpose": "Experimental direct prescribed-temperature 3D welded beam snapshots.",
+  "status": "active",
+  "symbols": [
+   "_ApplicabilityLimits",
+   "_EdgeApplicability",
+   "_Applicability",
+   "ThermoelasticSnapshot3D",
+   "_id_values",
+   "_applicability",
+   "solve_thermoelastic_network_snapshot_3d"
+  ],
+  "sha256": "f4843e582adc508777dd4c71e3b635e2fbce521b9562ceed716d9fbd2a2104a4"
+ },
+ "tests/test_thermoelastic_3d_direct.py": {
+  "purpose": "Opt-in public import and immutable owned-result contract checks.",
+  "status": "active",
+  "symbols": [
+   "DirectThermoelastic3D"
+  ],
+  "sha256": "f4ce450e9f1b2800297d8b28cbf3cec21b2244d5f3283e9e285035d9c1f3e7a1"
+ },
+ "tests/test_thermoelastic_3d_physics.py": {
+  "purpose": "Analytical and boundary checks for the direct 3D thermal beam snapshot.",
+  "status": "active",
+  "symbols": [
+   "Thermoelastic3DPhysicsTests"
+  ],
+  "sha256": "acdf20caaf26c82cc8d9547315fe1ccc2c8efb7040969aff66df7db4e692256e"
+ },
+ "fibernet/sim/saved_electrothermal_3d.py": {
+  "purpose": "Experimental offline 3-D saved-frame to prescribed-temperature mechanics.",
+  "status": "active",
+  "symbols": [
+   "_Saved3DReceipt",
+   "_Saved3DRun",
+   "_file_state",
+   "_read_bounded",
+   "_bounded_list",
+   "solve_saved_electrothermal_frame_3d"
+  ],
+  "sha256": "d247ed82e73dea54fef3531d1ac2f89382dd8169afbf3ff7cad1be97e7a2b492"
+ },
+ "tests/test_saved_electrothermal_3d.py": {
+  "purpose": "Self-contained admission and exact-frame tests for the optional saved 3D bridge.",
+  "status": "active",
+  "symbols": [
+   "_canonical",
+   "SavedElectrothermal3DTests"
+  ],
+  "sha256": "dfe12f43b0735f45c13bfbcd9b8ef8c81461ef0c5e0954ee4131b727470a8f4f"
+ },
+ "fibernet/sim/tet4_thermoelastic.py": {
+  "purpose": "Experimental one-way, small-strain bulk Tet4 with prescribed temperature.",
+  "status": "active",
+  "symbols": [
+   "Tet4ThermoelasticResult",
+   "_frozen_array",
+   "_effective_force",
+   "_detach_mapping",
+   "_detach_force",
+   "_detach_hold",
+   "_canonical_controls",
+   "solve_prescribed_temperature_tet4",
+   "_solve_prescribed_temperature_tet4_on_validated_mesh"
+  ],
+  "sha256": "ccfa8655ed235675e1a33a96b36f587318aed8f4571f400a36f80c270e63e4f3"
+ },
+ "tests/test_tet4_thermoelastic_analytic.py": {
+  "purpose": "Independent analytic tests for prescribed-temperature Tet4 elasticity.",
+  "status": "active",
+  "symbols": [
+   "Tet4ThermoelasticAnalyticTests"
+  ],
+  "sha256": "2699e258c4dfbbcb4c805ed3e577d72efd2cdbbe7de13e898d7591910d364d58"
+ },
+ "tests/test_thermal_tet4_result_vtu.py": {
+  "purpose": "Analytic and transaction checks for the prescribed-temperature VTU route.",
+  "status": "active",
+  "symbols": [
+   "OnceReadTemperature",
+   "ThermalTet4Vtu"
+  ],
+  "sha256": "844c393b293f8861e4014bec4618a435dfefb75831a66a8e00a82bd10dc14495"
+ },
+ "examples/tet4_thermoelastic_welded_junction.py": {
+  "purpose": "Compare thermal expansion by material on a fixed conforming three-cylinder Tet4 junction.",
+  "status": "active",
+  "symbols": [
+   "compare_welded_junction"
+  ],
+  "sha256": "a8d8df3447d3ec7d1c133bdeabdaf3475b5686c731c3a515a89e96885848a538"
+ },
+ "fibernet/sim/_tet4_robin.py": {
+  "purpose": "Consistent steady convection contributions on selected exterior Tet4 triangles.",
+  "status": "active",
+  "symbols": [
+   "_positive_sum",
+   "_RobinTerms",
+   "_prepare_robin_terms",
+   "_add_robin_operator"
+  ],
+  "sha256": "2d6c591de61646ffe5b5c89d8c7a07e4d7d433214693d86463cd083213bcbf98"
+ },
+ "fibernet/sim/_tet4_scalar.py": {
+  "purpose": "Shared scalar Tet4 geometry and bounded linear-system primitives.",
+  "status": "active",
+  "symbols": [
+   "equilibrated_cg",
+   "checked_geometry_row",
+   "batched_geometry"
+  ],
+  "sha256": "232b73f595877bdbcc10abd271d0e51dd916a6f28e8ab976a3cfdddce8631c38"
+ },
+ "fibernet/sim/tet4_conduction.py": {
+  "purpose": "Bounded scalar P1 Tet4 steady conduction with volumetric sources, prescribed surface flux, and linear convection.",
+  "status": "active",
+  "symbols": [
+   "Tet4ConductionResult",
+   "Tet4SourceConductionResult",
+   "Tet4SurfaceConductionResult",
+   "Tet4MixedConductionResult",
+   "Tet4ConvectionConductionResult",
+   "_lock",
+   "_mapped",
+   "_combine_rhs",
+   "solve_steady_conduction_tet4",
+   "solve_steady_conduction_tet4_with_source",
+   "solve_steady_conduction_tet4_with_surface_flux",
+   "solve_steady_conduction_tet4_with_mixed_loads",
+   "solve_steady_conduction_tet4_with_convection",
+   "_local_mixed_watts",
+   "_resolved_surface_lump",
+   "_surface_terms",
+   "_validate_cg_mesh",
+   "_solve_conduction"
+  ],
+  "sha256": "31f72ca85ef20ea16ec32b625263adf4eba843c9681973c4d7635e9c264eb99e"
+ },
+ "tests/test_tet4_convection.py": {
+  "purpose": "Analytic convection and cancellation controls for the steady Tet4 solver.",
+  "status": "active",
+  "symbols": [
+   "mesh",
+   "right_tet",
+   "test_exact_tet_gauge",
+   "test_adversarial_lost_surface_operator",
+   "test_robin_drive_not_rounded_before_full_rhs",
+   "test_ambient_subtraction_not_rounded_before_full_rhs",
+   "test_held_face_matches_ambient_despite_off_face_reference",
+   "test_conductive_boundary_drive_keeps_exact_held_offsets",
+   "test_disconnected_component_heat_closes_separately"
+  ],
+  "sha256": "6096d90ca7da9465b5ba9b654367fd54af05cb1128fdffdd2b327d781eddf0b5"
+ },
+ "tests/test_tet4_conduction_mixed.py": {
+  "purpose": "Analytic and adversarial checks for combined volume and surface heat on Tet4 solids.",
+  "status": "active",
+  "symbols": [
+   "fixture",
+   "prism",
+   "test_equal_component_load_nonzero_field",
+   "test_source_and_surface_zero_paths",
+   "test_nodewise_cancellation_and_loss",
+   "test_boundary_rounding_does_not_make_nonzero_rhs_exactly_cancel",
+   "test_exact_opposing_boundary_rhs_remains_valid",
+   "test_disconnected_components_and_fully_held_surface",
+   "test_exact_zero_cannot_hide_same_sign_terms",
+   "test_effective_nodal_load_and_split_work"
+  ],
+  "sha256": "54e56eef860adb3d4f7067508143d66a00aae5700fef356feb5edd91d6be9778"
+ },
+ "tests/test_tet4_conduction.py": {
+  "purpose": "test_tet4_conduction",
+  "status": "active",
+  "symbols": [
+   "fixture",
+   "go",
+   "error",
+   "test_layered_series_and_bounded_admission",
+   "test_obtuse_tetrahedron_out_of_range_is_rejected_without_clipping"
+  ],
+  "sha256": "7cdc29e497859653a4b5ad526b44c217bf716fcd6e4900acc58ddd488f1c9f3f"
+ },
+ "tests/test_tet4_conduction_source.py": {
+  "purpose": "Analytical and admission tests for signed prescribed Tet4 volumetric sources.",
+  "status": "active",
+  "symbols": [
+   "_star",
+   "_solve",
+   "test_star_signed_cell_generation_and_energy",
+   "test_explicit_zero_retains_source_free_result_bitwise",
+   "test_opposing_sources_balance_separately_on_disconnected_components",
+   "test_source_map_requires_valid_stable_ids_and_bounded_values",
+   "test_unresolved_represented_rhs_operands_are_not_erased"
+  ],
+  "sha256": "4d6e3b36c319c443680c9c7c8cd3f0664feaf574fb0d539a3b5347e788f7f7e0"
+ },
+ "tests/test_tet4_conduction_surface.py": {
+  "purpose": "Analytical checks for signed, explicitly selected Tet4 surface heat.",
+  "status": "active",
+  "symbols": [
+   "_bundle",
+   "_solve",
+   "test_prism_signed_flux_and_rate_units",
+   "test_mixed_and_all_held_reactions_separate_and_zero_field_parity",
+   "test_reject_interior_and_duplicate_even_with_zero_density",
+   "test_same_sign_lumping_admits_resolved_unequal_areas_and_rejects_loss"
+  ],
+  "sha256": "dd7f10b0d1a6c86b598fa46e1e1da779c9dcb4472c661317ab1f52d9cf84f4e6"
+ },
+ "fibernet/sim/tet4_dc.py": {
+  "purpose": "Bounded isotropic DC conduction on an owned Tet4 mesh.",
+  "status": "active",
+  "symbols": [
+   "_locked",
+   "_table",
+   "Tet4DCResult",
+   "_check_backward",
+   "_iterative_dc",
+   "_checked_geometry_row",
+   "_batched_geometry",
+   "solve_dc_tet4",
+   "_dc_conductance",
+   "Tet4TerminalDCResult",
+   "solve_terminal_dc_tet4",
+   "solve_terminal_dc_tet4_cases",
+   "_run_terminal_dc_cases"
+  ],
+  "sha256": "4e3105c29bad6497e21f449b558f22c4312d11b5e85b9a4c120c9e009216d78f"
+ },
+ "fibernet/sim/tet4_dc_thermal.py": {
+  "purpose": "Same-mesh solid DC to steady heat with verified Joule transfer and optional convection.",
+  "status": "active",
+  "symbols": [
+   "Tet4DCThermalResult",
+   "Tet4DCConvectionResult",
+   "_snapshot",
+   "_verify_source_transfer",
+   "solve_dc_thermal_tet4",
+   "solve_dc_thermal_tet4_with_convection",
+   "_solve_dc_thermal",
+   "_solve_dc_thermal_snapshot"
+  ],
+  "sha256": "220d0d01c5b576873dbf10a76f878beab2e675ec6a8f8c5557a6e2e80d9aa551"
+ },
+ "tests/test_tet4_dc_convection.py": {
+  "purpose": "One-way DC convection coupling and owned-mesh transfer checks.",
+  "status": "active",
+  "symbols": [
+   "fixture",
+   "args",
+   "test_one_owned_mesh_same_exact_composition",
+   "test_h_zero_and_old_path_parity",
+   "test_mesh_snapshot_shared_after_original_mesh_changes",
+   "test_large_joule_source_rejected_before_thermal"
+  ],
+  "sha256": "8f90e6b8f82bcef3b0bba8350f50269d61b178bd4277e5b3a17a229269c4382b"
+ },
+ "tests/test_tet4_dc.py": {
+  "purpose": "Small independent analytic controls for native solid DC and its thermal handoff.",
+  "status": "active",
+  "symbols": [
+   "_tet",
+   "test_signed_electrodes_polarity_and_gauge",
+   "test_disconnected_components_require_anchor_and_passive_is_exact",
+   "test_owned_one_way_joule_handoff_and_out_of_range_refusal"
+  ],
+  "sha256": "61b84dfb17c23a99fe53ea0e2ad8bde94d16c17609fbc8ad6ed5cfc72836b5e8"
+ },
+ "tests/test_tet4_dc_iterative.py": {
+  "purpose": "Analytic controls and fail-closed checks for opt-in iterative solid DC.",
+  "status": "active",
+  "symbols": [
+   "cuboid",
+   "kw",
+   "check",
+   "test_analytical_cuboid_exceeds_default_point_limit",
+   "test_cell_node_reversal_does_not_change_result",
+   "test_fail_closed_on_iteration_limit_and_on_false_success",
+   "test_admission_and_strict_topology",
+   "test_packed_topology_replays_the_first_scalar_diagnostic",
+   "test_packed_topology_preserves_high_row_bits_without_scalar_fallback",
+   "test_electrically_weak_disconnected_body_independent",
+   "test_legacy_scipy_tolerance_compatibility_path",
+   "test_batched_geometry_matches_scalar_across_batches_and_orientation",
+   "test_batched_geometry_keeps_scalar_invalid_cell_contract",
+   "test_geometry_near_volume_cutoff_uses_reference",
+   "test_condition_bound_only_routes_well_conditioned_rows_away_from_svd",
+   "test_singular_batch_falls_back_to_first_scalar_geometry_error",
+   "test_looped_solid_physical_dc_dilation_and_unit_conversion",
+   "test_banded_dc_reuses_validated_batches_on_a_deformed_solid",
+   "test_banded_dc_reports_the_first_invalid_cell",
+   "test_banded_volume_preserves_scalar_multiplication_for_joule_transfer"
+  ],
+  "sha256": "77fd6df0dfb9a49a07b0b2d2966b5502fe3d4bfa7c989f52bcb87e073369afc1"
+ },
+ "fibernet/sim/_tet4_amg.py": {
+  "purpose": "Bounded iterative Tet4 stiffness assembly and AMG factorization.",
+  "status": "active",
+  "symbols": [
+   "topology_parents",
+   "IterativePlan",
+   "_element_stiffness_batch",
+   "chunked_assembly",
+   "factor_constructor"
+  ],
+  "sha256": "1d8d3b6184f3ebcb79ddb49ae2add7ec693bdba6d42e7fb9fef017515e347703"
+ },
+ "examples/tet4_mechanoelectric_looped_network.py": {
+  "purpose": "Predict how small axial strain changes DC resistance in a fused 3D lattice.",
+  "status": "active",
+  "symbols": [],
+  "sha256": "f5bb786ba1d5675112b3e78f7e6f53307476ad7e581404d5208490aabc55b7ff"
+ },
+ "examples/tet4_iterative_mechanoelectric_sweep.py": {
+  "purpose": "Compute the resistance of a fused lattice over a small proportional stroke sweep.",
+  "status": "active",
+  "symbols": [],
+  "sha256": "4e24157d8496e0df5f11656d8cb2492863f21f07a4c453f916c3b9efb14417b7"
+ },
+ "tests/test_tet4_static_iterative.py": {
+  "purpose": "Numerical parity and admission for iterative solid mechanics.",
+  "status": "active",
+  "symbols": [
+   "test_direct_iterative_parity",
+   "test_insufficient_constraints_and_no_silent_bad_solver",
+   "test_optional_dependency_error_does_not_break_banded",
+   "test_proportional_sweep_matches_independently_solved_endpoints",
+   "test_mechanoelectric_sweep_cli_selects_refinement",
+   "test_mechanoelectric_sweep_rejects_mesh_above_demo_budget",
+   "test_iterative_convergence_flag_is_not_enough",
+   "test_two_face_disconnected_solids_and_lower_material_limit",
+   "test_mixed_scale_assembly_keeps_scalar_row_fallback",
+   "test_batched_assembly_keeps_original_invalid_row_number",
+   "test_packed_face_forest_matches_reference_rigid_check",
+   "test_packed_face_validation_keeps_first_reference_error",
+   "test_packed_face_forest_keeps_high_point_bits",
+   "test_initial_geometric_slope_requires_only_reference_dc",
+   "test_current_direction_uses_scaled_norm_with_signed_analytic_strain",
+   "test_prescribed_releases_the_factor_before_element_recovery",
+   "test_geometry_tangent_matches_uniform_dilation_in_welded_network"
+  ],
+  "sha256": "5bf9a5c4fab06e55b2768ae9e42ced71afd9d5b2b1c608d601554c7a4ff8cc1f"
+ },
+ "examples/tet4_tagged_grip_iterative.py": {
+  "purpose": "Source-tree wrapper for the installed Tet4 named-grip example.",
+  "status": "active",
+  "symbols": [],
+  "sha256": "8810f3de477298f1c9ef4d2256bdfd29ff15cf795decda5292b72246020c5aa3"
+ },
+ "tests/test_tet4_tagged_grips_example.py": {
+  "purpose": "Executable smoke tests for imported named grips above the banded limits.",
+  "status": "active",
+  "symbols": [
+   "test_prepared_mesh_above_banded_cap_can_solve_and_save",
+   "test_edited_grip_setting_is_refused_without_emitting_results",
+   "test_sidecar_from_another_bundle_is_refused",
+   "test_custom_external_gmsh_group_names_reproduce_same_inputs",
+   "test_display_vtu_reuses_solve_and_keeps_si_and_exact_ids",
+   "test_single_physical_volume_matches_two_equal_moduli",
+   "test_single_material_flags_fail_before_creating_output",
+   "test_single_material_gmsh41_refuses_secondary_volume_tag",
+   "test_material_json_changes_properties_without_changing_network",
+   "test_bad_material_config_refused_before_creating_output",
+   "test_material_json_refuses_mixed_legacy_flags",
+   "test_multiple_materials_refuse_an_unnamed_secondary_gmsh41_tag",
+   "test_local_material_sensitivity_uses_only_the_one_grip_solve"
+  ],
+  "sha256": "4981ec16d08e5272c4559a1a874f1d1d65c8c4c7f3fd4ab65b1f020d5706509c"
+ },
+ "examples/tet4_mechanoelectric_patch_screen.py": {
+  "purpose": "Rank equal-area load patches by the initial resistance response.",
+  "status": "active",
+  "symbols": [
+   "_geometric_objective_gradient",
+   "_adjoint",
+   "_equal_patches",
+   "_forward_check",
+   "run",
+   "main"
+  ],
+  "sha256": "a6ecdbc90023c113c42467004fa7eb52c8452c573993b268ba476fba56e93fd6"
+ },
+ "tests/test_tet4_mechanoelectric_patch_screen.py": {
+  "purpose": "Application checks for the synthetic equal-area sensitivity example.",
+  "status": "active",
+  "symbols": [
+   "test_patch_sensitivity_uses_one_electrical_and_one_adjoint",
+   "test_three_synthetic_patches_agree_with_independent_finite_checks"
+  ],
+  "sha256": "148b439bae64f8a5fec82eadefc8a84d0952d37a78aa7fea3e7ae9a68f982aad"
+ },
+ "fibernet/sim/tet4_pore.py": {
+  "purpose": "Solve bounded periodic Stokes flow in Tet4 pores and compare matched geometries.",
+  "status": "active",
+  "symbols": [
+   "PeriodicStokesResult",
+   "PeriodicDarcyResult",
+   "_validate_pair",
+   "_PeriodicReference",
+   "_stokes_admission",
+   "_solve_stokes_block",
+   "_x_period_m",
+   "_in_gradient_range",
+   "solve_x_periodic_stokes",
+   "solve_x_periodic_darcy",
+   "_solve_x_periodic_stokes",
+   "MatchedPoreFlow",
+   "_validated_matched_mesh",
+   "_matched_volume_range",
+   "solve_matched_pore_geometry",
+   "solve_matched_pore_geometry_cases"
+  ],
+  "sha256": "d343fd787e45678cbc06674dcd21ff2534a8037018fad37942d84dc88a957416"
+ },
+ "examples/tet4_solid_to_pore_flow.py": {
+  "purpose": "Compare one-way pore flow after small solid deformation at matched grip loads.",
+  "status": "active",
+  "symbols": [],
+  "sha256": "64fa8b366afe91ea51dd77a1974b5a54ea23409957bd3cd4c21758e63e2f3850"
+ },
+ "tests/test_tet4_periodic_pore.py": {
+  "purpose": "Check analytical and numerical invariants of periodic Tet4 pore flow and matched cases.",
+  "status": "active",
+  "symbols": [
+   "test_budget_and_stable_ids_are_rejected_before_flow_assembly",
+   "test_missing_optional_dependency_can_be_reported",
+   "test_real_provider_signed_flow_and_covariance",
+   "test_cap_bijection_is_not_only_a_vertex_count",
+   "test_conforming_interface_transfers_exactly_and_leaves_box_fixed",
+   "test_small_loading_changes_flow_with_consistent_cap_readout",
+   "test_elastic_modulus_comparison_uses_matched_signed_grip_reactions",
+   "test_matched_cases_prevalidate_all_geometries_before_solving",
+   "test_symmetric_mode_recovers_with_original_lu_settings",
+   "test_stokes_block_solution_preserves_physics_and_falls_back",
+   "test_stokes_block_handles_input_with_first_node_on_high_cap",
+   "test_matched_pore_flow_ignores_reused_layout_for_reordered_mesh",
+   "test_warm_pore_failure_recovers_with_cold_block_and_respects_budget",
+   "test_large_normalized_shape_change_uses_cold_stokes_solve",
+   "test_large_reference_factor_is_not_retained",
+   "test_fixed_drop_validates_exclusive_driver_before_assembling",
+   "test_matched_fixed_drop_signed_scale_and_independent_gradient",
+   "test_darcy_requires_explicit_positive_area_before_solve",
+   "test_real_darcy_square_duct_and_flow_reversal",
+   "test_three_path_scaffold_has_axial_scale_covariance_at_fixed_drop",
+   "test_darcy_rejects_subnormal_superficial_velocity_before_reporting_permeability"
+  ],
+  "sha256": "31eb8b8b9f54bd24feb79f994b06dbe15feae0763a0cb1bd4a38b5d7e88cc1f6"
+ },
+ "examples/tet4_periodic_pore.py": {
+  "purpose": "Source-tree entry point for :mod:`fibernet.examples.tet4_periodic_pore`.",
+  "status": "active",
+  "symbols": [],
+  "sha256": "df82a68ce7a8feb93cb61f51252434302c5370e8c55a3e6b496f9b21189f544e"
+ },
+ "fibernet/examples/tet4_iterative_mechanoelectric_sweep.py": {
+  "purpose": "Compute the resistance of a fused lattice over a small proportional stroke sweep.",
+  "status": "active",
+  "symbols": [
+   "_reference_mechanics",
+   "run",
+   "run_initial_slope",
+   "run_electrode_axes",
+   "main"
+  ],
+  "sha256": "8cc47d2259a4f530f0aa92bc0e2afca64f4e785aee1dc6fbd0f3fdb6492cca04"
+ },
+ "fibernet/examples/tet4_mechanoelectric_looped_network.py": {
+  "purpose": "Predict how small axial strain changes DC resistance in a fused 3D lattice.",
+  "status": "active",
+  "symbols": [
+   "Result",
+   "MatchedForceResult",
+   "GeometryBreakdown",
+   "_lattice",
+   "_bundle",
+   "_fixture",
+   "_scan",
+   "run",
+   "run_matched_force",
+   "run_geometry_breakdown",
+   "run_resistance_attribution",
+   "main"
+  ],
+  "sha256": "83887de9c2659b4fddb3c8f71b47ef12e542fa2e303e0e6ffb739ec97cf33847"
+ },
+ "fibernet/examples/tet4_periodic_pore.py": {
+  "purpose": "Compare a periodic duct with and without a synthetic three-path scaffold.",
+  "status": "active",
+  "symbols": [
+   "_scaffold_voxels",
+   "bundle",
+   "_voxel_bundle",
+   "demo"
+  ],
+  "sha256": "92ee7d478be0239c02870d2a8d68dd48f9ff5a59e9a2f36e11a6dfc29eb37828"
+ },
+ "fibernet/examples/tet4_solid_to_pore_flow.py": {
+  "purpose": "Small one-way solid-to-pore calculation on a bonded three-path scaffold.",
+  "status": "active",
+  "symbols": [
+   "_extend_interface",
+   "_grip_case",
+   "_grip_reaction",
+   "_mechanics",
+   "_reshaped_pore",
+   "_flow",
+   "demo",
+   "compare_materials",
+   "compare_open_pressure",
+   "main"
+  ],
+  "sha256": "bb393189de08244f9aed74dc3ca7bf12024e036021fc38dfe48239ec45842da3"
+ },
+ "fibernet/examples/tet4_tagged_grip_iterative.py": {
+  "purpose": "Run iterative Tet4 mechanics on a Gmsh mesh with named grips and materials.",
+  "status": "active",
+  "symbols": [
+   "make_fixture",
+   "_volume_entity_tags",
+   "_validated_material_properties",
+   "_read_material_properties",
+   "prepare",
+   "_write_display_vtu",
+   "_grip_material_sensitivities",
+   "solve",
+   "main"
+  ],
+  "sha256": "3ce7ba57cbda32d4e0ab0797b53f7bbaec92a7400bf6988c95262f4dc7576c0e"
+ },
+ "fibernet/analysis/topology_metrics.py": {
+  "purpose": "Versioned, geometry-independent topology of explicit physical edges.",
+  "status": "active",
+  "sha256": "154519e91202e5476aa3e228c405e3fd24c5ea34252e702d3b3e9ce2a516f575",
+  "symbols": [
+   "TopologyMetricsV1",
+   "analyze_topology",
+   "_networkx_topology",
+   "_rustworkx_topology"
+  ]
+ },
+ "tests/test_topology_metrics.py": {
+  "purpose": "Independent finite multigraph oracles and frozen legacy numerical limits.",
+  "status": "active",
+  "sha256": "4f4d55d706ab66e00810d4938b1e4cccf9017dcd3936e68a5a0bafeb6d641f26",
+  "symbols": [
+   "graph",
+   "component_count",
+   "test_inventory_and_immutable_version",
+   "test_bridges_against_independent_single_physical_edge_deletion",
+   "test_empty_and_isolates",
+   "test_direction_geometry_material_and_insertion_invariance",
+   "test_type_and_corrupt_topology_rejection",
+   "test_record_identity_requires_nonnegative_strict_integer",
+   "test_negative_mapping_ids_and_endpoints_rejected",
+   "test_equal_looking_endpoint_and_mapping_ids_rejected",
+   "test_numpy_integral_ids_normalize_to_python_ints",
+   "test_backend_name_is_explicit",
+   "test_rustworkx_parity_preserves_sparse_integer_ids_and_parallel_edges",
+   "test_rustworkx_matches_real_generated_3d_network",
+   "test_rustworkx_empty_and_isolate_parity",
+   "test_requested_missing_rustworkx_does_not_silently_switch"
+  ]
+ },
+ "fibernet/viz/tet4_browser.py": {
+  "purpose": "Inspect a trusted FiberNet Tet4 VTU in a local browser.",
+  "status": "active",
+  "symbols": [
+   "_Scene",
+   "_scenes",
+   "_ray_hit",
+   "_app",
+   "_restrict_to_local_origin",
+   "main"
+  ],
+  "sha256": "b72776af8f94282363c5f984f2f91e5f916ebeebc10e2db917932733c38ac639"
+ },
+ "scripts/smoke_tet4_browser.py": {
+  "purpose": "Open the installed local Tet4 viewer and verify provenance with a native browser.",
+  "status": "active",
+  "symbols": [
+   "_port",
+   "_ready",
+   "_check_local_boundary",
+   "_native_reference",
+   "_check_coordinate_conventions",
+   "_check_physical_pick",
+   "_render_field",
+   "_render_power",
+   "_render",
+   "main"
+  ],
+  "sha256": "675dc26569263f3f37811421c6dbe115475de2f246a72e00570169ea12955a1b"
+ },
+ "fibernet/examples/tet4_round_multipath.py": {
+  "purpose": "Generate and solve a synthetic two-material, round cross-section 3D fiber network.",
+  "status": "active",
+  "symbols": [
+   "_require",
+   "_fuse_round_fibers",
+   "_generate",
+   "_electrical",
+   "run",
+   "main"
+  ],
+  "sha256": "9632c5b4e765c2d98b60fa27cbd00307dad46438ea9e50fc96d0d8da6d49c327"
+ },
+ "fibernet/sim/tet4_open_stokes.py": {
+  "purpose": "Experimental bounded Stokes flow under an open x-direction pressure drop.",
+  "status": "active",
+  "symbols": [
+   "OpenStokesQuadraticVelocity",
+   "OpenStokesResult",
+   "_velocity_vcycle",
+   "_amg_solution",
+   "_minres_with_continuity_retry",
+   "_native_mesh",
+   "_quadratic_velocity_field",
+   "write_open_stokes_velocity_vtu",
+   "solve_open_pressure_stokes",
+   "OpenStokesDriveSummary",
+   "sweep_open_pressure_stokes",
+   "solve_matched_open_pressure_stokes",
+   "solve_matched_open_pressure_stokes_cases",
+   "_open_pressure_seed",
+   "_open_pressure_with_seed",
+   "_compatible_seed",
+   "_flow_conditions",
+   "_solve_open_pressure_stokes"
+  ],
+  "sha256": "6c808db9f829710dbffe647aa5e4f43fb09fff96c67e84db632942491ef26d44"
+ },
+ "scripts/smoke_tet4_open_stokes.py": {
+  "purpose": "Reproduce a square duct and a generated three-path pore, using the load API.",
+  "status": "active",
+  "symbols": [],
+  "sha256": "95dd57721db0da4d74908606e4ae7d11eb11cbafad29a67cb4e60f95c58d1add"
+ },
+ "scripts/smoke_tet4_open_stokes_quadratic.py": {
+  "purpose": "Validate the opt-in complete P2 field through native solve and VTU readers.",
+  "status": "active",
+  "symbols": [
+   "main"
+  ],
+  "sha256": "a626d48c6d415104268b5e671557eaad1d2da7aa6f87c478cae9f472f7d2bfdb"
+ },
+ "fibernet/viz/_stokes_velocity_vtu.py": {
+  "purpose": "Preflight the specific inline Meshio VTU schema before constructing a VTK grid.",
+  "status": "active",
+  "symbols": [],
+  "sha256": "d29550bc745ce9161f1127740b414396a5ce5e9dfa5d119308a0bf1ac17c1363"
+ },
+ "fibernet/viz/stokes_browser.py": {
+  "purpose": "Loopback VTK/Trame preview of a FiberNet quadratic velocity VTU.",
+  "status": "active",
+  "symbols": [
+   "vertices",
+   "grid",
+   "attach",
+   "compact",
+   "grid2",
+   "tracer",
+   "tracks",
+   "_scenes",
+   "_serve",
+   "main"
+  ],
+  "sha256": "fe0e2aeae93839e90da0f775834081b370860d7b83acf8c304733c6d248bbfbd"
+ },
+ "scripts/smoke_stokes_browser.py": {
+  "purpose": "Exercise installed native pressure solve, VTU writer and local browser.",
+  "status": "active",
+  "symbols": [
+   "_check_browser",
+   "main",
+   "_narrow_fixture",
+   "_replay"
+  ],
+  "sha256": "ae4c0b2c35260a1e1bb425cea9009cbe5ba9ffb747807309a24bb6c1a441b148"
+ },
+ "fibernet/examples/tet4_stokes_browser_demo.py": {
+  "purpose": "Generate and export a fixed-pressure flow example for the local browser.",
+  "status": "active",
+  "symbols": [
+   "main"
+  ],
+  "sha256": "219b0a37bfa32af85e42a740a8f16188034cf5b413f53298adf753685ca9d22c"
+ },
+ "fibernet/viz/_stokes_cap_seeds.py": {
+  "purpose": "Bounded streamline seeding over planar cap components of an affine tetra mesh.",
+  "status": "active",
+  "symbols": [
+   "_groups",
+   "_allocation",
+   "cap_component_seeds"
+  ],
+  "sha256": "5dec7f0be7113ee8e789c14110116cdf30fdc61623a8c47693d6d173783349f5"
+ },
+ "fibernet/analysis/_triangle_components.py": {
+  "purpose": "Shared triangle connectivity for cap inspection and streamline assignment.",
+  "status": "active",
+  "symbols": [
+   "edge_connected_triangles"
+  ],
+  "sha256": "82b07c8ed291e53382331dc5c741318a966046dd923cbbd4b23dba8f41a59804"
+ },
+ "fibernet/analysis/stokes_cap_flux.py": {
+  "purpose": "Report signed flux by opening directly from a saved FiberNet P2 VTU.",
+  "status": "active",
+  "symbols": [
+   "_checked_affine_xyz",
+   "_cap_faces",
+   "_side",
+   "audit_saved_stokes",
+   "main"
+  ],
+  "sha256": "66c1dffb555206b3f5f9efdab90de579e876e7de5346f144a561aa38d47e69f0"
+ },
+ "fibernet/io/_tet4_stokes_velocity_vtu.py": {
+  "purpose": "Preflight the specific inline Meshio VTU schema before constructing a VTK grid.",
+  "status": "active",
+  "symbols": [
+   "_blocks",
+   "read_own_quadratic_vtu"
+  ],
+  "sha256": "88f6f92eb76226457888a099322de960e1d57832195e8db3fae96e4b334518e6"
+ },
+ "tests/test_stokes_cap_flux.py": {
+  "purpose": "Independent exact cap integrals and topology for a quadratic velocity field.",
+  "status": "active",
+  "symbols": [
+   "_touching_tets",
+   "test_quadratic_flux_and_full_edge_opening_connectivity",
+   "test_rejects_curved_quadratic_cells"
+  ],
+  "sha256": "5e83bed026cbf33c9d50c62391c44894e9886d6fc8ab294323257c7ed95176ba"
+ },
+ "tests/test_deformed_transport_3d.py": {
+  "purpose": "Check explicit XYZ handoff against tilted analytical and complete 3D cases.",
+  "status": "active",
+  "sha256": "cc30fb16d649bb1b2422ede70918aac911d1f299943e62228b53bd5228798650",
+  "symbols": [
+   "specimen",
+   "test_3d_tilt_sparse_parallel_ids_and_chord_readout",
+   "test_keep_planar_entry_and_reject_incomplete_xyz",
+   "test_3d_accepts_generator_bool_flags_but_not_numeric_surrogates",
+   "test_3d_unchanged_chord_keeps_conductance_bits_and_rejects_collapsed_edge",
+   "test_3d_rejects_invalid_xyz_components_without_mutating_graph",
+   "test_3d_preserves_existing_curve_rejection",
+   "test_complete_3d_bcc_force_to_electrical_dense_oracle"
+  ]
+ },
+ "fibernet/analysis/stokes_cap_comparison.py": {
+  "purpose": "Separate throughput and velocity-profile change on identical saved P2 caps.",
+  "status": "active",
+  "symbols": [
+   "_mass_entry",
+   "_trace",
+   "_compare_trace",
+   "compare_saved_stokes_caps",
+   "main"
+  ],
+  "sha256": "1d7ae11574f9da716d7d021904f6ff0fd4a530522ffb6fe48bc43774ff4c28d0"
+ },
+ "tests/test_stokes_cap_comparison.py": {
+  "purpose": "Independent analytical and fixed-cap correspondence regression.",
+  "status": "active",
+  "symbols": [
+   "prism",
+   "velocity",
+   "test_closed_form_polynomial_and_numbering",
+   "test_scope_and_gain_control",
+   "test_cancellation_dominated_candidate_is_not_nonzero",
+   "test_strict_native_vtu_replay",
+   "test_every_local_cap_face_and_three_vertex_permutation",
+   "test_cli_does_not_emit_partial_json_on_invalid_input",
+   "test_cli_reads_saved_native_fixture_without_optional_writer"
+  ],
+  "sha256": "0c4474d758c105a290b3977b6a885d160e306ac96a5d38aed8a9def9bae1faac"
+ },
+ "fibernet/sim/tet4_pore_interface.py": {
+  "purpose": "Reusable harmonic wall-motion transfer for a conforming Tet4 pore.",
+  "status": "active",
+  "symbols": [
+   "_faces",
+   "_mesh",
+   "_solid_geometry_key",
+   "_IterativeHarmonicSolver",
+   "PoreWallMotion",
+   "prepare_conforming_pore_wall"
+  ],
+  "sha256": "61dc7a46f5a63ea67049be87a35e98acb0dcc2c8a44643ef0a8ce5f99d6af683"
+ },
+ "tests/test_tet4_pore_interface.py": {
+  "purpose": "test_tet4_pore_interface",
+  "status": "active",
+  "symbols": [
+   "fixtures",
+   "test_prepared_wall_reuses_one_factor_and_returns_detached_geometry",
+   "test_prepared_wall_uses_declared_mesh_units_and_exact_node_identity",
+   "test_prepared_wall_fails_on_nonconforming_or_unusable_geometry",
+   "test_prepared_wall_is_independent_of_bundle_row_order_and_later_edits",
+   "test_prepared_wall_rejects_duplicate_unordered_tetrahedra",
+   "test_iterative_wall_matches_direct_with_high_ids_and_no_sparse_lu",
+   "test_iterative_wall_checks_options_and_admission_without_solving",
+   "test_iterative_wall_fails_without_returning_geometry_on_nonconvergence",
+   "test_iterative_wall_admits_more_solid_interior_without_changing_transfer",
+   "test_iterative_wall_rejects_beyond_solid_budget_before_validation",
+   "test_reuse_prepared_interface_for_nonuniform_material_changes",
+   "test_checked_static_wall_accepts_reordered_reference",
+   "test_checked_static_wall_rejects_wrong_reference_before_mechanics",
+   "test_checked_static_wall_annotations_resolve"
+  ],
+  "sha256": "02269a0b945f0d02abf6a73b2d46696591cda1edb496d16d6e5153c2d6e87727"
+ },
+ "fibernet/sim/tet4_resistance_attribution.py": {
+  "purpose": "Compare finite changes and differentiate geometry in two-terminal DC.",
+  "status": "active",
+  "symbols": [
+   "Tet4ResistanceAttribution",
+   "_log_ratio",
+   "_orientations",
+   "_aligned_displacements_m",
+   "compare_tet4_resistance",
+   "_power_weighted_strain",
+   "Tet4GeometricResistanceSensitivity",
+   "tet4_geometric_resistance_sensitivity",
+   "Tet4ResistanceSensitivity",
+   "tet4_resistance_sensitivity",
+   "_resistance_sensitivity",
+   "_finite_geometry_power_distribution"
+  ],
+  "sha256": "6e3022cc7e30055e78811e25b1b7c9c9b22a6d12b7f396a6d9e5d409d0168b91"
+ },
+ "tests/test_tet4_resistance_attribution.py": {
+  "purpose": "Independent finite-scale reference for the DC attribution.",
+  "status": "active",
+  "symbols": [
+   "_bar",
+   "test_affine_bar_exact_resistance_with_reordered_large_ids",
+   "test_inverted_cell_is_not_reoriented_and_solved",
+   "test_identical_states_reuse_dc_and_give_exact_zeros",
+   "test_rejects_bad_input_before_solves",
+   "test_two_materials_on_fused_three_path_network",
+   "test_geometric_sensitivity_affine_bar_exact_ids_and_dimensionless_parameter",
+   "test_geometric_sensitivity_rejects_invalid_reference_inputs",
+   "test_geometric_sensitivity_requires_finite_derivative_without_runtime_warning",
+   "test_geometric_sensitivity_disjoint_electrodes_do_not_define_resistance",
+   "test_geometric_sensitivity_admits_a_narrower_cell_conditioning_range_than_dc",
+   "test_geometric_sensitivity_keeps_normal_tiny_directions_at_low_power",
+   "test_combined_sensitivity_matches_series_bar_and_uses_one_reference",
+   "test_combined_sensitivity_rejects_invalid_material_rates_before_dc",
+   "test_combined_sensitivity_passive_material_does_not_change_terminal_resistance",
+   "test_finite_cell_geometry_power_matches_affine_bar",
+   "test_finite_cell_geometry_power_two_parallel_conductivities"
+  ],
+  "sha256": "780bd1756f3001ce8b3c098a4faff53115647e30596f611410675e53778affab"
+ },
+ "tests/test_tet4_mechanoelectric_looped_network.py": {
+  "purpose": "test_tet4_mechanoelectric_looped_network",
+  "status": "active",
+  "sha256": "dc4be24c60423822f7d277767907e0fb6570ab700efeae06bf94a07856818308",
+  "symbols": [
+   "test_looped_solid_has_one_manifold_and_three_terminal_paths",
+   "test_refined_scaffold_preserves_voxel_geometry_and_corner_order",
+   "test_stiffness_changes_force_not_unstrained_electrical_geometry",
+   "test_centered_readout_converges_at_halved_strain_increment",
+   "test_same_rigid_grip_at_matched_signed_resultant",
+   "test_geometric_breakdown_matches_two_signed_resolves",
+   "test_finite_resistance_attribution_cli_reports_both_comparisons"
+  ]
+ },
+ "fibernet/sim/_tet4_recovery.py": {
+  "purpose": "Guarded batched independent Tet4 reaction and strain-energy recovery.",
+  "status": "active",
+  "symbols": [
+   "batched_response",
+   "guarded_banded_response"
+  ],
+  "sha256": "c6dd41dbb873e18f793f35bfc3b108a0e61d1f2e26c5a008c953d3f6eba18e81"
+ },
+ "tests/test_tet4_guarded_recovery.py": {
+  "purpose": "Verify independent fast Tet4 recovery and scalar fallback.",
+  "status": "active",
+  "symbols": [
+   "_fixture",
+   "test_banded_recovery_uses_fast_path_on_deformed_welded_network",
+   "test_near_rigid_rotation_declines_vectorized_recovery",
+   "test_failed_vectorized_certificate_retries_scalar_without_refactoring"
+  ],
+  "sha256": "ef8587e57e38848b5c8ac57ec21b1a8117e7cd2db371f88ab66f3b7fa715e9bd"
+ },
+ "tests/test_tet4_dc_thermal_vtu.py": {
+  "purpose": "Exact geometry binding and SI fields for the coupled Joule diagnostic.",
+  "status": "active",
+  "symbols": [
+   "test_joule_export_has_resolvable_return_hint",
+   "options",
+   "test_existing_joule_vtu_is_not_overwritten",
+   "test_same_snapshot_joule_fields_and_ids"
+  ],
+  "sha256": "070e587ecd53e498c513654fcbddc0951e482845f070b3790e56f55875c4a02e"
+ },
+ "fibernet/examples/tet4_round_pore.py": {
+  "purpose": "Compare steady pore flow and optional solid DC on a loaded fused round-fiber scaffold.",
+  "status": "active",
+  "symbols": [
+   "_scaffold_graph",
+   "_round_graph_cylinders",
+   "_split_solid_for_materials",
+   "_make_domains",
+   "_conductivity_response",
+   "_compare_dc",
+   "_solve_grip",
+   "_check_surface_force",
+   "_solve_surface_force",
+   "_match_reference_flow",
+   "compare_round_pore",
+   "main"
+  ],
+  "sha256": "ce85b1620426687d4229e4b06907270efb9d850e010ea8494912e9028c8776e6"
+ },
+ "tests/test_tet4_round_pore_example.py": {
+  "purpose": "Test native conforming round pore flow and optional DC on the same loaded solid.",
+  "status": "active",
+  "symbols": [
+   "test_round_pore_help_does_not_compute",
+   "test_graph_topology_and_undeclared_crossings",
+   "test_graph_choice_is_validated_before_meshing",
+   "test_round_pore_native_standard_remesh_and_solve",
+   "test_round_field_archive_path_preflight",
+   "test_round_field_archive_native",
+   "test_round_field_archive_failed_write_leaves_no_file",
+   "test_material_profile_is_validated_before_meshing",
+   "test_material_profile_uses_same_native_mesh_and_dc",
+   "test_grip_force_input_validation",
+   "test_grip_force_outside_small_motion",
+   "test_grip_equal_force_native_profiles",
+   "test_attribution_requires_dc_without_meshing",
+   "test_conductivity_errors_do_not_mesh",
+   "test_regional_joule_ratio_response",
+   "test_conductivity_response_requires_dc",
+   "test_conductivity_response_matches_small_dc_perturbation_without_extra_solves",
+   "test_round_pore_fluid_conditions_before_meshing",
+   "test_flow_attribution_type_checked_before_meshing",
+   "test_mismatched_flow_ids_fail_before_archive_write",
+   "test_match_reference_flow_preserves_sign_and_positive_power",
+   "test_match_reference_flow_rejects_out_of_range_response",
+   "test_match_reference_flow_cli_is_opt_in",
+   "test_signed_grip_calibration_and_force_balance",
+   "test_signed_grip_round_network_native",
+   "test_surface_force_validation_does_not_mesh",
+   "test_native_surface_force_compression_flow_and_dc"
+  ],
+  "sha256": "a71bf15b9d7fbab3149b2045c654ed680019dd9a59deef84fa423d59d56bd35f"
+ },
+ "tests/test_open_stokes_drive.py": {
+  "purpose": "Verify fixed-pore signed Stokes drive sweeps against native solutions.",
+  "status": "active",
+  "symbols": [
+   "test_pressure_viscosity_sweep_keeps_case_order_and_solves_once",
+   "test_pressure_viscosity_sweep_checks_all_drives_before_solving",
+   "test_pressure_viscosity_sweep_native_signed_reference"
+  ],
+  "sha256": "40daeffa419608e5a1d69755dcffd24672e391fcb9ddd8370e0e6872ff1eae23"
+ },
+ "tests/test_open_stokes_matched.py": {
+  "purpose": "Verify warm Stokes initialization and bounded cold fallback against real providers.",
+  "status": "active",
+  "symbols": [
+   "test_open_pressure_matched_solve_is_checked_and_falls_back",
+   "test_single_velocity_vcycle_matches_public_pyamg",
+   "test_velocity_vcycle_uses_public_action_for_unverified_hierarchies"
+  ],
+  "sha256": "f87edc0700489699c68ec0f6daab1af22b4dd0dd24b6b044ff235132b634b6a8"
+ },
+ "fibernet/examples/_round_pore_fields.py": {
+  "purpose": "Visualization ZIP for the matched round-pore example; not a restart format.",
+  "status": "active",
+  "symbols": [
+   "prepare_field_destination",
+   "write_field_archive"
+  ],
+  "sha256": "1c11ff8ec2b50de9d6558eedf10fae960b9f688f249a4a72665474201b1a3f5b"
+ },
+ "fibernet/sim/_tet4_stokes_geometry_attribution.py": {
+  "purpose": "Signed fixed-traction pumping-work attribution for matched Stokes fields.",
+  "status": "active",
+  "symbols": [
+   "_form_by_tet",
+   "_State",
+   "_validated",
+   "_caps",
+   "_StokesGeometryPower",
+   "_attribute_stokes_geometry",
+   "_from_solved"
+  ],
+  "sha256": "fcb6277b4f782f82b6d392ecc3bcab01bb432d9eeb57d6b4e2b901fa20773b30"
+ },
+ "tests/test_stokes_geometry_attribution.py": {
+  "purpose": "test_stokes_geometry_attribution",
+  "status": "active",
+  "symbols": [
+   "test_exact_quadratic_gradient_and_linear_pressure",
+   "test_identical_operators_zero_and_translated_gradients_equivalent"
+  ],
+  "sha256": "384d1d3dbe8cfd08ff451b3c286f0a3321d123cdde0d6eba3ca5ab0f00ed3162"
+ },
+ "fibernet/examples/fiber_adhesion_web.py": {
+  "purpose": "Compare sphere contact with and without adhesion on a generated orb web.",
+  "status": "active",
+  "symbols": [
+   "build_web",
+   "summarize",
+   "_coating_cases",
+   "run",
+   "main"
+  ],
+  "sha256": "69a2445f6e2864f5cbd4813f01e29678fa67f232adc1e67ebe44064f7b151ea4"
+ },
+ "fibernet/sim/affine_sphere_contact.py": {
+  "purpose": "Optional conservative affine-segment / sphere soft contact, SI units.",
+  "status": "active",
+  "symbols": [
+   "ContactRefusal",
+   "SegmentContact",
+   "PhysicalEdge",
+   "GraphContact",
+   "evaluate_affine_segment",
+   "AffineSphereContact"
+  ],
+  "sha256": "4c00ad985fc91e22b858f28aab1662a24fd8821780eb93294aa5ad6a9c594fc1"
+ },
+ "fibernet/sim/affine_sphere_contact_numpy.py": {
+  "purpose": "Optional bounded NumPy evaluator for the unchanged affine contact potential.",
+  "status": "active",
+  "symbols": [
+   "NumpySegmentContact",
+   "NumpyGraphContact",
+   "NumpyContactCoverage",
+   "NumpyContactSummary",
+   "NumpyAffineSphereContact"
+  ],
+  "sha256": "197ac01dca48c6ffc42b3c88a90b885a1812fc298b11a84327bae1aca861b909"
+ },
+ "fibernet/sim/cohesive_broadphase.py": {
+  "purpose": "Optional broadphase accelerator for the unchanged conservative cohesive API.",
+  "status": "active",
+  "symbols": [
+   "_bits",
+   "_backend",
+   "_immutable",
+   "_nearest_mode",
+   "_zero_result",
+   "_reserve_zero",
+   "_zero_candidates",
+   "BroadphaseCohesiveInterface"
+  ],
+  "sha256": "9a1c6ba8203da36a2f0a4abf6a6576c6532a9592f3a5b953f2357d37318289a4"
+ },
+ "fibernet/sim/cohesive_interface.py": {
+  "purpose": "Experimental conservative quintic interface, SI. Native integration CLOSED.",
+  "status": "active",
+  "symbols": [
+   "_safe",
+   "_scaled",
+   "_parameters",
+   "cohesive_density",
+   "CohesiveSegment",
+   "CohesiveGraph",
+   "_partition",
+   "_integrate",
+   "evaluate_cohesive_segment",
+   "_as_cohesive_result",
+   "ConservativeCohesiveInterface"
+  ],
+  "sha256": "7e611524c9846df3526e579597639f3beb19baa2129de9c785627f10d5f3123b"
+ },
+ "fibernet/sim/fiber_adhesion.py": {
+  "purpose": "Conservative sphere/fiber contact dynamics on a 3D fiber network.",
+  "status": "active",
+  "symbols": [
+   "FiberSphereAdhesionResult",
+   "_keys",
+   "_count",
+   "_sealed",
+   "simulate_fiber_sphere_adhesion"
+  ],
+  "sha256": "37383a15e3feb68f29af4a5a2b9f9dc883b53e7f890a25746575813cb8e6ca31"
+ },
+ "tests/test_fiber_adhesion.py": {
+  "purpose": "Run the contact cases with the native core's standard arithmetic environment.",
+  "status": "active",
+  "symbols": [
+   "test_adhesion_contract_in_fresh_process"
+  ],
+  "sha256": "b7b3a68a9c23e1801b6d6b6291bc96c4587aceb3a0cb09e657ecbf577046da75"
+ },
+ "tests/_fiber_adhesion_cases.py": {
+  "purpose": "Native contact dynamics regression cases.",
+  "status": "active",
+  "symbols": [
+   "fixture",
+   "test_attraction_and_inactive_control_on_same_shared_node_graph",
+   "test_invalid_request_fails_before_motion",
+   "test_public_orb_web_has_one_shared_continuous_spiral",
+   "test_stiff_contact_cannot_return_numerically_created_energy",
+   "test_cli_only_publishes_after_both_cases_pass",
+   "test_resolved_timestep_rejects_complete_contact_tunneling",
+   "test_nonstandard_arithmetic_refuses_without_mutating_runtime",
+   "test_passive_fiber_loss_matches_analytic_controls",
+   "test_shared_node_viscous_split_converges_to_independent_matrix_flow",
+   "_checked_fixture",
+   "_checked_outputs",
+   "test_positive_checked_trajectory_matches_reference_and_reports_path",
+   "test_inactive_or_outside_domain_returns_exact_native",
+   "test_unknown_backend_is_rejected",
+   "test_checked_to_reference_switch_preserves_native_motion",
+   "test_unresolved_checked_evaluation_reuses_reference",
+   "test_optional_screening_refusal_falls_through_to_reference",
+   "test_cohesive_support_boundary_near_endpoint_is_not_guessed",
+   "_tiled_fixture",
+   "_measure_tiled",
+   "test_contact_tile_budget_and_reference_match",
+   "test_unresolved_last_tile_abandons_full_frame",
+   "test_web_coating_material_budget_and_continuous_spiral",
+   "test_web_coating_cli_output_contract",
+   "test_conservation_ledger_keeps_group_order_and_original_fields"
+  ],
+  "sha256": "45f66aba0d1c6b58e0327c409387960e026c3ee16bc4c93757422c66265e75e1"
+ },
+ "fibernet/sim/interlayer_fiber_contact.py": {
+  "purpose": "Interlayer fiber contact by a smooth reference-length pair potential.",
+  "status": "active",
+  "symbols": [
+   "_density",
+   "_grid",
+   "_threshold",
+   "_pair",
+   "InterlayerContactResult",
+   "_seal",
+   "InterlayerFiberContact"
+  ],
+  "sha256": "3dd29c5a529eae1a1c4aa61c0a9a1f002287e8609fb817e7896017a5106c1323"
+ },
+ "fibernet/examples/interlayer_fiber_adhesion_demo.py": {
+  "purpose": "Matched impact-onset controls for two connected axial grids.",
+  "status": "active",
+  "symbols": [
+   "build_grids",
+   "main"
+  ],
+  "sha256": "2b05f9327e948c327ad716a54e0bf74032de8145653de33eb970e62e13a3ec2b"
+ },
+ "tests/_interlayer_fiber_contact_cases.py": {
+  "purpose": "Private verification for the prospective interlayer fiber-contact operator.",
+  "status": "active",
+  "symbols": [
+   "rods",
+   "solver",
+   "independent_rod_energy",
+   "test_pair_has_independent_energy_and_zero_net_force_or_torque",
+   "test_finite_difference_is_nodal_force_with_frozen_positions",
+   "test_both_graph_work_budgets_fail_closed",
+   "test_refuses_curved_or_shared_graph_partitions_and_invalid_parameters",
+   "test_grazing_zero_samples_do_not_certify_absence_of_interaction",
+   "test_centerline_crossing_is_soft_not_a_hard_collision"
+  ],
+  "sha256": "86b120e500e74ba502bd6be6570165d848b89e7069668bbf4d69a4ec8b5c2405"
+ },
+ "tests/test_interlayer_fiber_contact.py": {
+  "purpose": "Run the contact cases with the native core's standard arithmetic environment.",
+  "status": "active",
+  "symbols": [
+   "test_interlayer_contact_in_fresh_process"
+  ],
+  "sha256": "d1b0518b92d9cd7410d638ea83928893a68504e6fc68964cd0bb1ab03ef44c05"
+ },
+ "fibernet/core/viscoelastic.py": {
+  "purpose": "Passive linear viscoelastic material, in Pa and seconds.",
+  "status": "active",
+  "symbols": [
+   "_number",
+   "LinearViscoelasticMaterial",
+   "_stored_smallest_subnormal",
+   "_require_frequency_underflow",
+   "_frequency_operand",
+   "_SmallFrequencyTerm",
+   "_frequency_scaled",
+   "_frequency_exact"
+  ],
+  "sha256": "4817fb4dfb245d8081a83c7637989565ece75541defdaa86f3d71f5b7c156430"
+ },
+ "examples/viscoelastic_frequency_sweep.py": {
+  "purpose": "Compare three drive frequencies on one synthetic 2-D welded SLS network.",
+  "status": "active",
+  "symbols": [
+   "main"
+  ],
+  "sha256": "a331a327c0beb2fe6dc3753bbff88b027f71ba4866d9adab724d44cce58e1e1d"
+ },
+ "tests/test_viscoelastic_frequency_response.py": {
+  "purpose": "Harmonic constitutive response, independent Decimal and history checks.",
+  "status": "active",
+  "symbols": [
+   "oracle",
+   "test_normal_families_and_zero_frequency",
+   "test_scaled_response_matched_to_independent_decimal",
+   "test_fail_closed_at_incompatible_subnormal_or_overflow",
+   "test_harmonic_material_trial_refines_to_complex_response",
+   "test_stored_subnormal_frequency_can_have_normal_modulus",
+   "test_multiple_individually_unrepresentable_losses_accumulate_first"
+  ],
+  "sha256": "f17f22c6dc7321a28cb1effeafc634504e34f6b318baa1cf937a1eb836f96ab5"
+ },
+ "fibernet/sim/_fiber_dissipation.py": {
+  "purpose": "Private split flows for fiber-only drag and axial dashpots.",
+  "status": "active",
+  "symbols": [
+   "FiberDissipation"
+  ],
+  "sha256": "7b4b17f16c38f66f4a0f8030d71db6afa9a44e983119299a195bae1260596803"
+ },
+ "fibernet/sim/_guarded_sphere_contact.py": {
+  "purpose": "Private provider for checked, opt-in support-split contact quadrature.",
+  "status": "active",
+  "symbols": [
+   "_BatchContact",
+   "GuardedContact"
+  ],
+  "sha256": "2f2e6f99810ea433e0803fc4c94af6a7763144adf7c82f6737eea7d6689bbcd8"
+ },
+ "fibernet/sim/_edge_adhesion_material.py": {
+  "purpose": "Per-edge work of adhesion for fiber–sphere contact.",
+  "status": "active",
+  "symbols": [
+   "MaterialContact",
+   "MaterialBroadphaseContact"
+  ],
+  "sha256": "02d4329726faef29e401ffca39a0ee0ccf1930178ac7a486c867a99ca22866ee"
+ },
+ "tests/_fiber_adhesion_edge_work_cases.py": {
+  "purpose": "Per-edge adhesion regression cases.",
+  "status": "active",
+  "symbols": [
+   "fixture",
+   "equal",
+   "test_uniform_legacy_bit_exact",
+   "test_mixed_parallel_edges_match_checked_quadrature_and_half_work",
+   "test_reject_bad_fields",
+   "test_coated_geometric_gap_tracks_only_positive_effective_work",
+   "test_uniform_coated_gap_matches_full_network_gap",
+   "test_small_positive_work_uses_mixed_reference_fallback",
+   "test_uncoated_edge_outside_overlap_is_not_in_cohesive_support",
+   "test_mixed_two_positive_work_values_without_dry_edges",
+   "test_tangent_dry_edge_does_not_skip_an_active_coated_neighbor",
+   "test_optional_cohesive_force_is_separate_readonly_and_does_not_change_default_path",
+   "test_cohesive_force_stays_available_on_static_fallback",
+   "test_opposing_attractive_forces_cancel_without_erasing_cohesive_energy"
+  ],
+  "sha256": "0b249471a183c4fb6a22eaa213c2f3ca13ce31d881385458405b009fb4ea9c6b"
+ },
+ "tests/_fiber_adhesion_broadphase_cases.py": {
+  "purpose": "Mixed-work culling is compared directly against bounded scalar contact.",
+  "status": "active",
+  "symbols": [
+   "test_native_web_mixed_material_support_preserves_forces"
+  ],
+  "sha256": "1f8323fd0bdde6323c50306e79ffa475f1e565b1db07b58df32ac338a97c851a"
+ },
+ "fibernet/examples/fiber_junction_web.py": {
+  "purpose": "Run a synthetic sphere impact on an orb web with separable crossings.",
+  "status": "active",
+  "symbols": [
+   "build_separable_web",
+   "run",
+   "main"
+  ],
+  "sha256": "3166fa921181ef22ea3097fbeba272f8376e635f3808080e0ee4844b5df2e0e6"
+ },
+ "fibernet/sim/_cohesive_junction.py": {
+  "purpose": "Pure trial response for irreversible, isotropic point junctions in SI.",
+  "status": "active",
+  "symbols": [
+   "BilinearPointJunction",
+   "PointJunctions"
+  ],
+  "sha256": "dc045908301b425ae894274ed7f17a1139286031e9e4ce1dfad17a6105682744"
+ },
+ "tests/_fiber_adhesion_junction_cases.py": {
+  "purpose": "Check paired-junction energy and topology via the actual sphere integrator.",
+  "status": "active",
+  "symbols": [
+   "fixture",
+   "test_bond_break_integrated_energy_and_unchanged_graph",
+   "test_reject_incompatible_pairs_and_dt",
+   "test_refuse_skipping_cohesive_softening_range",
+   "test_separable_benchmark_retains_original_physical_edges"
+  ],
+  "sha256": "2cc3fe67d526fd1c3508b6ee274ac1421d58c6e06c389968bf0dc68a3e8ef874"
+ },
+ "fibernet/examples/fiber_strand_web.py": {
+  "purpose": "Simulate sphere impact with separable crossings and declared strand seams.",
+  "status": "active",
+  "symbols": [
+   "build_strand_web",
+   "_build_strand_web",
+   "_matched_coating",
+   "run",
+   "main"
+  ],
+  "sha256": "166e33af2df68a1f28ab22734de3558e9c0210866132d89a2a1e471f6d883e70"
+ },
+ "fibernet/sim/_cohesive_strand.py": {
+  "purpose": "Candidate axial-fiber seam for distinct coincident tips with retained halves.",
+  "status": "active",
+  "symbols": [
+   "evaluate_strand_seams",
+   "BodySeams"
+  ],
+  "sha256": "e4193f0203735df9cdc7b8a8c13c3dd105eb75ef3985cbd9306c1b47f7005bb6"
+ },
+ "fibernet/sim/fiber_strand.py": {
+  "purpose": "Prepare selected straight fiber spans for cohesive strand rupture.",
+  "status": "active",
+  "symbols": [
+   "SeamSpan",
+   "split_straight_spans"
+  ],
+  "sha256": "2315555b45ab4c49cc1a36f2d2ea8d37521c85cc6b73b9f2074a72645b72bbe0"
+ },
+ "tests/_strand_graph_cases.py": {
+  "purpose": "Test stable edge and metadata transfer for cohesive strand splits.",
+  "status": "active",
+  "symbols": [
+   "example",
+   "test_retains_material_length_and_unaffected_id",
+   "test_invalid_fraction_refused_without_edit",
+   "test_copied_edge_keeps_even_reserved_metadata_without_aliasing"
+  ],
+  "sha256": "6ad97866a379c07c4397a18ea2f5e75ec5b6c94f04582892831c62c05c6bb899"
+ },
+ "tests/_strand_integrator_cases.py": {
+  "purpose": "Use the original sphere timestepper to verify retained tips and fracture work.",
+  "status": "active",
+  "symbols": [
+   "test_body_seam_rupture_retains_both_physical_segments",
+   "test_topology_guard_rejects_bypass_and_overlapping_interface",
+   "test_refuses_inversion_hidden_between_valid_verlet_endpoints",
+   "test_strand_example_depth_and_method_are_explicit",
+   "test_matched_coating_partitions_lengths_and_inherits_both_seam_halves",
+   "test_strand_example_passes_optional_cohesive_force"
+  ],
+  "sha256": "42caa6cc6540e51fbf6beda47f19f284412a0efbb4c39edb51b97c070ad0931c"
+ },
+ "tests/_strand_law_cases.py": {
+  "purpose": "Test the objective cohesive force and energy law.",
+  "status": "active",
+  "symbols": [
+   "test_force_is_negative_energy_gradient_at_fixed_damage",
+   "test_objectivity_and_no_healing",
+   "test_axial_compression_stores_energy_not_damage",
+   "test_tension_only_control_has_no_compression_force"
+  ],
+  "sha256": "4c9c64b3620a5ab0a49d7301caeafb6318186f1a39c8ee142512436d2345bf9d"
+ },
+ "tests/test_tet4_open_pressure_example.py": {
+  "purpose": "test_tet4_open_pressure_example",
+  "status": "active",
+  "symbols": [
+   "test_open_pressure_refinement_is_opt_in",
+   "test_real_open_pressure_equal_grip_reaction",
+   "test_velocity_export_requires_open_pressure",
+   "test_velocity_export_rejects_existing_destination",
+   "test_quadratic_velocity_exports_match_open_pressure_cases",
+   "test_velocity_writer_failure_removes_only_completed_outputs"
+  ],
+  "sha256": "b71af4bea659cbf7bb0d1017a003c78ccb1f0f2f0422bee5b4463297cfb1e509"
+ },
+ "tests/test_graph_edge_material_updates.py": {
+  "purpose": "Graph material edits preserve physical topology and are used explicitly by FEM.",
+  "status": "active",
+  "symbols": [
+   "EdgeMaterialUpdateTests"
+  ],
+  "sha256": "4282f02296a802c64223bd2fe2f49b697dee0df83cab716715d2cc9706b617a3"
+ },
+ "tests/test_visualization_studio.py": {
+  "purpose": "test_visualization_studio",
+  "status": "active",
+  "symbols": [
+   "StudioTests"
+  ],
+  "sha256": "d3d8cec6d2fc6a3ea5f336c52cf4b88beea260ce7f592ef4baa636dee465ca81"
+ },
+ "fibernet/gen/manufacturing_bridge.py": {
+  "purpose": "Explicit stable-ID handoff to the existing closed-route manufacturing API.",
+  "status": "active",
+  "symbols": [
+   "_json_bytes",
+   "_digest",
+   "_json_value",
+   "_array_record",
+   "_snapshot_record",
+   "_network_record",
+   "_check_units",
+   "_float64_identity",
+   "_check_conversion",
+   "_exact_binary64",
+   "manufacturing_from_graph",
+   "_prepare_mapping",
+   "_fresh_paths",
+   "_reserve",
+   "_owned_reservation",
+   "export_mapped_route"
+  ],
+  "sha256": "e5372f21c6a17b8de7476b16c71c6bfa2748dc810f23022bd7e2fe3679f4feea"
+ },
+ "fibernet/gen/manufacturing_trails.py": {
+  "purpose": "Physical-edge-once trails with explicit breaks and detached graph provenance.",
+  "status": "active",
+  "symbols": [
+   "ManufacturingTrails",
+   "_immutable_array",
+   "_trails_record",
+   "_decompose",
+   "_validate_trails",
+   "manufacturing_trails_from_graph",
+   "_prepare_export",
+   "export_mapped_trails"
+  ],
+  "sha256": "00ce0883b594d3ddde28519716e440c126bffaa9940d813f54e502d391d36031"
+ },
+ "fibernet/gen/standard_lattice.py": {
+  "purpose": "Explicit SI octet geometry, not a mechanics qualification.",
+  "status": "active",
+  "symbols": [
+   "_positive",
+   "_preflight",
+   "octet_fcc_v1"
+  ],
+  "sha256": "4082528f58e82b2c22fd79093b21bcdf400eca79b764c17c497e3fe49e86bf04"
+ },
+ "fibernet/sim/joule_heating.py": {
+  "purpose": "Explicit, conservative one-way Joule-load assembly; no numerical solver.",
+  "status": "active",
+  "symbols": [
+   "JouleHeatingRun",
+   "JouleHeatingLoad",
+   "_id",
+   "_number",
+   "_sum",
+   "_sum_evaluation_bound",
+   "_product",
+   "_mapping",
+   "_electrical_binding",
+   "_assemble_payload",
+   "assemble_joule_heating",
+   "run_joule_heating"
+  ],
+  "sha256": "a0078a18011dac50cf65d0a8509f48f0a4e42be35dc116d755429b2b4d5402ae"
+ },
+ "fibernet/sim/tet4_modal.py": {
+  "purpose": "Bounded linear modal analysis on a restrained conforming Tet4 solid.",
+  "status": "active",
+  "symbols": [
+   "Tet4ModalResult",
+   "_density_table",
+   "_consistent_mass",
+   "solve_modal_tet4"
+  ],
+  "sha256": "407660909087624d38b079fc2b2deb20730f87bc6ada482338ee57bc8dddcd9e"
+ },
+ "fibernet/sim/fracture/__init__.py": {
+  "purpose": "Experimental, uncalibrated linear-static brittle frame fracture.",
+  "status": "active",
+  "symbols": [
+   "_digest",
+   "_sources",
+   "_literal_ids",
+   "FractureConfig",
+   "_Guard",
+   "FractureResult",
+   "FractureSolver"
+  ],
+  "sha256": "c5ca561b1cbbffedeeb91dd3ad451d4dc2115870cc1a19b1e1f8fc3727235985"
+ },
+ "fibernet/sim/fracture/_engine.py": {
+  "purpose": "Frozen linear-static stress-removal equations and near-tie event rule.",
+  "status": "active",
+  "symbols": [
+   "require",
+   "same",
+   "topology",
+   "stress_envelope",
+   "equilibrium",
+   "advance"
+  ],
+  "sha256": "9843660d8bf1131e151a6e0eb54c359a9868fd277c2b61ed42128f028b8dfa17"
+ },
+ "fibernet/sim/fracture/_sparse.py": {
+  "purpose": "Bounded sparse operator; extracted functions retain original equations.",
+  "status": "active",
+  "symbols": [
+   "numeric_modules",
+   "number",
+   "identifier",
+   "canonical",
+   "study_profile",
+   "checked_network",
+   "components",
+   "allocation_forecast",
+   "_ReferenceBeamCache",
+   "assemble_sparse",
+   "solve_sparse"
+  ],
+  "sha256": "601c6c8efaacaf61706934c3d497112e9b791171c9c9be9aa9bbd2a73749a2ad"
+ },
+ "tests/test_fracture_pre_break_positions.py": {
+  "purpose": "Optional event-pre geometry from the actual three-dimensional fracture API.",
+  "status": "active",
+  "symbols": [
+   "FracturePreBreakPositions"
+  ],
+  "sha256": "d75235674d097002f226d1d4575dfb47af27b7782c83effa41dcf54b3eeb7642"
+ },
+ "fibernet/examples/tet4_four_terminal_mechanoelectric.py": {
+  "purpose": "Read four-terminal voltage in a fused 3D fiber network under load.",
+  "status": "active",
+  "symbols": [
+   "model",
+   "readout",
+   "run",
+   "main"
+  ],
+  "sha256": "49d49f1e4f371f681ceb68080cd62051965c134e4f6da9d9ea9698a5f58d2e1c"
+ },
+ "fibernet/integrations/lammps_geometry.py": {
+  "purpose": "Explicit geometry-only preparation for the bounded LAMMPS adapter.",
+  "status": "active",
+  "symbols": [
+   "_real_coordinates",
+   "_ordinary_real",
+   "_require_xyz",
+   "_bounded_samples",
+   "expand_edge_samples"
+  ],
+  "sha256": "a58789c9f0ef68fdf4131b34e8a21103dac785d4db45b0a565ceb90dd4b154fa"
  }
 }

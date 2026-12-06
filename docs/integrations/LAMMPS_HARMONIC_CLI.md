@@ -30,6 +30,17 @@ Every site mass must be finite and positive in kg. Every physical bond requires 
 
 Without a named resource profile, the compiler requires 3D, straight nonzero edges, a fixed orthogonal nonperiodic box, 2–256 sites, 1–1024 physical bonds, at most 100,000 steps, and every step retained. Curves/internal points and parallel physical edges are explicitly rejected rather than flattened or deduplicated. Shared graph junctions become one site. Crossing edges do not create new welded junctions or contact.
 
+For an existing `StructureGraph`, [promote stored edge samples to explicit
+nodes](LAMMPS_SAMPLE_EXPANSION.md) before preparing the run.
+
+For a nonperiodic 3-D `FiberNetwork` with sampled circular fibers and welds
+recorded at matching sample points, use
+`fibernet.core.sampled_weld_import.convert_sampled_welded_fibers` first.
+It makes one straight edge per sample interval and returns the new node and
+edge IDs. Use that mapping to assign bead masses and bond parameters
+explicitly. The imported polyline supplies geometry, not bending stiffness,
+contact, or a force field.
+
 For a bounded full trajectory, [`harmonic_full_history_v1`](../LAMMPS_FULL_HISTORY.md)
 supports up to 64 nodes, 512 edges, and 2048 steps with every state retained
 (2049 frames including the initial state). It uses the same compiler and force
@@ -39,6 +50,61 @@ the existing `profile` option; it does not certify a particular simulation.
 Mass types group only exactly equal normalized binary64 kg values, without tolerance or rounding. Native atom IDs, graph node/edge IDs and their maps remain separate from type IDs. The parser requires each atom's expected type, not merely a type in the valid range. Material metadata, boundaries, loads and stable IDs do not become type-grouping keys.
 
 [`pair_style none`](https://docs.lammps.org/pair_none.html) avoids an unused pair-force neighbor list. An explicit `maximum_bond_length_m` supplies communication reach; every saved integration step must remain within it and strictly inside the declared box. This is a one-rank qualification, not a guarantee for arbitrary deformation or MPI. Pair-free execution alone does not imply scalability; type tables, bonds, parsing and every-step trajectory output still consume resources.
+
+### Supply two materials as explicit axial spring coefficients
+
+For a straight, uniform circular rod at small axial strain, the
+linearization about its independently specified stress-free length
+`L0_m` has stiffness `k = E * pi * r_m**2 / L0_m` in N/m. This is an
+explicit modeling choice, not a conversion performed by FiberNet.
+Use Young's modulus in Pa, radius and stress-free length in m, and one
+`HarmonicBond` per stable **edge ID**. Do not substitute the current
+endpoint distance for `L0_m`: that would erase any initial extension
+or compression.
+
+This small three-site example gives two rods different Young's moduli.
+The graph coordinates and radii are in mm. Its current chords are
+1.01 mm and 1.485 mm; the declared stress-free lengths are 1.00 mm
+and 1.50 mm, respectively.
+
+```python
+from math import pi
+from fibernet import StructureGraph
+from fibernet.integrations import HarmonicBond, RunSpec, prepare_harmonic_beads
+
+graph = StructureGraph.from_dict({
+    "version": "3.1", "dimension": 3,
+    "nodes": [{"id": 12, "position": [0., 0., 0.]},
+              {"id": 5, "position": [1.01, 0., 0.]},
+              {"id": 71, "position": [1.01, 0., 1.485]}],
+    "edges": [{"id": 80, "node_i": 12, "node_j": 5, "radius": 0.1,
+               "material": {"youngs_modulus": 2e6}},
+              {"id": 19, "node_i": 5, "node_j": 71, "radius": 0.1,
+               "material": {"youngs_modulus": 6e6}}],
+})
+rest_m = {80: 1.00e-3, 19: 1.50e-3}  # independently declared, not current chords
+bonds = {
+    edge_id: HarmonicBond(
+        stiffness_N_per_m=edge.material.youngs_modulus * pi * (edge.radius * 1e-3)**2 / rest_m[edge_id],
+        equilibrium_length_m=rest_m[edge_id],
+    )
+    for edge_id, edge in graph.edges.items()
+}
+prepared = prepare_harmonic_beads(
+    graph, length_unit="mm", maximum_bond_length_m=0.002,
+    masses_kg={node_id: 1e-9 for node_id in graph.nodes},
+    bonds=bonds, run=RunSpec(1e-7, 0, 1, ((-0.002, 0.003),) * 3),
+)
+print(prepared.manifest()["bond_to_edge_id"])
+```
+
+This prepares an SI deck without starting an engine. Use the manifest's
+`bond_to_edge_id` to join the deck's bond rows to the graph; in this
+harmonic deck each bond has its own type and `bond_coeff` writes
+`K = k / 2` in N/m and `L0_m` in m. A negative signed axial force
+`k * (L - L0)` means compression under this model. The mapping does
+not infer bead masses or model rod bending, buckling, curved members,
+BPM bonds, or chemistry.
 
 ## Explicit runtime and lifecycle
 
@@ -72,6 +138,22 @@ result = task.result
 
 Construction performs no native run. Tasks are one-shot and expose created/running/succeeded/failed/cancelled/timed-out/resource-limit states. Invalid inputs, native nonzero exit, missing/truncated output, wrong version banner and parsing errors never become an empty successful result. Process-group termination/reaping occurs on terminal and exception paths. Mocked lifecycle tests are not proof of all real OS cancellation scenarios.
 
+For unprofiled harmonic runs, task construction rejects a provably impossible
+output budget before runtime validation/hashing, directory creation or launch.
+Mandatory trajectory atom rows alone require at least
+`22 * number_of_sites * (steps + 1)` bytes: each of the eleven fields needs at
+least one byte, followed by ten separators and a newline. Both `output_bytes`
+and `file_size_bytes` must cover this floor. For example, 256 sites and 100,000
+steps require at least 563,205,632 bytes, exceeding the unprofiled 16 MiB cap.
+Reduce the run size or duration; the compiler's input ceilings are not a promise
+that all combinations fit the task budget.
+
+This deliberately loose lower bound excludes headers, thermo output, prepared
+artifacts and longer numeric fields. Passing it, including exact equality, does
+not establish that a run will fit. `task.output_forecast` remains `None` for
+unprofiled runs; named-profile forecasts and runtime resource controls remain
+unchanged. The check does not run or qualify a native engine.
+
 The child has kernel CPU/address-space/per-file/core limits. The watchdog's wall and recursive aggregate-artifact limits are sampled failure thresholds with a final check; output can overshoot between samples. `file_size_bytes` is distinct from `output_bytes`: runtime ordinary scratch files may require a larger per-file allowance than retained logs. Anonymous/shared-memory and all writable paths are not certified task-local. This is resource control, not a filesystem or hostile-code security sandbox. Typed result arrays also consume memory in the parent process. Save any additional result exports within your application's own resource budget.
 
 ## Results and scientific scope
@@ -79,6 +161,11 @@ The child has kernel CPU/address-space/per-file/core limits. The watchdog's wall
 `LAMMPSRunResult` contains typed trajectory and thermo frames. Trajectories map back to stable graph IDs and expose positions in m, velocities in m/s and forces in N. Thermo energies are J. The six global pressure components are Pa, compression-positive. This fixed-box mechanical virial is not a calibrated fiber or bulk material stress; site kinetic energy is not automatically physical material temperature.
 
 ### Reopen saved output files
+
+For a complete existing task directory without a separately retained
+`PreparedRun`, see [offline saved-run restoration](LAMMPS_SAVED_RUN.md).
+That bounded POSIX route restores the stored preparation and checks output
+protocols; it does not authenticate the output or run an engine.
 
 If the matching `PreparedRun` is available or deterministically reconstructed,
 saved files can be parsed again without starting or resuming an engine:
@@ -259,3 +346,10 @@ Calling the accessor does not discover or admit a runtime or run a solver.
 `not_established_by_dispatch`. Actual execution still requires independently
 admitted, explicit runtime and resource contracts. Mutating any returned
 metadata does not change subsequent calls or accepted model/profile limits.
+
+## Matched Taichi comparison
+
+The [matched axial backends example](MATCHED_AXIAL_BACKENDS.md) applies one shared
+SI network, nodal masses, supports and dead load to both native solvers. It saves
+raw trajectories and energies and checks time-step convergence against an exact
+spring solution and an independent nonlinear network reference.

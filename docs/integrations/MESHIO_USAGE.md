@@ -1,7 +1,6 @@
 # Optional VTU line export
 
-The first bounded adapter is implemented in `fibernet/io/meshio_adapter.py`.
-It exports straight line cells, not solid meshes or complete beam models.
+Export a `StructureGraph` to VTU line cells for visualization or interchange.
 
 Install meshio separately in your chosen environment:
 
@@ -63,9 +62,24 @@ are retained as material information, not translated into a solver deck.
 
 Nonfinite coordinates/radii/fields, nonexistent endpoints, zero-length edges,
 nonpositive radii, unsupported field shapes and non-JSON metadata are rejected.
-Edges with internal points are rejected even if those points are collinear;
-explicit subdivision and interpolation are a later feature. Empty graphs or
-graphs without edges are rejected. Arbitrary metadata keys must be strings.
+The straight API rejects nonempty internal points. Empty graphs or graphs
+without edges are rejected. Metadata keys must be strings.
+
+## Original fiber polylines
+
+```python
+from fibernet.io.meshio_adapter import write_polyline_vtu_bundle
+
+graph.edges[0].internal_points = [[3.0, 1.0, 0.0], [7.0, 1.0, 0.0]]
+write_polyline_vtu_bundle('curve_export', graph, length_unit='mm')
+```
+
+Each consecutive pair of stored points becomes one line cell. Endpoint nodes
+stay shared; coincident samples on different fibers are not joined. Cells carry
+`parent_edge_id` and zero-based `subsegment_index`, plus radius and material.
+New IDs are local to the export. Solver fields and curved-edge metadata are not
+duplicated onto the segments. Coordinates must fit float64 exactly; sampled
+edges may emit up to 100,000 cells.
 
 ## Verified scope
 
@@ -73,7 +87,8 @@ Tested with meshio 5.3.5 using actual write/read of VTU line cells: sparse IDs,
 parallel fibers, nontrivial edge ordering, material tables, 3D coordinates,
 scalar/vector arrays, no implicit unit conversion, detached snapshots and
 failure cleanup. Also tested planar 2D storage and missing dependency errors.
-No independent VTK/ParaView reader or large-network performance check was run.
+The polyline path was also read back with meshio on a generated network of
+8,064 fibers (32,256 segments), retaining sample coordinates and source lineage.
 
 ## Complete fields keyed by stable ID
 
@@ -123,3 +138,45 @@ generated square through native JSON reload, explicit-conductance transport and
 ID-keyed VTU export. All voltages in that journey are prescribed: it validates
 interchange, not a new free-node solver case. Equivalent array and ID-map
 exports are checked byte-for-byte for both VTU and manifest.
+
+A separate [3D octet test](../../tests/test_meshio_id_fields.py) solves 122
+free voltages with only two faces prescribed. It reloads the VTU and checks exact sparse IDs above 2⁵³,
+directed connectivity and electrical fields, then reconstructs nodal
+current balance and electrical power from the exported arrays.
+
+## Legacy VTK comparison
+
+For the separate `FiberNetwork` ASCII `to_vtk` exporter, see
+[attribute ordering, input admission and precision](../io/legacy_vtk_attributes.md).
+It uses duplicated per-fiber point rows and float32 attributes, not this
+adapter's stable-ID fields and manifest.
+
+## Source geometry and record identity
+
+Before coordinates, boundary flags or box data are converted, the VTU adapter
+rejects NumPy masked arrays and masked scalars, including all-false and empty
+masked containers. This applies to source positions, boundaries, stored box
+size, radii, endpoints, internal points and ID records as well as attached
+fields. Nested sequence and object-array values are checked too.
+
+If a value is known to contain complete observations, confirm that explicitly
+and convert it before export:
+
+```python
+import numpy as np
+
+if np.ma.getmaskarray(values).any():
+    raise ValueError('select complete observed values before export')
+plain_values = np.asarray(values.data).copy()  # values is a MaskedArray
+```
+
+Do not fill unobserved coordinates or boundary flags to make export succeed.
+The adapter can inspect only the values still present at its entry; a mask
+already discarded by an earlier constructor, setter or explicit conversion
+cannot be recovered here.
+
+Node and edge record IDs must be nonnegative integers representable as int64
+and must match their keys in `graph.nodes` and `graph.edges`. Repair conflicting
+source identities before exporting; the adapter does not replace record IDs.
+Normal sparse IDs, isolated points, parallel edges and ID-keyed fields retain
+their documented ordering, units and values.

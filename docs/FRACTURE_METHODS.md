@@ -1,6 +1,9 @@
-# Experimental linear-static fracture API (4.3.0)
+# Experimental linear-static fracture API
 
-Install `python -m pip install "fibernet[fracture]==4.3.0"`. The new, explicit API is `fibernet.sim.fracture.{FractureConfig,FractureSolver,FractureResult}`; the old `fibernet.simulate` spring/FEM behavior and stretch-ratio convention are unchanged. Run `python -m examples.fracture_quickstart` from a source checkout. The example is synthetic and is not a material experiment.
+From the checkout containing this guide, install the fracture dependencies with
+`python -m pip install '.[fracture]'`. Run
+`python -m examples.fracture_quickstart` there for a synthetic example.
+The explicit API is `fibernet.sim.fracture.{FractureConfig,FractureSolver,FractureResult}`.
 
 ## Accepted geometry and units
 
@@ -24,13 +27,157 @@ A material path loss means no connected active-edge component touches both grips
 
 `stop_after_epochs` permits deliberate bounded pauses. `paused`, `epoch_bound`, and `numerical_stall` are incomplete outcomes. The solver caps graph sizes, avalanche/epoch counts, history bytes and cooperative runtime/RSS use. Its default memory budget is 768 MiB above baseline with 512 MiB free-memory reserve. A sparse factorization forecast can refuse a graph below the count limit. Memory/time checks are cooperative; they are not OS hard isolation. Numerical thread pools are limited to one during execution, so do not run concurrent calls in threads in the same process; use independently budgeted processes.
 
-Results expose stable original node/edge IDs, failure events, pre/post event observations, final state and source/config/geometry bindings. `FractureResult.save` creates a new JSON file and refuses overwrite. JSON null fragment poses must not be interpolated as zero motion. The existing physical-learning three-target schema and old archived fracture/toughness fields are unchanged; fracture labels require a separate schema and must never silently be mixed with reduced-model labels.
+Results expose stable original node/edge IDs, failure events, pre/post event observations, final state and source/config/geometry bindings. Reference member matrices and bases can be reused within one run; they are not stored in checkpoints. `FractureResult.save` creates a new JSON file and refuses overwrite. JSON null fragment poses must not be interpolated as zero motion. The existing physical-learning three-target schema and old archived fracture/toughness fields are unchanged; fracture labels require a separate schema and must never silently be mixed with reduced-model labels.
 
-CLI: `python -m fibernet.sim.fracture --graph graph.json --config fracture_config.json --fixed 0 --loaded 2 --length-unit m --output fracture.json`. Config JSON contains the FractureConfig fields. Geometry JSON must use the dedicated `fibernet-fracture-geometry-1` schema with `nodes: [{id,position}]` and `edges: [{id,node_i,node_j,radius,material,internal_points?}]`; each edge material requires explicit `youngs_modulus`, `poissons_ratio`, and `shear_modulus`. This intentionally rejects legacy StructureGraph JSON, which does not preserve the required material/ID contract. Optional arguments are `--initially-broken`, `--checkpoint`, and `--resume`.
+## Command line
+
+```bash
+python -m fibernet.sim.fracture --graph graph.json --config fracture_config.json --fixed 0 --loaded 2 --length-unit m --output fracture.json
+```
+
+The default `--graph-format fibernet-fracture-geometry-1` reads the dedicated
+geometry schema. Supply `nodes: [{id, position}]` and
+`edges: [{id, node_i, node_j, radius, material, internal_points?}]`.
+Each edge material must specify `youngs_modulus`, `poissons_ratio` and
+`shear_modulus`.
+
+For a native graph written with `StructureGraph.save_json` or `api.export`, add
+`--graph-format structure-graph-3.1`. Supply explicit node and edge IDs, XYZ
+positions, endpoints, radii and all three elastic constants on each edge.
+This mode retains graph metadata, internal points and parallel edges and applies
+the same fracture physics checks as `FractureSolver`. Select grips and any
+initially broken edges using the stored IDs. Supply `--length-unit` for the
+file's coordinates and radii. The material moduli and config remain in SI.
+
+The config JSON contains the `FractureConfig` fields. Optional controls are
+`--initially-broken`, `--checkpoint` and `--resume`.
+
+## Reproducible notched-network scan
+
+From a source checkout, install the fracture dependencies and run:
+
+```bash
+python -m pip install -e ".[fracture]"
+python -m examples.fracture_scan --output-dir fracture_scan
+```
+
+The example generates three seeded, notched triangulated networks, each with
+63 nodes and 158 original members. Each geometry is loaded to both 10 and
+400 micrometres under the same material, notch and grip conditions. The short
+and full runs retain the same geometry for each seed. An existing output
+directory is refused.
+
+Each case saves its complete input and native result. `scan.csv` and
+`summary.json` collect peak reaction, first failure, observed material-path
+loss, external work, final elastic strain energy and released elastic energy.
+The summary retains completion and termination states. A path-loss displacement
+is recorded only when loss is observed; a run that retains a path at its loading
+limit has a null threshold rather than a zero-valued failure label.
+
+To locate the first **new** failures, use the first pre-event observation with
+pending members and look up their original IDs on the input graph:
+
+```python
+first = next(
+    (obs for obs in result.observations
+     if obs["phase"] == "event_pre" and obs["pending_failed_ids"]),
+    None,
+)
+if first is not None:
+    for edge_id in first["pending_failed_ids"]:
+        edge = graph.edges[edge_id]
+        reference_endpoints = (
+            graph.nodes[edge.node_i].position,
+            graph.nodes[edge.node_j].position,
+        )
+        # Endpoints use the input graph's length unit.
+```
+
+To retain the solved geometry immediately before each break group:
+
+```python
+result = solver.run(stop_after_epochs=6, capture_pre_break_positions=True)
+```
+
+Each `event_pre` then carries `positions_m` by stringified original node ID.
+Undefined fragment poses remain `null`. Use a short epoch budget to limit
+output; the capture option cannot be combined with checkpoints or resume.
+These are pre-break equilibrium positions, not post-break redistribution.
+
+Keep the entire group, including recorded numerical near-ties. The result
+identifies failed members, not a pointwise crack tip. Report grip-adjacent
+failures separately from gauge failures; do not discard them after the solve.
+
+External work is integrated along the recorded loading sequence, retaining
+force drops at repeated displacement. Released elastic energy is external work
+minus final stored energy and is checked against the energy drops at fixed
+displacement. It measures energy released by this member-removal model, rather
+than a calibrated material fracture energy. Seeds, geometry, explicit SI
+parameters and source bindings accompany the results for reproduction.
+
+The reported peak uses the **first** observation at the maximum recorded
+reaction force. `peak_observation_index` is its zero-based position in the
+native result's observation list, and `peak_displacement_m` is its recorded
+displacement. `pre_peak_external_work_J` includes the interval ending at the
+peak. `post_peak_external_work_J` sums subsequent recorded intervals only.
+Both use the same force–displacement trapezoids as total external work.
+
+Check `post_peak_observation_status` and `post_peak_displacement_span_m`.
+`no_later_observation` means the peak was terminal and post-peak work is
+null (blank in CSV). `constant_displacement_only` means later observations
+exist but do zero external work, even if elastic energy is released.
+`positive_displacement_span` means the trace includes further loading;
+the reported work ends at the last recorded point. These describe the
+observations separately from path loss, right-censoring or incomplete
+termination. They neither extrapolate to failure nor supply a shared
+integration window or fracture toughness for comparing cases.
+
+The paired mode compares an intact network with its notched counterpart.
+
+```bash
+python -m examples.fracture_scan --output-dir fracture_paired --compare-notch
+```
+
+Each seed and loading bound produces one `unnotched` and one `notched` case.
+Cases in a pair share the same generated graph, material, grips and displacement
+settings. Only the list of initially absent edges changes. Join cases by
+`pair_id` in the CSV or JSON. The shared `source_graph_sha256` hashes the
+pre-notch graph as compact UTF-8 JSON with sorted keys. The solver's geometry
+binding also includes the initial active mask, so the two bindings differ.
+
+Read peak reaction, external work and released elastic energy alongside each
+case's `final_displacement_m` and status. Full runs can stop at different
+displacements when a load path is lost. A completed run that reaches its
+loading limit with a path is right-censored. Incomplete runs and early stops
+with a remaining path have separate statuses and no observed path-loss displacement.
 
 ## Distribution and provenance
 
 `PROVENANCE.json` records the original hashes and verbatim extracted function names for beam, sparse and event kernels; the public adapter, guard, driver and checkpoint envelope are new. MIT repository attribution is preserved. NumPy/SciPy/psutil/threadpoolctl retain their separate licenses. No LAMMPS source, DLL, executable, private study request/result, research image or unpublished manuscript is part of this addition. The separate LAMMPS route is a different model with separate distribution obligations and platform validation; installing stock LAMMPS cannot replace the patched research engine.
+
+## Track electrical conductance during fracture
+
+From a checkout installed with the fracture extra, run the seed 11 notched
+case with fixed electrodes on the original grip node IDs.
+
+```bash
+python -m examples.fracture_transport --output-dir fracture_transport
+```
+
+The one-way model assigns each intact member a reference conductance
+`G = σπr²/L₀` in S with conductivity `σ = 1 S/m`, the original radius `r`
+and original length `L₀` in m. Failed or initially absent members keep their
+stable edge IDs and carry zero current. Components without electrodes receive
+a zero-voltage reference with zero injection. An open circuit reports zero
+effective conductance and a null resistance.
+
+`electrical-history.csv` records every pre- and post-break observation,
+including consecutive changes at equal displacement. Each row pairs the
+mechanical reaction and strain energy with the electrical values. The JSON
+retains stable ID-ordered fields and hashes for the source graph and fracture result.
+The default observation history omits nodal poses. This electrical example
+keeps geometry and area fixed at their reference values.
+It uses no electrical feedback into fracture.
 
 ## Manuscript wording draft
 

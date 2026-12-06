@@ -195,3 +195,62 @@ def test_generated_transport_id_export_journey(tmp_path):
     assert manifest['length_unit'] == 'mm'
     assert manifest['field_metadata']['cell']['current']['units'] == 'A'
     assert manifest['provenance']['electrical_result'] == result.to_dict()
+
+
+def test_free_voltage_solution_reloads_on_a_three_dimensional_network(tmp_path):
+    meshio = pytest.importorskip('meshio')
+    from fibernet.gen.standard_lattice import octet_fcc_v1
+
+    graph = octet_fcc_v1(a=1e-3, grid=(3, 3, 3), radius=25e-6,
+                         material=fn.Material(name='synthetic'))
+    data = graph.to_dict()
+    ids = {old: 2**53 + 3 + 13*i for i, old in enumerate(reversed(graph.nodes))}
+    for node in data['nodes']:
+        node['id'] = ids[node['id']]
+    for row, edge in enumerate(data['edges']):
+        edge['id'] = 2**53 + 7 + 17*row
+        edge['node_i'], edge['node_j'] = ids[edge['node_i']], ids[edge['node_j']]
+    data['nodes'].reverse()
+    data['edges'].reverse()
+    data.pop('next_node_id')
+    data.pop('next_edge_id')
+    graph = fn.StructureGraph.from_dict(data)
+
+    x = {nid: node.position[0] for nid, node in graph.nodes.items()}
+    left, right = min(x.values()), max(x.values())
+    terminals = {nid: float(px == right) for nid, px in x.items() if px in (left, right)}
+    assert len(x) - len(terminals) == 122
+    conductance = {eid: (1.0 + (eid % 5)/10) * 1e-3 for eid in graph.edges}
+    result = fn.solve_linear_transport(graph, conductance, terminals, length_unit='m')
+    potential = dict(reversed(list(zip(result.node_ids, result.voltage_V))))
+    current = dict(reversed(list(zip(result.edge_ids, result.current_A))))
+    target = write_vtu_bundle(
+        tmp_path / 'transport', graph, length_unit='m',
+        point_data_by_id={'voltage_V': potential},
+        cell_data_by_id={'current_A': current},
+        field_metadata={
+            'point': {'voltage_V': {'units': 'V', 'meaning': 'electric potential'}},
+            'cell': {'current_A': {'units': 'A', 'meaning': 'signed node_i to node_j'}},
+        },
+    )
+    mesh = meshio.read(target / 'network.vtu')
+    node_ids = mesh.point_data['node_id']
+    edge_ids = mesh.cell_data_dict['edge_id']['line']
+    voltage = mesh.point_data['voltage_V']
+    edge_current = mesh.cell_data_dict['current_A']['line']
+    lines = mesh.cells_dict['line']
+    assert set(map(int, node_ids)) == set(graph.nodes)
+    assert set(map(int, edge_ids)) == set(graph.edges)
+    np.testing.assert_array_equal(mesh.points, [graph.nodes[int(n)].position for n in node_ids])
+    np.testing.assert_array_equal(voltage, [potential[int(n)] for n in node_ids])
+    np.testing.assert_array_equal(edge_current, [current[int(e)] for e in edge_ids])
+    directed = [(graph.edges[int(e)].node_i, graph.edges[int(e)].node_j) for e in edge_ids]
+    np.testing.assert_array_equal(node_ids[lines], directed)
+
+    free = [row for row, nid in enumerate(node_ids) if int(nid) not in terminals]
+    assert all(0 < voltage[row] < 1 for row in free)
+    injected = np.zeros(len(node_ids))
+    np.add.at(injected, lines[:, 0], edge_current)
+    np.add.at(injected, lines[:, 1], -edge_current)
+    np.testing.assert_allclose(injected[free], 0, atol=1e-14)
+    np.testing.assert_allclose(injected @ voltage, result.dissipated_power_W, rtol=1e-12, atol=0)

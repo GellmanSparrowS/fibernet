@@ -1,5 +1,7 @@
 """Analytical/software checks; explicit conductance is not inferred physics."""
 import json
+import numbers
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
@@ -50,6 +52,64 @@ def test_series():
     assert r.dissipated_power_W == pytest.approx(6)
 
 
+@pytest.mark.parametrize('common_mode_V', [120., -120.])
+def test_small_signal_with_common_mode_matches_series_parallel_oracle(common_mode_V):
+    graph = network([(10, 20), (30, 20), (20, 30), (30, 40), (50, 40), (101, 102)],
+                    [102, 101, 50, 10, 40, 20, 30, 202])
+    conductance = {0: 1., 1: .25, 2: .75, 3: 1., 4: 1., 5: 2.}
+    excitation = 2.**-10
+    # Four equal series sections, with the second section split into two
+    # oppositely oriented parallel members carrying one quarter and three quarters.
+    drop = excitation / 4
+    chain_voltages = [common_mode_V + remaining * drop for remaining in (4, 3, 2, 1, 0)]
+    expected_currents = [drop, -drop / 4, 3 * drop / 4, drop, -drop, -4.]
+    result = solve(graph, conductance,
+                   {10: common_mode_V + excitation, 50: common_mode_V,
+                    101: -1., 102: 1., 202: 7.})
+    zero_reference = solve(graph, conductance, {10: excitation, 50: 0., 101: -1., 102: 1., 202: 7.})
+
+    np.testing.assert_array_equal(result.node_ids, [10, 20, 30, 40, 50, 101, 102, 202])
+    np.testing.assert_array_equal(result.voltage_V, chain_voltages + [-1., 1., 7.])
+    np.testing.assert_array_equal(result.current_A, expected_currents)
+    np.testing.assert_allclose(result.current_A, zero_reference.current_A, rtol=1e-14, atol=0)
+    np.testing.assert_array_equal(result.node_injection_A, [drop, 0., 0., 0., -drop, -4., 4., 0.])
+    np.testing.assert_array_equal(result.edge_power_W,
+                                  [drop**2, drop**2 / 4, 3 * drop**2 / 4, drop**2, drop**2, 8.])
+    assert result.free_node_residual_A == 0.
+    assert result.global_current_balance_A == 0.
+    assert result.dissipated_power_W == result.boundary_power_W == excitation * drop + 8.
+    assert len(result.provenance['achieved_limits']['components']) == 3
+    json.dumps(result.to_dict(), allow_nan=False)
+
+
+def test_small_signal_on_long_chain_has_exact_current_and_power():
+    edge_count = 32
+    edges = [(i + 1, i) if i % 2 else (i, i + 1) for i in range(edge_count)]
+    graph = network(edges)
+    common_mode = 120.
+    excitation = 2.**-10
+    drop = 2.**-15
+    result = solve(graph, {i: 1. for i in graph.edges},
+                   {0: common_mode + excitation, edge_count: common_mode})
+    expected = common_mode + drop * np.arange(edge_count, -1, -1)
+    np.testing.assert_array_equal(result.voltage_V, expected)
+    np.testing.assert_array_equal(result.current_A, np.tile([drop, -drop], edge_count // 2))
+    assert result.free_node_residual_A == 0.
+    assert result.dissipated_power_W == result.boundary_power_W == 2.**-25
+
+
+@pytest.mark.parametrize('reverse', [False, True])
+def test_unrepresentable_absolute_voltages_still_fail_conservation(reverse):
+    low, high = 120., np.nextafter(120., np.inf)
+    edges = [(0, 1), (1, 2), (2, 3)]
+    if reverse:
+        edges = [(b, a) for a, b in edges]
+        low, high = high, low
+    # Neither one-third point in this nonzero interval can be stored in float64.
+    with pytest.raises(TransportSolveError, match='component-local'):
+        solve(network(edges), {0: 1., 1: 1., 2: 1.}, {0: low, 3: high})
+
+
 def test_parallel_members_sum_and_orientation():
     g = network([(10, 30), (30, 10), (10, 30)])
     r = solve(g, {0: 2, 1: 3, 2: 0}, [(10, 1), (30, 0)])
@@ -98,12 +158,48 @@ def test_invalid_conductance(value):
     with pytest.raises(ValueError): solve(network([(0, 1)]), {0: value}, [(0, 1)])
 
 
+@pytest.mark.parametrize('sign', [-1, 1])
+def test_nonzero_fraction_conductance_cannot_become_an_inactive_edge(sign):
+    g = network([(0, 1)])
+    tiny = Fraction(sign, 10**350)
+    assert tiny != 0 and float(tiny) == 0.0
+    # With both ports anchored, the old path certifies zero current and power.
+    # Leaving the far port free used to give the wrong floating-component error.
+    for ports in ({0: 1e100, 1: 0.0}, {0: 1.0}):
+        with pytest.raises(ValueError, match='conductance for edge 0: nonzero input rounds to zero'):
+            solve(g, {0: tiny}, ports)
+
+
+def test_binary64_conductance_preserves_ordinary_rounding_and_signed_zeros():
+    g = network([(0, 1)])
+    ordinary = solve(g, {0: Fraction(1, 10)}, {0: 1.0, 1: 0.0})
+    np.testing.assert_array_equal(ordinary.current_A, [0.1])
+    np.testing.assert_array_equal(ordinary.edge_power_W, [0.1])
+    for zero in (0.0, -0.0, np.float32(-0.0), Fraction(0)):
+        result = solve(g, {0: zero}, {0: 1.0, 1: 0.0})
+        np.testing.assert_array_equal(result.current_A, [0.0])
+        assert result.dissipated_power_W == 0.0
+        assert np.signbit(result.conductance_S[0]) == np.signbit(float(zero))
+        with pytest.raises(FloatingComponentError):
+            solve(g, {0: zero}, {0: 1.0})
+
+
+@pytest.mark.skipif(np.finfo(np.longdouble).minexp >= np.finfo(float).minexp,
+                    reason='longdouble has no wider exponent range than binary64')
+def test_wide_numpy_conductance_cannot_become_an_inactive_edge():
+    g = network([(0, 1)])
+    for value in (np.longdouble('1e-350'), np.longdouble('-1e-350')):
+        assert value != 0 and float(value) == 0.0
+        with pytest.raises(ValueError, match='conductance for edge 0: nonzero input rounds to zero'):
+            solve(g, {0: value}, {0: 1.0, 1: 0.0})
+
+
 @pytest.mark.parametrize('values', [{}, {0: 1, 7: 1}, {True: 1}, {0.0: 1}])
 def test_conductance_keys(values):
     with pytest.raises(ValueError): solve(network([(0, 1)]), values, [(0, 1)])
 
 
-@pytest.mark.parametrize('bc', [[(0, 1), (0, 2)], [(0, np.inf)], [(0, True)],
+@pytest.mark.parametrize('bc', [[(0, 1), (0, 2)], [(0, np.inf)], [(0, True)], [(0, np.timedelta64(1, "s"))],
                                [(True, 1)], [(0.0, 1)], [(99, 0)], None, [2]])
 def test_invalid_dirichlet(bc):
     with pytest.raises(ValueError): solve(network([(0, 1)]), {0: 1}, bc)
@@ -113,6 +209,68 @@ def test_identical_boundary_duplicates_coalesce():
     r = solve(network([(0, 1)]), {0: 1}, [(0, 1), (0, 1)])
     assert r.prescribed_voltage_V == {0: 1.}
     np.testing.assert_array_equal(r.voltage_V, [1, 1])
+
+
+def test_voltage_rejects_unverifiable_generic_real():
+    class FloatConvertible:
+        def __float__(self):
+            return 1.0
+
+    numbers.Real.register(FloatConvertible)
+    g = network([(0, 1)])
+    with pytest.raises(ValueError, match='prescribed voltage must be a Python or NumPy'):
+        solve(g, {0: 1.0}, {0: FloatConvertible(), 1: 0.0})
+
+
+def test_voltage_duplicates_compare_before_binary64_narrowing():
+    g = network([(0, 1)])
+    # These are distinct original values even though NumPy mixed equality
+    # and coercion to binary64 can both report that they are the same.
+    for a, b in ((2**53 + 1, 2**53), (np.int64(2**53 + 1), float(2**53))):
+        for x, y in ((a, b), (b, a)):
+            with pytest.raises(ValueError, match='conflicting prescribed voltages for node 0'):
+                solve(g, {0: 1.0}, [(0, x), (0, y), (1, 0.0)])
+
+
+@pytest.mark.parametrize('voltage', [2**53 + 1, -(2**53 + 1), np.uint64(2**63 + 1),
+                                     10**400, Fraction(1, 10)])
+def test_prescribed_voltage_rejects_lossy_binary64_conversion(voltage):
+    g = network([(0, 1)])
+    with pytest.raises(ValueError, match='node 0 cannot be represented exactly as binary64'):
+        solve(g, {0: 1.0}, {0: voltage, 1: 2**53})
+
+
+def test_lossless_voltage_scalars_and_explicit_reference_shift():
+    g = network([(0, 1)])
+    # Compare actual physical 1-S responses, not just original value admission.
+    r = solve(g, {0: 1.0}, [(0, np.int64(2**53 + 2)), (0, float(2**53 + 2)),
+                             (1, np.uint64(2**53))])
+    np.testing.assert_array_equal(r.current_A, [2.0])
+    np.testing.assert_array_equal(r.edge_power_W, [4.0])
+    r = solve(g, {0: 1.0}, [(0, Fraction(1, 8)), (0, np.float32(0.125)), (1, -0.0)])
+    np.testing.assert_array_equal(r.current_A, [0.125])
+    assert np.signbit(r.prescribed_voltage_V[1])
+    ordinary = solve(g, {0: 1.0}, {0: 0.2, 1: 0.0})
+    np.testing.assert_array_equal(ordinary.current_A, [0.2])
+    shifted = solve(g, {0: 1.0}, {0: (2**53 + 1) - 2**53, 1: 0})
+    np.testing.assert_array_equal(shifted.current_A, [1.0])
+    np.testing.assert_array_equal(shifted.edge_power_W, [1.0])
+
+
+def test_extended_float_voltage_is_not_silently_narrowed():
+    g = network([(0, 1)])
+    exact = solve(g, {0: 1.0}, {0: np.longdouble('1.25'), 1: 0.0})
+    np.testing.assert_array_equal(exact.current_A, [1.25])
+    # Windows typically provides no extra precision in longdouble.
+    if np.finfo(np.longdouble).nmant > np.finfo(np.float64).nmant:
+        base = np.longdouble(1)
+        distinct = np.nextafter(base, np.longdouble(2))
+        with pytest.raises(ValueError, match='exactly as binary64'):
+            solve(g, {0: 1.0}, {0: distinct, 1: base})
+        with pytest.raises(ValueError, match='conflicting prescribed voltages'):
+            solve(g, {0: 1.0}, [(0, base), (0, distinct), (1, 0.0)])
+        shifted = solve(g, {0: 1.0}, {0: distinct - base, 1: 0.0})
+        np.testing.assert_array_equal(shifted.current_A, [float(distinct - base)])
 
 
 def test_permutation_reruns_voltage_scaling_and_nonmutation():

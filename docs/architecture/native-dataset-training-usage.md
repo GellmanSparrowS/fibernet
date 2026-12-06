@@ -41,6 +41,65 @@ Declared feature/target lists must contain unique nonempty string names. Sample
 IDs must be nonempty strings at this training boundary; duplicate IDs are kept
 with their distinct original row indices. Dataset persistence is unchanged.
 
+## Save one sample from a detailed 3D beam solve
+
+Run the [mixed-material example](../../examples/heterogeneous_3d_graph_workflow.py)
+from the source archive or checkout:
+
+```sh
+python examples/heterogeneous_3d_graph_workflow.py --output solve
+```
+
+Use the unmodified graph and detailed result saved by this same run.
+The feature rows come from the undeformed graph, not the solved shape.
+The four x-aligned beams leaving the fixed end carry signed axial
+forces; summing those values gives this example's tensile cut force.
+This is not a general reaction or cut-resultant calculation for oblique
+or bending-dominated beams.
+
+```python
+from hashlib import sha256
+from math import fsum
+from pathlib import Path
+
+from fibernet.api import load
+from fibernet.ml import graph_batch
+from fibernet.ml.dataset import DatasetSample, FiberNetDataset
+from fibernet.sim import SimResult
+
+g = load("solve/graph.json")
+r = SimResult.load("solve/result.json")
+b = graph_batch([g], graph_ids=["four-path"], length_unit="m",
+                coordinate_frame="specimen_xyz", edge_features=("radius", "chord_length"))
+ids, force = r.metadata["edge_ids"], r.edge_forces
+if (len(ids) != len(force) or len(ids) != len(set(ids))
+        or set(ids) != set(b.edge_ids) or not b.edge_feature_available.all()):
+    raise ValueError("expected a complete detailed result for the solve graph")
+by_id = dict(zip(ids, force))
+cut = [e for e, beam in g.edges.items()
+       if (g.nodes[beam.node_i].position[0] == 0) != (g.nodes[beam.node_j].position[0] == 0)]
+energy = r.metadata["beam_energy"]
+if len(cut) != 4 or energy["status"] != "available" or energy["unit_system"] != "SI":
+    raise ValueError("expected four cut beams and available SI beam energy")
+features = {"total_chord_m": fsum(b.edge_features[:, 1]),
+            "mean_radius_m": float(b.edge_features[:, 0].mean())}
+labels = {"cut_force_N": fsum(by_id[e] for e in cut), "strain_energy_J": energy["strain_energy"]}
+lineage = {name + "_sha256": sha256(Path(f"solve/{name}.json").read_bytes()).hexdigest()
+           for name in ("graph", "result")}
+sample = DatasetSample("four-path", "cubic", (2, 1),
+                       {"grid_xyz": [2, 1, 1], "length_unit": "m", "x_stretch_ratio": 1.001},
+                       features, labels, lineage)
+data = FiberNetDataset([sample], feature_names=list(features), target_names=list(labels))
+data.save("four-path-dataset")
+```
+
+Use a new output path. The digests record which files were used; they
+do not prove both files came from one solve. Reloading with
+`FiberNetDataset.load("four-path-dataset")` should preserve both feature
+and target names. Saving a missing declared target raises an error
+rather than assigning zero. This single row checks the data handoff; it
+is not a training or holdout set.
+
 ## Choose the dependency unit deliberately
 
 Native calls require `split="row"` or `split="group"`. There is no implicit
@@ -76,6 +135,134 @@ uses a row split for an API check, not a scientific generalization claim.
 Explicit groups do not prevent every form of leakage: target-derived features,
 repeated tuning on the same holdout, or incorrectly declared origins remain the
 caller's responsibility. Keep the original Dataset and its generation lineage.
+
+### Run a three-role grouped beam example
+
+From a checkout containing the
+[grouped beam example](../../examples/heterogeneous_3d_grouped_dataset.py),
+use a fresh output directory:
+
+```sh
+python -m pip install scikit-learn
+python examples/heterogeneous_3d_grouped_dataset.py --output beam-groups
+```
+
+The example solves five synthetic cubic networks from three rest-geometry
+groups. Each material variant stays with its geometry group. It checks
+the axial force and strain energy against a series-spring calculation,
+then calls `FiberNetDataset.split(method="group")` and checks that every
+row appears once and no source group appears in two roles. The original
+graphs and detailed results are saved beside the split datasets. This is
+a split and data-lineage check, not a fit or a test of generalization.
+
+## Standardize on training groups
+
+When features have different scales, fit the scaler only on the training rows.
+Pass your loaded Dataset, selected raw feature names, target name, and
+caller-declared origin labels in sample order. This recipe uses the native
+group split's seed 42 and holds out 25% of the groups. It writes into a new
+directory and records the fitted rows and column mapping with the model.
+
+```python
+from dataclasses import replace
+from hashlib import sha256
+import json
+from pathlib import Path
+
+from sklearn.model_selection import GroupShuffleSplit
+from sklearn.preprocessing import StandardScaler
+
+from fibernet import train_model
+from fibernet.ml.dataset import FiberNetDataset
+
+
+def fit_scaled_groups(dataset, raw_names, target, groups, directory):
+    raw_names = list(raw_names)
+    if set(raw_names) & set(dataset.target_names):
+        raise ValueError("Selected inputs must exclude every declared target")
+    if not raw_names or not set(raw_names).issubset(dataset.feature_names):
+        raise ValueError("Select declared raw Dataset feature names")
+
+    raw = FiberNetDataset(dataset.samples, feature_names=raw_names).features
+    test_size = .25
+    splitter = GroupShuffleSplit(n_splits=1, test_size=test_size, random_state=42)
+    train, test = next(splitter.split(raw, groups=groups))
+    scaler = StandardScaler().fit(raw[train])
+    z_names = [f"z_{name}" for name in raw_names]
+    samples = [replace(sample, features=dict(zip(z_names, row.tolist())))
+               for sample, row in zip(dataset.samples, scaler.transform(raw))]
+    scaled = FiberNetDataset(samples, feature_names=z_names,
+                             target_names=dataset.target_names)
+
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=False)
+    model_path = directory / "model.pkl"
+    metrics = train_model(scaled, target=target, model_type="lr", split="group",
+                          groups=groups, test_size=test_size, save_path=model_path)
+    split = metrics["training_data"]["split"]
+    if (split["train_rows"], split["test_rows"]) != (train.tolist(), test.tolist()):
+        raise RuntimeError("Training split differs from the scaler's split")
+
+    state = {
+        "raw_names": raw_names, "z_names": z_names,
+        "mean": scaler.mean_.tolist(), "scale": scaler.scale_.tolist(),
+        "fit_rows": train.tolist(),
+        "fit_sample_ids": [dataset.samples[i].sample_id for i in train],
+        "fit_groups": [groups[i] for i in train],
+        "model_sha256": sha256(model_path.read_bytes()).hexdigest(),
+    }
+    (directory / "preprocessing.json").write_text(json.dumps(state, indent=2, allow_nan=False),
+                                                  encoding="utf-8")
+    return metrics
+```
+
+Call `fit_scaled_groups(dataset, raw_names, target, groups, "scaled-model")`
+with your inputs. For prediction, pass raw feature mappings in the original
+units and keep the sample IDs in the same order. The digest matches the model
+bytes to the recorded scaler state. Reload only the trusted local model you
+created, using `predict_scaled_groups("scaled-model", raw_rows)`.
+The recipe converts finite real inputs to float64 before doing the same
+subtraction and division used in training.
+
+```python
+from hashlib import sha256
+import json
+from numbers import Real
+from pathlib import Path
+import pickle
+
+import numpy as np
+
+from fibernet import predict_named
+
+
+def _raw_float(value):
+    message = "Raw features must be finite real numbers"
+    if np.ma.is_masked(value) or not isinstance(value, (Real, np.bool_)):
+        raise ValueError(message)
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(message) from exc
+    if not np.isfinite(number):
+        raise ValueError(message)
+    return number
+
+
+def predict_scaled_groups(directory, raw_rows):
+    directory = Path(directory)
+    state = json.loads((directory / "preprocessing.json").read_text(encoding="utf-8"))
+    payload = (directory / "model.pkl").read_bytes()
+    if sha256(payload).hexdigest() != state["model_sha256"]:
+        raise ValueError("Model does not match the saved scaler")
+    artifact = pickle.loads(payload)
+    if artifact["features"] != state["z_names"]:
+        raise ValueError("Model features do not match the scaler output columns")
+    columns = list(zip(state["raw_names"], state["z_names"], state["mean"], state["scale"]))
+    rows = [{z: (_raw_float(row[raw]) - mean) / scale for raw, z, mean, scale in columns}
+            for row in raw_rows]
+    return predict_named(artifact, rows)
+```
 
 ## Preserve selected source assertions
 

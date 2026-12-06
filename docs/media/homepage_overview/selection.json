@@ -2,12 +2,7 @@
   "schema": "fibernet.homepage-selection.v1",
   "base_commit": "e3c0e0d8a0e29d8c7e90f02572ccd58550405d2a",
   "displayed_gifs": [
-    "docs/media/three_dimensional_topologies.gif",
-    "docs/media/spectrum_four_topologies.gif",
-    "docs/media/homepage_overview/tensile_recruitment_labeled.gif",
-    "docs/media/homepage_overview/gine_overview.gif",
-    "docs/media/continuous_route_kagome.gif",
-    "docs/media/homepage_overview/fiberscope_overview.gif"
+    "docs/media/three_dimensional_topologies.gif"
   ],
   "original_gifs": [
     {

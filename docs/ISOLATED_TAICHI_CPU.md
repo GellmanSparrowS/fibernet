@@ -32,7 +32,20 @@ The transferred object is graph schema 3.1 plus its JSON metadata, not arbitrary
 
 ## Python usage
 
-Install the existing `accel` extra in the worker interpreter. This initial profile uses the Taichi 1.7.4 CPython 3.12 Linux x86-64 wheel; other platforms and native payloads require separate qualification. Configure `WorkerRuntime` with that interpreter, its package directory, and the trusted native-library SHA256 from the runtime provenance. The caller must also be able to import Taichi for the existing public `SimResult` loader; importing the provider does not request initialization.
+Install the existing `accel` extra in the **worker** interpreter. This initial
+profile uses the Taichi 1.7.4 CPython 3.12 Linux x86-64 wheel; other platforms
+and native payloads require separate qualification. With a separate worker
+environment, set `WorkerRuntime` to the absolute path of its qualified Python
+executable, the verified absolute package directory containing that worker's
+`taichi/` package (`provider_site`), and the trusted SHA256 of its native
+library from the runtime provenance.
+
+Reading a result with the public `SimResult` loader does not require Taichi
+in the caller. Importing the module that defines `SimResult` may import an
+installed Taichi, but this result-reading path does not call `taichi.init()`.
+The example below uses the same interpreter for caller and worker. Its
+explicit `import taichi` locates the worker's package; it is not needed for
+reading results.
 
 ```python
 import sys
@@ -68,6 +81,49 @@ with start_isolated_taichi(
 ```
 
 The SHA256 identifies the native `.so` payload, not the wheel file; do not replace it with the digest of an unqualified runtime simply to bypass a mismatch. The wheel includes the four Python backend modules. This usage document is a repository/source-distribution document, not a wheel package resource. Importing `fibernet.sim.isolated_taichi` and preparing supported requests remain usable without the optional provider; execution requires the explicit qualified runtime.
+
+## Run a generated three-dimensional lattice
+
+The [standalone BCC example](../examples/taichi_isolated_bcc.py) is in the
+FiberNet 4.21.1 source distribution, not the wheel. With FiberNet 4.21.1
+installed in the caller, download `fibernet-4.21.1.tar.gz` from
+[PyPI's release files](https://pypi.org/project/fibernet/4.21.1/#files)
+into a fresh directory. From that directory, run:
+
+```sh
+python -m tarfile -e fibernet-4.21.1.tar.gz
+python fibernet-4.21.1/examples/taichi_isolated_bcc.py --preflight
+```
+
+From a source checkout, run `python examples/taichi_isolated_bcc.py --preflight`
+instead. The preflight checks 546 nodes, 2,542 rods, 42 held nodes and
+request size without starting a worker. It does not require or qualify Taichi.
+
+Native execution additionally requires the separate, vetted Linux x86-64
+CPython 3.12 worker described in [Python usage](#python-usage) and
+[Qualification scope](#qualification-scope). Use `venv --copies` for a
+separate worker environment so the resolved executable stays in that
+environment. The optional `accel` extra pins `taichi==1.7.4`; installing
+that version does not by itself qualify a binary. Follow the linked
+guidance for the trusted native-library SHA256; do not substitute a
+locally computed digest of an unqualified binary. With the three shell
+variables set to their verified values:
+
+```sh
+python fibernet-4.21.1/examples/taichi_isolated_bcc.py \
+  --worker-python "$WORKER_PYTHON" --worker-site "$WORKER_SITE" \
+  --native-sha256 "$TAICHI_NATIVE_SHA256"
+```
+
+The example uses 2 mm cells, native unit mass (1 kg in the example's
+chosen SI convention), 4 N axial spring coefficient (EA), and a force on
+one far corner. It reports the first-step XYZ check, final displacement
+in m, and elastic potential energy in J after 256 steps. The example
+removes its temporary task directory only after a successful result and
+task close. If the result or task close fails or is interrupted, it leaves
+the worker files for diagnosis. This demonstrates a bounded axial spring
+calculation, not a continuum material calibration,
+a recommended timestep for other meshes, or a restart file.
 
 ## Progress snapshots
 

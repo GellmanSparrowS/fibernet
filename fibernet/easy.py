@@ -151,18 +151,17 @@ def simulate(
         LAMMPS accepts cg_request=CGRequest(...) for 3-D harmonic-bond/cosine-angle
         networks; projectile_node_id=None and projectile_pairs={} select pure fibers.
         Runtime, workdir and limits remain explicit. See docs/integrations/LAMMPS_CG_FIBER_ONLY.md.
-        FEM mode="history" accepts material, times, constraints, loads,
-        length_unit and optional initial_state, returning ViscoelasticResult.
-        Its SI 2-D small-strain history includes axial and bending response;
-        it uses explicit controls, not the strain shortcut or graph moduli.
-        See docs/VISCOELASTIC_NETWORK.md. FEM stretch accepts E, nu, pct, nonlinear.
+        FEM "history" accepts material, times, constraints, length_unit, and
+        optional loads and initial_state. It uses explicit SI controls for 2-D
+        axial and bending response, not strain or graph moduli. See
+        docs/VISCOELASTIC_NETWORK.md. FEM stretch accepts E, nu, pct, nonlinear.
         Its dim defaults to graph.dimension; an explicit dim=2 or dim=3
         overrides this selection. 3-D FEM stretch is linear-only and rejects
         nonlinear=True; nonlinear=None preserves its legacy linear solve.
     save_path : str, optional
         JSON export path. SimResult saves a summary by default, not a full-state
         checkpoint. For detailed arrays call result.save(path, detailed=True);
-        restart support is specific to each result/backend contract.
+        restart is result-specific. Mapped FEM history has no file export.
     stretch_ratio : float or None, keyword-only
         Explicit target ratio lambda (1.01 = 1% extension), only for stretch.
         Must be finite and positive; booleans are rejected. Prefer this name
@@ -267,12 +266,16 @@ def simulate(
             raise ValueError("The FEM backend supports mode='stretch' or 'history'")
         from fibernet.ml.beam_frame_fem import BeamFrameFEM
         if mode == "history":
+            if save_path and isinstance(kwargs.get("material"), dict):
+                raise ValueError("mapped history persistence is unsupported; use in-memory continuation")
             signature(BeamFrameFEM.history).bind(None, graph, **kwargs)
             result = BeamFrameFEM().history(graph, **kwargs)
         elif mode == "stretch":
             dim = kwargs.setdefault("dim", graph.dimension)
             if isinstance(dim, (bool, np.bool_)) or not isinstance(dim, (int, np.integer)) or dim not in (2, 3):
                 raise ValueError("The FEM dimension must be 2 or 3")
+            if kwargs.get("material_mode") == "graph" and ("E" in kwargs or "nu" in kwargs):
+                raise ValueError("graph material mode cannot be combined with explicit E or nu")
             E = kwargs.pop("E", 1e9)
             nu = kwargs.pop("nu", 0.3)
             signature(BeamFrameFEM.stretch_test).bind(None, graph, target_stretch=strain, **kwargs)
@@ -283,7 +286,6 @@ def simulate(
     if save_path:
         result.save(save_path)
         print(f"Saved to {save_path}")
-
     return result
 
 
@@ -542,6 +544,9 @@ def train_model(
         ordinary save failures preserve previous bytes or destination absence.
         Existing targets must be regular files without special permission bits.
         Parent directories must exist. No crash/concurrent-writer guarantee.
+        For CSV training, the destination must not identify the input CSV entry.
+        Ambiguous same-inode paths require readable parent-directory entries and
+        exact entry spellings; path and link changes during a call are unsupported.
     split : {"row", "group"}, keyword-only
         Required explicitly for native data; omitted for CSV compatibility.
     groups : list or tuple of str, keyword-only
@@ -576,6 +581,9 @@ def train_model(
     import os
     if not isinstance(csv_path, (str, bytes, os.PathLike)):
         raise ValueError("csv_path must be a CSV path or an explicit FiberNetDataset")
+    if save_path and _model_save_overwrites_csv(csv_path, save_path):
+        raise ValueError("save_path must not overwrite the input CSV; "
+                         "choose a different model destination")
 
     try:
         import pandas as pd
@@ -906,6 +914,35 @@ def _xgb_point_predictions(raw, n_rows):
     if not np.isfinite(values).all():
         raise ValueError("XGBoost predictions must be finite")
     return values
+
+
+def _model_save_overwrites_csv(csv_path, save_path):
+    """Distinguish lookup aliases from separately replaceable hardlink entries."""
+    import os
+
+    source = Path(os.fsdecode(csv_path)).resolve()
+    destination = Path(os.fsdecode(save_path)).resolve()
+    # Compare exact spellings: WindowsPath equality folds case even on a
+    # case-sensitive directory that can contain distinct case-only hardlinks.
+    if str(source) == str(destination):
+        return True
+    try:
+        same_file = source.samefile(destination)
+    except FileNotFoundError:
+        return False
+    if not same_file or not source.parent.samefile(destination.parent):
+        return False
+    names = {source.name, destination.name}
+    if len(names) == 1:
+        return True  # The same entry through differently spelled parent paths.
+    # Do not guess filesystem case/Unicode rules. Only two actual, exact entry
+    # names establish separate hardlinks. Ambiguity or scan errors fail closed.
+    with os.scandir(source.parent) as entries:
+        for entry in entries:
+            names.discard(entry.name)
+            if not names:
+                return False
+    return True
 
 
 def _save_model_artifact(path, artifact):
@@ -1360,6 +1397,25 @@ def _batch_graph_from_bytes(raw):
         return StructureGraph.from_dict(json.load(stream, object_pairs_hook=_unique_json_object_pairs))
 
 
+
+def _batch_saved_sim_result(raw):
+    """Recognize the native batch result shape without rejecting explicit graphs."""
+    import io
+    try:
+        with io.TextIOWrapper(io.BytesIO(raw)) as stream:
+            value = json.load(stream, object_pairs_hook=_unique_json_object_pairs)
+    except (ValueError, RecursionError):
+        return False  # ordinary malformed input keeps its existing failure handling
+    if type(value) is not dict or {'version', 'nodes', 'edges'} & value.keys():
+        return False
+    return (value.get('mode') in ('dynamics', 'stretch')
+            and all(type(value.get(k)) is int and value[k] >= 0
+                    for k in ('n_nodes', 'n_edges'))
+            and all(type(value.get(k)) in (int, float)
+                    for k in ('energy', 'time_seconds', 'max_force', 'max_stretch',
+                              'mean_stretch', 'std_stretch', 'max_displacement')))
+
+
 def batch_simulate_from_json(
     json_dir: str,
     output_dir: str = "simulation_results",
@@ -1444,6 +1500,11 @@ def batch_simulate_from_json(
     - Inputs must remain unchanged during a call. Preflight streams file hashes;
       pending files are captured one at a time, rechecked and parsed from those
       exact bytes. Concurrent input modification is unsupported.
+    - Keep input and output directories separate when a current or resumed
+      case's result path aliases an input JSON, including recorded failures.
+    - If a prior successful source was removed, its saved result must not
+      reenter as a new graph. A recognizable result at that prior output path
+      is refused before solving; a valid graph with that name is not filtered.
     - A matching hit reuses the CSV outcome; it does not verify result JSON files
       or make result JSON and CSV publication a single transaction.
     """
@@ -1516,9 +1577,6 @@ def batch_simulate_from_json(
             print(f"  [{json_file.name}] Already simulated, skipping")
         else:
             pending.append(json_file)
-    if not pending:
-        return str(csv_file)
-
     # A result name such as a_result.json can itself be another source file.
     # Check the complete input set before any simulation or output write, not
     # just the current file: atomic result replacement would still destroy that
@@ -1529,8 +1587,10 @@ def batch_simulate_from_json(
         st = path.stat()
         if st.st_ino:
             input_ids[(st.st_dev, st.st_ino)] = path
-    outputs = [csv_file] + [output_path / f"{path.stem}_result.json" for path in pending]
-    for destination in outputs:
+    # Skipped successes and failures can already own a result path. Reserve
+    # outputs only for currently present inputs, not deleted historical files.
+    outputs = [csv_file] + [output_path / f"{path.stem}_result.json" for path in json_files]
+    def alias_input(destination):
         source = input_paths.get(destination.resolve())
         if source is None:
             try:
@@ -1540,9 +1600,43 @@ def batch_simulate_from_json(
             else:
                 if st.st_ino:
                     source = input_ids.get((st.st_dev, st.st_ino))
+        return source
+
+    for destination in outputs:
+        source = alias_input(destination)
         if source is not None:
             raise ValueError(f"Batch output {destination} aliases input {source}; "
-                             "choose a different output directory")
+                             "keep input and output directories separate")
+
+    if not pending:
+        return str(csv_file)
+
+    # Only inspect an input with a bound predecessor's result-path identity,
+    # never an arbitrary suffix match. Keep at most one candidate's bytes.
+    import hashlib
+    pending_set = set(pending)
+    examined = set()
+    for row in results:
+        name = row["filename"]
+        if row["success"] != "True" or name in input_hashes:
+            continue
+        destination = output_path / f"{Path(name).stem}_result.json"
+        try:
+            source = alias_input(destination)
+        except (OSError, RuntimeError):
+            # Historical paths not established as active inputs are inert.
+            continue
+        if source not in pending_set or source in examined:
+            continue
+        examined.add(source)
+        raw = source.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != input_hashes[source.name]:
+            raise ValueError(f"Input {source.name!r} changed after batch preflight; "
+                             "inputs must remain unchanged during the call")
+        if _batch_saved_sim_result(raw):
+            raise ValueError(f"Batch input {source} is a saved simulation result, not a StructureGraph; "
+                             "keep input structures and saved results in separate directories")
+        del raw
 
     engine = _taichi_engine_class()()
     output_path.mkdir(parents=True, exist_ok=True)
@@ -1570,7 +1664,6 @@ def batch_simulate_from_json(
         # Abort unreadable/changed inputs outside the per-file failure handler:
         # they cannot become authenticated reusable outcomes. Earlier committed
         # rows remain committed; this is not a concurrent-writer transaction.
-        import hashlib
         raw = json_file.read_bytes()
         if hashlib.sha256(raw).hexdigest() != input_hashes[fname]:
             raise ValueError(f"Input {fname!r} changed after batch preflight; "

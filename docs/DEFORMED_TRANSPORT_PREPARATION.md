@@ -156,3 +156,155 @@ This slice does not qualify arbitrary mechanical results, curved conductors, 3D
 geometry, reciprocal coupling, stability, material calibration, physical
 accuracy, or production-scale performance. A later saved-mechanics reader or
 broader domain needs its own explicit contract and independent review.
+
+## Prepare a 3D straight-member network
+
+Use the explicit `prepare_deformed_transport_3d` entry point when the source
+`StructureGraph` declares dimension 3. Supply three translations in metres per
+stable node ID in the graph's x/y/z axes, even if one component is zero. The
+planar function and its report remain unchanged.
+
+```python
+from fibernet.sim.deformed_transport import prepare_deformed_transport_3d
+from fibernet.sim.linear_transport import solve_linear_transport
+
+deformed_graph, conductance_S, binding = prepare_deformed_transport_3d(
+    graph_3d,
+    translations_m_by_id=translations_xyz_m_by_id,
+    reference_conductance_S=reference_G_by_edge_id,
+    length_unit="m",
+)
+electrical = solve_linear_transport(
+    deformed_graph, conductance_S, electrode_voltages_by_id,
+    length_unit="m", model_metadata=binding,
+)
+```
+
+The XYZ report records the actual new three-dimensional chord lengths, the
+preserved reference area–conductivity product, and the matching graph and ID
+bindings. Nodes, rods, material data and electrode IDs are not rebuilt. The
+preparation function does not read or authenticate mechanical results: extract
+translations by matching the recorded stable node IDs and convert their units
+to metres before the call. This path uses straight members and fixed effective
+area; it does not model changing contacts, conductivity, or electrical feedback
+onto the mechanical solution.
+
+## Runnable sequential workflow
+
+See [saved temperature through geometry export](THERMAL_TO_TRANSPORT_EXPORT.md)
+for a complete example using existing APIs. It extracts SI translations by node
+ID from saved-temperature mechanics, prepares conductance, solves the circuit,
+and writes identity-preserving VTU and geometry-only STL.
+
+## Run a complete 3D beam-network comparison
+
+From a repository checkout with FiberNet installed, run:
+
+```bash
+python examples/mechanoelectric_network_3d.py --strain 0.005
+```
+
+The example stretches a 6 mm network of 91 nodes and 360 welded members
+in the x direction using the linear 3D beam solver. Its interior nodes
+are perturbed deterministically. Individual rods have one of two radii,
+moduli and electrical conductivities. Each x, y and z measurement places
+a separate 1 V difference across a pair of originally opposite faces.
+Electrode membership follows the original stable node IDs during deformation.
+
+The example maps the beam result to translations by stable node ID.
+`prepare_deformed_transport_3d` builds a detached graph and updates the
+fixed-area edge conductances. Each electrode set is then solved with
+`solve_linear_transport`. For each rod, the original conductance is
+`G0 = sigma * pi * radius**2 / L0`. The two geometric assumptions give:
+
+- Fixed cross-sectional area: `G = G0 * L0 / L`.
+- Fixed member volume: `G = G0 * (L0 / L)**2`.
+
+At 0.5% tensile strain, fixed area gives approximate resistance increases of
+0.2652%, 0.0300% and 0.0325% on the x, y and z axes. The volume-preserving
+rule gives 0.5306%, 0.0598% and 0.0649%. Thus both assumptions give a stronger
+axial response in this example, while the assumed area evolution changes its
+magnitude substantially.
+
+The sample parameters are illustrative. This is one-way, small-deformation
+beam mechanics with straight rods and fixed electrical topology, not a solid
+model of the welded joints. The area laws are imposed hypotheses, not
+inferred transverse strain; the electrical resistivity of each rod is fixed,
+with no contact evolution, Joule heating, or electrical feedback on the
+mechanics. The planar preparation API above is unchanged.
+
+### Inspect signed rod contributions at fixed area
+
+Run the same example with `--compare-affine` to add the
+`fixed_area_attribution` section to its JSON output. The default output
+is unchanged. The extra section compares the beam solution with a control
+that moves each x coordinate in proportion to its distance from the fixed
+grip, leaving y and z unchanged. Both states keep the same grip
+displacements, cross-sections, conductivities, and electrode IDs.
+
+For each measurement direction, normalize the two signed rod currents to
+unit total terminal current. The contribution of a rod is its change in
+resistance multiplied by the product of its two normalized currents,
+with the same endpoint orientation in both solves. The sum is checked
+against the direct terminal resistance difference and against bounds from
+the two fixed current fields. The arrays follow the corresponding stable
+`edge_ids` list; each comparison reports its positive and negative sums
+separately.
+
+For the example at 0.5% axial strain, the y-direction resistance increases
+by about 0.0932% for the control and 0.0300% for the beam solution. In the
+beam solution, contributions of about +2.094 and −0.995 Ω leave a net
++1.099 Ω. This cancellation describes this geometry and loading, not an
+intrinsic piezoresistive law.
+
+### Keep the network and change material scale or load control
+
+```bash
+python examples/mechanoelectric_material_controls_3d.py
+```
+
+On the same 360-member network, double every member's Young's modulus at
+unchanged Poisson ratio and electrical conductivity. First prescribe the
+same right-grip displacement with the left grip clamped. In this linear
+beam model, the displacements and geometry-derived resistance do not
+change under that uniform stiffness rescaling; reactions double.
+
+Then remove the right displacement constraints and apply the three
+components of their original mechanical reactions as force loads, with
+the left grip still clamped. The original material reproduces the
+prescribed-displacement solution. Doubling the moduli at the same force
+halves those displacements. The reading along x changes by about 0.2652%
+at the original moduli and 0.1326% at doubled moduli under this force
+control.
+
+The example uses zero numerical regularization for the uniform scaling
+identity on this particular restrained network and checks the physical
+free-equation residual. At fixed geometry, an independent electrical
+control doubles all conductivities and halves all three electrical
+resistances. These controls separate stiffness and conductivity changes;
+they do not model strain-dependent intrinsic conductivity.
+
+## Place electrical conductivity at fixed mechanical deformation
+
+From the source checkout, run a matched two-conductivity comparison:
+
+```bash
+python examples/mechanoelectric_conductivity_placement_3d.py --phase 0
+```
+
+The same solved 91-node, 360-member geometry is used for all electrical cases in
+each phase. The comparison keeps the amount of 1 and 2 S/m material fixed
+within groups of equal undeformed rod vector (ignoring sign) and radius.
+The two ranked placements use the change in normalized per-rod electrical
+power share between the reference and deformed states. These rankings guide
+the discrete comparison; they do not guarantee a global optimum. A third
+placement based on stable member IDs provides a control.
+
+In the JSON, check `unloaded_ohm` separately from `change_percent`. At 0.5%
+prescribed extension, phase 0 gives about +0.020%, +0.034%, and +0.048% in
+transverse resistance under the fixed-area rule. The ordering is unchanged
+when the electrical law instead conserves each member's nominal volume.
+`--phase 1`, `--phase 2`, and `--phase 3` repeat the comparison with three
+related predetermined distortions. All cases deliberately keep the same
+mechanics within a phase; no intrinsic piezoresistivity, contact switching,
+or joint conductivity–stiffness material model is assumed.

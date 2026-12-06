@@ -51,6 +51,57 @@ def mapped(unit='mm', record=True):
     return adapter.to_sim_result(p,raw_result(p),RUNTIME,.125,record)
 
 
+def test_cli_named_runtime_receipt_with_symlinks_and_recheck(tmp_path):
+    """Use real byte admission and the public wrapper with only the child mocked."""
+    import platform
+    import sys
+    import pytest
+    from fibernet import simulate
+    from test_lammps_backend_contract import FakeProcess, fixture, runtime_fixture
+
+    if sys.platform != 'linux' or platform.machine() != 'x86_64':
+        pytest.skip('bounded native admission layout is Linux x86_64')
+    runtime_dir = tmp_path/'runtime'
+    runtime_dir.mkdir()
+    runtime = runtime_fixture(runtime_dir, 'cli')
+    python_alias, native_alias = runtime_dir/'python-alias', runtime_dir/'native-alias'
+    python_alias.symlink_to(runtime.python_executable)
+    native_alias.symlink_to(runtime.lammps_executable)
+    variants = (runtime, replace(runtime, python_executable=str(python_alias)),
+        replace(runtime, python_executable=str(python_alias), lammps_executable=str(native_alias)))
+    g = graph()
+    p = backend.prepare_harmonic_beads(g, **options())
+    dump, log = fixture(p)
+    launches = []
+    def fake_spawn(argv, **kwargs):
+        launches.append((argv[0], json.loads(argv[-1])['executable']))
+        cwd = kwargs['cwd']
+        (cwd/'trajectory.dump').write_text(dump)
+        (cwd/'log.lammps').write_text(runtime.expected_banner+'\n'+log)
+        return FakeProcess()
+    receipts = []
+    with patch('subprocess.Popen', side_effect=fake_spawn), patch('os.killpg'):
+        for i, variant in enumerate(variants):
+            r = simulate(g, mode='dynamics', backend='lammps', runtime=variant,
+                         workdir=tmp_path/str(i), limits=backend.ResourceLimits(), **options())
+            save = tmp_path/f'{i}.json'
+            r.save(save, detailed=True)
+            receipts.append(json.loads(save.read_text())['runtime_receipt'])
+    assert launches == [(r.python_executable,r.lammps_executable) for r in variants]
+    assert receipts[0] == receipts[1] == receipts[2]
+    pins = dict(runtime.file_sha256)
+    assert receipts[0]['python_sha256'] == pins[runtime.python_executable]
+    assert receipts[0]['lammps_sha256'] == pins[runtime.lammps_executable]
+    assert receipts[0]['python_sha256'] != receipts[0]['lammps_sha256']
+
+    task = backend.LAMMPSTask(p, variants[-1], tmp_path/'rejected')
+    Path(runtime.lammps_executable).write_bytes(b'changed after admission')
+    with patch('subprocess.Popen', side_effect=AssertionError('must reject before launch')), \
+         pytest.raises(backend.LAMMPSContractError, match='runtime identity mismatch'):
+        task.start()
+    assert task._named_runtime_digests is None and not task.workdir.exists()
+
+
 class AdapterTests(unittest.TestCase):
     def test_synthetic_initial_velocity_requires_declaration(self):
         args=options();args.pop('velocities_m_s')
@@ -232,27 +283,30 @@ class RendererTests(unittest.TestCase):
             module=ast.Module(body=body,type_ignores=[]);ast.fix_missing_locations(module)
             exec(compile(module,str(path),'exec'),ns)
         aligned={'np':np}
-        extract('fibernet/viz/render.py',{'_identity_order','_aligned_array','_align_result'},aligned)
+        helpers=('_align_result','_require_known_curve_motion')
+        extract('fibernet/viz/render.py',{'_identity_order','_aligned_array',*helpers},aligned)
         namespace={'np':np}
         extract('fibernet/viz/render3d.py',{'_require_pyvista', 'render_structure_graph_3d'},namespace)
         g=graph();g.add_node([2,0,0]);g.add_edge(40,41,n_internal=0)
         d=g.to_dict();d['edges'][1]['id']=15;g=StructureGraph.from_dict(d)
         r=SimResult(deformed_positions=np.array([[0,0,0],[1.1,0,0],[2,0,0]]),edge_forces=np.array([1.,3.]),
             metadata={'node_ids':[10,40,41],'edge_ids':[15,77]})
-        colors=[];segments=[]
+        colors=[];segments=[];backgrounds=[]
         class Plotter:
             def __init__(self,**kwargs):pass
+            def set_background(self, color, *, top=None):backgrounds.append((color, top))
             def add_mesh(self,mesh,**kwargs):colors.append(kwargs['color'])
-            def add_axes(self):pass
+            def add_axes(self,**kwargs):pass
         class Spline:
             def __init__(self,points,**kwargs):segments.append(points.copy())
             def tube(self,**kwargs):return self
         import sys
         modules={'pyvista':types.SimpleNamespace(Plotter=Plotter,Spline=Spline),
             'matplotlib':types.SimpleNamespace(colormaps={'RdYlBu_r':lambda x:(x,0,0,1)}),
-            'fibernet.viz.render':types.SimpleNamespace(_align_result=aligned['_align_result'])}
+            'fibernet.viz.render':types.SimpleNamespace(**{name:aligned[name] for name in helpers})}
         with patch.dict(sys.modules,modules):
             namespace['render_structure_graph_3d'](g,r,color_by='stress',show_nodes=False)
+        self.assertEqual(backgrounds,[('#09121D','#25394C')])
         self.assertEqual(colors,[[255,0,0],[0,0,0]])
         np.testing.assert_array_equal(segments[0],[[0,0,0],[1.1,0,0]])
         np.testing.assert_array_equal(r.edge_forces,[1.,3.])

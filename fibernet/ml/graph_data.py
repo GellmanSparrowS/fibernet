@@ -5,7 +5,7 @@ Read-only flags prevent ordinary accidental writes, not adversarial mutation.
 """
 import math
 import struct
-
+from collections.abc import Set
 from dataclasses import dataclass
 from numbers import Integral, Real
 from types import MappingProxyType
@@ -79,8 +79,8 @@ def _metadata(value):
 
 
 def _coordinates(value, shape, label):
-    if np.ma.isMaskedArray(value):
-        raise ValueError(label + ' must not be a MaskedArray')
+    # Inspect source containers before ndarray conversion can discard a mask.
+    _reject_masked_geometry(value, label)
     raw = np.asarray(value)
     if raw.shape != shape or raw.dtype.kind not in 'iuf':
         raise ValueError(label + ' must have real numeric shape ' + str(shape))
@@ -211,6 +211,7 @@ def graph_batch(graphs, *, graph_ids, length_unit, coordinate_frame,
                 edge_features=(), include_provenance=False):
     """Snapshot graphs without changing IDs, geometry, units or source metadata.
 
+    Graphs, graph IDs and feature names must have an explicit order.
     Nodes use sorted local IDs; physical edges retain insertion order and direction.
     Each physical edge produces forward/reverse messages, including parallel edges.
     Supported opt-in edge features: radius, chord_length, polyline_length.
@@ -219,6 +220,8 @@ def graph_batch(graphs, *, graph_ids, length_unit, coordinate_frame,
     internal points yield endpoint length (not an assertion about a smooth curve).
     Distance features reject a computed zero for distinct stored endpoints or
     a zero polyline sum of nonzero segments; caller floating-point mode is unchanged.
+    Masked geometry rejects before conversion, including nested list/tuple/object
+    array entries and all-false masks; callers must explicitly resolve missing data.
     Metadata must be JSON-native finite values; lists become tuples and dictionaries
     read-only mappings. Default v1 does not inspect material, boundary or segments.
     include_provenance=True selects v2 and snapshots stored Material records,
@@ -229,9 +232,13 @@ def graph_batch(graphs, *, graph_ids, length_unit, coordinate_frame,
 
     if type(include_provenance) is not bool:
         raise ValueError('include_provenance must be a bool')
+    if isinstance(graphs, Set):
+        raise ValueError('graphs must be an ordered iterable, not a set')
+    if isinstance(graph_ids, (str, Set)):
+        raise ValueError('graph_ids must be an ordered iterable of graph names')
+    if isinstance(edge_features, (str, Set)):
+        raise ValueError('edge_features must be an ordered iterable of names')
     graphs = tuple(graphs)
-    if isinstance(graph_ids, str):
-        raise ValueError('graph_ids must be a sequence of graph names')
     graph_ids = tuple(graph_ids)
     if len(graph_ids) != len(graphs) or any(type(x) is not str or not x.strip()
                                            for x in graph_ids):
@@ -241,8 +248,6 @@ def graph_batch(graphs, *, graph_ids, length_unit, coordinate_frame,
     for name, value in [('length_unit', length_unit), ('coordinate_frame', coordinate_frame)]:
         if type(value) is not str or not value.strip():
             raise ValueError(name + ' must be an explicit nonempty string')
-    if isinstance(edge_features, str):
-        raise ValueError('edge_features must be a sequence of names')
     names = tuple(edge_features)
     allowed = ('radius', 'chord_length', 'polyline_length')
     if any(type(x) is not str or x not in allowed for x in names) or len(set(names)) != len(names):
@@ -284,8 +289,7 @@ def graph_batch(graphs, *, graph_ids, length_unit, coordinate_frame,
             interior = edge.internal_points
             has_interior = interior is not None
             if has_interior:
-                if np.ma.isMaskedArray(interior):
-                    raise ValueError('internal_points must not be a MaskedArray')
+                _reject_masked_geometry(interior, 'internal_points')
                 raw = np.asarray(interior)
                 if raw.ndim != 2 or raw.shape[1] != 3:
                     raise ValueError('internal_points must have shape (M, 3)')
@@ -348,6 +352,26 @@ def graph_batch(graphs, *, graph_ids, length_unit, coordinate_frame,
         _array(features, np.float64, (e, len(names))),
         _array(masks, bool, (e, len(names))), tuple(gm), tuple(nm), tuple(em),
         _stored_provenance(graphs) if include_provenance else None)
+
+
+def _reject_masked_geometry(value, label):
+    """Inspect source containers before NumPy can discard a nested mask."""
+    pending, seen = [value], set()
+    while pending:
+        item = pending.pop()
+        if np.ma.isMaskedArray(item):
+            raise ValueError(label + ' must not contain a MaskedArray')
+        if isinstance(item, (list, tuple)):
+            children = item
+        elif isinstance(item, np.ndarray) and item.dtype.hasobject:
+            children = item.flat
+        else:
+            continue
+        # Repeated references are harmless; cyclic malformed inputs must not
+        # trap this inspection. Existing NumPy shape/dtype admission follows.
+        if id(item) not in seen:
+            seen.add(id(item))
+            pending.extend(children)
 
 
 @dataclass(frozen=True)

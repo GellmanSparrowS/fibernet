@@ -1,3 +1,1118 @@
+## [4.77.0]
+
+- Reuse one DC matrix for up to eight current settings on the same Tet4 solid and electrode groups.
+- See the [4.77.0 release notes](docs/RELEASE_4_77_0.md).
+
+## [4.76.0]
+
+- Solve current-driven terminal voltages on a connected Tet4 solid with `solve_terminal_dc_tet4`.
+- See the [4.76.0 release notes](docs/RELEASE_4_76_0.md).
+
+## [4.75.0]
+
+- Solve one reference for up to eight loaded pore geometries at the same pressure drop and viscosity, reusing its initial guess when the mesh checks allow it.
+- See the [4.75.0 release notes](docs/RELEASE_4_75_0.md).
+
+## [4.74.4]
+
+- Run the included four-terminal force-electric example with `python -m fibernet.examples.tet4_four_terminal_mechanoelectric`.
+- Align displaced solid mesh nodes by ID and convert displacement units before solving DC.
+- See the [4.74.4 release notes](docs/RELEASE_4_74_4.md).
+
+## [4.74.3]
+
+- Batch stress and strain recovery across load cases in the existing Tet4 solid solver.
+- Reduce temporary connectivity allocation in Tet4 solid DC solves.
+- See the [4.74.3 release notes](docs/RELEASE_4_74_3.md).
+
+## [4.74.2]
+
+- Reuse stable node and edge ID checks when preparing LAMMPS coarse-bead inputs.
+- Reduce JSON metadata validation time for graph projection and deformed 3D transport preparation.
+- See the [4.74.2 release notes](docs/RELEASE_4_74_2.md).
+
+## [4.74.1]
+
+- Reject unsupported endpoint-only motion on curved edges in the PyVista view. To show a deformed curve, render a saved centerline snapshot.
+- See the [4.74.1 release notes](docs/RELEASE_4_74_1.md).
+
+## [4.74.0]
+
+- Batch geometry in the default direct Tet4 DC solver without changing its limits or invalid-cell diagnostics.
+- See the [4.74.0 release notes](docs/RELEASE_4_74_0.md).
+
+## [4.73.0]
+
+- Read stored energy, dissipation and fracture work in one sphere–fiber adhesion ledger.
+- Opt in to equilibrium coordinates immediately before each beam-fracture group.
+- Run source examples for progressive DC loss and an open circuit after 3D beam fracture.
+- See the [4.73.0 release notes](docs/RELEASE_4_73_0.md).
+
+## [4.72.0]
+
+- Reuse reference stiffnesses and local bases during beam fracture without changing the event history.
+- Map surface traction on larger Tet4 meshes. The mapping limit is not a solver limit.
+- Apply a distributed axial force in the fused round-fiber flow and DC example.
+- See the [4.72.0 release notes](docs/RELEASE_4_72_0.md).
+
+## [4.71.0]
+
+- Recover strain, stress and volume for ordered Tet4 load cases on the same solid.
+- Reuse element kinematics across field-enabled load cases.
+- Add repository examples for directional force–resistance and conventional current from VTU.
+- See the [4.71.0 release notes](docs/RELEASE_4_71_0.md).
+
+## [4.70.0]
+
+- Compute restrained elastic frequencies and mode shapes on conforming 3D Tet4 solids.
+- Give interactive PyVista fiber views a studio default with explicit white-background support.
+- Audit public API handoffs, including distinct 3D graph and solid force–electric paths.
+- See the [4.70.0 release notes](docs/RELEASE_4_70_0.md).
+
+## [4.69.0]
+
+- Install the optional local MCP adapter from the FiberNet distribution.
+- Make fiber material variants on the same graph using stable edge IDs.
+- Add a 3D studio plot default and rendered notebook examples.
+- See the [4.69.0 release notes](docs/RELEASE_4_69_0.md).
+
+## [4.68.0]
+
+- Verify the solid reference mesh before static pore-wall transfer.
+- Run the checked transfer in the installed open-pressure flow example.
+- See the [4.68.0 release notes](docs/RELEASE_4_68_0.md).
+
+## [4.67.0]
+
+- Import beam-frame FEM from the simulation API; existing imports still work.
+- Choose a mechanics or transport workflow by its physical model.
+- See the [4.67.0 release notes](docs/RELEASE_4_67_0.md).
+
+## [4.66.0]
+
+- Sweep pressure and viscosity in a fixed 3D pore with one Stokes solve.
+- See the [4.66.0 release notes](docs/RELEASE_4_66_0.md).
+
+## [4.65.0]
+
+- Record the signed net cohesive force on a sphere separately from repulsion.
+- Run small-strain compression or tension at a specified grip force in the fused round-fiber flow and DC example.
+- See the [4.65.0 release notes](docs/RELEASE_4_65_0.md).
+
+## [4.64.0]
+
+- Report the minimum surface gap to coated fibers during sphere contact.
+- Extend checked quadrature to mixed fiber coatings and add a reproducible, equal-nominal-work orb-web comparison.
+- See the [4.64.0 release notes](docs/RELEASE_4_64_0.md).
+
+## [4.63.0]
+
+- Model rupture at declared fiber strand sites and retain both halves in sphere contact.
+- Run the orb-web benchmark with a guarded contact option and an 18 ms window.
+- See the [4.63.0 release notes](docs/RELEASE_4_63_0.md).
+
+## [4.62.0]
+
+- Add optional breakable web crossings and a selective-coating comparison.
+- See the [4.62.0 release notes](docs/RELEASE_4_62_0.md).
+
+## [4.61.0]
+
+- Allow per-edge work of adhesion during fiber–sphere contact.
+- See the [4.61.0 release notes](docs/RELEASE_4_61_0.md).
+
+## [4.60.0]
+
+- Add opt-in checked quadrature for fiber–sphere contact. The original reference method stays the default.
+- See the [4.60.0 release notes](docs/RELEASE_4_60_0.md).
+
+## [4.59.0]
+
+- Add optional fiber drag and axial viscosity to sphere adhesion dynamics.
+- See the [4.59.0 release notes](docs/RELEASE_4_59_0.md).
+
+## [4.58.0]
+
+- Add interlayer fiber contact with a matched two-grid example.
+- Add a material frequency response that reports storage and loss moduli.
+- See the [4.58.0 release notes](docs/RELEASE_4_58_0.md).
+
+## [4.57.0]
+
+- Add fiber–sphere contact and reversible adhesion dynamics with a generated web benchmark.
+- Separate 3D geometry effects from conductivity changes specified along the grip stroke.
+- See the [4.57.0 release notes](docs/RELEASE_4_57_0.md).
+
+## [4.56.0]
+
+- Export pressure and per-cell pumping-power attribution for 3D pore flow.
+- View saved pressure sections alongside streamlines.
+- Compare pumping power at the reference flow without an extra solve.
+- See the [4.56.0 release notes](docs/RELEASE_4_56_0.md).
+
+## [4.55.0]
+
+- Report regional conductivity sensitivity of the loaded/unloaded resistance ratio.
+- Set pressure drop and viscosity for the matched round-fiber pore example.
+- Streamline Stokes velocity preconditioning.
+- See the [4.55.0 release notes](docs/RELEASE_4_55_0.md).
+
+## [4.54.0]
+
+- Assign conductivity per material region in the matched solid/pore example.
+- Open already-deformed solid VTUs and color signed electrical contributions.
+- See the [4.54.0 release notes](docs/RELEASE_4_54_0.md).
+
+## [4.53.0]
+
+- Compare round-fiber networks at equal grip force or displacement.
+- Map geometry-driven terminal power changes back to solid mesh cells.
+- See the [4.53.0 release notes](docs/RELEASE_4_53_0.md).
+
+## [4.52.0]
+
+- Compare three elastic layouts on one conforming round-fiber mesh.
+- Export before-and-after solid displacement, pore velocity, and optional DC fields as VTU.
+- See the [4.52.0 release notes](docs/RELEASE_4_52_0.md).
+
+## [4.51.0]
+
+- Compare resistance through the solid and flow around it using one deformation.
+- Reuse the unloaded flow to initialize a compatible deformed mesh solve.
+- Compare two round scaffolds built from explicit StructureGraph connectivity.
+- See the [4.51.0 release notes](docs/RELEASE_4_51_0.md).
+
+## [4.50.0]
+
+- Add a fused round-fiber solid-to-pore flow example.
+- Admit finer solid meshes for CG pore wall transfer.
+- Save coupled voltage, temperature, and cell Joule power as VTU.
+- See the [4.50.0 release notes](docs/RELEASE_4_50_0.md).
+
+## [4.49.0]
+
+- Add sparse Tet4 conduction and DC-to-Joule heating.
+- Export quadratic pore velocity before and after solid loading.
+- See the [4.49.0 release notes](docs/RELEASE_4_49_0.md).
+
+## [4.48.0]
+
+- Export original fiber polylines to VTU with source lineage.
+- Reduce Gmsh line export memory without changing files.
+- Run open-pressure solid-to-pore and directional solid-to-resistance examples.
+- See the [4.48.0 release notes](docs/RELEASE_4_48_0.md).
+
+## [4.47.0]
+
+- Report axial Darcy permeability and superficial velocity from periodic pore flow.
+- Transfer wall motion on larger conforming pore meshes with a bounded iterative solver.
+- Optionally preserve original polyline segments in Gmsh export.
+- See the [4.47.0 release notes](docs/RELEASE_4_47_0.md).
+
+## [4.46.0]
+
+- Report geometry and per-material conductivity contributions to two-terminal resistance sensitivity from one reference DC solve.
+- Defer cubic interpolation until fiber resampling is requested.
+- See the [4.46.0 release notes](docs/RELEASE_4_46_0.md).
+
+## [4.45.0]
+
+- Compute first-order two-terminal geometric resistance sensitivity from a Tet4 mesh and an ID-aligned displacement direction.
+- See the [4.45.0 release notes](docs/RELEASE_4_45_0.md).
+
+## [4.44.1]
+
+- Speed up bounded JSON size checks for full LAMMPS histories.
+- Build the same mesh faster for the bundled three-dimensional mechanoelectric sweep.
+- See the [4.44.1 release notes](docs/RELEASE_4_44_1.md).
+
+## [4.44.0]
+
+- Compare matched Tet4 pore meshes under the same pressure drop or pressure gradient.
+- Warm-start closely matched periodic Stokes solves from the reference geometry.
+- See the [4.44.0 release notes](docs/RELEASE_4_44_0.md).
+
+## [4.43.0]
+
+- Accelerate independent reaction and strain-energy recovery for banded Tet4 prescribed motion.
+- Run a three-dimensional resistance-attribution example from the installed package.
+- See the [4.43.0 release notes](docs/RELEASE_4_43_0.md).
+
+## [4.42.1]
+
+- Match Tet4 resistance-attribution displacements by exact node ID, including IDs above 2⁵³.
+- See the [4.42.1 release notes](docs/RELEASE_4_42_1.md).
+
+## [4.42.0]
+
+- Reuse a conforming solid-to-pore wall transfer across repeated displacement cases.
+- Separate geometry and conductivity effects on two-terminal Tet4 resistance.
+- See the [4.42.0 release notes](docs/RELEASE_4_42_0.md).
+
+## [4.41.0]
+
+- Recover the default open-pressure Stokes solve when global liquid continuity needs another iteration, without relaxing cap or energy acceptance.
+- Run the signed throughput and velocity-profile comparison from the command line.
+- Reproduce a common-inlet, three-dimensional flow redistribution example with the existing bounded direct solver.
+- See the [4.41.0 release notes](docs/RELEASE_4_41_0.md).
+
+## [4.40.0]
+
+- Compare two saved quadratic Stokes velocity fields on matching inlet and outlet caps, separating signed throughput from normal-velocity redistribution.
+- Gather cap geometry and velocities in batches without changing comparison results.
+- See the [4.40.0 release notes](docs/RELEASE_4_40_0.md).
+
+## [4.39.0]
+
+- Add an explicit 3D transport-geometry preparation API for prescribed XYZ translations and fixed-area chord conductance.
+- Reduce repeated roundoff budget admission cost without changing numerical bounds or exceptional-value handling.
+- See the [4.39.0 release notes](docs/RELEASE_4_39_0.md).
+
+## [4.38.0]
+
+- Report signed flow separately for each connected opening in a saved quadratic Stokes field.
+- Optionally seed streamlines on each opening of the inlet cap in the native browser, including smaller, offset openings.
+- See the [4.38.0 release notes](docs/RELEASE_4_38_0.md).
+
+## [4.37.0]
+- Export an optional complete quadratic pressure-flow velocity field to VTK tetra10 with original mesh IDs.
+- Add a local viewer and an installed example to generate, solve, and view a fixed-pressure three-dimensional pore.
+- See the [4.37.0 release notes](docs/RELEASE_4_37_0.md).
+
+## [4.36.0]
+- Add an experimental NGSolve open-pressure Stokes solver for connected Tet4 pores, with integrated cap flow and conservation checks.
+- See the [4.36.0 release notes](docs/RELEASE_4_36_0.md).
+
+## [4.35.0]
+- Color the Tet4 browser viewer by signed physical displacement and inspect its vector at the selected point.
+- Generate and solve the two-material round-fiber network from an installed FiberNet package.
+- See the [4.35.0 release notes](docs/RELEASE_4_35_0.md).
+
+## [4.34.0]
+- Inspect material regions in a solved three-dimensional Tet4 mesh using a local browser.
+- See the [4.34.0 release notes](docs/RELEASE_4_34_0.md).
+
+## [4.33.0]
+- Add an optional Rustworkx topology backend with the same FiberNet result schema.
+- Lower peak memory of prescribed-displacement Tet4 solves without changing physical outputs.
+- See the [4.33.0 release notes](docs/RELEASE_4_33_0.md).
+
+## [4.32.0]
+- Run the tagged three-dimensional material example from the installed package, including imported Gmsh meshes and ParaView export.
+- Set Young modulus and Poisson ratio by named physical volume without remeshing.
+- Report local signed grip-reaction sensitivities by material region from one fixed-stroke solve.
+- See the [4.32.0 release notes](docs/RELEASE_4_32_0.md).
+
+## [4.31.0]
+- Run the installed 3D force–resistance and matched-force pore-flow examples from any directory without a source archive.
+- Reuse a scalar velocity factor in the periodic Stokes solver, retaining both full-system LU fallbacks and the same input and physics checks.
+- See the [4.31.0 release notes](docs/RELEASE_4_31_0.md).
+
+## [4.30.0]
+- Reduce sparse LU fill for periodic Stokes, retaining the original solver settings as fallback after rejection.
+- Use inverse-residual certification for well-conditioned iterative Tet4 DC geometry.
+- Add a fixed-voltage physical scaling and unit-conversion regression.
+- See the [4.30.0 release notes](docs/RELEASE_4_30_0.md).
+
+## [4.29.0]
+- Add three mesh resolutions and a load-position sensitivity example for 3D force–resistance.
+- Reuse packed connectivity checks in the iterative Tet4 DC solver.
+- Reuse the undeformed Stokes reference across matched deformed pore geometries.
+- Support single-material Gmsh input and nodal result VTU export.
+- See the [4.29.0 release notes](docs/RELEASE_4_29_0.md).
+
+## [4.28.0]
+- Reuse the AMG system across up to eight fixed-restraint static Tet4 force cases, with independent result checks.
+- Batch stiffness assembly and reuse face connectivity in the optional iterative Tet4 mechanics solver.
+- Add a tagged Gmsh grip example with optional custom physical group names and an initial geometric resistance slope option for the fused-lattice sweep.
+- See the [4.28.0 release notes](docs/RELEASE_4_28_0.md).
+
+## [4.27.0]
+- Add optional AMG-CG for larger standalone static Tet4 elastic solids, keeping the direct solver as the default.
+- Batch cell geometry evaluation in iterative DC solves; add a five-point proportional-stroke mechanics-to-DC example.
+- Accelerate exact nonzero-volume admission through bounded intervals, keeping the exact fallback for ambiguous cells.
+- See the [4.27.0 release notes](docs/RELEASE_4_27_0.md).
+
+## [4.26.0]
+- Add opt-in iterative standalone DC conduction for larger fused Tet4 solids with the same input and output contracts.
+- Add a conforming solid-deformation to periodic pore-flow example with matched displacement or grip force.
+- See the [4.26.0 release notes](docs/RELEASE_4_26_0.md).
+
+## [4.25.0]
+
+- Add an opt-in, bounded Stokes solver for periodically driven Tet4 pores.
+  Include a square-duct reference and a synthetic three-path obstacle example.
+- Compare how stiffness placement changes reaction force and resistance
+  sensitivity at the same axial strain in a fused 3D Tet4 network.
+- See the [4.25.0 release notes](docs/RELEASE_4_25_0.md).
+
+## [4.24.0]
+
+- Add a complete 3D load-to-resistance example that compares three measurement
+  axes and two cross-section assumptions on the same mechanical state.
+- Add `fibernet.sim.tet4.static_tet4_strain_energy_by_material` and a fused
+  solid example comparing force and displacement control.
+- Compare viscoelastic material placements at equal inventory.
+- See the [4.24.0 release notes](docs/RELEASE_4_24_0.md).
+
+## [4.23.0]
+
+- Add experimental per-member linear viscoelastic laws to planar, quasistatic
+  FEM histories using stable edge IDs. Mapped cases can continue in process
+  without changing existing uniform-material result files.
+- Add examples for frequency sweeps, stable solid material retagging, and
+  viewing three-cylinder fusion-zone thermoelastic fields.
+- See the [4.23.0 release notes](docs/RELEASE_4_23_0.md).
+
+## [4.22.0]
+
+- Add `fibernet.sim.tet4.solve_static_tet4_load_cases` for 1 to 8 ordered
+  nodal force cases sharing a Tet4 mesh, materials, and zero-displacement
+  restraints. Reuse system setup and keep per-case numerical checks.
+- See the [4.22.0 release notes](docs/RELEASE_4_22_0.md) and the
+  [Tet4 guide](docs/TET4_STATIC.md#solve-several-load-cases-on-the-same-solid).
+
+## [4.21.5]
+
+- Require ordered inputs when explicit node or edge IDs are supplied to the
+  raw beam FEM result adapter. Sets and frozensets are rejected.
+- Reject incoming nonzero Fraction and NumPy floating conductance values that
+  would round to zero, while preserving real zeros and ordinary rounding.
+- Document junction stiffening under three distinct Tet4 cap loads, with the
+  global compliance trend and mesh-sensitive cross-cap terms reported separately.
+- See the [4.21.5 release notes](docs/RELEASE_4_21_5.md).
+
+## [4.21.4]
+
+- Reject conflicting prescribed DC voltages before conversion, and reject
+  prescribed values that cannot be represented exactly as binary64.
+- Keep exact integer-encoded MCP voltage checks consistent with the native
+  solver.
+- Add a four-terminal Joule heating example with a transient heat ledger.
+- Add an example that groups 3D mixed-material beam data by parent
+  geometry and document stable-ID transfer to manufacturing centerlines.
+- See the [4.21.4 release notes](docs/RELEASE_4_21_4.md) for the commands.
+
+## [4.21.3]
+
+- Report area-weighted axial end-face displacement alongside the original
+  node mean in the fused-cylinder matched-power comparison.
+- Check closed, oriented Tet4 material boundaries against the summed
+  cell volumes. Cavity shells retain their negative contribution.
+- Document VTU material inspection and a fixed-temperature comparison
+  that changes only the junction Young's modulus.
+- See the [4.21.3 release notes](docs/RELEASE_4_21_3.md) for the commands.
+
+## [4.21.2]
+
+- Compare junction conductivity on two-region Tet4 solids at matched total
+  Joule power, with one-way transfer to thermoelasticity.
+- Preview the crosslinked LAMMPS example's SI input deck before choosing
+  a native runtime.
+- Document provider-free Taichi BCC preflight from a source archive, and
+  test Tet4 comparison input checks.
+- See the [4.21.2 release notes](docs/RELEASE_4_21_2.md) for the commands.
+
+## [4.21.1]
+
+- Generate two independent tagged meshes of one fused-cylinder CAD solid
+  and import both as native Tet4 bundles.
+- Include the original fitted-junction `.geo` beside its existing JSON
+  fixture in the source distribution.
+- See the [4.21.1 release notes](docs/RELEASE_4_21_1.md) for the optional
+  Gmsh and Meshio workflow.
+
+## [4.21.0]
+
+- Solve steady DC, transfer its Joule heat, and include surface convection
+  on the same tetrahedral solid with a single call.
+- Read the electrical and thermal results separately, including the heat
+  source passed between solvers, convection and fixed-temperature exchange.
+- See the [4.21.0 release notes](docs/RELEASE_4_21_0.md) for a runnable
+  electrically heated bar and a heat balance.
+
+## [4.20.0]
+
+- Exchange steady heat with a specified ambient on selected Tet4 faces
+  using a uniform convection coefficient. The surface heat follows
+  the computed temperature instead of being prescribed as a flux.
+- Combine convection with signed volumetric heat and read its contribution
+  separately from the prescribed-temperature response.
+- See the [4.20.0 release notes](docs/RELEASE_4_20_0.md) for a runnable
+  heated-bar example with an independent heat balance.
+
+## [4.19.0]
+
+- Solve steady Tet4 conduction with signed volumetric heat and a uniform
+  inward heat flux on selected exterior triangles in one calculation.
+- Inspect volume, surface, effective nodal loads and prescribed-temperature
+  reactions separately, with heat and temperature-pairing checks.
+- See the [4.19.0 release notes](docs/RELEASE_4_19_0.md) for a runnable
+  example with internal heat generation and balancing surface cooling.
+
+## [4.18.0]
+
+- Solve steady direct-current conduction on Tet4 solids with prescribed
+  electrode voltages and isotropic electrical conductivity by material.
+- Use the cellwise Joule power as a one-way source for steady heat conduction
+  on the same mesh, with a separate thermal conductivity map.
+- See the [4.18.0 release notes](docs/RELEASE_4_18_0.md) for a runnable
+  two-material current and heat balance.
+
+## [4.17.0]
+
+- Prescribe a uniform inward heat flux on selected exterior Tet4 triangles
+  using stable node IDs. Positive flux heats the solid; negative flux cools it.
+- See the [4.17.0 release notes](docs/RELEASE_4_17_0.md) for a runnable
+  conduction and heat-balance example.
+
+## [4.16.0]
+
+- Prescribe steady volumetric heating or cooling by stable cell ID on a
+  Tet4 mesh, with prescribed nodal temperatures and isotropic conductivity
+  by material. The existing source-free solver is unchanged.
+- See the [4.16.0 release notes](docs/RELEASE_4_16_0.md) for a runnable
+  internally heated tetrahedron and heat-balance check.
+
+## [4.15.0]
+
+- Solve bounded, steady, source-free heat conduction on a Tet4 mesh with
+  prescribed temperatures and isotropic conductivity by material.
+- See the [4.15.0 release notes](docs/RELEASE_4_15_0.md) for a runnable
+  two-material series example.
+
+## [4.14.0]
+
+- Export one prescribed-temperature Tet4 solve as an optional VTU
+  diagnostic with temperatures, displacements, cell-mean stress,
+  integrated cell energy and stable IDs. The writer never overwrites.
+- Find the three-cylinder thermal expansion comparison in the Tet4 guide.
+- See [4.14.0 release notes](docs/RELEASE_4_14_0.md).
+
+## [4.13.0]
+
+- Add an experimental Python snapshot for small-strain Tet4 thermoelasticity
+  at prescribed nodal temperatures, with signed thermal expansion by material.
+  Read displacement, support reactions, cell-mean stress and elastic energy.
+- Compare two material assignments on the same synthetic shared-face mesh
+  in the [4.13.0 release notes](docs/RELEASE_4_13_0.md).
+
+## [4.12.0]
+
+- Add an opt-in Python API to run a small 3D welded-beam thermoelastic snapshot
+  from a selected frame of a complete local electrothermal JSON archive.
+  The original graph and materials must match; the API does not restart or
+  change the archived simulation. The planar and direct 3D routes are unchanged.
+- See [4.12.0 release notes](docs/RELEASE_4_12_0.md).
+
+## [4.11.0]
+
+- Add an opt-in experimental Python snapshot for prescribed-temperature
+  thermoelasticity of small welded 3D beam frames. The direct API takes explicit
+  temperatures, per-member expansion coefficients and supports; it does not
+  enable a 3D saved-electrothermal mechanics route.
+- Add separate source examples for 3D mixed-material linear beam FEM and 3D
+  temperature-dependent DC heating.
+- See [4.11.0 release notes](docs/RELEASE_4_11_0.md).
+
+## [4.10.5]
+
+- Reject a 3D beam-frame prescribed displacement with more than six components
+  before stiffness assembly, so an extra component cannot constrain a different node.
+- See [4.10.5 release notes](docs/RELEASE_4_10_5.md).
+
+## [4.10.4]
+
+- Accept the NumPy boolean boundary-face flags emitted by native tiled graphs
+  when preparing isolated Taichi requests. The request still uses exact JSON
+  booleans; malformed flags remain errors, and the solver is unchanged.
+- Clarify that reading the result does not require Taichi in the caller; the
+  worker still requires the qualified runtime.
+- See [4.10.4 release notes](docs/RELEASE_4_10_4.md).
+
+## [4.10.3]
+
+- Restore the default re-entrant honeycomb and all six documented historical
+  factory names in `fibernet.api.create_metamaterial`. These names use their
+  original geometry and the existing tiling and welding workflow. Registered
+  generators still take precedence; the unified factory is unchanged.
+- See [4.10.3 release notes](docs/RELEASE_4_10_3.md).
+
+## [4.10.2]
+
+- During batch resume, refuse a recognizable saved result at the historical
+  output path of a removed successful input. Existing source-bound checkpoint
+  rules are unchanged; this does not migrate old checkpoints.
+- Reject actively masked legacy `Fiber` centerline coordinates before NumPy
+  conversion. Fully observed inputs and custom NumPy conversion are preserved;
+  legacy VTP format is unchanged.
+- See [4.10.2 release notes](docs/RELEASE_4_10_2.md).
+
+## [4.10.1]
+
+- Reject unordered positional inputs to `graph_batch` to prevent inconsistent
+  graph IDs and feature column order. Ordered input and output schemas are unchanged.
+- Add a source example comparing fitted Tet4 results before and after prescribed
+  local refinement on the same polyhedral geometry.
+- Do not leave an empty result when the saved-temperature mechanics example's
+  solve or JSON serialization fails; never overwrite an existing output.
+- See [4.10.1 release notes](docs/RELEASE_4_10_1.md).
+
+## [4.10.0]
+
+- Prescribe signed Cartesian displacement in metres by stable node ID in
+  Tet4 static solves, structural preflight and optional result VTU export.
+  Existing force-only calls and mesh formats are unchanged.
+- Compare three material layouts on the same joined-cylinder mesh under
+  the same imposed axial stroke using the fitted source example.
+- See [4.10.0 release notes](docs/RELEASE_4_10_0.md).
+
+## [4.9.2]
+
+- Reopen completed rotational BPM task folders saved without restart on
+  supported POSIX systems, using the existing offline LAMMPS reader. LAMMPS
+  is not needed to read the saved files.
+- See [4.9.2 release notes](docs/RELEASE_4_9_2.md).
+
+## [4.9.1]
+
+- Preserve valid positive NumPy integer edge segment counts in native
+  StructureGraph JSON, without mutating the graph or changing ordinary
+  Python-integer JSON output.
+- Add source examples for equal-volume Tet4 material placement under x,
+  y, or z loading and for compact topology of already segmented 3D masks.
+- See [4.9.1 release notes](docs/RELEASE_4_9_1.md).
+
+## [4.9.0]
+
+- Prepare Taichi displacement schedules by stable graph node ID instead of
+  internal row number, including fractional integration steps.
+- The welded Tet4 example uses the public traction and budget helpers and
+  reports the fraction of strain energy in the junction. The bundle guide
+  shows how to share and replay matching mesh/material and load files.
+- LAMMPS CLI results retain the verified Python and LAMMPS SHA256 values
+  when admitted executable paths are symlinks.
+- See [4.9.0 release notes](docs/RELEASE_4_9_0.md).
+
+## [4.8.0]
+
+- Inspect the structural factor budget of a Tet4 mesh and restraint layout
+  without supplying loads, assembling stiffness, or solving.
+- Convert constant global traction on explicitly selected exterior Tet4
+  triangles into stable-ID nodal forces, without changing the solver inputs.
+- Handle cyclic VTU output-directory symlinks with a CLI path error instead
+  of a traceback on affected Python versions.
+- See [4.8.0 release notes](docs/RELEASE_4_8_0.md).
+
+## [4.7.0]
+
+- Add opt-in Tet4 cell strain, tensile-positive Cauchy stress and volume
+  arrays, with exact stable cell and material IDs.
+- Add one-way static Tet4 result export to VTU using optional Meshio.
+  The welded-junction comparison writes both cases with `--write-vtu-dir`.
+  The default example remains JSON-only and needs no Meshio.
+- See [4.7.0 release notes](docs/RELEASE_4_7_0.md).
+
+## [4.6.0]
+
+- Add a bounded linear Tet4 static solver for conforming solid meshes with
+  per-cell materials, nodal forces, and zero Cartesian restraints. The solver
+  returns SI displacements, reactions, and strain energy.
+- Add a reproducible two-tier welded-junction example. Meshio remains
+  optional for mesh exchange; the solver and existing beam APIs are independent.
+- See [4.6.0 release notes](docs/RELEASE_4_6_0.md).
+
+## [4.5.0]
+
+- Add optional Tet4 geometry and material interchange using Meshio. Local v1
+  bundles preserve point and cell order, tetrahedral winding, exact uint64
+  IDs, declared coordinate units, and isotropic material constants.
+- See [4.5.0 release notes](docs/RELEASE_4_5_0.md) and the
+  [two-material example](docs/TET4_VTU_BUNDLE.md).
+
+## [4.4.9]
+
+- Reject invalid connectivity layouts in the 3D beam solver before element
+  assembly instead of silently ignoring extra rows.
+- Reject nonunit 3D x-stretch requests on graphs with zero x span before
+  any result is written.
+- See [4.4.9 release notes and migration](docs/RELEASE_4_4_9.md).
+
+## [4.4.8]
+
+- Prevent precision loss in custom VTU point and cell fields when mixed
+  numeric types would round integer values. Unrepresentable fields fail
+  before a bundle is written.
+- See [4.4.8 release notes and migration](docs/RELEASE_4_4_8.md).
+
+## [4.4.7]
+
+- Preserve distinct fiber coordinates and connectivity in legacy Gmsh geometry
+  exports. Exactly coincident samples still share nodes; resampling that
+  produces a zero-length line fails before the destination is written.
+- See [4.4.7 release notes and migration](docs/RELEASE_4_4_7.md).
+
+## [4.4.6]
+
+- Preserve fiber endpoints when mapping a custom StructureGraph with sparse
+  node IDs onto a 3D surface. Older versions could silently connect the wrong
+  corners or raise an index error after a node was deleted.
+- See [4.4.6 release notes and migration](docs/RELEASE_4_4_6.md).
+
+## [4.4.5]
+
+- Check historical batch-result paths before resume, including fully completed
+  input sets; reject input/output aliases before writing.
+- Reject masked VTU source geometry and boundary data, and invalid or
+  inconsistent node/edge record IDs; preserve valid stable-ID exports.
+- Extend the versioned axial-backend example to a 120-node, 573-bar 3D case.
+- See [4.4.5 release notes and migration](docs/RELEASE_4_4_5.md).
+
+## [4.4.4]
+
+- Read explicitly selected native StructureGraph 3.1 inputs in the fracture CLI.
+- Add opt-in rotational BPM preparation and typed results for a pinned external
+  LAMMPS provider, retaining stable identities and native rupture steps.
+- Reject masked regression inputs before conversion, preserve fitted models
+  after rejected refits, and report expected and received training shapes.
+- Align each animated fiber with its own displacement rows and preserve slow
+  GIF playback durations.
+- Add versioned source examples for paired fracture, reference conductance,
+  matched axial backends and sequential thermal-to-mechanics/transport export.
+- See [4.4.4 release notes and migration](docs/RELEASE_4_4_4.md).
+
+## [4.4.3]
+
+- Preserve sampled welds, stable fiber identities and scientific values across
+  graph conversion, component joining, interchange and export.
+- Correct sparse 2D beam moment recovery, planar density and pore geometry.
+  Preserve full linear beam strain energy separately from the axial proxy.
+- Add opt-in sparse adjacency and HDF5 mechanical properties, plus installed
+  onboarding and grouped CPU-training guidance.
+- Reduce planar and 3D generator overhead and batch 3MF XML writes.
+- See [4.4.3 release notes and migration](docs/RELEASE_4_4_3.md).
+
+## [Unreleased] - Generated ZigZag endpoint welds
+
+- Store each welded junction's actual endpoint parameters on its fibers.
+  Junctions remain attached during sampled box trimming and native export.
+- Refresh source-checkout and released-package quickstart guidance.
+
+## [Unreleased] - Optional HDF5 mechanical property records
+
+- Select HDF5 format 0.2.0 to retain JSON cross-section parameters and native
+  numeric crosslink strength and stiffness. Existing calls continue to write
+  the 0.1.0 layout with the same file replacement behavior.
+
+## [Unreleased] - Shared geometry in network transforms
+
+- Mirror, rotate, scale and translate each fiber or crosslink object once,
+  retaining repeated list entries and crosslink indices. Shared coordinate
+  buffers, radius views and transformation controls stay independent.
+
+## [Unreleased] - Consistent cross-section scaling
+
+- Scale explicit rectangular, elliptical and hollow-tube section dimensions
+  with network geometry. Uniform scaling preserves section area, fiber volume
+  and volume fraction; scalar and vector factors retain calculation precision.
+
+## [Unreleased] - Isolated RL rendering checks
+
+- Use Matplotlib's bundled-font setting in plotting test subprocesses, keeping
+  their data, backend, state and export checks within the existing deadline.
+
+## [Unreleased] - Length-weighted planar fiber density
+
+- Sum each fiber's nominal strip area when computing planar area fractions.
+  Mixed radii now retain the same density when an unchanged centerline is
+  divided into shorter fibers.
+
+## [Unreleased] - Network DataFrame interchange
+
+- Preserve the standard column schema for empty exports and import only
+  observed categorical fiber groups. Report missing fiber labels before
+  grouping instead of discarding their rows.
+- Preserve categorical ordering and named-index grouping across supported
+  pandas versions.
+- Mark crosslinked fibers by network position, including networks whose
+  displayed fiber labels differ from their list indices.
+
+## [Unreleased] - Small-signal transport at nonzero reference voltage
+
+- Solve each conducting component around a local voltage reference, then
+  recover absolute potentials for field and conservation checks. Resolve
+  small voltage differences on nonzero common-mode inputs.
+
+## [Unreleased] - Complete history input samples
+
+- Check time, load and constraint samples before NumPy conversion, retaining
+  missing-value masks until validation. Fully specified histories keep their
+  existing numerical results and free-constraint semantics.
+
+## [Unreleased] - Concave OBJ surface domains
+
+- Preserve planar concave boundaries and winding during quad conversion, including
+  short and collinear boundary edges shared with adjacent faces.
+
+## [Unreleased] - Independent catalog material properties
+
+- Return independent nested custom property records from material catalog lookups.
+
+## [Unreleased] - Independent imported materials
+
+- Keep per-fiber materials independent when importing endpoint graphs, enabling
+  repeatable parameter sweeps across source networks and sibling designs.
+
+## [Unreleased] - Pore boundaries at coincident endpoints
+
+- Treat exactly coincident XY endpoints as one vertex in the private pore
+  embedding. Point-touching loops with separate input IDs keep their full
+  areas without false hole subtraction or edge adjacency. Input graph IDs,
+  structure metrics, geometric tolerances and owner screening remain unchanged.
+
+## [Unreleased] - Polyline construction rollback
+
+- Restore the original graph when polyline edge construction raises, including
+  stable IDs, merge buckets and parallel-edge representatives. Successful calls
+  retain their existing edge admission and no-op behavior.
+
+## [Unreleased] - Pore owner candidate screening
+
+- Screen containing-face candidates by component and inclusive bounding box
+  before exact winding queries. Disjoint pore components skip winding work;
+  nested-hole ownership, metrics, ordering and tolerances stay unchanged.
+
+
+## [Unreleased] - Polyline coordinate preflight
+
+- Validate every polyline coordinate and spatial lookup key before inserting
+  nodes. A later invalid point leaves node/edge IDs, geometry and merge lookup
+  unchanged, so the graph can be reused immediately after rejection.
+
+## [Unreleased] - Nested planar pore boundaries
+
+- Partition disconnected nested centerlines into non-overlapping bounded pore
+  faces, including inner boundary lengths and edge-sharing neighbors. Count both
+  sides of disconnected interior branches in the containing pore's perimeter.
+- Preserve public signatures, feature names and non-pore calculations. Add
+  analytical, graph/JSON and independent planar-cell regression checks. See
+  [pore geometry and migration](docs/SNAPSHOT_PORE_SCALING.md).
+
+
+
+## [Unreleased] - Full linear beam strain energy
+
+- Add a detached full-strain-energy record to linear 2-D/3-D beam results and
+  converted result metadata, including summary JSON. Include bending/torsion
+  while excluding numerical regularization; preserve the legacy axial proxy.
+- Mark unrecovered nonlinear and invalid numerical energy unavailable. Add
+  analytical/quadrature tests and document units, work balance and persistence.
+
+## [Unreleased] - Preserve geometry-analysis input meaning
+
+- Reject nested masked coordinates and mixed boolean coordinates before NumPy
+  promotion in explicit geometry/path analysis. Hidden coordinates no longer
+  silently determine lengths, route selection or tortuosity.
+- Preserve valid numeric geometry, stable-ID ordering, budgets and schema.
+  Document explicit normalization of fully observed masked containers in the
+  [geometry/path contract](docs/architecture/geometry-paths.md).
+
+
+## [Unreleased] - FEA coordinate interpolation
+
+- Use validated float64 endpoint snapshots when exporting Abaqus, ANSYS and
+  Gmsh line geometry. Reassigned integer and float32 centerlines no longer
+  overflow during interpolation; ordinary numeric lists export consistently
+  with arrays. Reject masked, complex, boolean and nonnumeric coordinates before
+  opening the output file. Source coordinates remain unchanged.
+
+## [Unreleased] - 3D betweenness concentration
+
+- Correct the sign of `GraphFeatureExtractor3D.edge_betweenness_gini` by
+  applying the population Gini formula to ascending centralities. Unequal
+  networks now have positive concentration instead of negative values.
+- Preserve the 60-column layout, unweighted centrality, computation cutoff
+  and zero fallbacks. Add exact shortest-path and pairwise-inequality oracles,
+  persistence tests and [feature migration guidance](docs/graph_betweenness.rst).
+
+## [Unreleased] - Explicit multi-weld import
+
+- Add an opt-in exact legacy-to-native conversion for bounded straight fibers
+  with multiple explicitly recorded interior welds. Preserve source-list mapping,
+  per-fiber split order and detached material/metadata ownership. Do not infer
+  crossings, snap near points, preserve source IDs as native IDs, or claim
+  mechanical equivalence. Existing approximate and single-weld routes remain.
+  See the [multi-weld contract](docs/MULTI_WELDED_JUNCTION_IMPORT.md).
+
+## [Unreleased] - Detailed-result identity admission
+
+- Validate node and selected-edge record IDs before ordinary detailed metrics
+  are committed. Reject exactly coincident selected reference endpoints when
+  deformed positions are supplied, preserving signed IDs, selected-edge order,
+  force/energy provenance and existing backend routing. No new positive-length
+  threshold or solver arithmetic is introduced. See the
+  [identity contract](docs/architecture/result-identity-contract.md).
+
+## [Unreleased] - Legacy trim crosslink preservation
+
+- Preserve and remap surviving crosslinks in `core.transform.trim_to_box`.
+  Whole-fiber mode keeps original attachments; sampled mode remaps attachments
+  on retained vertices and intact original segments. Geometry selection and
+  public signatures are unchanged. Crosslink-based derived results intentionally
+  change from the old empty-link output; see the
+  [compatibility and migration contract](docs/architecture/legacy-trim-crosslinks.md).
+
+## [Unreleased] - Reduced-model configuration admission
+
+- Reject nonfinite, malformed and out-of-range reduced-model controls at
+  config/solver entry and before desktop cache lookup. Revalidate mutable
+  configs at run entry, and normalize admitted NumPy scalars for float64
+  coefficient arithmetic and JSON metadata. Public fields and ordinary
+  Python-float numerical behavior are unchanged; see the
+  [configuration and migration contract](docs/architecture/reduced-config-contract.md).
+
+## [4.4.2] - 2026-11-13
+
+See [4.4.2 release notes and migration](docs/RELEASE_4_4_2.md) for the complete
+changes since published 4.4.1: detached StructureGraph metadata snapshots,
+geometry/force corrections, per-edge FEM materials and stricter admission.
+Shared transport graph validation, float64 recruitment thresholds and the
+versioned recruitment replay archive are also included. Historical Unreleased
+entries below remain as development history.
+
+## [Unreleased] - Finite-width contact scaling
+
+- Normalize contact raster geometry and width together so a change of length
+  unit does not erase short-segment contacts through an absolute projection
+  floor. Preserve field names, adjacency exclusions and raster budgets.
+- Restore pixel spacing and overlap area to caller units, reject unrepresentable
+  output scales, and add exact-pixel and public-route regressions. See
+  [finite-width contact units](docs/FINITE_WIDTH_CONTACT_SCALING.md).
+
+## [Unreleased] - Per-member cylinder geometry
+
+- Preserve each represented edge's radius-length association in 3D cylinder
+  volume and lateral-area sums, correcting five derived geometry features for
+  heterogeneous radii, including native octet networks. Keep feature names,
+  ordering, default missing radii and historical cap/floor conventions.
+- Add analytical, generated-structure and scaling tests plus a runnable
+  generation-to-FEM-to-JSON/CSV/VTK workflow. See the
+  [radius workflow guide](docs/heterogeneous_radius_workflow.rst) for scope.
+
+## [Unreleased] - Consistent scalar graph scaling
+
+- Treat NumPy real numeric scalars and zero-dimensional numeric arrays like
+  Python scalar factors when resizing StructureGraph radii as well as geometry.
+  Keep vector coordinate-only behavior, material values and stable IDs unchanged.
+- Reject masked scalar factors before reading hidden values. Add scalar parity,
+  copy/serialization and analytical 2-D/3-D axial/bending FEM checks. See the
+  [geometric scaling guide](docs/graph_scaling.rst) for units and vector semantics.
+
+## [Unreleased] - Per-edge linear beam materials
+
+- Add explicit graph-material selection for linear 2-D/3-D beam FEM using the
+  existing StructureGraph. Preserve uniform defaults; validate and snapshot
+  per-edge isotropic properties through assembly, recovery and result metadata.
+- Add heterogeneous series, parallel, network, bending/torsion and ownership
+  checks. Document material precedence, explicit units and axial-proxy energy.
+
+## [Unreleased] - Static network workflow checks
+
+- Add real small-network static FEM, saved-result analysis and VTK workflow
+  tests with an independent energy-Hessian oracle. Document stored material
+  precedence, numerical regularization and axial-proxy versus full beam energy.
+  No solver law or public API changes.
+
+## [Unreleased] - Legacy VTK attribute admission
+
+- Reject malformed field names, nonnumeric/complex/nonfinite attributes and
+  float32-overflowing values before legacy VTK export opens its destination.
+  Invalid attributes no longer truncate an existing output or emit invalid
+  records. Public signatures, coordinate and valid attribute bytes are
+  unchanged. See [attribute ordering and precision](docs/io/legacy_vtk_attributes.md).
+
+## [Unreleased] - Beam FEM radius admission
+
+- Reject nonpositive, boolean and non-real beam radii before FEM graph dispatch,
+  and reject unrepresentable circular sections instead of returning invalid
+  stresses. Use float64 section arithmetic to prevent NumPy integer-power
+  overflow. Graph storage, explicit material precedence, units and public
+  signatures are unchanged. See the [FEM radius contract](docs/METHODS_BEAM_FEM_CONTRACT.md#circular-section-radius-admission).
+
+## [Unreleased] - Nested masked learning geometry
+
+- Reject masked coordinates and internal-point rows nested in lists, tuples or
+  object arrays before creating a `GraphBatch`, including all-false masks.
+  NumPy conversion previously could silently expose hidden internal-point
+  values as valid geometry and length features. Ordinary numeric snapshots,
+  v1/v2 schemas, ID mappings and public signatures remain unchanged. See the
+  [graph-data contract](docs/architecture/graph-data-usage.md).
+
+## [Unreleased] - Native 3D cell dimension validation
+
+- Reject invalid `pattern_3d` box dimensions before built-in or registered
+  factory work, including zero-width cells, negative extents and complex values
+  that previously could collapse, reflect or silently change the generated
+  geometry. Valid scalar types, argument precedence and zero-grid behavior are
+  preserved. See the [3D dimension contract](docs/METHODS_3D_GENERATION_PARAMETERS.md).
+
+## [Unreleased] - Unprofiled harmonic output admission
+
+- Reject unprofiled LAMMPS harmonic tasks whose mandatory trajectory atom rows
+  alone exceed the explicit aggregate or per-file output budget, before runtime
+  validation or launch. This lower bound is not a size forecast or native-engine
+  qualification. Public signatures, graph/SI unit semantics, named-profile
+  forecasts and runtime watchdogs are unchanged. See the
+  [admission scope](docs/integrations/LAMMPS_HARMONIC_CLI.md#explicit-runtime-and-lifecycle).
+
+## [Unreleased] - Manufacturing provider requirement
+
+- Require `manifold3d>=3.2.0` in the manufacturing/full extras and check
+  `Manifold.simplify` before constructing native geometry. Version 3.1.0 exposes
+  `to_mesh64` but lacks `simplify`, so the old unversioned dependency could fail
+  late with `AttributeError`. Public signatures, meshing and export algorithms
+  are unchanged. See [provider requirements and validation](docs/solid_validation.md#surface-extraction-precision).
+
+## [Unreleased] - Kagome lattice perturbation
+
+- Honor positive `perturbation` and its `seed` in `lattice_2d(topology="kagome")`,
+  including `create("lattice_2d", ...)`. Apply displacement after existing tile
+  connectivity is built and before rotation. Zero perturbation, public
+  signatures and other lattice types are unchanged. Historical Kagome calls
+  silently ignored positive perturbation; see the
+  [usage and migration contract](docs/architecture/lattice-perturbation-contract.md).
+
+## [Unreleased] - Ionic bond force direction
+
+- Correct `IonicBond.compute_force` to return force on the first endpoint,
+  matching Spring and Covalent crosslinks and the negative first-endpoint
+  energy gradient. Opposite charges attract and like charges repel. Nonzero
+  returned forces and newly stored state forces reverse sign; magnitudes,
+  energies, constructor signatures and rupture thresholds are unchanged.
+  External callers using the previous sign must follow the
+  [endpoint and migration contract](docs/architecture/crosslink-force-contract.md).
+
+## [Unreleased] - transformed tiling boundary labels
+
+- Recompute `tile_with_transforms` node flags on the nominal outer XY planes
+  after per-cell transformation and translation. Keep the first welded
+  representative's labels and leave both Z flags false. Geometry and public
+  signatures are unchanged. Boundary/internal selections and derived features
+  intentionally change from the previous all-false labels; see the
+  [usage and compatibility contract](docs/architecture/transformed-tiling-boundaries.md).
+
+## [4.4.1] - 2026-11-09
+
+See [4.4.1 release notes and migration](docs/RELEASE_4_4_1.md) for changes
+since 4.4.0, including the CSV, k-core and rotation fixes. Historical Unreleased
+entries below remain as development history.
+
+## [Unreleased] - Scale-invariant 3D rotation axes
+
+- Normalize 3D rotation axes without overflowing or underflowing their norm.
+  Large and tiny finite axis magnitudes now preserve rigid geometry. Reject
+  malformed, complex, nonfinite and zero axes before copying a 3D graph.
+  Public signatures, default-axis rotation and 2D axis behavior are unchanged.
+
+## [Unreleased] - 3D graph k-core correction
+
+- Restore `GraphFeatureExtractor3D` k-core values by computing the unweighted
+  mean degree locally, including isolated nodes. `kcore_frac` retains its
+  maximum-core-number / mean-degree formula and can exceed one. Names, order
+  and signatures are unchanged, but historical all-zero k-core values change.
+  See [migration guidance](docs/architecture/graph-feature-3d-kcore.md) before
+  combining corrected feature values with existing datasets or models.
+
+## [Unreleased] - CSV training input preservation
+
+- Reject model destinations that identify the input CSV entry before training,
+  including symlink, case-insensitive and Unicode-normalization aliases. Distinct
+  hardlink entries remain supported; ambiguous same-parent aliases require readable
+  directory entries and exact spellings. Native Dataset training and model
+  serialization are unchanged.
+
+## [Unreleased] - LAMMPS dual-reference displacement
+
+- Add `compare_lammps_node_displacements` in `fibernet.analysis.geometry_paths`
+  to compare final LAMMPS positions with the loaded initial graph and an explicit
+  reference graph. Align by stable node IDs, verify initial units and graph digest,
+  and return detached metre-valued arrays. Reference correspondence and coordinate
+  frame remain caller responsibilities. This is geometry-only post-processing.
+- Reject silent zero displacement caused by FTZ/DAZ floating-point modes,
+  including when distinct normal coordinates have a subnormal difference.
+
+## [Unreleased] - LAMMPS stable edge history
+
+- Add `EdgeLengthHistory` and `edge_length_history` in the explicit
+  `fibernet.integrations.lammps_backend` module. Extract aligned step/time/SI
+  endpoint-distance tuples by stable StructureGraph edge ID from a prepared run
+  and parsed result, including sampled CG trajectories. This is geometry-only
+  post-processing, not native output authentication or physical validation.
+
+## [Unreleased] - LAMMPS projection numeric range
+
+- Use scaled Euclidean norms for projected bond lengths and maximum displacement.
+  Compute stretch statistics without directly squaring extreme values, and
+  translate tightly clustered stretches before scaling their spread.
+  Reject nonfinite projected quantities and nonzero force/stretch values that
+  underflow to zero. Public signatures and graph/SI unit conventions are unchanged.
+  Regression evidence uses synthetic protocol fixtures, not native engine runs.
+
+## [Unreleased] - snapshot pore units
+
+- Normalize planar pore geometry by the active edge-endpoint span before
+  detecting bounded centerline faces, then return pore areas in caller units
+  squared and perimeters in caller units. For well-conditioned geometry, pore
+  results are less sensitive to length units; approximate tolerances and
+  near-degenerate geometry limitations remain.
+  Structure/contact calculations and the caller-unit straightness cutoff are
+  unchanged. Historical pore results near the old tolerances may change.
+
+## [Unreleased] - snapshot open-chain straightness
+
+- Include both boundary nodes when measuring the chord divided by full path
+  length of an open chain containing degree-2 nodes. Exclude closed walks and
+  retain the existing single-edge exclusion and 1e-12 caller-unit length cutoff.
+  Affected straightness values intentionally change; public signatures and
+  other feature calculations are unchanged by this correction. Pore unit
+  normalization is documented separately.
+
+## [Unreleased] - tutorial pipeline artifact recovery
+
+- Restore persisted native graphs instead of regenerating them when the tutorial
+  pipeline resumes. Validate generation inputs, saved simulation summaries, and
+  feature-file bindings before continuing; reject missing or inconsistent files
+  without overwriting them. Legacy checkpoints without artifact bindings require
+  a fresh data directory. This does not restore interrupted solver state.
+
+## [4.4.0] - 2026-11-06
+
+See [4.4.0 release notes and migration](docs/RELEASE_4_4_0.md) for the changes
+since 4.3.0. Historical Unreleased entries below are retained as development
+history and include changes already shipped in earlier releases.
+
+## [Unreleased] - offline LAMMPS saved-run reader
+
+- Add `read_saved_lammps_run` to reconstruct existing saved preparation files
+  and parse captured output without runtime admission or engine execution.
+- Require a caller-supplied manifest digest, exact current-compiler regeneration,
+  bounded POSIX regular-file reads and explicit nonauthentication semantics.
+  Returned SI output is protocol-checked, not certified as original engine data
+  or physically valid; compiler drift is rejected without automatic migration.
+
+## [Unreleased] - gyroid factory parameters
+
+- Forward `lattice_3d(topology="gyroid")` parameters `grid_size`, `radius`, and
+  `material` to the existing backend instead of silently discarding them.
+  Calls without these options now use the documented factory defaults
+  `(3, 3, 3)` and `0.1`, rather than the backend defaults `(2, 2, 2)` and `0.15`.
+  To retain the previous default geometry and radius, pass `grid_size=(2, 2, 2)`
+  and `radius=0.15` explicitly. Direct `gyroid_lattice_3d` defaults are unchanged.
+- This routes parameters to the existing TPMS-inspired fiber-network generator;
+  it does not produce a solid or shell gyroid or qualify mechanical behavior.
+  The existing backend does not use `threshold`, and the factory's `seed` and
+  `perturbation` do not affect this route. Those behaviors are unchanged.
+
 ## [Unreleased] - checked graph prediction
 
 - Add `predict_gnn` for existing CPU scalar FiberGNN models and GraphBatch v1,
@@ -440,4 +1555,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Tests
 - Total: 180 passing
-

@@ -22,7 +22,11 @@ view = graph_batch(
 ## Identity and axes
 
 Schema: `fibernet.graph_batch.v1`. Graph IDs are caller-supplied, nonempty and
-unique within the batch. They are names, not verified source provenance or
+unique within the batch. Each ID names the graph at the same input position.
+Use ordered iterables for graphs, graph IDs and feature names (for example,
+matching lists or tuples). Sets, frozensets and set-like views such as
+`dict.keys()` are rejected; the function does not sort them. Graph IDs are names,
+not verified source provenance or
 independence declarations. Node and physical-edge IDs remain local to each graph;
 the same ID may occur in different graphs. IDs must be nonnegative int64-range
 integers, not booleans; dictionary keys must agree with record IDs.
@@ -76,8 +80,13 @@ planarity certification.
 
 Node/internal coordinates must be finite real numeric arrays of the stated
 shape. MaskedArray coordinates and internal points are rejected before conversion,
-including arrays whose masks are entirely false; unavailable coordinates cannot
-be silently interpreted as valid geometry. Selected present features must be
+including arrays whose masks are entirely false and masked arrays nested in
+lists, tuples or object arrays. For example, `edge.internal_points = [masked_row]`
+is not an ordinary numeric polyline: NumPy conversion could otherwise discard
+the row's mask and turn its hidden values into available geometry and length
+features. Resolve missing coordinates explicitly upstream, then supply ordinary
+finite numeric arrays. The adapter does not fill, drop or unmask coordinates.
+Selected present features must be
 finite real scalars and remain finite after float64 conversion. Unselected radius
 values are not inspected. Metadata must be JSON-native with finite numbers and
 string keys; cycles/depth >100 and unsupported objects fail. Metadata is captured

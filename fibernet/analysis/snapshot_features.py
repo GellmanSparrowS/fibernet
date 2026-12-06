@@ -245,7 +245,12 @@ def _nn_distances(pos, budget=2000000):
 
 
 def _chain_straightness(pos, edges):
-    '''Chord/arc-length of every maximal degree-2 walk (fiber line).'''
+    '''Chord/arc for open chains containing at least one degree-2 node.
+
+    Boundary nodes are included; walks returning to the same node and
+    individual edges are excluded. Lengths at or below 1e-12 in caller units
+    remain excluded.
+    '''
     if edges.shape[0] == 0:
         return np.zeros(0)
     n = pos.shape[0]
@@ -269,7 +274,13 @@ def _chain_straightness(pos, edges):
                 arm.append(cur)
                 a, b = adj[cur]
                 prev, cur = cur, (b if a == prev else a)
+            # Stop at a non-degree-2 boundary. Reaching a seen degree-2
+            # node instead identifies a closed walk with no distinct ends.
+            if deg[cur] != 2:
+                arm.append(cur)
             arms.append(arm)
+        if not all(arms) or arms[0][-1] == arms[1][-1]:
+            continue
         chain = arms[0][::-1] + [v] + arms[1]
         p = pos[chain]
         arclen = float(np.hypot(np.diff(p[:, 0]), np.diff(p[:, 1])).sum())
@@ -493,7 +504,16 @@ def _planarize(pos, edges, inter):
                 new_edges.append(sorted((n1, n2)))
     new_pos = np.asarray(nodes, float)
     if new_edges:
-        new_edges = np.asarray(sorted(set(map(tuple, new_edges))), int)
+        # Exact duplicate coordinates are one vertex in this planar embedding,
+        # even when the caller used separate IDs for a touching endpoint.
+        first_at = {}
+        representative = np.asarray([
+            first_at.setdefault(tuple(point), i) for i, point in enumerate(new_pos)
+        ], int)
+        if len(first_at) != len(new_pos):
+            new_edges = np.sort(representative[np.asarray(new_edges, int)], axis=1).tolist()
+        new_edges = np.asarray(sorted({tuple(edge) for edge in new_edges
+                                       if edge[0] != edge[1]}), int).reshape(-1, 2)
     else:
         new_edges = np.zeros((0, 2), int)
     return new_pos, new_edges
@@ -511,13 +531,15 @@ def _poly_perim(q):
 
 
 def _faces(pos, edges):
-    '''Bounded faces of a planar straight-line graph.
+    '''All boundary walks of a planar straight-line graph.
 
     Half-edge walk over the angular rotation system: from directed edge
     (u, v) the next edge is (v, w) where w is the neighbour of v just
     clockwise of the reverse direction.  Bounded faces come out CCW
-    (positive signed shoelace area); the unbounded face is discarded.
-    Returns per-face vertex-id arrays and per-face directed edges.
+    (positive signed shoelace area). Each component also has an exterior
+    walk, clockwise for cyclic components or zero-area for trees. Keep these
+    walks so a containing face can account for holes and both sides of slits.
+    Returns per-walk vertex-id arrays and directed edges.
     '''
     if edges.shape[0] == 0:
         return [], []
@@ -558,19 +580,53 @@ def _faces(pos, edges):
                 if (u, v) == (u0, v0):
                     closed = True
                     break
-            if not closed or len(face) < 3:
+            if not closed or len(face) < 2:
                 continue
-            q = pos[face]
-            if _poly_area(q) > 1e-9:
-                faces.append(np.asarray(face, int))
-                dired.append(list(zip(face, face[1:] + face[:1])))
+            faces.append(np.asarray(face, int))
+            dired.append(list(zip(face, face[1:] + face[:1])))
     return faces, dired
+
+
+def _inside_boundary(point, polygon):
+    """Nonzero winding membership; bridge traversals cancel each other.
+
+    The query comes from a different planarized component, so it is not on
+    this boundary. Half-open vertical intervals count vertices only once.
+    """
+    start = polygon
+    end = np.roll(polygon, -1, axis=0)
+    cross = ((end[:, 0] - start[:, 0]) * (point[1] - start[:, 1])
+             - (end[:, 1] - start[:, 1]) * (point[0] - start[:, 0]))
+    up = (start[:, 1] <= point[1]) & (point[1] < end[:, 1]) & (cross > 0)
+    down = (end[:, 1] <= point[1]) & (point[1] < start[:, 1]) & (cross < 0)
+    return np.count_nonzero(up) != np.count_nonzero(down)
 
 
 def _pore_features(pos, edges, inter, area):
     '''Bounded faces of the planarized network + shape/adjacency stats.'''
     ppos, pedges = _planarize(pos, edges, inter)
-    faces, dired = _faces(ppos, pedges)
+    walks, directed = _faces(ppos, pedges)
+    signed = np.asarray([_poly_area(ppos[walk]) for walk in walks])
+    parent = np.arange(len(ppos))
+
+    def component(node):
+        while parent[node] != node:
+            parent[node] = parent[parent[node]]
+            node = parent[node]
+        return node
+
+    for a, b in pedges:
+        parent[component(a)] = component(b)
+    roots = [component(walk[0]) for walk in walks]
+    exterior = {}
+    for wi, root in enumerate(roots):
+        if root not in exterior or signed[wi] < signed[exterior[root]]:
+            exterior[root] = wi
+    exterior_ids = set(exterior.values())
+    bounded = [wi for wi in range(len(walks))
+               if wi not in exterior_ids and signed[wi] > 1e-9]
+    faces = [walks[i] for i in bounded]
+    dired = [list(directed[i]) for i in bounded]
     empty = np.zeros(0)
     if not faces:
         feats = dict(pore_count=0, pore_area_mean=0.0, pore_area_cv=0.0,
@@ -579,8 +635,30 @@ def _pore_features(pos, edges, inter, area):
                      pore_neighbor_mean=0.0)
         return feats, dict(areas=empty, aspects=empty, neighbors=empty)
     polys = [ppos[f] for f in faces]
-    areas = np.asarray([_poly_area(q) for q in polys], float)
+    # A point outside a face's inclusive bounds cannot have nonzero winding.
+    # Keep exact boundary membership and owner ordering for the survivors.
+    lower = np.asarray([q.min(axis=0) for q in polys])
+    upper = np.asarray([q.max(axis=0) for q in polys])
+    face_roots = np.asarray([roots[i] for i in bounded])
+    areas = signed[bounded].copy()
     perims = np.asarray([_poly_perim(q) for q in polys], float)
+    # An exterior walk belongs to the smallest containing bounded face of a
+    # different component. Its clockwise area removes the hole; its length
+    # adds the inner perimeter, including both sides of a tree/bridge slit.
+    for root, wi in exterior.items():
+        point = ppos[walks[wi][0]]
+        possible = np.flatnonzero((face_roots != root)
+                                  & np.all((lower <= point) & (point <= upper), axis=1))
+        candidates = [fi for fi in possible if _inside_boundary(point, polys[fi])]
+        if candidates:
+            fi = min(candidates, key=lambda k: signed[bounded[k]])
+            # Sum the component's inner walks, rather than its exterior's
+            # independently rounded shoelace value. Trees have no inner walk
+            # and remove exactly zero area even if their signed sum drifts.
+            areas[fi] -= sum(signed[i] for i, r in enumerate(roots)
+                             if r == root and i != wi)
+            perims[fi] += _poly_perim(ppos[walks[wi]])
+            dired[fi].extend(directed[wi])
     ws = np.asarray([q[:, 0].max() - q[:, 0].min() for q in polys])
     hs = np.asarray([q[:, 1].max() - q[:, 1].min() for q in polys])
     aspects = np.maximum(ws, hs) / np.maximum(np.minimum(ws, hs), 1e-12)
@@ -655,13 +733,21 @@ def _contact_features(pos, edges, inter):
 
 
 def compute_features(pos, edges, rect=None, contact_config=None, include_contact=False):
-    '''Scalar feature dict + histogram arrays for one network snapshot.'''
+    '''Scalar feature dict + histogram arrays for one network snapshot.
+
+    Pore detection uses coordinates normalized by the active edge-endpoint
+    span, then returns areas in caller units squared and perimeters in caller
+    units. Approximate tolerances remain; this is not full-extractor unit
+    invariance. Disconnected nested components contribute inner boundaries
+    to their containing pore; areas do not overlap and perimeters include
+    both sides of zero-width interior branches.
+    '''
     pos, edges = _filter_region(pos, edges, rect)
     feats, lens, ang, deg = _structure_features(pos, edges)
     feats.update(_structure_extra(pos, edges, lens, ang, deg, rect))
-    inter = _segment_interactions(pos, edges)
+    inter = _segment_interactions(pos, edges) if include_contact else None
     area = _region_area(pos, rect)
-    pore_feats, pore_arr = _pore_features(pos, edges, inter, area)
+    pore_feats, pore_arr = _normalized_pore_features(pos, edges, rect, area)
     feats.update(pore_feats)
     if include_contact:
         feats.update(_contact_features(pos, edges, inter))
@@ -679,6 +765,19 @@ class SnapshotFeatureExtractor:
 
     Coordinates and width share the caller's length unit. Pore areas and
     contact overlap areas use its square. Parallel edges remain independent.
+    Pore topology uses coordinates normalized by the larger XY span of active
+    edge endpoints. Areas use caller units squared and perimeters caller units.
+    This reduces length-unit sensitivity for well-conditioned geometry; tiny or
+    nearly degenerate features remain subject to approximate tolerances.
+    Structure/contact calculations retain their original caller-unit paths.
+    Pores are bounded faces, including holes from disconnected components.
+    Their perimeters include inner boundaries and both sides of interior
+    zero-width branches; adjacency means sharing a boundary edge.
+    ``segment_straightness`` reports endpoint chord / full path length for
+    open chains containing degree-2 nodes. Individual edges and walks returning
+    to the same node are excluded, as are paths at or below 1e-12 in the caller's
+    length unit. Distinct endpoint nodes at the same coordinates have ratio 0.
+    An empty distribution has the legacy ``straightness_mean`` value 0.0.
     """
 
     def __init__(self, include_contact=False, contact_config=None,
@@ -759,3 +858,51 @@ class SnapshotFeatureExtractor:
         if not is_structure_graph:
             edges = graph.edge_array()
         return self.extract(positions, edges, rect=rect)
+
+
+def _normalized_pore_features(pos, edges, rect, original_area):
+    """Run only the pore topology calculation at a geometry-relative scale."""
+    if not len(pos) or not len(edges):
+        empty_inter = _segment_interactions(pos, edges)
+        return _pore_features(pos, edges, empty_inter, original_area)
+    with np.errstate(over='ignore', under='ignore', invalid='ignore'):
+        active = pos[np.unique(edges)]
+        origin = active.min(axis=0)
+        scale = float(np.max(active.max(axis=0) - origin))
+        if not np.isfinite(scale):
+            raise ValueError('pore geometry extent is not representable')
+        if scale == 0.0:
+            scale = 1.0
+        scale2 = scale * scale
+        if not np.isfinite(scale2) or scale2 == 0.0:
+            raise ValueError('pore geometry area scale is not representable')
+        normalized = (pos - origin) / scale
+        if rect is None:
+            normalized_rect = None
+        else:
+            x0,y0,x1,y1 = np.asarray(rect, dtype=float)
+            normalized_rect = ((x0-origin[0])/scale, (y0-origin[1])/scale,
+                               (x1-origin[0])/scale, (y1-origin[1])/scale)
+        if (not np.isfinite(normalized).all() or
+                (normalized_rect is not None and not np.isfinite(normalized_rect).all())):
+            raise ValueError('normalized pore geometry is not representable')
+        normalized_area = _region_area(normalized, normalized_rect)
+        if not np.isfinite(normalized_area):
+            raise ValueError('normalized pore region area is not representable')
+        inter = _segment_interactions(normalized, edges)
+        feats, arrays = _pore_features(normalized, edges, inter,
+                                      normalized_area)
+        normalized_mean = feats['pore_area_mean']
+        normalized_perim = feats['pore_perim_mean']
+        normalized_areas = arrays['areas']
+        feats['pore_area_mean'] *= scale2
+        feats['pore_perim_mean'] *= scale
+        arrays['areas'] = normalized_areas * scale2
+        if (not np.isfinite(feats['pore_area_mean']) or
+                not np.isfinite(feats['pore_perim_mean']) or
+                not np.isfinite(arrays['areas']).all() or
+                (normalized_mean > 0 and feats['pore_area_mean'] == 0) or
+                (normalized_perim > 0 and feats['pore_perim_mean'] == 0) or
+                np.any((normalized_areas > 0) & (arrays['areas'] == 0))):
+            raise ValueError('pore measurements are not representable in caller units')
+    return feats, arrays

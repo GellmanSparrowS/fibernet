@@ -1,44 +1,90 @@
 # FiberNet MCP adapter
 
-A separate optional Linux stdio adapter exposing nine bounded native graph, electrical, prescribed-temperature mechanical, prepare-only and artifact tools. It uses Python SDK 1.29.0 and negotiated protocol 2025-11-25, with compatibility checks on Linux CPython 3.12; other SDK/protocol/platform combinations are not validated. This is an unreleased compatibility implementation. Mechanical execution is limited to the experimental planar prescribed-temperature snapshot profile described below. It exposes no coupled electrothermal execution, generation, arbitrary code execution, URL fetching or remote HTTP service.
+The optional stdio adapter exposes native graph analysis, electrical and
+prescribed-temperature mechanical tools to local MCP clients. Linux with
+CPython 3.12 and MCP SDK 1.29.0 is the tested configuration. It does not
+serve remote HTTP or fetch URLs.
 
-## Install with the matching native core
+## Install and check
 
-The adapter requires Python >=3.10 and exactly mcp 1.29.0. Install FiberNet separately from the matching source checkout, then this adapter into the same virtual environment. A package merely named FiberNet 4.3.0 is not sufficient: every native Python source hash and the complete source inventory must match core_manifest.json. The required native core snapshot is 6eabb154cd37d95c7c447a568b1b737c3ec883c8. This fixed label identifies the native-only repository projection for this adapter build, excluding the MCP adapter and its workflow; it is not the current enclosing source tree or commit. Test-only maintenance may change the repository projection without changing the bound runtime module bytes. Runtime compatibility checks enforce those module hashes, not the current Git tree; the snapshot label remains the historical producer/core snapshot label used by v1 outputs and operator configuration. It is not a unique identity for a subsequently changed core manifest; use the additive verified provenance resource below for that narrower identity. This whole-core pin includes unrelated modules: any change to a listed native module requires a refreshed manifest and renewed compatibility validation. No narrower API compatibility guarantee is implemented. Do not replace that manifest to bypass a mismatch; a different source requires an independently validated adapter build.
-
-From the repository containing this adapter:
+Use a fresh Linux CPython 3.12 virtual environment. For a release that
+provides the `mcp` extra:
 
 ```sh
-python -m venv .venv
+python3.12 -m venv .venv
 . .venv/bin/activate
-python -m pip install .
-python -m pip install ./adapters/mcp
+python -m pip install "fibernet[mcp]"
+fibernet-mcp doctor
 ```
 
-The first install is the native core from this checkout, not a PyPI version assumption. The second installs this independent distribution and its fixed SDK dependency. Native optional physics/ML dependencies are not required. Use a matching Python interpreter for the MCP client process. No server tool installs dependencies. No base FiberNet dependency or Python-version requirement is changed.
+From a matching source checkout, use `python -m pip install ".[mcp]"` instead.
+The isolated server does not load user-site packages. Do not use `--user`
+or install the legacy standalone adapter in the same environment.
+Ordinary `pip install fibernet` does not install the MCP SDK. The doctor
+creates a small 3D graph locally, calls the installed server over stdio and
+checks the returned topology against Python. It needs no files or account.
 
-Earlier adapter builds used snapshot labels `195494f987805cc14dcf66f4713565e2e5c53b08` and `d04536e2261c9898b8b1eca91cb33d887cab977d`. Those labels remain historical; they do not identify this core. Operator manifests must use the snapshot label for their matching adapter build. A label mismatch is an explicit compatibility error, not permission to bypass core hash verification.
+The adapter verifies the complete installed FiberNet Python source inventory
+against its packaged SHA-256 manifest. A matching version alone is not enough.
+The wire values `producer.fibernet_version = 4.3.0` and
+`source_tree = 6eabb154cd37d95c7c447a568b1b737c3ec883c8` remain historical
+protocol identifiers; use [core provenance](#verified-core-provenance-resource-version-1)
+for the binding. The repository also has a larger 4,340-node check,
+`python adapters/mcp/examples/quickstart.py`.
 
 ## Configure and launch locally
 
-Create an operator-owned JSON file such as manifest.json. Paths must be absolute regular-file paths without symlink components. Replace the placeholder path and SHA with your chosen graph's actual bytes; for the included fixture, use the SHA below.
-
-```json
-{"source_tree":"6eabb154cd37d95c7c447a568b1b737c3ec883c8","graphs":[{"path":"/absolute/path/to/voronoi_4340.json","sha256":"fb40544438cd4e7ca9bc60d8f10c6363c169b0aa7ce99f4e0a3d45b64629c584","length_unit":"unspecified","frame_id":"unknown"}]}
-```
+Start with a tiny graph generated by the installed package; no source checkout is needed. Run this once in a directory where you can create `fibernet-mcp-demo`.
 
 ```sh
-mkdir -p local-mcp-output
-OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m fibernet_mcp.server --manifest manifest.json --output-root local-mcp-output
+python - <<'PY'
+import hashlib
+import json
+from pathlib import Path
+
+from fibernet import StructureGraph
+
+work = Path("fibernet-mcp-demo").resolve()
+work.mkdir()  # A new directory; no existing files are overwritten.
+graph = StructureGraph(dimension=3)
+a = graph.add_node((0., 0., 0.))
+b = graph.add_node((0.001, 0., 0.))
+c = graph.add_node((0.001, 0.001, 0.001))
+graph.add_edge(a, b, n_internal=0)
+graph.add_edge(b, c, n_internal=0)
+
+source = work / "graph.json"
+raw = json.dumps(graph.to_dict(), allow_nan=False).encode("utf-8")
+source.write_bytes(raw)
+(work / "manifest.json").write_text(json.dumps({
+    "source_tree": "6eabb154cd37d95c7c447a568b1b737c3ec883c8",
+    "graphs": [{"path": str(source), "sha256": hashlib.sha256(raw).hexdigest(),
+                "length_unit": "m", "frame_id": "demo-xyz"}],
+}, indent=2), encoding="utf-8")
+(work / "output").mkdir()
+PY
 ```
 
-This command speaks MCP over stdin/stdout; configure it as a local stdio server in an MCP client. Startup configuration is operator-controlled, not a tool argument. The included synthetic fixture has 4340 nodes and 5073 physical edges. No model-supplied filesystem paths are accepted. Export desired artifacts before disconnecting: sessions are ephemeral.
+Set the client's stdio command to the installed `fibernet-mcp` executable, with these arguments (use absolute paths from your machine):
+
+```text
+--manifest /absolute/path/to/fibernet-mcp-demo/manifest.json
+--output-root /absolute/path/to/fibernet-mcp-demo/output
+```
+
+The catalog should show 3 nodes and 2 edges. Run `fibernet_analyze_topology` with the catalog's graph ID to check the connection.
+
+To use an existing graph, replace the manifest's graph path and SHA-256 with the absolute path and hash of the actual JSON bytes. Set the length unit and frame for that graph. Graph paths must point to regular files without symlink components. The larger [checkout example](examples/quickstart.py) uses the repository's 4,340-node fixture, which is not shipped in the wheel.
+
+For larger runs, set `OPENBLAS_NUM_THREADS=1` and `OMP_NUM_THREADS=1` in the server environment. Startup configuration is controlled by the operator; tools do not take filesystem paths. Sessions are ephemeral. Export any artifacts you need before disconnecting.
 
 ## Wire contract
 
 Exact schemas: src/fibernet_mcp/tool_schemas.json. tools/list uses the same schemas with unreachable local definitions removed to fit the reply limit.
 
 The seventh tool, `fibernet_prepare_deformed_transport`, returns one immutable native geometry/conductance/binding bundle without running a solver. Its exact ID, unit, source-round-trip, limit and cancellation contract is documented in [Deformed transport preparation](DEFORMED_TRANSPORT.md). Existing electrical limits are unchanged.
+
+For a 3D catalog graph, an operator can opt into the [translated 3D electrical solve](TRANSLATED_TRANSPORT_3D.md). It consumes explicit XYZ displacements and returns the prepared geometry binding and steady current in one result. It does not replace the planar or standalone electrical tool.
 
 The eighth tool, `fibernet_solve_thermoelastic_network_snapshot`, calls the existing native prescribed-temperature planar welded-network owner once. It admits only the default 192-node/256-edge profile and returns the complete native snapshot as a bounded artifact; it is not a heat solver or a stability certificate. Explicit SI load/constraint and temperature/alpha records, unit/frame assertions, errors and lifecycle are documented in [Thermoelastic snapshot](THERMOELASTIC.md). This is a real mechanical capability addition, not a rename of topology or preparation.
 
@@ -108,7 +154,7 @@ This is not an OS hostile-process sandbox or multi-tenant authentication boundar
 
 ## Reproduce acceptance checks
 
-Install test-only psutil with `python -m pip install './adapters/mcp[test]'`. Run from the repository root using the matching installed native core:
+In an environment installed with the MCP extra, add the test dependencies with `python -m pip install psutil pytest`. Run from the repository root using the matching installed native core:
 
 ```sh
 python adapters/mcp/tests/provenance_contract.py
@@ -127,9 +173,9 @@ The complete `bounded_suite.py` runner rejects runs exceeding180CPU seconds (ter
 
 ## Separate adapter CI and wheel checks
 
-The Linux Python 3.12 adapter workflow is configured to build and install separate core and adapter wheels, verify the complete source binding in the embedded core_manifest.json and exact MIT notice, and exercise installed SDK initialize/catalog and worker topology/chunk/native-parity calls. Those checks must pass for the matching source revision; a result for a previous source binding does not qualify a changed binding. It also runs the bounded source acceptance, binding-refusal, adversarial, transport and cleanup scripts. The main cross-platform core test workflow does not collect these standalone adapter scripts. The fixed SDK/protocol and Linux-only support limits still apply; this is not evidence for a graphical MCP client or another operating system.
+The Linux Python 3.12 adapter workflow is configured to build the bundled wheel from the source distribution, run the installed doctor, verify the complete source binding in the embedded core_manifest.json and exact MIT notice, and exercise installed SDK initialize/catalog and worker topology/chunk/native-parity calls. Those checks must pass for the matching source revision; a result for a previous source binding does not qualify a changed binding. It also runs the bounded source acceptance, binding-refusal, adversarial, transport and cleanup scripts. The main cross-platform core test workflow does not collect these standalone adapter scripts. The fixed SDK/protocol and Linux-only support limits still apply; this is not evidence for a graphical MCP client or another operating system.
 
-The standalone adapter wheel includes the repository MIT copyright and permission notice. To check an already built and installed pair, run `python adapters/mcp/tests/distribution.py --wheels /absolute/path/to/wheels` from the matching source checkout. An explicit `--installed-root /absolute/path/to/pip-target` can check a separate `pip --target` installation. The check refuses to treat the source checkout as the installed distribution.
+The combined wheel includes the repository MIT notice. To check a built and installed wheel, run `python adapters/mcp/tests/distribution.py --wheels /absolute/path/to/wheels` from the matching source checkout. An explicit `--installed-root /absolute/path/to/pip-target` can check a separate `pip --target` installation. The check refuses to treat the source checkout as the installed distribution.
 
 ## Historical native-core compatibility notes
 
@@ -174,3 +220,5 @@ the native `StructureGraph.to_fiber_network` admission and loss report. The
 report preserves stable IDs and explicit projection policies and is read through
 the same bounded artifact resources as other results. See [Projection reports](PROJECTION.md)
 for input policies, units, limits and the complete read workflow.
+
+Optional bundled Tet4 DC/convection: see [Tet4 solid pilot](TET4_DC_CONVECTION.md).

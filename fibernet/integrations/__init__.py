@@ -104,3 +104,23 @@ __all__.extend(['CGRequest', 'CGAngle', 'MorsePair', 'prepare_cg'])
 # Pure count/byte planning only; does not inspect or admit a native provider.
 from .lammps_planning import forecast_cg_fiber_only
 __all__.append('forecast_cg_fiber_only')
+
+# Offline saved bytes and protocol only; no runtime admission or engine launch.
+from .lammps_saved import (
+    SavedLAMMPSRead, LAMMPSSavedReadLimits, LAMMPSSavedReadError,
+    LAMMPSCompilerCompatibilityError, read_saved_lammps_run,
+)
+__all__.extend([
+    'SavedLAMMPSRead', 'LAMMPSSavedReadLimits', 'LAMMPSSavedReadError',
+    'LAMMPSCompilerCompatibilityError', 'read_saved_lammps_run',
+])
+
+# Explicit rotational BPM, compiled without importing a native engine.
+from .lammps_bpm import (
+    BPMParticle, RotationalBPMBond, BPMFrame, BPMBreak, BPMCheckpoint, BPMRunResult,
+    prepare_rotational_bpm,
+)
+__all__.extend([
+    'BPMParticle', 'RotationalBPMBond', 'BPMFrame', 'BPMBreak', 'BPMCheckpoint',
+    'BPMRunResult', 'prepare_rotational_bpm',
+])

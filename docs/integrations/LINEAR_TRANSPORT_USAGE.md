@@ -70,6 +70,40 @@ curves and periodic metadata are not remeshed or converted into new electrical
 connections: only the explicit graph endpoints and supplied conductances are
 used. The solver makes no electrical continuity inference from crossings.
 
+## Finite-network edge removal
+
+Run the [edge-removal example](../../examples/percolation_transport.py) from
+the repository with FiberNet installed.
+
+```bash
+python examples/percolation_transport.py --output-dir percolation_run
+```
+
+The example generates a 289-node triangular network with 800 straight circular
+members in metres. It explicitly assigns each edge conductance
+`g = σπr²/L` with a synthetic conductivity of 1 S/m. Opposite sides
+of the original graph form fixed electrodes at 1 V and 0 V for separate x and
+y runs. Each run removes batches of eight edges by setting their conductance
+to zero. The low-flow schedule ranks active edges by absolute current divided
+by the maximum absolute current of the current state, rounded to 12 decimal
+places. A PCG64 permutation breaks ties. Five random schedules use the same
+seeds in both directions, with all seeds recorded in `case.json`.
+
+An active-edge component that contains neither electrode gets one explicit
+0 V gauge at its smallest node ID. The example records those IDs and checks
+that their injections are exactly zero. It stops at the first sampled state
+without an electrode-spanning component. The output gives that state's
+bracket and the exact first loss within the batch from topology-only replay.
+Removed edge fraction and summed nominal member volume fraction use separate
+denominators. The resulting loss points and electrical conductance describe
+this finite graph and the recorded deletion schedules.
+
+`graph.json` and `case.json` retain the original geometry, electrodes and
+member data. `history.json` records deleted edge IDs, gauges, and metrics,
+and `history.csv` provides the scalar history. `fields.npz` holds node
+voltages, node injections and edge currents in stable-ID order, indexed by
+`field_row` in the histories. The output directory must be new.
+
 ## Result and provenance
 
 `LinearTransportResult` is separate from mechanical SimResult. Arrays are
@@ -94,22 +128,25 @@ without an explicit area/length convention.
 ## Numerical checks and limits
 
 The backend assembles the sparse weighted Laplacian and eliminates prescribed
-voltages. `spsolve(use_umfpack=False)` selects the SciPy path without optional
-UMFPACK dispatch. Singular-matrix warnings and nonfinite outputs fail.
+voltages. For each driven component it takes the point in the prescribed
+voltage interval closest to zero as the numerical reference, then restores
+absolute voltages before evaluating the returned fields.
+`spsolve(use_umfpack=False)` selects the SciPy path without optional UMFPACK
+dispatch. Singular-matrix warnings and nonfinite outputs fail.
 All-prescribed systems do not need a linear solve.
 
 Default checks are local, so an unrelated high-current branch/component cannot
 supply the acceptance scale for a low-current free node:
 
 - Each free-node current residual is checked against its own incident absolute current sum, multiplied by rtol
-- A local floating-point allowance adds 32 times float64 machine epsilon times the incident conductance-weighted absolute node/neighbor voltages relative to that component's reference potential
+- A local floating-point allowance adds 32 times float64 machine epsilon times the incident conductance-weighted absolute voltages returned for the node and its neighbors
 - Each positive-conductance component independently checks signed current balance against its boundary absolute injection sum, and power balance against its own dissipated/supplied power
 - Component boundary power is computed after shifting voltage by a component boundary reference, reducing arbitrary-offset cancellation; returned boundary_power_W is the stable sum of these component-local values, not a cancellation-prone global raw voltage/injection dot product
 - Defaults: rtol 1e-10; current_atol_A = 0 A; power_atol_W = 0 W
 
 The local floating-point term is a backward-error allowance, not a voltage
-error bound. It uses only conductances incident on that node and component-
-relative voltages, never a global maximum current. Components with identical
+error bound. It uses conductances incident on that node and the absolute
+voltages returned for those incident edges. Components with identical
 prescribed voltages use their exact constant solution, avoiding spurious
 roundoff currents for zero-driving cases.
 
@@ -144,3 +181,26 @@ repeatability, nonmutation, unit nonconversion and a generated square network.
 Injected nonfinite, singular-warning and nonconserving solver outputs are
 rejected. This is a software/analytical validation of the defined linear model,
 not calibration or experimental validation of any material.
+
+## Graph admission and coordinate provenance
+
+Before sparse assembly, node and edge dictionary keys, record IDs, and endpoint
+IDs must be nonnegative integers fitting int64, with each record ID equal to
+its key. Isolated nodes and inactive edges are checked too. IDs are never
+repaired or renumbered by the solver.
+
+Each node position must contain three finite real numeric coordinates. Integer
+and floating NumPy arrays and numeric lists/tuples are supported. Masked arrays
+and scalars (including all-false masks), booleans, complex values, numeric text,
+and object arrays are rejected before coercion. Float64 conversion must not
+produce infinity or erase a nonzero coordinate as zero. Ordinary float64
+rounding remains part of this numerical interface; this is not an exact-real
+coordinate format. Resolve missing data or choose any conversion explicitly
+before constructing the graph rather than relying on silent solver coercion.
+
+These rules also apply to `solve_transient_thermal` and to coupled workflows
+that delegate to either owner. They protect stable-ID and coordinate provenance,
+not a geometry-derived constitutive law. Node sorting, physical-edge insertion
+order, valid-input hashes, solver equations and units are unchanged. Radii,
+internal curves and materials are still not used to infer conductance or heat
+capacity, and coincident coordinates remain valid for distinct explicit nodes.

@@ -28,6 +28,15 @@ from ..core import FiberNetwork
 # ============================================================================
 
 _THEMES = {
+    "studio": {
+        "bg_color": "#09121D",
+        "bg_highlight": "#25394C",
+        "fiber_color": "#8BD1E8",
+        "crosslink_color": "#F7B282",
+        "axis_color": "#64859D",
+        "text_color": "#D8E5EE",
+        "grid_alpha": 0.0,
+    },
     "light": {
         "bg_color": "#FAFAFA",
         "fiber_color": "#2C3E50",
@@ -255,9 +264,65 @@ def _style_axes(ax, theme, is_2d, title=None):
 # 3D Visualization
 # ============================================================================
 
+def _studio_backdrop(fig):
+    """Draw a resizable gradient without adding a fake data axes."""
+    from matplotlib.colors import to_rgb
+    from matplotlib.image import BboxImage
+
+    t = _THEMES["studio"]
+    y, x = np.mgrid[0:1:128j, 0:1:192j]
+    intensity = np.exp(-3.8 * ((x - 0.47)**2 + (y - 0.59)**2))
+    edge = np.asarray(to_rgb(t["bg_color"]))
+    light = np.asarray(to_rgb(t["bg_highlight"]))
+    class Backdrop(BboxImage):
+        def draw(self, renderer):
+            # Match Matplotlib's transparent export, including direct fig.savefig.
+            if fig.patch.get_facecolor()[3] > 0:
+                super().draw(renderer)
+
+    image = Backdrop(fig.bbox, interpolation="bilinear", origin="lower", zorder=-10)
+    image.set_data(edge + intensity[..., None] * (light - edge))
+    image.set_in_layout(False)
+    fig.add_artist(image)
+    image.set_gid("fibernet-studio-backdrop")
+
+
+def _studio_fibers(ax, fibers, color, alpha, scale):
+    from matplotlib.colors import to_rgba
+    from mpl_toolkits.mplot3d.art3d import Line3DCollection
+    from mpl_toolkits.mplot3d.proj3d import proj_transform
+
+    lines = [fiber.centerline for fiber in fibers]
+    if not lines:
+        return
+    centers = np.array([np.mean(line, axis=0) for line in lines])
+    radii = np.array([fiber.radius for fiber in fibers])
+    reference = max(float(np.median(radii)), np.finfo(float).tiny)
+    widths = 1.25 * scale * np.sqrt(np.clip(radii / reference, 0.25, 4))
+    rgba = np.array(to_rgba(color))
+
+    class DepthCollection(Line3DCollection):
+        def do_3d_projection(self, *_legacy_renderer):
+            # Matplotlib 3.5 may pass a renderer to third-party artists.
+            _, _, depth = proj_transform(*centers.T, self.axes.M)
+            order = np.argsort(-depth, kind="stable")
+            span = np.ptp(depth)
+            shade = 0.5 + 0.5 * (depth.max() - depth) / span if span > 1e-12 else np.ones_like(depth)
+            shades = np.tile(rgba, (len(order), 1))
+            shades[:, 3] *= alpha * shade[order]
+            self.set_segments([lines[i] for i in order])
+            self.set_linewidth(widths[order])
+            self.set_color(shades)
+            return super().do_3d_projection()
+
+    ax.add_collection3d(DepthCollection(lines, capstyle="round"))
+    points = np.concatenate(lines)
+    ax.auto_scale_xyz(*points.T)
+
+
 def plot_3d(
     network: FiberNetwork,
-    color: str = "#4A90D9",
+    color: Optional[str] = None,
     linewidth_scale: float = 1.0,
     alpha: float = 0.9,
     show_crosslinks: bool = False,
@@ -265,7 +330,7 @@ def plot_3d(
     figsize: Tuple[float, float] = (10, 8),
     save_path: Optional[str] = None,
     dpi: int = 200,
-    theme: str = "light",
+    theme: str = "studio",
     elevation: float = 25,
     azimuth: float = -60,
     **kwargs,
@@ -277,7 +342,7 @@ def plot_3d(
     network : FiberNetwork
         3D fiber network to visualize.
     color : str
-        Base color for fibers (hex or named).
+        Base color for fibers (hex or named). If omitted, use the theme default.
     linewidth_scale : float
         Width multiplier.
     alpha : float
@@ -293,7 +358,9 @@ def plot_3d(
     dpi : int
         Output resolution.
     theme : str
-        Visual theme.
+        "studio" (default) uses a gradient and equal data scale; "publication"
+        provides a white background and labeled axes. "light" restores the
+        previous default look; "dark" and "blueprint" remain available.
     elevation : float
         Camera elevation angle.
     azimuth : float
@@ -308,27 +375,45 @@ def plot_3d(
     from mpl_toolkits.mplot3d import Axes3D  # noqa
     
     t = _THEMES.get(theme, _THEMES["light"])
-    
+    studio = theme == "studio"
+    if color is None:
+        color = t["fiber_color"] if studio else "#4A90D9"
+
     fig = plt.figure(figsize=figsize)
     fig.patch.set_facecolor(t["bg_color"])
     ax = fig.add_subplot(111, projection="3d")
-    
-    ax.set_facecolor(t["bg_color"])
+    ax.set_facecolor("none" if studio else t["bg_color"])
     ax.view_init(elev=elevation, azim=azimuth)
-    
-    # Plot fibers
-    for fiber in network.fibers:
-        cl = fiber.centerline
-        lw = max(linewidth_scale * fiber.radius * 3, 0.2)
-        ax.plot(cl[:, 0], cl[:, 1], cl[:, 2],
-               color=color, linewidth=lw, alpha=alpha,
-               solid_capstyle="round")
+    if studio:
+        _studio_backdrop(fig)
+        ax.set_position([0.03, 0.035, 0.94, 0.89 if title else 0.93])
+        ax.set_axis_off()
+        ax.set_proj_type("persp")
+        # The collection sorts its own fibers; preserve crosslink overlay order.
+        ax.computed_zorder = False
+
+    if studio:
+        _studio_fibers(ax, network.fibers, color, alpha, linewidth_scale)
+    else:
+        for fiber in network.fibers:
+            cl = fiber.centerline
+            lw = max(linewidth_scale * fiber.radius * 3, 0.2)
+            ax.plot(cl[:, 0], cl[:, 1], cl[:, 2],
+                    color=color, linewidth=lw, alpha=alpha, solid_capstyle="round")
+
+    if studio:
+        # Matplotlib uses box lengths for visual aspect, not field scaling.
+        spans = np.array([np.ptp(ax.get_xlim3d()), np.ptp(ax.get_ylim3d()),
+                          np.ptp(ax.get_zlim3d())])
+        if np.isfinite(spans).all() and np.max(spans) > 0:
+            ax.set_box_aspect(spans / np.max(spans))
     
     # Crosslinks
     if show_crosslinks and network.crosslinks:
         cl_pos = np.array([cl.position for cl in network.crosslinks])
         ax.scatter(cl_pos[:, 0], cl_pos[:, 1], cl_pos[:, 2],
-                  c=t["crosslink_color"], s=3, alpha=0.4)
+                  c=t["crosslink_color"], s=3, alpha=0.4,
+                  **({"zorder": 3} if studio else {}))
     
     # Style
     ax.set_xlabel("X", color=t["text_color"], fontsize=9)
@@ -614,61 +699,102 @@ def visualize_deformation(
     theme: str = "light",
     **kwargs,
 ):
-    """Animate deformation of a fiber network over time.
-    
-    Parameters
-    ----------
-    network : FiberNetwork
-        Original (undeformed) network.
-    displacement_history : list of ndarray
-        List of Nx3 displacement arrays (one per timestep).
-    interval : int
-        Animation interval in ms.
-    save_path : str, optional
-        Path to save animation (.mp4 or .gif).
-    
-    Returns
-    -------
-    anim : FuncAnimation
+    """Animate per-point displacements in fiber iteration/centerline row order.
+
+    Each history frame has shape (sum(len(f.centerline)), 3). Shared endpoints
+    occur once per incident fiber. Convert solver stable-node rows explicitly
+    before calling; no nearest-node or row-prefix inference is performed.
+    The plot is an XY projection; Z displacements are not shown.
+    ``interval`` is positive playback milliseconds per saved frame, independent
+    of the physical simulation timestep. GIF durations are quantized by its
+    format. ``save_path`` accepts GIF or MP4 (the latter requires FFmpeg).
     """
+    from collections.abc import Sequence
+    from fractions import Fraction
+    import math
+    import numbers
+    from pathlib import Path
     import matplotlib.pyplot as plt
     from matplotlib.animation import FuncAnimation
-    
+
+    if (isinstance(interval, (bool, np.bool_)) or
+            not isinstance(interval, numbers.Real) or
+            not math.isfinite(interval) or interval <= 0):
+        raise ValueError("interval must be positive finite playback milliseconds")
+    centerlines = [np.asarray(f.centerline, dtype=float).copy() for f in network.fibers]
+    if not centerlines or any(c.ndim != 2 or c.shape[1] != 3 or
+                              not len(c) or not np.isfinite(c).all()
+                              for c in centerlines):
+        raise ValueError("network requires nonempty finite XYZ fiber centerlines")
+    offsets = np.r_[0, np.cumsum([len(c) for c in centerlines])]
+    def reject_masks(value):
+        if np.ma.isMaskedArray(value):
+            raise ValueError("displacement frames must not be masked")
+        if (isinstance(value, Sequence) and
+                not isinstance(value, (str, bytes, bytearray, memoryview))) or (
+                isinstance(value, np.ndarray) and value.dtype.kind == 'O'):
+            for item in (value.flat if isinstance(value, np.ndarray) else value):
+                reject_masks(item)
+
+    frames = []
+    for values in displacement_history:
+        reject_masks(values)
+        raw = np.asarray(values)
+        if raw.dtype.kind not in 'iuf' or raw.shape != (offsets[-1], 3):
+            raise ValueError("each displacement frame must contain one XYZ row per fiber centerline point")
+        frame = np.array(raw, dtype=float, copy=True)
+        if not np.isfinite(frame).all():
+            raise ValueError("displacement frames must be finite")
+        frames.append(frame)
+    if not frames:
+        raise ValueError("displacement history must not be empty")
+    target = Path(save_path) if save_path is not None else None
+    if target is not None and target.suffix.lower() not in ('.gif', '.mp4'):
+        raise ValueError("save_path must end in .gif or .mp4")
+    # Use the entire trajectory for a fixed camera that retains moving fibers.
+    reference = np.concatenate(centerlines)
+    low, high = reference.min(axis=0), reference.max(axis=0)
+    for frame in frames:
+        displaced = reference + frame
+        if not np.isfinite(displaced).all():
+            raise ValueError("displaced coordinates must be finite")
+        low = np.minimum(low, displaced.min(axis=0))
+        high = np.maximum(high, displaced.max(axis=0))
+    span = high[:2] - low[:2]
+    margin = .05 * np.maximum(span, max(float(span.max()), 1e-12))
     t = _THEMES.get(theme, _THEMES["light"])
     fig, ax = plt.subplots(figsize=(10, 10))
     fig.patch.set_facecolor(t["bg_color"])
     ax.set_facecolor(t["bg_color"])
-    
     lines = []
-    for fiber in network.fibers:
-        cl = fiber.centerline
+    for fiber, cl in zip(network.fibers, centerlines):
         line, = ax.plot(cl[:, 0], cl[:, 1], color=t["fiber_color"],
-                       linewidth=max(fiber.radius * 5, 0.3),
-                       solid_capstyle="round")
+                       linewidth=max(fiber.radius * 5, 0.3), solid_capstyle="round")
         lines.append(line)
-    
+    ax.set_xlim(low[0] - margin[0], high[0] + margin[0])
+    ax.set_ylim(low[1] - margin[1], high[1] + margin[1])
+    ax.set_aspect('equal')
+
     def update(frame):
-        disp = displacement_history[frame]
-        for i, (fiber, line) in enumerate(zip(network.fibers, lines)):
-            cl = fiber.centerline
-            # Displaced positions
-            if len(cl) == len(disp):
-                displaced = cl + disp
-            else:
-                # Fallback
-                displaced = cl + disp[:len(cl)] if len(disp) > len(cl) else cl
+        disp = frames[frame]
+        for i, (cl, line) in enumerate(zip(centerlines, lines)):
+            displaced = cl + disp[offsets[i]:offsets[i + 1]]
             line.set_data(displaced[:, 0], displaced[:, 1])
         return lines
-    
-    anim = FuncAnimation(fig, update, frames=len(displacement_history),
-                        interval=interval, blit=True)
-    
-    if save_path:
-        if save_path.endswith(".mp4"):
-            anim.save(save_path, writer="ffmpeg", fps=1000 // interval)
-        elif save_path.endswith(".gif"):
-            anim.save(save_path, writer="pillow", fps=1000 // interval)
-    
+
+    anim = FuncAnimation(fig, update, frames=len(frames),
+                         interval=float(interval), blit=True)
+    if target is not None:
+        writer = "ffmpeg" if target.suffix.lower() == '.mp4' else "pillow"
+        # Pillow converts reciprocal FPS to integer milliseconds; rational FPS
+        # avoids rounding 30 ms to 29 ms before GIF centisecond quantization.
+        fps = (1000.0 / float(interval) if writer == "ffmpeg" else
+               Fraction(1000, 1) / Fraction(float(interval)))
+        try:
+            anim.save(str(target), writer=writer, fps=fps)
+        except Exception:
+            plt.close(fig)
+            raise
     return anim
 
 

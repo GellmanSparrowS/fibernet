@@ -32,6 +32,67 @@ material. `examples/viscoelastic_network.py` provides relaxation, force-driven
 creep/release and cyclic mixed-control workflows on the existing triangular
 network generator, including non-contiguous IDs.
 
+### Sweep cyclic dissipation on one network
+
+From a source checkout or extracted source distribution, with FiberNet
+installed, run [the frequency sweep](../examples/viscoelastic_frequency_sweep.py):
+
+```sh
+python examples/viscoelastic_frequency_sweep.py
+```
+
+The same welded triangular network runs ten zero-start cycles at each of
+`omega_tau = 0.2, 1, 5` (`frequency_Hz = omega_tau / (2*pi*tau)`), with no
+applied nodal forces. Left grips are clamped. Right grips move sinusoidally
+in x, and the top right grip also moves in y at one fifth of the x
+amplitude. The synthetic standard linear solid uses a 1 MPa equilibrium
+spring and a 2 MPa branch. Use `--relaxation-time-s` to set the branch time
+(default 0.2 s; accepted range 10⁻⁶ to 10⁶ s) and `--amplitude-um` for the x
+amplitude (default 3 µm; accepted range 0.001 to 10 µm). On this millimetre
+fixture, this spans nanometre to micrometre grip motion while avoiding
+amplitudes whose work can underflow. These are example limits, not model limits.
+
+The JSON report separates final-cycle `physical_loss_J` from numerical
+loss. Check that `previous_physical_loss_J` is close before interpreting
+the final cycle. Compare physical loss to `trapezoid_loop_work_J` from the
+actual grip reactions. The solver's endpoint work includes the change in
+stored energy and both losses. For this proportional drive, the single
+relaxation time gives the largest loss of the three cases at `omega_tau = 1`.
+`material.complex_modulus(omega)` gives the steady harmonic storage and loss
+moduli in Pa (real and imaginary parts); `omega` is in rad/s. The example
+reports both alongside the measured frame loss, not in place of it.
+Use `--quick` for 32 instead of 128 samples per cycle to see the trend with
+more time-discretization error. This synthetic small-strain example does
+not fit a material or test fracture.
+
+### Change placement without changing the material inventory
+
+From a source checkout or extracted source distribution with FiberNet installed, run [the placement example](../examples/viscoelastic_material_placement.py):
+
+```sh
+python examples/viscoelastic_material_placement.py
+```
+
+The 16-node welded network has 33 members. Both layouts assign the longer
+relaxation time to six horizontal and five vertical 4 mm members of radius
+0.04 mm, so they match in count, length, orientation and cylindrical section
+volume. The rest use the shorter relaxation time. The two synthetic standard
+linear solids share the same moduli (1 MPa equilibrium and 2 MPa branch); the
+relaxation times are 0.20 and 0.035 s. Within each of the two eligible
+orientations, the stable edge IDs are selected from opposite ends of a
+uniform-elastic strain-energy ranking under the same prescribed stroke.
+
+The example continues a state across eight cycles at each frequency, then
+compares the final-cycle material loss. The independent check is a
+steady-state complex-modulus solution for the same linear Euler–Bernoulli
+frame. At the default 256 steps per cycle, the higher-reference-energy placement
+dissipates about 29.18 vs 26.38 pJ at 0.80 Hz, and about 38.47 vs 41.35 pJ at
+4.55 Hz. Compare the final-cycle loss across layouts at each frequency, and keep the
+grip-loop work and backward-Euler numerical loss separate. Use
+`--samples-per-cycle 512` to check refinement or 64 for a shorter run.
+The example demonstrates a reversal for this synthetic fixture and loading;
+the constitutive parameters are not a calibration.
+
 ## Installation and compatibility
 
 The material/history API uses the base NumPy and SciPy dependencies. It does
@@ -53,6 +114,45 @@ are retained. The solver does not infer relaxation parameters from graph
 `Material.youngs_modulus`, and does not change those stored static properties.
 The instance's static FEM E is also superseded by this explicit law.
 
+### Experimental: explicit laws for different members
+
+For an in-memory FEM history, `material` can instead be a complete dictionary
+from stable **edge IDs** to `LinearViscoelasticMaterial` instances. Each graph
+edge, including each parallel member, needs an entry. Key order does not matter.
+Use the same graph and assignment when continuing. This is a Python workflow,
+not a saved format or an extension of other backends.
+
+```python
+import fibernet as fn
+
+g = fn.StructureGraph(dimension=2)
+left, joint, right = [g.add_node([x, 0]) for x in (0, 8, 20)]  # mm
+a = g.add_edge(left, joint, radius=0.1)
+b = g.add_edge(joint, right, radius=0.12)
+laws = {
+    a: fn.LinearViscoelasticMaterial.standard_linear_solid(1e6, 4e6, 0.08),
+    b: fn.LinearViscoelasticMaterial.kelvin_voigt(2e6, 1e4),
+}
+
+def run(times, stroke, **kwargs):
+    controls = {left: [[0, 0, 0]] * len(times),
+                right: [[x, None, None] for x in stroke]}  # displacement in m
+    return fn.simulate(g, backend="fem", mode="history", material=laws,
+                       times=times, constraints=controls, length_unit="mm", **kwargs)
+
+ramp = run([0, 0.1], [0, 2e-6])
+hold = run([0.1, 0.25, 0.8], [2e-6] * 3, initial_state=ramp.final_state)
+print(hold.displacements[:, hold.node_ids.index(joint), 0])
+```
+
+The joint can move during the hold even though the end displacement stays
+fixed. The initial samples of the continuation repeat the final committed
+time and controls. Mapped runs do not support `result.save`, `save_path` or
+`ViscoelasticResult.load` as a way to save or continue that state. The existing
+single-law save/load workflow is unchanged. Each mapped call accepts up to
+256 edges, 513 time samples, 20,000 edge–sample combinations, and eight
+Maxwell branches per law. These are experimental limits, not physical ones.
+
 This is material memory, not numerical regularization, global drag, contact
 dashpots, adhesion or fluid viscosity. A Kelvin-Voigt material does not have
 Maxwell stress relaxation: after a finite ramp its dashpot contribution drops
@@ -68,6 +168,8 @@ every prescribed/load history must therefore be zero. Specify a finite ramp
 explicitly. No automatic interpolation, load-step jump, or prestress is used.
 
 `constraints` and `loads` map stable node IDs to `(len(times), 3)` samples.
+Time, load and constraint samples must be complete. NumPy masked samples
+raise `ValueError`; arrays with no masked samples retain their numeric meaning.
 Constraints are `[ux, uy, rz]` in m/m/radians; `None` is free, `0` constrained.
 The free/constrained pattern is constant in a run and its restart. Loads are
 `[Fx, Fy, Mz]` in N/N/N m. Omitted loads are zero; omitted constraints are free.
@@ -128,7 +230,7 @@ material/geometry/topology identity. Incompatible units, material, support mask
 or graph are refused. Checkpoints are integrity-checked, not authenticated.
 
 `final_state` and result attribute accesses return detached data. Failed solves
-do not mutate the graph, input histories or supplied restart state. Result
+do not mutate the graph, input histories or supplied restart state. For a single law, result
 `save` uses atomic replacement; `load` checks the result schema and numerical
 shapes. JSON preserves float64 roundtrips without deliberate rounding.
 

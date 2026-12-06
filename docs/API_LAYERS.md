@@ -2,6 +2,82 @@
 
 [Feature availability and checked dataset selections](FEATURE_AVAILABILITY.md)
 
+## Maintain the API graph
+
+The [public workflow map](api/WORKFLOW_MAP.md) shows selected APIs and
+documented handoffs. Its nodes come from the existing module registry and
+navigation overlay. Run these commands from a checkout; no FiberNet
+installation or optional solver is needed:
+
+```sh
+python scripts/audit_api_graph.py --check
+python scripts/audit_api_graph.py --check-registry
+python scripts/audit_api_graph.py --impact fibernet.solve_linear_transport
+python scripts/audit_api_graph.py --json
+```
+
+The default check validates the graph and local source declarations and
+reports missing or stale registry bindings. Use `--check-registry` to make
+those findings fail the check. To refresh only the files selected by the
+API graph, run `python scripts/update_code_registry.py --api-graph`. It
+leaves records outside the graph unchanged. Source links use the overlay's
+pinned revision; the audit does not fetch or verify that remote revision.
+
+The impact query follows documented handoffs, not runtime calls. A listed
+handoff does not automatically convert data or make contracts compatible.
+
+Examples of concrete boundaries checked by regression tests:
+
+| Route | Contract | Regression |
+| --- | --- | --- |
+| StructureGraph → straight beam-frame FEM | Nonempty edge internal points are rejected rather than silently projected to the chord. Represent the curve with intermediate graph nodes and straight spans. | [Beam geometry](../tests/test_fem_curved_geometry.py) |
+| Tiling → StructureGraph | Tiling retains independent physical parallel fibers, including multiple matching fibers in one cell. | [Physical multiedges](../tests/test_tiling_physical_multiedges.py) |
+| StructureGraph → historical feature schemas | The 94- and 60-feature extractors reject physical parallel fibers instead of merging them. | [94-feature contract](../tests/test_graph_feature_topology_contract.py), [60-feature contract](../tests/test_graph_feature_3d_topology_contract.py) |
+
+## Preferred public imports
+
+| Model or task | Preferred entry |
+| --- | --- |
+| Fiber network geometry and identity | `fibernet.StructureGraph` |
+| Straight beam-frame FEM | `fibernet.sim.fem.BeamFrameFEM` |
+| Tetrahedral continuum mechanics | `fibernet.sim.tet4` |
+| Axial spring dynamics | `fibernet.sim.TaichiEngine` |
+| Stable-ID forces and supports | `fibernet.sim.nodal_controls.prepare_nodal_controls` |
+| Stable-ID prescribed displacement | `fibernet.sim.nodal_controls.prepare_taichi_schedule_by_id` |
+
+The existing `fibernet.ml.BeamFrameFEM` and
+`fibernet.ml.beam_frame_fem.BeamFrameFEM` imports still refer to the same class. Choose the model first, then check the selected route's
+units, controls, and result contract before switching backends.
+
+
+The historical `fibernet.api` registry serves the existing FiberNetwork API.
+Registering a backend there does not extend `fibernet.simulate`, which
+dispatches a separate StructureGraph workflow.
+
+## Choose the simulation route by what you model
+
+| Goal | Start with | Call or follow |
+| --- | --- | --- |
+| Force changes resistance in a network of straight fibers | `StructureGraph`, nodal translations from a mechanical solve, and reference edge conductance | [3D deformed-graph transport](DEFORMED_TRANSPORT_PREPARATION.md#prepare-a-3d-straight-member-network), then `solve_linear_transport`. The model keeps conductivity × area fixed and updates chord lengths. |
+| Force changes resistance in a meshed solid | Solid `Tet4Bundle`, mechanical loads and electrical electrodes | Run `python -m fibernet.examples.tet4_mechanoelectric_looped_network --matched-force` for solid elasticity followed by DC on the displaced solid. The [Colab tutorial](../tutorials/FiberNet_3D_quickstart.ipynb) requires FiberNet 4.66.0; use a fresh kernel. |
+| Solid deformation changes flow through a pore | Reference and deformed pore meshes, dynamic viscosity, and pressure drop | [Recompute pressure-driven Stokes flow after loading](TET4_OPEN_STOKES.md#recompute-flow-after-solid-loading). Flow does not feed back into the solid. |
+| Change elastic properties without changing a fiber network | `StructureGraph` and stable edge IDs | Use `with_edge_materials`, then select graph material mode in [linear beam FEM](heterogeneous_fem.rst). |
+| Change elastic properties without remeshing a solid | `Tet4Bundle` and stable cell IDs, or named Gmsh volumes | Follow the [same-mesh Tet4 example](TET4_STATIC.md#assign-a-different-material-on-the-same-mesh) for cell assignment, or [set constants by named region](TET4_VTU_BUNDLE.md#run-a-tagged-mesh-above-the-banded-solver-limits). |
+| A moving sphere contacts a fibrous network | `StructureGraph`, free-sphere initial state, fiber properties and contact parameters | [Fiber–sphere adhesion](FIBER_ADHESION.md), including optional predefined breakable strand seams. |
+
+Choose a row from the physical representation, not from a backend name.
+The same geometry can have different representations; graph conductance
+is not solid DC, and one-way deformation-to-flow is not two-way coupling.
+
+## Detailed-result identity boundary
+
+`SimResult.compute_detailed` checks strict graph key/record identity for nodes
+and selected edges before committing metrics. With deformed positions, exact
+reference-endpoint coincidence is rejected on selected edges only. This is not
+full graph-schema or physical validation; signed IDs, backend-specific routing
+and the existing length floor remain unchanged. See the
+[result identity contract](architecture/result-identity-contract.md).
+
 ## Choose a phenomenon, then an explicit supported route
 
 FiberNet's conceptual order is **graph → physical model and material → analysis,
@@ -22,9 +98,9 @@ not two different solvers. CPU/GPU is a Taichi device choice, not a physical mod
   contracts; they are not interchangeable implementations of a universal solver.
 
 `StructureGraph` is the authoritative structure and stable identity source.
-`FiberNetwork` and its generators are legacy/interoperability APIs. Conversion
+`FiberNetwork` and its generators are legacy/interoperability APIs. The default conversion
 from a legacy network is approximate, not lossless preservation of curved fibers
-or every crosslink. NetworkX, learning features and manufacturing routes/solids
+or every crosslink. Separate opt-in importers admit narrow exact weld contracts. NetworkX, learning features and manufacturing routes/solids
 are derived representations, not alternative authoritative graphs.
 
 `graph.to_fiber_network()` returns a legacy endpoint-chord projection with
@@ -41,6 +117,47 @@ crosslink construction remain unchanged. Geometry coordinates, radii and box
 values are copied without unit conversion or unit inference. Keep the original
 `StructureGraph` or its native serialization for authoritative geometry and IDs.
 Legacy OBJ export still writes endpoint cylinders, not the stored source curves.
+
+Legacy `core.transform.trim_to_box` preserves surviving crosslinks and remaps
+fiber indices and sampled attachment parameters. Its geometry remains a
+sample-selection operation, not exact clipping; see the
+[trimming contract and migration guidance](architecture/legacy-trim-crosslinks.md).
+
+`FiberNetwork.connect_components(max_gap=...)` returns the number of
+components it successfully joins. Exactly coincident selected samples receive
+one direct weld. Distinct selected samples receive a bridging fiber with a weld
+at each end. Use the change in `num_fibers` to count newly added fibers.
+
+Use `FiberNetwork.connectivity_matrix(sparse=True)` for crosslink counts
+without allocating a dense matrix. See the
+[sparse connectivity contract and example](architecture/legacy-sparse-connectivity.md).
+
+`FiberNetwork.validate()` reports nonfinite centerline coordinates and invalid
+fiber list references. If crosslink records are present, its `num_components`
+includes all fibers and uses only crosslinks with valid references. The
+`num_crosslinks` count includes every stored record. Nonfinite coordinates
+leave `mean_length` and `total_length` as NaN.
+
+### Import explicitly recorded straight-fiber welds
+
+`fibernet.core.single_junction_import.convert_exact_welded_crosslinks` is an
+opt-in legacy-to-native geometry/topology bridge, not a root-level export or a
+replacement for `StructureGraph.from_fiber_network`. It admits bounded exact
+interior welded records on index-uniform straight circular fibers. Explicit
+connected weld records share a node; unrecorded crossings are not inferred.
+Mapping uses fiber list indices, with stored `fiber_id` retained only as a source
+label. Native node/edge IDs are newly allocated. This is not a unit, boundary
+condition or mechanical-equivalence conversion; see the
+[accepted inputs, ownership and serialization contract](MULTI_WELDED_JUNCTION_IMPORT.md).
+
+### Import explicitly recorded welds on sampled fibers
+
+`fibernet.core.sampled_weld_import.convert_sampled_welded_fibers` expands
+sampled centerlines to straight graph edges and joins only the samples
+identified by explicit weld records. It accepts sample knots and endpoints
+and provides a mapping from source fibers, samples and welds to new graph IDs.
+Source metadata stays in the report. See the
+[sampled weld contract and ZigZag example](SAMPLED_WELDED_FIBER_IMPORT.md).
 
 ### Edit geometry before preparing solver controls
 
@@ -79,7 +196,7 @@ for the small-strain FEM model.
 | `spring` or `taichi` | `stretch` | Axial springs, explicit global force-like stiffness; no graph `Material` inference | Automatic left/right grips, target ratio, ramp and step/sampling options | `SimResult` |
 | `spring` or `taichi` | `dynamics` | Axial springs; scalar/per-edge `spring_k` overrides `stiffness` | Fixed rows, optional displacement schedule, force rows, `dt`, `num_steps`, `save_interval`, explicit masses/units when needed | `SimResult` |
 | `spring` or `taichi` | `dynamics` with `material` | Exact `LinearViscoelasticMaterial`, small-strain axial generalized Maxwell/SLS; `parallel_viscosity=0` | Explicit masses, areas, rest lengths, strain bound, SI state units; fixed supports, optional initial velocities; `dashpot=0` | `SimResult` with material record |
-| `fem` | `stretch` | Beam-frame elasticity; explicit `E` and `nu`, not graph moduli | Automatic grips; `dim`, `pct`, `nonlinear`; target ratio | `SimResult` converted from beam-frame result |
+| `fem` | `stretch` | Beam-frame elasticity; uniform `E`/`nu` by default, explicit graph-material mode for per-edge isotropic elasticity | Automatic grips; `dim`, `pct`, `nonlinear`; target ratio; opt-in `material_mode` | `SimResult` converted from beam-frame result |
 | `fem` | `history` | 2-D small-strain viscoelastic beam frame, axial and bending | `material`, `times`, `constraints`, optional `loads`, explicit `length_unit`, optional `initial_state` | `ViscoelasticResult` |
 | `lammps` | `dynamics` | Explicit 3-D harmonic beads, or `CGRequest` harmonic bonds/cosine angles/optional projectile pairs | Typed model/run records, pinned `runtime`, new owned `workdir`, `limits`; optional `record_state` | `SimResult`; task API returns `LAMMPSRunResult` |
 
@@ -130,10 +247,19 @@ spring/stretch only. Neither is a general backend router.
   `fibernet.ml.beam_frame_fem` for historical reasons. Its raw `solve_2d` and
   `solve_3d` expose DOFs, constraints, loads, reactions and beam resultants, not
   the facade's automatic grip protocol.
+- FEM graph-material mode requires `material_mode="graph"`, explicit
+  `nonlinear=False` and `length_unit="m"`. It uses each edge's validated
+  isotropic E/nu/derived G, rejects explicit facade E/nu conflicts, and records
+  effective properties with result edge identity. The declaration asserts
+  metre geometry and Pa moduli; no conversion occurs. Uniform defaults and
+  history are unchanged. See [per-edge linear beam materials](heterogeneous_fem.rst).
 - `ReducedBeamSolver`, `ReducedBeamConfig`, and `ReducedBeamResult` in
   `fibernet.sim.reduced_beam` are aliases for the separate NumPy Engine2 reduced
   model (degree-2 bending surrogate and nodal contact), not beam-frame FEM,
   LAMMPS, or a supported facade backend.
+  Their [configuration contract](architecture/reduced-config-contract.md)
+  requires finite scalar controls and integer step counts before simulation
+  or desktop cache lookup.
 
 ## Typed electrical, thermal and one-way coupling routes
 
@@ -158,6 +284,7 @@ expansion or provide fully coupled multiphysics. See the executable
 | Taichi `fixed_nodes`, `displacement_schedule`, `external_force` | Insertion-order node **rows**, not stable IDs; schedule waypoints use **steps**, not seconds | Ordinary `state_units` are labels, not conversion or SI validation |
 | Taichi `nodal_masses_by_id`, `rest_lengths_by_id`, `reference_areas_by_id`, `initial_velocities_by_id` | Stable node or edge IDs as named | Material mode requires exact SI declaration and explicit SI numerical inputs |
 | FEM raw solves | DOF/row arrays and constraints defined by the raw solver | Graph coordinates and radii used as supplied; choose a consistent `E` unit system |
+| FEM graph-material stretch | Insertion-order graph rows; stable IDs in result metadata | Requires `length_unit="m"`, metre geometry and Pa material moduli; no conversion |
 | FEM `history` | Stable node-ID constraints and load maps; `times` in seconds | `length_unit` is `m`, `mm`, or `um`; geometry/radii converted to SI. ux/uy in m, rz in rad; Fx/Fy in N, Mz in N·m |
 | Electrical/thermal/Joule | Stable node/edge IDs; thermal `times_s` in seconds | `length_unit`: `m`, `cm`, `mm`, `um`, `nm`; geometry declaration does not infer physical coefficients |
 | Bounded LAMMPS | Stable node/edge/angle IDs; `RunSpec.timestep_s` and integer steps | Declared graph length converted to SI for native work; supplied masses/forces/velocities/bond parameters already SI |
@@ -242,7 +369,9 @@ SI. `record_state=False` does not retain its native trajectory.
 `SimResult` this is a **summary**, not complete geometry/trajectory export;
 use `result.save(path, detailed=True)` for detailed arrays. Some specialized
 records, including material dynamics metadata, are retained even in summaries.
-`ViscoelasticResult.save` instead writes its own full history schema. Use the
+`ViscoelasticResult.save` instead writes its own full single-law history schema.
+[Experimental mapped FEM histories](VISCOELASTIC_NETWORK.md#experimental-explicit-laws-for-different-members)
+are in-memory only and reject `save_path`. Use the
 matching loader; `SimResult.load` is not a universal loader for electrical,
 thermal or viscoelastic results. Neither summary nor detailed export is a
 general restart checkpoint or a certificate that material dynamics can resume.
@@ -301,3 +430,6 @@ to that owner. There is no new graph class, backend registry entry,
 `simulate(...)` dispatch or task supervisor. Size limits do not guarantee
 factorization memory/time or confer a large-task MCP capability. See
 [THERMOELASTIC_NETWORK.md](THERMOELASTIC_NETWORK.md) for contracts and units.
+
+For a separate direct 3D snapshot, see [experimental 3D thermoelastic beams](THERMOELASTIC_3D.md).
+This opt-in module leaves the planar owner, saved dispatch, and MCP tools unchanged.

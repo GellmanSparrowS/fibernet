@@ -53,12 +53,24 @@ import json
 from fibernet._json import unique_object_pairs as _unique_json_object_pairs
 from numbers import Real
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
 from fibernet.core.material import Material
 
+
+
+def _reject_masked_coordinates(value, name):
+    """Reject missing coordinates before NumPy can discard their masks."""
+    if np.ma.isMaskedArray(value) and np.ma.is_masked(value):
+        raise ValueError(f"{name} must not contain masked values")
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            _reject_masked_coordinates(item, name)
+    elif isinstance(value, np.ndarray) and value.dtype.kind == 'O':
+        for item in value.flat:
+            _reject_masked_coordinates(item, name)
 
 
 def _graph_identifier(value, name):
@@ -70,14 +82,14 @@ def _graph_identifier(value, name):
     return int(value)
 
 
-def _serialized_internal_points(value, edge_id):
+def _serialized_internal_points(value, edge_id, *, allow_unmasked=False):
     """Detach finite real curve coordinates using ordinary NumPy promotion."""
     if value is None:
         return None
     label = f'serialized internal_points for edge {edge_id}'
 
     def inspect(item):
-        if np.ma.isMaskedArray(item):
+        if np.ma.isMaskedArray(item) and (not allow_unmasked or np.ma.is_masked(item)):
             raise ValueError(f'{label} must not be masked')
         if isinstance(item, np.ndarray):
             if item.dtype.kind not in 'iuf':
@@ -249,9 +261,9 @@ class StructureGraph:
     dimension : int
         Spatial dimension (2 or 3).
     tolerance : float
-        Node-merging tolerance. Nodes closer than this are merged.
+        Finite node-merging tolerance. Nodes closer than this are merged.
     box_size : array-like or None
-        Unit cell dimensions [Lx, Ly, Lz] for periodic structures.
+        Unit cell dimensions [Lx, Ly, Lz]; copied on assignment and retrieval.
     """
 
     def __init__(
@@ -262,11 +274,19 @@ class StructureGraph:
     ):
         if dimension not in (2, 3):
             raise ValueError("dimension must be 2 or 3")
+        # Inspect scalar arrays without coercing or replacing the stored value.
+        scalar_tolerance = (
+            tolerance[()]
+            if isinstance(tolerance, np.ndarray) and tolerance.ndim == 0
+            else tolerance
+        )
+        if isinstance(scalar_tolerance, (float, np.floating)) and not np.isfinite(scalar_tolerance):
+            raise ValueError("tolerance must be finite")
         self._dimension = dimension
         self._tolerance = tolerance
 
         if box_size is not None:
-            bs = np.asarray(box_size, dtype=np.float64)
+            bs = np.array(box_size, dtype=np.float64, copy=True)
             if len(bs) == 2:
                 bs = np.append(bs, 0.0)
             self._box_size = bs
@@ -303,7 +323,7 @@ class StructureGraph:
     @box_size.setter
     def box_size(self, value):
         if value is not None:
-            bs = np.asarray(value, dtype=np.float64)
+            bs = np.array(value, dtype=np.float64, copy=True)
             if len(bs) == 2:
                 bs = np.append(bs, 0.0)
             self._box_size = bs
@@ -371,6 +391,16 @@ class StructureGraph:
         except (ValueError, OverflowError, FloatingPointError, IndexError) as exc:
             raise ValueError("position exceeds the spatial hash coordinate range or has missing coordinates") from exc
 
+    def _prepare_node_position(self, position):
+        """Normalize coordinates and validate their merge-lookup key."""
+        _reject_masked_coordinates(position, "position")
+        pos = np.asarray(position, dtype=np.float64).ravel()
+        if len(pos) == 2:
+            pos = np.append(pos, 0.0)
+        if len(pos) != 3:
+            raise ValueError(f"position must be 2D or 3D, got shape {pos.shape}")
+        return pos, self._checked_position_key(pos)
+
     def add_node(
         self,
         position: Sequence[float],
@@ -389,13 +419,7 @@ class StructureGraph:
         int
             Node ID.
         """
-        pos = np.asarray(position, dtype=np.float64).ravel()
-        if len(pos) == 2:
-            pos = np.append(pos, 0.0)
-        if len(pos) != 3:
-            raise ValueError(f"position must be 2D or 3D, got shape {pos.shape}")
-
-        key = self._checked_position_key(pos)
+        pos, key = self._prepare_node_position(position)
         if merge:
             for nk in self._nearby_keys(key):
                 for nid in self._spatial_hash.get(nk, []):
@@ -458,6 +482,7 @@ class StructureGraph:
         node_id = _graph_identifier(node_id, "node ID")
         if node_id not in self._nodes:
             raise KeyError(f"Node {node_id} not found")
+        _reject_masked_coordinates(displacement, "displacement")
         disp = np.asarray(displacement, dtype=float)
         if disp.ndim == 0:
             raise ValueError("displacement must be an array-like with 1, 2 or 3 components")
@@ -506,6 +531,7 @@ class StructureGraph:
             nid = _graph_identifier(nid, "node ID")
             if nid not in self._nodes:
                 raise KeyError(f"Node {nid} not found")
+            _reject_masked_coordinates(value, "position")
             pos = np.asarray(value, dtype=np.float64).ravel()
             if len(pos) == 2:
                 pos = np.append(pos, 0.0)
@@ -653,6 +679,10 @@ class StructureGraph:
     ) -> List[int]:
         """Add a chain of edges through a sequence of points.
 
+        All point coordinates are checked before any nodes are inserted.
+        If construction raises, nodes and edges added by this call are removed
+        and their ID counters are restored.
+
         Parameters
         ----------
         points : sequence of (x, y[, z])
@@ -667,20 +697,51 @@ class StructureGraph:
         list of int
             Edge IDs created.
         """
-        pts = [np.asarray(p, dtype=np.float64) for p in points]
-        nids = [self.add_node(p) for p in pts]
-        edge_ids = []
-        pairs = list(zip(nids[:-1], nids[1:]))
-        if closed and len(nids) > 2:
-            pairs.append((nids[-1], nids[0]))
-        for ni, nj in pairs:
-            eid = self.add_edge(
-                ni, nj, radius=radius, material=material,
-                n_internal=n_internal, segments=segments, **metadata,
-            )
-            if eid >= 0:
-                edge_ids.append(eid)
-        return edge_ids
+        pts = []
+        for point in points:
+            _reject_masked_coordinates(point, "position")
+            pts.append(np.asarray(point, dtype=np.float64))
+        existing_hash_keys = set()
+        for point in pts:
+            _, key = self._prepare_node_position(point)
+            if key in self._spatial_hash:
+                existing_hash_keys.add(key)
+        node_start, edge_start = self._next_node_id, self._next_edge_id
+        try:
+            nids = [self.add_node(p) for p in pts]
+            edge_ids = []
+            pairs = list(zip(nids[:-1], nids[1:]))
+            if closed and len(nids) > 2:
+                pairs.append((nids[-1], nids[0]))
+            for ni, nj in pairs:
+                eid = self.add_edge(
+                    ni, nj, radius=radius, material=material,
+                    n_internal=n_internal, segments=segments, **metadata,
+                )
+                if eid >= 0:
+                    edge_ids.append(eid)
+            return edge_ids
+        except Exception:
+            # IDs allocated by this call are monotonic. Remove only those
+            # elements, preserving existing objects and parallel representatives.
+            for eid in range(self._next_edge_id - 1, edge_start - 1, -1):
+                edge = self._edges.pop(eid, None)
+                if edge is not None:
+                    key = frozenset({edge.node_i, edge.node_j})
+                    if self._edge_set.get(key) == eid:
+                        self._edge_set.pop(key)
+            for nid in range(self._next_node_id - 1, node_start - 1, -1):
+                node = self._nodes.pop(nid, None)
+                if node is not None:
+                    key = self._pos_key(node.position)
+                    bucket = self._spatial_hash.get(key)
+                    if bucket is not None:
+                        if nid in bucket:
+                            bucket.remove(nid)
+                        if not bucket and key not in existing_hash_keys:
+                            self._spatial_hash.pop(key)
+            self._next_node_id, self._next_edge_id = node_start, edge_start
+            raise
 
     # ------------------------------------------------------------------
     # Query
@@ -1074,12 +1135,14 @@ class StructureGraph:
 
     @classmethod
     def from_fiber_network(cls, net, tolerance: float = 1e-6) -> "StructureGraph":
-        """Create a StructureGraph from a FiberNetwork (approximate)."""
+        """Create an approximate endpoint graph with detached per-fiber materials."""
         g = cls(dimension=net.dimension, tolerance=tolerance, box_size=net.box_size)
         for fiber in net.fibers:
             n_start = g.add_node(fiber.start_point, merge=True)
             n_end = g.add_node(fiber.end_point, merge=True)
-            g.add_edge(n_start, n_end, radius=fiber.radius, material=fiber.material,
+            if n_start == n_end:
+                continue
+            g.add_edge(n_start, n_end, radius=fiber.radius, material=copy.deepcopy(fiber.material),
                        allow_parallel=True)
         return g
 
@@ -1110,7 +1173,15 @@ class StructureGraph:
         """Serialize graph schema 3.1, including each edge's material.
 
         Material records contain only JSON data, never serialized Python objects.
+        Curves are None, empty one-dimensional sequences, or finite real
+        (M, 3) coordinates. MaskedArray inputs are accepted only when no entries
+        are masked. Saving also requires scalar types supported by the standard
+        JSON encoder. Curve validation does not mutate stored coordinates.
+        Graph, node and edge metadata are copied with ``copy.deepcopy``; edits
+        to exported standard containers do not mutate the graph. The live
+        graph/node/edge metadata accessors remain mutable.
         """
+
         def material_record(material):
             if not isinstance(material, Material):
                 raise ValueError('edge material must be a Material instance')
@@ -1126,13 +1197,13 @@ class StructureGraph:
             "next_node_id": self._next_node_id,
             "next_edge_id": self._next_edge_id,
             "box_size": self._box_size.tolist() if self._box_size is not None else None,
-            "metadata": self._metadata,
+            "metadata": copy.deepcopy(self._metadata),
             "nodes": [
                 {
                     "id": nid,
                     "position": node.position.tolist(),
                     "boundary": [bool(b) for b in node.boundary],
-                    "metadata": node.metadata,
+                    "metadata": copy.deepcopy(node.metadata),
                 }
                 for nid, node in sorted(self._nodes.items())
             ],
@@ -1143,9 +1214,13 @@ class StructureGraph:
                     "node_j": edge.node_j,
                     "radius": edge.radius,
                     "material": material_record(edge.material),
-                    "segments": edge.segments,
-                    "internal_points": edge.internal_points.tolist() if edge.internal_points is not None else None,
-                    "metadata": edge.metadata,
+                    "segments": self._json_segment_count(edge.segments),
+                    "internal_points": (
+                        _serialized_internal_points(
+                            edge.internal_points, eid, allow_unmasked=True
+                        ).tolist() if edge.internal_points is not None else None
+                    ),
+                    "metadata": copy.deepcopy(edge.metadata),
                 }
                 for eid, edge in sorted(self._edges.items())
             ],
@@ -1224,6 +1299,8 @@ class StructureGraph:
         filesystem writes or interruption after the destination has been opened.
         """
         payload = json.dumps(self.to_dict(), indent=2)
+        # Key coercion can create duplicates that our reader rejects.
+        json.loads(payload, object_pairs_hook=_unique_json_object_pairs)
         with open(path, "w") as f:
             f.write(payload)
 
@@ -1232,6 +1309,16 @@ class StructureGraph:
         """Load graph from a JSON file."""
         with open(path) as f:
             return cls.from_dict(json.load(f, object_pairs_hook=_unique_json_object_pairs))
+
+    @staticmethod
+    def _json_segment_count(value):
+        """Convert only positive, int64-range NumPy segment counts for JSON."""
+        # timedelta64 is an np.integer in NumPy, but is not a segment count.
+        if isinstance(value, np.integer) and value.dtype.kind in "iu":
+            count = int(value)
+            if 0 < count <= np.iinfo(np.int64).max:
+                return count
+        return value
 
     # ------------------------------------------------------------------
     # Repr
@@ -1263,3 +1350,67 @@ class StructureGraph:
         if self._metadata:
             lines.append(f"  Metadata: {self._metadata}")
         return "\n".join(lines)
+
+    # ------------------------------------------------------------------
+    # Material variants
+    # ------------------------------------------------------------------
+
+    def with_edge_materials(
+        self,
+        material: Optional[Material] = None,
+        *,
+        edge_ids: Optional[Iterable[int]] = None,
+        **properties: Any,
+    ) -> "StructureGraph":
+        """Return a detached graph with updated materials on stable edge IDs.
+
+        Omit edge_ids to edit the entire graph, or supply unique IDs (one ID
+        for a single edge). Keyword fields override each edge's existing
+        Material unless a replacement template is supplied. Field names and
+        units are those of Material. An empty selection returns a detached,
+        unchanged graph.
+
+        Editing Young's modulus or Poisson's ratio recomputes isotropic shear
+        modulus unless shear_modulus is supplied. Elastic-constant edits on
+        anisotropic materials require an explicit stiffness_tensor, or None
+        to remove it. Select a solver mode that reads graph materials.
+        """
+        if material is not None and not isinstance(material, Material):
+            raise TypeError("material must be a Material instance")
+        if material is None and not properties:
+            raise ValueError("supply a material or at least one Material field")
+        if "stiffness_tensor" in properties:
+            _reject_masked_coordinates(properties["stiffness_tensor"], "stiffness_tensor")
+        patches = _material_record(properties)
+        selected = tuple(self._edges) if edge_ids is None else tuple(
+            _graph_identifier(edge_id, "edge ID") for edge_id in edge_ids
+        )
+        if len(selected) != len(set(selected)):
+            raise ValueError("edge IDs must be unique")
+        for edge_id in selected:
+            if edge_id not in self._edges:
+                raise KeyError(f"Edge {edge_id} not found")
+
+        def record_for(base):
+            _reject_masked_coordinates(base.stiffness_tensor, "stiffness_tensor")
+            return _material_record(base.to_dict())
+
+        template = record_for(material) if material is not None else None
+        update_isotropic = bool({"youngs_modulus", "poissons_ratio"} & patches.keys())
+        update_elastic = update_isotropic or "shear_modulus" in patches
+        graph = self.copy()
+        for edge_id in selected:
+            edge = graph._edges[edge_id]
+            record = record_for(edge.material) if template is None else template.copy()
+            if update_elastic and record.get("stiffness_tensor") is not None and "stiffness_tensor" not in patches:
+                raise ValueError("elastic overrides on anisotropic materials require an explicit stiffness_tensor")
+            if update_isotropic:
+                record["shear_modulus"] = None
+            record.update(patches)
+            try:
+                edited = Material.from_dict(copy.deepcopy(record))
+            except ZeroDivisionError as exc:
+                raise ValueError("cannot derive shear_modulus when poissons_ratio is -1") from exc
+            _material_record(edited.to_dict())
+            edge.material = edited
+        return graph

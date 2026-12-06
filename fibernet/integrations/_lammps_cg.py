@@ -240,7 +240,8 @@ def prepare_cg(graph, request):
             raise LAMMPSContractError('bounded explicit mappings required')
         for key in mapping: _integer(key, 'mapping stable ID')
     for key in (*nodes, *edges): _integer(key, 'graph stable ID')
-    if set(q.masses_kg) != set(nodes) or set(q.bonds) != set(edges):
+    node_ids, edge_ids = set(nodes), set(edges)
+    if set(q.masses_kg) != node_ids or set(q.bonds) != edge_ids:
         raise LAMMPSContractError('masses and bonds must exactly cover graph IDs')
     if (projectile is not None and projectile not in nodes) or len(q.projectile_pairs) > limits['max_pairs']:
         raise LAMMPSContractError('invalid projectile identity or pair count')
@@ -258,17 +259,17 @@ def prepare_cg(graph, request):
     if not isinstance(q.fixed_node_ids,(tuple,list)) or len(q.fixed_node_ids) > limits['max_nodes']:
         raise LAMMPSContractError('fixed IDs require a bounded tuple/list')
     fixed = tuple(sorted(_integer(n,'fixed node ID') for n in q.fixed_node_ids))
-    if len(set(fixed)) != len(fixed) or not set(fixed) <= set(nodes) or len(fixed) == len(nodes):
+    if len(set(fixed)) != len(fixed) or not set(fixed) <= node_ids or len(fixed) == len(nodes):
         raise LAMMPSContractError('invalid fixed node IDs')
     velocities = {n:_vector(v,'velocity') for n,v in (q.velocities_m_s or {}).items()}
-    if not set(velocities) <= set(nodes) or any(any(velocities.get(n,(0,0,0))) for n in fixed):
+    if not set(velocities) <= node_ids or any(any(velocities.get(n,(0,0,0))) for n in fixed):
         raise LAMMPSContractError('invalid velocity node or moving fixed bead')
     bonds, seen = {}, set()
     for e in edges:
         edge = graph.edges[e]
         i,j = _integer(edge.node_i,'edge endpoint'),_integer(edge.node_j,'edge endpoint')
         pair = tuple(sorted((i,j)))
-        if _integer(edge.edge_id,'edge record ID') != e or i == j or not set(pair) <= set(nodes) or projectile in pair or pair in seen:
+        if _integer(edge.edge_id,'edge record ID') != e or i == j or not set(pair) <= node_ids or projectile in pair or pair in seen:
             raise LAMMPSContractError('invalid/multiple edge or nonisolated projectile')
         seen.add(pair)
         if edge.internal_points is not None and len(edge.internal_points):
@@ -283,7 +284,7 @@ def prepare_cg(graph, request):
     for aid,a in sorted(q.angles.items()):
         if type(a) is not CGAngle: raise LAMMPSContractError('explicit CGAngle required')
         i,j,k,e,f = (_integer(x,'angle stable ID') for x in (a.node_i,a.node_j,a.node_k,a.edge_ij,a.edge_jk))
-        if len({i,j,k}) != 3 or projectile in (i,j,k) or not {i,j,k} <= set(nodes) or e == f or not {e,f} <= set(edges):
+        if len({i,j,k}) != 3 or projectile in (i,j,k) or not {i,j,k} <= node_ids or e == f or not {e,f} <= edge_ids:
             raise LAMMPSContractError('invalid angle node/edge IDs')
         if {graph.edges[e].node_i,graph.edges[e].node_j} != {i,j} or {graph.edges[f].node_i,graph.edges[f].node_j} != {j,k}:
             raise LAMMPSContractError('angle must reference its two graph edges')

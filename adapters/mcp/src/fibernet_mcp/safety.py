@@ -21,7 +21,7 @@ def unique(pairs):
         out[key] = value
     return out
 
-def strict_json(raw, *, electrical_rpc=False):
+def strict_json(raw, *, electrical_rpc=False, tet4_rpc=False):
     if len(raw) > MAX_BYTES:
         raise ContractError('JSON byte budget exceeded')
     try:
@@ -31,16 +31,20 @@ def strict_json(raw, *, electrical_rpc=False):
         raise ContractError('invalid strict JSON') from exc
     if electrical_rpc:
         _normalize_electrical_rpc_values(result)
+    if tet4_rpc:
+        from .tet4_contract import normalize_tet4_rpc
+        normalize_tet4_rpc(result)
     check_tree(result)
     return result
 
 def _normalize_electrical_rpc_values(message):
     """Only S/V fields use native float semantics; ID/frame guards stay exact.
 
-    The native solver converts physical real values to float64. JSON integer
-    and exponent encodings therefore share that conversion. An unrepresentable
-    S/V value becomes an invalid schema value, giving a structured refusal
-    rather than terminating a valid session. Strict JSON syntax, all other
+    The native solver uses binary64. Voltage integers must be exactly
+    representable before conversion; an already-decoded JSON float uses its
+    binary64 value. Unrepresentable inputs become invalid schema values,
+    giving a structured refusal rather than terminating a valid session.
+    Strict JSON syntax, all other
     integer fields, strings, depth and byte bounds retain their existing checks.
     """
     if not isinstance(message, dict) or message.get('method') != 'tools/call':
@@ -58,9 +62,13 @@ def _normalize_electrical_rpc_values(message):
         for record in records:
             if not isinstance(record, dict) or type(record.get(scalar)) not in (int, float):
                 continue
+            original = record[scalar]
             try:
-                value = float(record[scalar])
+                value = float(original)
             except OverflowError:
+                value = None
+            # Python int/float equality compares the original integer exactly.
+            if scalar == 'value_V' and type(original) is int and value != original:
                 value = None
             record[scalar] = value if value is not None and math.isfinite(value) else None
 
@@ -184,12 +192,13 @@ def read_file(path, cap=MAX_BYTES):
     try: return read_at(root, name, cap)
     finally: os.close(root)
 
-def read_at(root, name, cap=MAX_BYTES):
+def read_at(root, name, cap=MAX_BYTES, *, single_link=False):
     if '/' in name or name in ('', '.', '..'): raise ContractError('invalid internal name')
     fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=root)
     try:
         info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_size > cap: raise ContractError('invalid file or byte limit')
+        if not stat.S_ISREG(info.st_mode) or info.st_size > cap or (single_link and info.st_nlink!=1):
+            raise ContractError('invalid file or byte limit')
         with os.fdopen(fd, 'rb', closefd=False) as f: raw = f.read(cap + 1)
         if len(raw) > cap: raise ContractError('byte limit')
         return raw

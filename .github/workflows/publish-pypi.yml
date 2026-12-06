@@ -37,6 +37,7 @@ jobs:
     outputs:
       checks: ${{ steps.ci.outputs.checks }}
       version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.version.outputs.publish }}
       manifest: ${{ steps.packages.outputs.manifest }}
       artifact_id: ${{ steps.upload.outputs.artifact-id }}
     env:
@@ -52,16 +53,68 @@ jobs:
         env:
           EXPECTED_SHA: ${{ inputs.expected_sha }}
         with:
+          retries: 3
           script: |
             if (context.eventName === 'workflow_dispatch' && process.env.EXPECTED_SHA !== context.sha)
               throw new Error('Dispatch SHA does not match the selected main commit');
             const repo = context.repo;
+            // BEGIN identical release CI checks
             const matrix = ['ubuntu-latest', 'macos-latest', 'windows-latest'].flatMap(os =>
               ['3.9', '3.10', '3.11', '3.12'].map(py => `test (${os}, ${py})`));
             const required = {
               'ci.yml': [...matrix, 'CPU training contracts (Python 3.12)'],
               'mcp.yml': ['linux-stdio']
             };
+            const exactRun = (run, workflow) =>
+              run.head_sha === context.sha && run.head_branch === 'main' && run.event === 'push' &&
+              run.path === `.github/workflows/${workflow}` &&
+              run.repository?.full_name === context.payload.repository.full_name;
+
+            const readRecentRuns = async () => {
+              const {data} = await github.rest.actions.listWorkflowRunsForRepo({...repo, per_page: 100});
+              return data.workflow_runs;
+            };
+            const selectLatest = async (workflow, recentRuns) => {
+              const {data} = await github.rest.actions.listWorkflowRuns({
+                ...repo, workflow_id: workflow, branch: 'main', event: 'push',
+                head_sha: context.sha, per_page: 100
+              });
+              if (data.total_count > 100) throw new Error('Too many matching runs; inspect manually');
+              if (data.workflow_runs.some(item => !exactRun(item, workflow)))
+                throw new Error(`Unexpected identity for ${workflow}`);
+              const candidates = [...data.workflow_runs, ...recentRuns.filter(item => exactRun(item, workflow))];
+              if (candidates.some(item => !Number.isSafeInteger(item.id) || item.id < 1 ||
+                  !Number.isSafeInteger(item.run_attempt) || item.run_attempt < 1))
+                throw new Error(`Invalid run identity for ${workflow}`);
+              const run = candidates.sort((a, b) => b.id - a.id || b.run_attempt - a.run_attempt)[0];
+              if (!run) return {run: null, pending: true};
+              const peers = candidates.filter(item => item.id === run.id && item.run_attempt === run.run_attempt);
+              const failed = peers.find(item => item.status === 'completed' && item.conclusion !== 'success');
+              if (failed) throw new Error(`${workflow}: ${failed.conclusion}`);
+              return {run, pending: peers.some(item => item.status !== 'completed')};
+            };
+            const checkJobs = async (names, run) => {
+              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                ...repo, run_id: run.id, filter: 'latest', per_page: 20
+              });
+              const accepted = [];
+              for (const name of names) {
+                const matches = jobs.filter(job => job.name === name);
+                if (matches.length !== 1 || matches[0].head_sha !== context.sha ||
+                    matches[0].status !== 'completed' || matches[0].conclusion !== 'success')
+                  throw new Error(`Missing or unsuccessful required job: ${name}`);
+                const job = matches[0];
+                const step = name.startsWith('test (')
+                  ? (name.includes('windows-latest') ? 'Run tests (Windows)' : 'Run tests (Unix)')
+                  : name === 'linux-stdio' ? 'Run bounded complete adapter suite'
+                  : 'Verify CPU runtime and run focused training contracts without skips';
+                if (!job.steps.some(s => s.name === step && s.status === 'completed' && s.conclusion === 'success'))
+                  throw new Error(`Required test step did not succeed: ${name}`);
+                accepted.push(job.id);
+              }
+              return accepted;
+            };
+            // END identical release CI checks
             const started = Date.now();
             const deadline = started + 90 * 60 * 1000;
             while (Date.now() < deadline) {
@@ -69,41 +122,13 @@ jobs:
               if (ref.object.sha !== context.sha) throw new Error('Main advanced; release is stale');
               const checks = {};
               let waiting = false;
+              // Compare both views: a filtered index can omit a run or return an older one.
+              const recentRuns = await readRecentRuns();
               for (const [workflow, names] of Object.entries(required)) {
-                const {data} = await github.rest.actions.listWorkflowRuns({
-                  ...repo, workflow_id: workflow, branch: 'main', event: 'push',
-                  head_sha: context.sha, per_page: 100
-                });
-                if (data.total_count > 100) throw new Error('Too many matching runs; inspect manually');
-                const run = data.workflow_runs.sort((a, b) => b.id - a.id)[0];
-                if (!run) {
-                  if (Date.now() - started > 5 * 60 * 1000) throw new Error(`Missing exact-SHA ${workflow}`);
-                  waiting = true;
-                  continue;
-                }
-                if (run.head_sha !== context.sha || run.head_branch !== 'main' || run.event !== 'push' ||
-                    run.path !== `.github/workflows/${workflow}` || run.repository.full_name !== context.payload.repository.full_name)
-                  throw new Error(`Unexpected identity for ${workflow}`);
-                if (run.status !== 'completed') { waiting = true; continue; }
-                if (run.conclusion !== 'success') throw new Error(`${workflow}: ${run.conclusion}`);
-                const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
-                  ...repo, run_id: run.id, filter: 'latest', per_page: 100
-                });
-                const accepted = [];
-                for (const name of names) {
-                  const matches = jobs.filter(job => job.name === name);
-                  if (matches.length !== 1 || matches[0].head_sha !== context.sha ||
-                      matches[0].status !== 'completed' || matches[0].conclusion !== 'success')
-                    throw new Error(`Missing or unsuccessful required job: ${name}`);
-                  const job = matches[0];
-                  const step = name.startsWith('test (')
-                    ? (name.includes('windows-latest') ? 'Run tests (Windows)' : 'Run tests (Unix)')
-                    : name === 'linux-stdio' ? 'Run bounded complete adapter suite'
-                    : 'Verify CPU runtime and run focused training contracts without skips';
-                  if (!job.steps.some(s => s.name === step && s.status === 'completed' && s.conclusion === 'success'))
-                    throw new Error(`Required test step did not succeed: ${name}`);
-                  accepted.push(job.id);
-                }
+                const {run, pending} = await selectLatest(workflow, recentRuns);
+                if (!run && Date.now() - started > 5 * 60 * 1000) throw new Error(`Missing exact-SHA ${workflow}`);
+                if (pending) { waiting = true; continue; }
+                const accepted = await checkJobs(names, run);
                 checks[workflow] = {id: run.id, attempt: run.run_attempt, jobs: accepted};
               }
               if (!waiting) { core.setOutput('checks', JSON.stringify(checks)); return; }
@@ -116,6 +141,9 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Check exact-CI discovery with offline fixtures
+        if: github.event_name == 'pull_request'
+        run: node --test .github/scripts/test_pypi_ci_gate.cjs
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
@@ -136,13 +164,18 @@ jobs:
           assert versions == [version], 'Core source and package versions differ'
           if os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch':
               assert os.environ['EXPECTED_VERSION'] == version, 'Dispatch version mismatch'
-          if os.environ['GITHUB_EVENT_NAME'] != 'pull_request':
+          should_publish = os.environ['GITHUB_EVENT_NAME'] != 'pull_request'
+          if should_publish:
               request = urllib.request.Request('https://pypi.org/pypi/fibernet/json', headers={'Cache-Control': 'no-cache'})
               with urllib.request.urlopen(request, timeout=30) as response:
                   published = json.load(response)
-              assert version not in published['releases'], 'Version already exists on PyPI'
+              if version in published['releases']:
+                  assert os.environ['GITHUB_EVENT_NAME'] == 'push', 'Version already exists on PyPI'
+                  should_publish = False
+                  print(f'Version {version} is already on PyPI; validate distributions without publishing')
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
               out.write(f'version={version}\n')
+              out.write(f'publish={str(should_publish).lower()}\n')
           PY
       - name: Build the sdist and its wheel with official PyPA tools
         run: |
@@ -162,20 +195,63 @@ jobs:
           version = os.environ['VERSION']
           files = sorted(pathlib.Path('dist').iterdir())
           assert {p.name for p in files} == {f'fibernet-{version}-py3-none-any.whl', f'fibernet-{version}.tar.gz'}
+          adapter_root = pathlib.Path('adapters/mcp/src/fibernet_mcp')
+          # Approve only the runtime adapter. Do not ship its test data or a second distribution.
+          adapter_names = {
+              '__init__.py',
+              '__main__.py',
+              'core_manifest.json',
+              'doctor.py',
+              'electrical.py',
+              'preparation.py',
+              'projection.py',
+              'safety.py',
+              'server.py',
+              'tet4-simple-v1.json',
+              'tet4-welded-v1.json',
+              'tet4_contract.py',
+              'tet4_operator.py',
+              'thermoelastic.py',
+              'tool_schemas.json',
+              'translated_transport.py',
+              'worker.py',
+          }
+          adapter_bytes = {name: (adapter_root / name).read_bytes() for name in adapter_names}
+          assert {p.name for p in adapter_root.iterdir() if p.suffix in ('.py', '.json')} == adapter_names
+          core_bindings = json.loads(adapter_bytes['core_manifest.json'])
           manifest = {'sha': os.environ['GITHUB_SHA'], 'version': version, 'files': {}}
           for path in files:
               assert path.is_file() and not path.is_symlink()
               if path.suffix == '.whl':
                   with zipfile.ZipFile(path) as archive:
                       metadata = archive.read(f'fibernet-{version}.dist-info/METADATA')
-                      assert not any(n.startswith(('fibernet_mcp/', 'fibernet_mcp-')) for n in archive.namelist())
+                      names = archive.namelist()
+                      assert len(names) == len(set(names))
+                      assert not any(n.startswith('fibernet_mcp-') for n in names)
+                      prefix = 'fibernet_mcp/'
+                      assert {n[len(prefix):] for n in names if n.startswith(prefix)} == adapter_names
+                      assert all(archive.read(prefix + n) == raw for n, raw in adapter_bytes.items())
+                      core = {n.removeprefix('fibernet/'): hashlib.sha256(archive.read(n)).hexdigest()
+                              for n in names if n.startswith('fibernet/') and n.endswith('.py')}
+                      assert core == core_bindings
+                      entry_points = archive.read(f'fibernet-{version}.dist-info/entry_points.txt')
+                      assert b'fibernet-mcp = fibernet_mcp.__main__:main' in entry_points
               else:
                   with tarfile.open(path) as archive:
                       metadata = archive.extractfile(f'fibernet-{version}/PKG-INFO').read()
+                      prefix = f'fibernet-{version}/adapters/mcp/src/fibernet_mcp/'
+                      members = [m for m in archive.getmembers() if m.name.startswith(prefix)]
+                      assert len(members) == len(adapter_names) and all(m.isfile() for m in members)
+                      assert {m.name[len(prefix):] for m in members} == adapter_names
+                      assert all(archive.extractfile(prefix + n).read() == raw
+                                 for n, raw in adapter_bytes.items())
               message = email.message_from_bytes(metadata)
               assert message['Name'] == 'fibernet' and message['Version'] == version
               assert message.get_all('Author', []) == ['Yunhao Yang'], 'Release author mismatch'
               assert message.get_all('Author-email', []) == [], 'Unexpected release author email'
+              assert 'mcp' in message.get_all('Provides-Extra', [])
+              assert [r for r in message.get_all('Requires-Dist', []) if r.startswith('mcp')] == [
+                  'mcp==1.29.0; extra == "mcp"']
               manifest['files'][path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
               out.write('manifest=' + json.dumps(manifest, separators=(',', ':')) + '\n')
@@ -191,8 +267,9 @@ jobs:
             "$environment/bin/python" -m pip --isolated install --index-url https://pypi.org/simple "$package"
             "$environment/bin/python" -m pip check
             (cd "$RUNNER_TEMP" && "$environment/bin/python" -I - <<'PY'
-          import importlib.metadata, os, pathlib, sys
+          import importlib.metadata, importlib.util, os, pathlib, sys
           import fibernet
+          assert importlib.util.find_spec('mcp') is None, 'MCP SDK must remain an optional dependency'
           assert fibernet.__version__ == importlib.metadata.version('fibernet') == os.environ['VERSION']
           assert pathlib.Path(fibernet.__file__).resolve().is_relative_to(pathlib.Path(sys.prefix).resolve())
           graph = fibernet.pattern_2d(unit='square', box=(2, 2), grid=(1, 1))
@@ -213,7 +290,7 @@ jobs:
 
   publish:
     needs: build
-    if: github.repository == 'GellmanSparrowS/fibernet' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.repository == 'GellmanSparrowS/fibernet' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.build.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -235,6 +312,7 @@ jobs:
           MANIFEST: ${{ needs.build.outputs.manifest }}
           VERSION: ${{ needs.build.outputs.version }}
         with:
+          retries: 3
           script: |
             if (process.env.PYPI_TOKEN_PRESENT !== 'true')
               throw new Error('Required repository secret PYPI_API_TOKEN is not configured');
@@ -246,20 +324,70 @@ jobs:
             if (manifest.sha !== context.sha || manifest.version !== process.env.VERSION ||
                 !/^\d+\.\d+\.\d+$/.test(manifest.version)) throw new Error('Release identity mismatch');
             if (Object.keys(checks).sort().join(',') !== 'ci.yml,mcp.yml') throw new Error('Missing required workflows');
-            for (const [workflow, accepted] of Object.entries(checks)) {
+            // BEGIN identical release CI checks
+            const matrix = ['ubuntu-latest', 'macos-latest', 'windows-latest'].flatMap(os =>
+              ['3.9', '3.10', '3.11', '3.12'].map(py => `test (${os}, ${py})`));
+            const required = {
+              'ci.yml': [...matrix, 'CPU training contracts (Python 3.12)'],
+              'mcp.yml': ['linux-stdio']
+            };
+            const exactRun = (run, workflow) =>
+              run.head_sha === context.sha && run.head_branch === 'main' && run.event === 'push' &&
+              run.path === `.github/workflows/${workflow}` &&
+              run.repository?.full_name === context.payload.repository.full_name;
+
+            const readRecentRuns = async () => {
+              const {data} = await github.rest.actions.listWorkflowRunsForRepo({...repo, per_page: 100});
+              return data.workflow_runs;
+            };
+            const selectLatest = async (workflow, recentRuns) => {
               const {data} = await github.rest.actions.listWorkflowRuns({
-                ...repo, workflow_id: workflow, branch: 'main', event: 'push', head_sha: context.sha, per_page: 100
+                ...repo, workflow_id: workflow, branch: 'main', event: 'push',
+                head_sha: context.sha, per_page: 100
               });
-              const run = data.workflow_runs.sort((a, b) => b.id - a.id)[0];
-              if (data.total_count > 100 || !run || run.id !== accepted.id || run.run_attempt !== accepted.attempt ||
-                  run.head_sha !== context.sha || run.head_branch !== 'main' || run.event !== 'push' ||
-                  run.path !== `.github/workflows/${workflow}` || run.status !== 'completed' || run.conclusion !== 'success')
-                throw new Error(`CI changed or is no longer successful: ${workflow}`);
+              if (data.total_count > 100) throw new Error('Too many matching runs; inspect manually');
+              if (data.workflow_runs.some(item => !exactRun(item, workflow)))
+                throw new Error(`Unexpected identity for ${workflow}`);
+              const candidates = [...data.workflow_runs, ...recentRuns.filter(item => exactRun(item, workflow))];
+              if (candidates.some(item => !Number.isSafeInteger(item.id) || item.id < 1 ||
+                  !Number.isSafeInteger(item.run_attempt) || item.run_attempt < 1))
+                throw new Error(`Invalid run identity for ${workflow}`);
+              const run = candidates.sort((a, b) => b.id - a.id || b.run_attempt - a.run_attempt)[0];
+              if (!run) return {run: null, pending: true};
+              const peers = candidates.filter(item => item.id === run.id && item.run_attempt === run.run_attempt);
+              const failed = peers.find(item => item.status === 'completed' && item.conclusion !== 'success');
+              if (failed) throw new Error(`${workflow}: ${failed.conclusion}`);
+              return {run, pending: peers.some(item => item.status !== 'completed')};
+            };
+            const checkJobs = async (names, run) => {
               const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
-                ...repo, run_id: run.id, filter: 'latest', per_page: 100
+                ...repo, run_id: run.id, filter: 'latest', per_page: 20
               });
-              if (accepted.jobs.length !== (workflow === 'ci.yml' ? 13 : 1) || accepted.jobs.some(id =>
-                  !jobs.some(job => job.id === id && job.head_sha === context.sha && job.status === 'completed' && job.conclusion === 'success')))
+              const accepted = [];
+              for (const name of names) {
+                const matches = jobs.filter(job => job.name === name);
+                if (matches.length !== 1 || matches[0].head_sha !== context.sha ||
+                    matches[0].status !== 'completed' || matches[0].conclusion !== 'success')
+                  throw new Error(`Missing or unsuccessful required job: ${name}`);
+                const job = matches[0];
+                const step = name.startsWith('test (')
+                  ? (name.includes('windows-latest') ? 'Run tests (Windows)' : 'Run tests (Unix)')
+                  : name === 'linux-stdio' ? 'Run bounded complete adapter suite'
+                  : 'Verify CPU runtime and run focused training contracts without skips';
+                if (!job.steps.some(s => s.name === step && s.status === 'completed' && s.conclusion === 'success'))
+                  throw new Error(`Required test step did not succeed: ${name}`);
+                accepted.push(job.id);
+              }
+              return accepted;
+            };
+            // END identical release CI checks
+            const recentRuns = await readRecentRuns();
+            for (const [workflow, accepted] of Object.entries(checks)) {
+              const {run, pending} = await selectLatest(workflow, recentRuns);
+              if (pending || run.id !== accepted.id || run.run_attempt !== accepted.attempt)
+                throw new Error(`CI changed or is no longer successful: ${workflow}`);
+              const current = await checkJobs(required[workflow], run);
+              if (JSON.stringify(current) !== JSON.stringify(accepted.jobs))
                 throw new Error(`Required jobs changed: ${workflow}`);
             }
             const names = [`fibernet-${manifest.version}-py3-none-any.whl`, `fibernet-${manifest.version}.tar.gz`].sort();
@@ -299,12 +427,168 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - name: Verify PyPI exposes exactly the uploaded hashes
+      - name: Verify PyPI hashes and install from the official index
         env:
           MANIFEST: ${{ needs.build.outputs.manifest }}
         run: |
           python - <<'PY'
           import json, os, time, urllib.error, urllib.request
+          import re, subprocess, sys, tempfile, urllib.parse
+          from pathlib import Path
+
+
+          def simple_index_ready(manifest, snapshot):
+              version = manifest['version']
+              expected = manifest['files']
+              names = {f'fibernet-{version}-py3-none-any.whl', f'fibernet-{version}.tar.gz'}
+              if (not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version) or set(expected) != names
+                      or any(not re.fullmatch(r'[0-9a-f]{64}', h) for h in expected.values())):
+                  raise RuntimeError('Invalid accepted release identity')
+              if snapshot['url'] != 'https://pypi.org/simple/fibernet/':
+                  raise RuntimeError('Unexpected Simple index source')
+              if snapshot['status'] == 404:
+                  return False
+              if snapshot['status'] != 200:
+                  raise RuntimeError('Simple index request failed')
+              data = snapshot['data']
+              if data['name'] != 'fibernet' or not isinstance(data['files'], list):
+                  raise RuntimeError('Unexpected Simple project identity')
+              found = {}
+              for entry in data['files']:
+                  name = entry['filename']
+                  if name not in expected:
+                      continue
+                  if name in found or entry['hashes'].get('sha256') != expected[name]:
+                      raise RuntimeError('Simple distribution identity or hash mismatch')
+                  url = urllib.parse.urlsplit(entry['url'])
+                  if (url.scheme != 'https' or url.hostname != 'files.pythonhosted.org'
+                          or url.username is not None or url.password is not None
+                          or url.port not in (None, 443) or not url.path.startswith('/packages/')
+                          or url.fragment not in ('', 'sha256='+expected[name])
+                          or entry.get('yanked', False) is not False):
+                      raise RuntimeError('Unexpected or yanked Simple distribution source')
+                  found[name] = entry
+              return set(found) == names
+
+
+          def fetch_simple_snapshot(timeout_s):
+              # Bound the entire network operation, including DNS and body reads, in a child.
+              code = (
+                  'import json, sys, urllib.error, urllib.request\n'
+                  "url = 'https://pypi.org/simple/fibernet/'\n"
+                  "request = urllib.request.Request(url, headers={'Accept': 'application/vnd.pypi.simple.v1+json, application/vnd.pypi.simple.v1+html; q=0.1, text/html; q=0.01', 'Cache-Control': 'no-cache'})\n"
+                  'try:\n'
+                  '    with urllib.request.urlopen(request, timeout=float(sys.argv[1])) as response:\n'
+                  '        raw = response.read(2*1024*1024+1)\n'
+                  "        if len(raw) > 2*1024*1024: raise RuntimeError('Simple response exceeds byte limit')\n"
+                  "        result = dict(status=response.status, url=response.geturl(), data=json.loads(raw))\n"
+                  'except urllib.error.HTTPError as error:\n'
+                  '    if error.code != 404: raise\n'
+                  '    result = dict(status=404, url=error.geturl(), data=None)\n'
+                  'print(json.dumps(result))\n'
+              )
+              try:
+                  result = subprocess.run([sys.executable, '-I', '-S', '-c', code, str(timeout_s)],
+                                          capture_output=True, text=True, encoding='utf-8',
+                                          timeout=timeout_s, check=True)
+              except subprocess.CalledProcessError as error:
+                  raise RuntimeError('Simple index request failed; not a missing-release retry') from error
+              return json.loads(result.stdout)
+
+
+          def remaining_time(deadline):
+              remaining = deadline - time.monotonic()
+              if remaining <= 0:
+                  raise RuntimeError('Simple index and pip verification exceeded 180 seconds')
+              return remaining
+
+
+          def wait_for_simple_index(manifest, deadline):
+              while True:
+                  snapshot = fetch_simple_snapshot(min(20, remaining_time(deadline)))
+                  remaining_time(deadline)
+                  if simple_index_ready(manifest, snapshot):
+                      print('Official Simple index exposes both accepted distribution hashes', flush=True)
+                      return
+                  time.sleep(min(10, remaining_time(deadline)))
+
+
+          def stale_root_candidate(output, version):
+              # A clean root no-match with *older* versions is the only pip failure
+              # retried. Unknown diagnostic formats fail closed.
+              lines = [line.strip() for line in output.splitlines()]
+              if any(line.startswith(('WARNING:', 'Collecting ', 'Could not fetch URL'))
+                     for line in lines):
+                  return False
+              errors = [line for line in lines if line.startswith('ERROR:')]
+              root = f'fibernet=={version}'
+              if len(errors) != 2 or errors[1] != f'ERROR: No matching distribution found for {root}':
+                  return False
+              prefix = f'ERROR: Could not find a version that satisfies the requirement {root} (from versions: '
+              if not errors[0].startswith(prefix) or not errors[0].endswith(')'):
+                  return False
+              versions = [v.strip() for v in errors[0][len(prefix):-1].split(',')]
+              target = tuple(map(int, version.split('.')))
+              return all(re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', v)
+                         and tuple(map(int, v.split('.'))) < target for v in versions)
+
+
+          def check_pip_report(report, manifest):
+              version = manifest['version']
+              wheel = f'fibernet-{version}-py3-none-any.whl'
+              expected = manifest['files'][wheel]
+              roots = [item for item in report['install']
+                       if item['metadata']['name'].lower() == 'fibernet']
+              if len(roots) != 1:
+                  raise RuntimeError('pip report must contain exactly one FiberNet wheel')
+              root = roots[0]
+              download = root['download_info']
+              url = urllib.parse.urlsplit(download['url'])
+              if (root['metadata']['version'] != version or root.get('requested') is not True
+                      or root.get('is_direct') is not False or root.get('is_yanked') is not False
+                      or url.scheme != 'https' or url.netloc != 'files.pythonhosted.org'
+                      or not url.path.startswith('/packages/') or url.path.rsplit('/', 1)[-1] != wheel
+                      or url.query or url.fragment
+                      or download['archive_info']['hashes'].get('sha256') != expected):
+                  raise RuntimeError('pip-selected wheel does not match accepted official distribution')
+
+
+          def install_from_index(python, manifest, deadline, report):
+              cmd = [str(python), '-m', 'pip', '--isolated', '--disable-pip-version-check',
+                     '--no-cache-dir', '--retries', '0', '--no-color', 'install', '--verbose',
+                     '--index-url', 'https://pypi.org/simple', '--only-binary=:all:',
+                     '--report', str(report), f"fibernet=={manifest['version']}"]
+              retried_simple_timeout = False
+              while True:
+                  try:
+                      wait_for_simple_index(manifest, deadline)
+                  except subprocess.TimeoutExpired as error:
+                      # One retry of a silent stalled read, not a missing-release
+                      # retry. Keep the same overall Simple/pip deadline.
+                      if retried_simple_timeout or error.stdout or error.stderr:
+                          raise RuntimeError('Simple index request timed out; not a missing-release retry') from error
+                      remaining_time(deadline)
+                      retried_simple_timeout = True
+                      print('Official Simple index read timed out; retrying once', flush=True)
+                      continue
+                  try:
+                      attempt = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                               text=True, encoding='utf-8', errors='replace',
+                                               timeout=remaining_time(deadline), check=False)
+                  except subprocess.TimeoutExpired as error:
+                      if error.stdout:
+                          print(error.stdout.decode('utf-8', 'replace'), flush=True)
+                      raise RuntimeError('pip timed out; not a stale-index retry') from error
+                  print(attempt.stdout, end='', flush=True)
+                  remaining_time(deadline)
+                  if attempt.returncode == 0:
+                      check_pip_report(json.loads(report.read_text(encoding='utf-8')), manifest)
+                      return
+                  if attempt.returncode != 1 or not stale_root_candidate(attempt.stdout, manifest['version']):
+                      raise RuntimeError(f'pip install failed (exit {attempt.returncode}); not a stale-index retry')
+                  print('pip saw only older FiberNet versions; rechecking the official index', flush=True)
+                  time.sleep(min(10, remaining_time(deadline)))
+
           manifest = json.loads(os.environ['MANIFEST'])
           url = 'https://pypi.org/pypi/fibernet/' + manifest['version'] + '/json'
           deadline = time.monotonic() + 300
@@ -323,14 +607,18 @@ jobs:
               if time.monotonic() >= deadline:
                   raise RuntimeError('Published files were not visible with the accepted hashes')
               time.sleep(15)
+          work = Path(os.environ['RUNNER_TEMP'])
+          env = work / 'published-core'
+          subprocess.run([sys.executable, '-m', 'venv', str(env)], check=True, timeout=30)
+          with tempfile.TemporaryDirectory(dir=work) as reports:
+              install_from_index(env / 'bin' / 'python', manifest, time.monotonic() + 180,
+                                 Path(reports) / 'install.json')
           PY
-      - name: Install the exact published wheel and smoke-test it
+      - name: Smoke-test the exact from-index installation
         env:
           VERSION: ${{ needs.build.outputs.version }}
           MPLBACKEND: Agg
         run: |
-          python -m venv "$RUNNER_TEMP/published-core"
-          "$RUNNER_TEMP/published-core/bin/python" -m pip --isolated install --index-url https://pypi.org/simple --only-binary=:all: "fibernet==$VERSION"
           "$RUNNER_TEMP/published-core/bin/python" -m pip check
           cd "$RUNNER_TEMP"
           "$RUNNER_TEMP/published-core/bin/python" -I - <<'PY'
@@ -340,3 +628,4 @@ jobs:
           assert graph.num_nodes > 0 and graph.num_edges > 0
           print('Published core smoke passed:', fibernet.__version__, fibernet.__file__)
           PY
+

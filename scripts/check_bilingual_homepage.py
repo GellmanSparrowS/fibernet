@@ -19,14 +19,18 @@ from PIL import Image, ImageChops
 
 ROOT = Path(__file__).resolve().parents[1]
 MEDIA = ROOT / "docs" / "media"
-HOMEPAGE_GIFS = (
-    "docs/media/three_dimensional_topologies.gif",
-    "docs/media/spectrum_four_topologies.gif",
-    "docs/media/homepage_overview/tensile_recruitment_labeled.gif",
-    "docs/media/homepage_overview/gine_overview.gif",
-    "docs/media/continuous_route_kagome.gif",
-    "docs/media/homepage_overview/fiberscope_overview.gif",
-)
+HISTORICAL_HOMEPAGE_GIFS = ("docs/media/three_dimensional_topologies.gif",)
+HOMEPAGE_HERO = "docs/media/homepage/network-morph.webp"
+SPIDERWEB_GIF = "docs/media/homepage/spiderweb-adhesion.gif"
+VISIBLE_MOTION = ("docs/media/homepage/woven-fracture.webp",
+                 "docs/media/homepage/orientation-to-bundle.webp",
+                 "docs/media/homepage/leaf-venation-gnn.webp",
+                  "docs/media/homepage/porous-fiber-flow.webp",
+                  "docs/media/homepage/woven-contact-current.webp",
+                  "docs/media/homepage/reinforcement-bridge.webp",
+                  "docs/media/homepage/helical-recruitment.webp",
+                  "docs/media/homepage/electrothermal-switch.webp",
+                  SPIDERWEB_GIF)
 
 
 def digest(path: Path) -> str:
@@ -36,6 +40,48 @@ def digest(path: Path) -> str:
 def require(condition: bool, message: str) -> None:
     if not condition:
         raise ValueError(message)
+
+
+
+def check_install_commands(english: str, chinese: str, root: Path = ROOT) -> None:
+    """Keep source labels exact while the public install channel follows PyPI.
+
+    No network lookup or FiberNet import: publishing availability is independent
+    of project.version. Release-specific pins remain in PYPI_README/package metadata.
+    """
+    import shlex
+
+    config = (root / "pyproject.toml").read_text(encoding="utf-8")
+    section = re.search(r"(?ms)^\[project\][ \t]*\n(.*?)(?=^\[|\Z)", config)
+    version = (re.search(r"(?m)^version[ \t]*=[ \t]*([\"'])([^\"' \t\r\n]+)\1[ \t]*(?:#.*)?$",
+                         section.group(1)) if section else None)
+    require(version is not None, "Missing literal project.version in package configuration")
+    expected = version.group(2)
+    for language, text, label in (("English", english, "Development checkout: "),
+                                  ("Chinese", chinese, "开发版源码：")):
+        labels = re.findall(re.escape(label) + r"([^ \t\r\n*—]+)", text)
+        require(labels == [expected], f"{language} source label must use project.version {expected}")
+        require(re.search(r"(?m)^[ \t]*python -m pip install fibernet[ \t]*(?:#.*)?$", text) is not None,
+                f"{language} public installation must use unpinned fibernet")
+        for line in text.splitlines():
+            if not re.match(r"^[ \t]*python -m pip install(?:[ \t]|$)", line):
+                continue
+            try:
+                tokens = shlex.split(line, comments=True)
+            except ValueError as exc:
+                raise ValueError(f"{language} installation command has invalid quoting") from exc
+            for index, token in enumerate(tokens[4:], start=4):
+                if re.match(r"^fibernet(?:\[|[<>=!~@\s]|$)", token, re.I):
+                    require(re.fullmatch(r"fibernet(?:\[[A-Za-z0-9_,.-]+\])?", token, re.I) is not None
+                            and (index + 1 == len(tokens) or tokens[index + 1] != "@"),
+                            f"{language} public installation must use unpinned fibernet")
+        links = [urlsplit(url) for url in destinations(text)
+                 if urlsplit(url).netloc == "pypi.org" and "/project/fibernet" in urlsplit(url).path]
+        require(bool(links) and all(link.scheme == "https" and link.path == "/project/fibernet/"
+                                   and not link.query and not link.fragment for link in links),
+                f"{language} public documentation must use the stable PyPI project page")
+    require(re.search(r"(?m)^[ \t]*python -m pip install -e \.[ \t]*(?:#.*)?$", english) is not None,
+            "English editable source installation command missing")
 
 
 def headings(text: str) -> set[str]:
@@ -82,35 +128,36 @@ def _without_markdown_code(text: str, preserve_offsets: bool = False) -> str:
                   (lambda m: blank(m[0])) if preserve_offsets else " ", prose, flags=re.S)
 
 
-class _InlineGifParser(HTMLParser):
+class _InlineImageParser(HTMLParser):
     """Collect exact img/src attributes and text, excluding HTML comments."""
 
-    def __init__(self) -> None:
+    def __init__(self, extension: str) -> None:
         super().__init__(convert_charrefs=False)
-        self.html_gifs: list[str] = []
-        self.markdown_parts: list[str] = []
+        self.extensions = (extension,) if isinstance(extension, str) else extension
+        self.images: list[str] = []
+        suffixes = "|".join(map(re.escape, self.extensions))
+        self.markdown = re.compile(r"!\[[^\]]*\]\(([^)]+(?:" + suffixes + r"))\)", re.I)
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag == "img":
             src = next((value for name, value in attrs if name == "src"), None)
-            if src and urlsplit(src).path.lower().endswith(".gif"):
-                self.html_gifs.append(src)
+            if src and urlsplit(src).path.lower().endswith(self.extensions):
+                self.images.append(src)
 
     def handle_data(self, data: str) -> None:
-        self.markdown_parts.append(data)
+        self.images.extend(self.markdown.findall(data))
+
+
+def inline_images(text: str, extension: str | tuple[str, ...]) -> list[str]:
+    """Count inline image references, excluding links, code and comments."""
+    parser = _InlineImageParser(extension)
+    parser.feed(_without_markdown_code(text))
+    parser.close()
+    return parser.images
 
 
 def inline_gifs(text: str) -> list[str]:
-    """Count this README's inline GIF references, not code, comments or links.
-
-    This bounded source check is not a substitute for GitHub rendering QA.
-    """
-    parser = _InlineGifParser()
-    parser.feed(_without_markdown_code(text))
-    parser.close()
-    markdown = re.findall(r"!\[[^\]]*\]\(([^)]+\.gif)\)",
-                          "\n".join(parser.markdown_parts), re.I)
-    return markdown + parser.html_gifs
+    return inline_images(text, ".gif")
 
 
 class _DisclosureParser(HTMLParser):
@@ -184,6 +231,24 @@ def canonical_destination(target: str) -> str:
             .replace("api-relationship-map-zh.svg", "api-relationship-map-en.svg"))
 
 
+def explicit_anchors(text: str) -> set[str]:
+    """Named README anchors, including GitHub's sanitized user-content prefix."""
+    class AnchorParser(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.names = set()
+
+        def handle_starttag(self, tag, attrs):
+            if tag == "a":
+                self.names.update(value for name, value in attrs
+                                  if name in {"name", "id"} and value)
+
+    parser = AnchorParser()
+    parser.feed(_without_markdown_code(text))
+    parser.close()
+    return parser.names | {"user-content-" + name for name in parser.names}
+
+
 def check_links(path: Path) -> dict:
     text = path.read_text(encoding="utf-8")
     links = destinations(text)
@@ -197,7 +262,8 @@ def check_links(path: Path) -> dict:
         linked = path.parent / unquote(parsed.path) if parsed.path else path
         require(linked.exists(), f"Missing link in {path.name}: {target}")
         if parsed.fragment and linked.suffix == ".md":
-            require(unquote(parsed.fragment) in headings(linked.read_text(encoding="utf-8")),
+            source = linked.read_text(encoding="utf-8")
+            require(unquote(parsed.fragment) in headings(source) | explicit_anchors(source),
                     f"Missing anchor in {path.name}: {target}")
     return {"document": str(path.relative_to(ROOT)), "links_checked": len(links)}
 
@@ -214,9 +280,9 @@ def historical_match(path: Path, expected: str) -> str:
     raise ValueError(f"Historical content changed beyond line endings: {path.relative_to(ROOT)}")
 
 
-def decode_gif(path: Path) -> dict:
+def decode_gif(path: Path, expected_format: str = "GIF") -> dict:
     with Image.open(path) as im:
-        require(im.format == "GIF", f"Not a GIF: {path.name}")
+        require(im.format == expected_format, f"Unexpected image format: {path.name}")
         require(im.n_frames > 1, f"Not animated: {path.name}")
         size, frames = im.size, im.n_frames
         duration = 0
@@ -256,10 +322,12 @@ def check_locale_structure(homepage: str, standalone: str) -> tuple[str, str]:
     require("selected" not in zh_summary.lower() + en_summary.lower(), "Static selection label is misleading")
     english, chinese = locale_block(en_section, "en"), locale_block(zh_section, "zh")
     require(chinese == locale_block(standalone, "zh"), "Standalone Chinese differs from inline source")
-    for label, block in (("English", english), ("Chinese", chinese)):
-        gifs = inline_gifs(block)
-        require(len(gifs) == len(set(gifs)) == len(HOMEPAGE_GIFS) and set(gifs) == set(HOMEPAGE_GIFS),
-                f"{label} inline animations must match the homepage selection")
+    prelude = homepage.split("<details", 1)[0]
+    require(inline_images(prelude, (".webp", ".gif")) == [HOMEPAGE_HERO, *VISIBLE_MOTION],
+            "Expected all previews in order before the language sections")
+    for section in (zh_section, en_section, homepage.rsplit("</details>", 1)[1]):
+        require(not inline_images(section, ".webp") and not inline_gifs(section),
+                "Workflow previews must not be duplicated after the first language control")
     return english, chinese
 
 
@@ -274,12 +342,12 @@ def main() -> None:
     zh_links = {canonical_destination(x) for x in destinations(chinese) if not x.startswith("#")}
     require(en_links == zh_links, f"Language content links differ: {en_links ^ zh_links}")
 
-    require("fibernet==4.2.0" in english and "4.3.0" in english,
-            "Published/development install distinction missing")
-    require("pip install fibernet==4.3.0" not in english + chinese,
-            "Unpublished package command advertised")
+    check_install_commands(english, chinese)
+    require("pip install fibernet==4.2.0" not in english + chinese,
+            "Stale published-package command advertised")
     document_checks = [check_links(ROOT / name) for name in
-                       ("README.md", "README_CN.md", "docs/MEDIA_GALLERY.md", "docs/HOMEPAGE_EXAMPLE_SCOPE.md")]
+                       ("README.md", "README_CN.md", "docs/MEDIA_GALLERY.md", "docs/HOMEPAGE_EXAMPLE_SCOPE.md",
+                        "docs/api/WORKFLOW_MAP.md", "docs/api/WORKFLOW_MAP_CN.md")]
     for path in sorted((MEDIA / "ui").glob("*.svg")):
         svg = ET.fromstring(path.read_bytes())
         require(svg.attrib.get("role") == "img", f"Accessible role missing: {path.name}")
@@ -289,15 +357,16 @@ def main() -> None:
 
     selection = json.loads((MEDIA / "homepage_overview/selection.json").read_text())
     require(selection["schema"] == "fibernet.homepage-selection.v1", "Unknown homepage selection schema")
-    require(selection["displayed_gifs"] == list(HOMEPAGE_GIFS), "Homepage selection differs")
+    require(selection["displayed_gifs"] == list(HISTORICAL_HOMEPAGE_GIFS), "Homepage selection differs")
     originals = selection["original_gifs"]
     require(len(originals) == len({r["path"] for r in originals}) == 19,
             "Expected 19 preserved original GIFs")
     for record in originals + selection["derivatives"] + selection["renderers"]:
         require(digest(ROOT / record["path"]) == record["sha256"],
                 f"Homepage source/media hash differs: {record['path']}")
-    for relative in HOMEPAGE_GIFS:
-        decode_gif(ROOT / relative)
+    for relative in sorted({r["path"] for r in originals + selection["derivatives"]} | set(HISTORICAL_HOMEPAGE_GIFS)):
+        if relative.lower().endswith(".gif"):
+            decode_gif(ROOT / relative)
     check_links(ROOT / "docs/HOMEPAGE_OVERVIEW_MEDIA.md")
 
     historical = []
@@ -364,8 +433,24 @@ def main() -> None:
             "Hero decoded shape differs from manifest")
     require(hero_gif["duration_ms"] == hero["canvas"]["duration_ms"],
             "Hero decoded timing differs from manifest")
+    current_motion = [decode_gif(ROOT / path, "GIF" if path.endswith(".gif") else "WEBP")
+                      for path in (HOMEPAGE_HERO, *VISIBLE_MOTION)]
+    for media in current_motion:
+        # Dense real venation and the zoom need a separate bound. More lossy
+        # versions left trails around the graph-to-matrix transition.
+        # The full-length pore-flow frame sequence needs its own bound.
+        byte_limit = {"leaf-venation-gnn.webp": 7_000_000,
+                      "porous-fiber-flow.webp": 11_000_000,
+                      "woven-contact-current.webp": 7_000_000,
+                      "reinforcement-bridge.webp": 7_800_000,
+                      "helical-recruitment.webp": 12_000_000,
+                      "electrothermal-switch.webp": 11_000_000,
+                      "spiderweb-adhesion.gif": 12_600_000}.get(media["asset"], 4_000_000)
+        require(media["size"] == [1280, 720] and media["bytes"] < byte_limit,
+                f"Invalid homepage motion dimensions or size: {media['asset']}")
     report = {"status": "PASS", "documents": document_checks,
-              "bilingual_code_and_link_parity": True, "language_buttons": 4,
+              "bilingual_code_and_link_parity": True, "language_disclosures": 2,
+              "homepage_motion": current_motion,
               "ui_svg_assets_checked": len(list((MEDIA / "ui").glob("*.svg"))),
               "historical_media": historical, "gifs": gifs,
               "physical_solver_executed": False}

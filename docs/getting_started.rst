@@ -9,10 +9,19 @@ in the same repository. Installing the library does not install the desktop UI.
 Start with :doc:`quickstart` for a small graph, a beam-FEM simulation, and a
 saved result. No GPU, Taichi, or desktop application is needed for that example.
 
+For a 3D ``FiberNetwork``, ``fibernet.viz.plot_3d(network)`` uses the studio
+view by default. Use ``theme="publication"`` for white background and labeled
+axes. See the `executed visualization notebook
+<https://github.com/GellmanSparrowS/fibernet/blob/main/tutorials/FiberNet_3D_visualization.ipynb>`_.
+
+For interactive tubes on a 3D ``StructureGraph``, use
+``fibernet.render_structure_graph_3d(graph)`` with the optional PyVista provider.
+Pass ``background="white"`` for the legacy solid-background look.
+
 Installation
 ------------
 
-The library requires Python 3.9 or newer. Its base dependencies are NumPy,
+The core library requires Python 3.9 or newer. Its base dependencies are NumPy,
 SciPy, NetworkX, and Matplotlib. Use a virtual environment to keep optional
 workflows separate from your other projects:
 
@@ -57,19 +66,93 @@ so shells do not interpret square brackets:
 * ``python -m pip install "fibernet[rl]"``: reinforcement-learning dependencies
 * ``python -m pip install "fibernet[accel]"``: optional Taichi backend
 * ``python -m pip install "fibernet[io]"``: HDF5 support
-* ``python -m pip install -e ".[fracture]"``: experimental fracture backend (4.3.0 source)
+* ``python -m pip install "fibernet[fracture]"``: experimental fracture backend
 
 For a checkout, use the equivalent editable command, for example
 ``python -m pip install -e ".[ml]"``. The desktop application has its own
 requirements; library extras do not replace them.
 
+.. _taichi-installation:
+
+Taichi installation
+~~~~~~~~~~~~~~~~~~~
+
+Both ``accel`` and ``full`` include ``taichi==1.7.4``. Choose a standard
+64-bit CPython environment matching one of its official binary wheel targets:
+
+.. list-table:: Taichi 1.7.4 wheel targets
+   :header-rows: 1
+
+   * - System and architecture
+     - CPython
+     - Platform tag
+   * - Apple Silicon, macOS 11.0 or later
+     - 3.10–3.13
+     - ``macosx_11_0_arm64``
+   * - Windows x86-64
+     - 3.9–3.13
+     - ``win_amd64``
+   * - Linux x86-64, glibc 2.27 or later
+     - 3.9–3.13
+     - ``manylinux_2_27_x86_64``
+
+These are Taichi's wheel-selection targets. Pip also resolves the remaining
+requested dependencies, including the other dependencies of ``full``.
+The 1.7.4 files do not include Intel macOS, Windows ARM64, Linux ARM64/musl,
+PyPy, or CPython 3.14 wheels, and PyPI supplies no source distribution for this
+version. Use the base installation for workflows that do not need Taichi.
+
+The macOS 11.0 minimum comes from the wheel's deployment tag; GPU/Metal
+availability also depends on the runtime and hardware. Installation does not
+select or qualify a GPU backend. Check the installed Taichi version and
+initialize its CPU runtime with:
+
+.. code-block:: bash
+
+   python -c "import taichi as ti; print(ti.__version__); ti.init(arch=ti.cpu)"
+
+For FiberNet's dynamic simulator, ``arch="cpu"`` selects CPU execution;
+``arch="gpu"`` requests Taichi's GPU selection. Use the backend documented for
+your physical model and environment.
+
+The table follows the `official Taichi 1.7.4 files
+<https://pypi.org/project/taichi/1.7.4/#files>`_ and the `platform tag specification
+<https://packaging.python.org/en/latest/specifications/platform-compatibility-tags/>`_.
+
+Legacy graph image features
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The source checkout provides an ``image`` extra for the OpenCV-backed pore
+and contact fields in ``GraphFeatureExtractor``:
+
+.. code-block:: bash
+
+   python -m pip install -e ".[image]"
+
+The ``image`` extra is available in FiberNet 4.4.1 and is also included in
+``full``. For the published package, use
+``python -m pip install "fibernet[image]==4.4.1"``. The published 4.4.0 extras
+do not contain it; with that older release, install
+``python -m pip install opencv-python-headless`` separately. OpenCV remains
+optional for the core library and is not required by ``SnapshotFeatureExtractor``.
+
+OpenCV packages share the ``cv2`` namespace. Use only one OpenCV distribution
+in an environment. If a working ``opencv-python`` or contrib distribution is
+already installed, keep it and do not add the headless extra alongside it.
+
+When legacy extraction raises ``FeatureUnavailableError`` with
+``dependency_missing.cv2``, check the environment running your script with
+``python -c "import cv2; print(cv2.__version__); print(cv2.__file__)"``.
+Restart the interpreter after installation. Use ``extract_with_status()`` to
+inspect feature availability; installing OpenCV does not resolve missing
+positions or change the feature definitions.
+
 Choose the model deliberately
 -----------------------------
 
-* ``fn.simulate(..., backend="fem", mode="stretch", strain=1.01)`` uses the
-  beam-frame FEM shortcut. Despite the parameter name, ``strain`` here is a
-  stretch ratio: 1.01 means 1% extension. Use a small extension for this
-  small-strain model.
+* For small extensions, use beam-frame FEM with ``backend="fem"``,
+  ``mode="stretch"`` and ``nonlinear=False``. Set ``stretch_ratio=1.01``
+  for 1% extension.
 * ``ReducedBeamSolver`` and ``ReducedBeamConfig`` expose the desktop's reduced
   axial-spring, degree-two bending, and optional node-contact model. The
   source example ``python -m examples.reduced_recruitment_workflow`` saves

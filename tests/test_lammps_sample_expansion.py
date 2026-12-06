@@ -1,10 +1,12 @@
 import copy
 import unittest
+from unittest.mock import patch
 import numpy as np
 from fibernet.core.structure_graph import StructureGraph
 from fibernet.core.material import Material
 from fibernet.integrations.lammps_backend import (
     HarmonicBond, RunSpec, LAMMPSContractError, prepare_harmonic_beads, validate_prepared)
+from fibernet.integrations import lammps_geometry
 from fibernet.integrations.lammps_geometry import expand_edge_samples
 
 
@@ -94,5 +96,85 @@ class ExpansionTests(unittest.TestCase):
                 with self.assertRaises((LAMMPSContractError, ValueError)):
                     expand_edge_samples(g,edge_ids=selection)
                 self.assertEqual(set(g.nodes),before_nodes); self.assertEqual(set(g.edges),before_edges)
+
+    def test_rejects_nonordinary_ids_and_metadata_before_roundtrip(self):
+        for case in ('timedelta_id', 'masked_boundary', 'masked_radius',
+                     'bad_endpoint', 'vector_radius'):
+            g = source()
+            ids = [0]
+            if case == 'timedelta_id':
+                ids = [np.timedelta64(0, 'ns')]
+            elif case == 'masked_boundary':
+                g.nodes[0].boundary = np.ma.array([False]*6, mask=False)
+            elif case == 'masked_radius':
+                g.edges[0].radius = np.ma.array(.1, mask=False)
+            elif case == 'bad_endpoint':
+                g.edges[0].node_j = 999
+            else:
+                g.edges[0].radius = [.1]
+            with self.subTest(case=case), self.assertRaises(LAMMPSContractError):
+                expand_edge_samples(g, edge_ids=ids)
+            self.assertEqual(tuple(g.nodes), (0, 1))
+            self.assertEqual(tuple(g.edges), (0,))
+
+
+    def test_graph_size_is_checked_before_copying_edge_keys(self):
+        class TooManyEdges(dict):
+            def __len__(self):
+                return 1025
+
+            def __iter__(self):
+                raise AssertionError("copied oversized edge IDs")
+
+        g = source()
+        g._edges = TooManyEdges(g.edges)
+        with self.assertRaisesRegex(LAMMPSContractError, 'input graph exceeds'):
+            expand_edge_samples(g, edge_ids=[0])
+
+    def test_short_circuits_large_and_nested_sample_inputs(self):
+        original = lammps_geometry._real_coordinates
+
+        def observe(value, label):
+            if label in ("internal points", "node position"):
+                if label == "internal points":
+                    raise AssertionError("converted out-of-contract samples")
+                if len(value) != 3 or any(isinstance(item, list) for item in value):
+                    raise AssertionError("converted out-of-contract position")
+            return original(value, label)
+
+        for invalid in (np.empty((257, 3)), [[0., 0., 0.]] * 257,
+                        [[[0., 0., 0.], 0., 0.]]):
+            g = source()
+            g.edges[0].internal_points = invalid
+            with self.subTest(type=type(invalid)), patch.object(
+                lammps_geometry, '_real_coordinates', side_effect=observe
+            ), self.assertRaises(LAMMPSContractError):
+                expand_edge_samples(g, edge_ids=[0])
+
+        g = source()
+        g.nodes[0].position = [[[0.]], 0., 0.]
+        with patch.object(lammps_geometry, '_real_coordinates', side_effect=observe):
+            with self.assertRaisesRegex(LAMMPSContractError, 'node position'):
+                expand_edge_samples(g, edge_ids=[0])
+
+    def test_aggregate_point_budget_rejects_before_next_conversion(self):
+        g = source()
+        c = g.add_node([0., 1., 0.])
+        other = g.add_edge(0, c)
+        g.edges[0].internal_points = np.zeros((200, 3))
+        g.edges[other].internal_points = np.zeros((57, 3))
+        original = lammps_geometry._real_coordinates
+        sizes = []
+
+        def observe(value, label):
+            if label == 'internal points':
+                sizes.append(value.shape[0])
+            return original(value, label)
+
+        with patch.object(lammps_geometry, '_real_coordinates', side_effect=observe):
+            with self.assertRaisesRegex(LAMMPSContractError, 'input sample count exceeds bound'):
+                expand_edge_samples(g, edge_ids=[0])
+        self.assertEqual(sizes, [200])
+
 
 if __name__ == '__main__': unittest.main()

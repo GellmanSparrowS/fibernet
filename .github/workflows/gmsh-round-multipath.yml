@@ -1,0 +1,275 @@
+name: Native Gmsh round fiber network
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/gmsh-round-multipath.yml"
+      - "fibernet/examples/tet4_round_multipath.py"
+      - "tests/test_tet4_round_material_path.py"
+      - "fibernet/examples/tet4_round_pore.py"
+      - "fibernet/examples/_round_pore_fields.py"
+      - "tests/test_tet4_round_pore_example.py"
+      - "fibernet/examples/tet4_tagged_grip_iterative.py"
+      - "fibernet/sim/tet4_open_stokes.py"
+      - "tests/test_open_stokes_matched.py"
+      - "fibernet/sim/tet4_dc.py"
+      - "fibernet/sim/tet4_dc_thermal.py"
+      - "fibernet/io/tet4_results.py"
+      - "scripts/smoke_tet4_joule_vtu.py"
+      - "pyproject.toml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-round:
+    name: Gmsh round network (${{ matrix.os }}, ${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arch: x86_64
+          - os: windows-latest
+            arch: amd64
+          - os: macos-15-intel
+            arch: x86_64
+          - os: macos-15
+            arch: arm64
+    env:
+      FIBERNET_EXPECTED_ARCH: ${{ matrix.arch }}
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the system Gmsh runtime requirement on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libglu1-mesa
+      - name: Build the FiberNet wheel
+        run: python -m pip wheel --no-deps --wheel-dir dist .
+      - name: Install native providers and solve the complete fused network
+        shell: python
+        run: |
+          import json, os, platform, shutil, subprocess, sys, tempfile
+          from math import fsum, isclose
+          from pathlib import Path
+          from zipfile import ZipFile
+          assert platform.machine().lower() == os.environ["FIBERNET_EXPECTED_ARCH"]
+          wheel, = Path("dist").glob("fibernet-*.whl")
+          subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:",
+                          str(wheel.resolve()) + "[solid-iterative]", "gmsh==4.13.1", "meshio==5.3.5", "ngsolve==6.2.2608"], check=True)
+          subprocess.run([sys.executable, "-m", "pip", "check"], check=True)
+          with tempfile.TemporaryDirectory() as work:
+              result = Path(work) / "result"
+              subprocess.run([sys.executable, "-I", "-m", "fibernet.examples.tet4_round_multipath",
+                              "--output", str(result), "--tier", "quick", "--write-vtu",
+                              "--log-conductivity-rate", "7=-0.0013",
+                              "--log-conductivity-rate", "19=0.00043"], check=True, cwd=work)
+              report = json.loads((result / "round-mechanoelectric.json").read_text(encoding="utf-8"))
+              g, m, r = (report[k] for k in ("geometry", "mechanical", "resistance"))
+              assert g["paths"] == 3 and g["crosslinks"] == 5 and g["physical_volume_count"] == 2
+              assert 2000 < m["cells"] < 15000 and 0.03 < m["reaction_N"] < 0.15
+              assert set(r) == {"uniform", "contrast", "mirrored_contrast"}
+              for s in r.values():
+                  assert s["topology_components"] == 1 and s["shared_material_faces"] > 10
+                  assert s["R_minus_ohm"] < s["R0_ohm"] < s["R_plus_ohm"]
+                  assert s["shape_fd_rel_error"] < 2e-6
+              assert 1.65 < r["contrast"]["R0_ohm"] / r["uniform"]["R0_ohm"] < 1.85
+              path = report["prescribed_conductivity_path"]
+              assert path["full_grip_stroke_m"] == 1.5e-6 and path["reference_case"] == "contrast"
+              assert path["loaded_conductivity_S_per_m_by_material"]["7"] < 1.
+              assert path["loaded_conductivity_S_per_m_by_material"]["19"] > .4
+              finite = path["finite"]
+              assert isclose(finite["shape_only_ohm"], r["contrast"]["R_plus_ohm"], rel_tol=1e-10)
+              assert isclose(finite["combined_log_ratio"],
+                  fsum(finite[k] for k in ("shape_log_ratio", "material_log_ratio", "interaction_log_ratio")),
+                  rel_tol=1e-12)
+              assert finite["combined_ohm"] > finite["shape_only_ohm"] > finite["reference_ohm"]
+              assert isclose(path["tangent"]["total_log_resistance_derivative"],
+                             finite["combined_log_ratio"], rel_tol=.003)
+              assert (result / "deformation.vtu").stat().st_size > 10000
+              probe = Path(work) / "smoke_tet4_joule_vtu.py"
+              shutil.copyfile("scripts/smoke_tet4_joule_vtu.py", probe)
+              subprocess.run([sys.executable, "-I", str(probe), str(result)], check=True, cwd=work)
+              pore = json.loads(subprocess.check_output(
+                  [sys.executable, "-I", "-m", "fibernet.examples.tet4_round_pore"], cwd=work, text=True))
+              assert pore["shared_cad_surfaces"] == 14 and 7000 < pore["pore_tetrahedra"] < 20000
+              assert .90 < pore["solid_mesh_volume_mm3"] / pore["solid_CAD_volume_mm3"] < 1.
+              assert -4e-4 < pore["relative_flow_change"] < -1e-4
+              assert all(k["cap_mass_relative_error"] < 1e-7 and
+                         k["pressure_work_relative_error"] < 1e-7
+                         for k in (pore["before"], pore["after"]))
+              warm = json.loads(subprocess.check_output(
+                  [sys.executable, "-I", "-m", "fibernet.examples.tet4_round_pore",
+                   "--reuse-initial-guess", "--dc"], cwd=work, text=True))
+              assert "solid_dc" not in pore
+              dc = warm["solid_dc"]
+              assert .0008 < dc["relative_resistance_change"] < .0013
+              assert abs(dc["log_resistance_change"] / dc["log_resistance_linear_prediction"] - 1) < .005
+              for case in ("before", "after"):
+                  cold_Q = pore[case]["flow_m3_s"]
+                  warm_Q = warm[case]["flow_m3_s"]
+                  assert abs(warm_Q / cold_Q - 1) < 1e-7
+                  assert warm[case]["cap_mass_relative_error"] < 1e-8
+                  assert warm[case]["pressure_work_relative_error"] < 1e-8
+                  assert dc[case]["terminal_current_relative_error"] < 1e-8
+                  assert dc[case]["terminal_power_relative_error"] < 1e-8
+              def graph_case(variant, *extra):
+                  return json.loads(subprocess.check_output(
+                      [sys.executable, "-I", "-m", "fibernet.examples.tet4_round_pore",
+                       "--reuse-initial-guess", "--dc", "--graph", variant, *extra], cwd=work, text=True))
+              a = graph_case("reference")
+              surface = graph_case("reference", "--surface-force-n", "-.3")
+              load = surface["surface_traction"]
+              assert "grip_stroke_m" not in surface and load["surface_force_N"] == -.3
+              assert isclose(load["surface_traction_x_Pa"] * load["loaded_surface_area_m2"], -.3)
+              assert load["loaded_surface_triangles"] > 10 and 0. < load["peak_abs_principal_strain"] < .01
+              assert all(load[k] < 1e-8 for k in ("force_balance_relative_error",
+                         "moment_balance_relative_error", "energy_work_relative_error"))
+              assert .001 < surface["relative_flow_change"] < .002
+              assert -.006 < surface["solid_dc"]["relative_resistance_change"] < -.003
+              for key in ("before", "after"):
+                  assert surface[key]["cap_mass_relative_error"] < 1e-8
+                  assert surface[key]["pressure_work_relative_error"] < 1e-8
+                  assert surface["solid_dc"][key]["terminal_current_relative_error"] < 1e-8
+                  assert surface["solid_dc"][key]["terminal_power_relative_error"] < 1e-8
+              archive = Path(work) / "round-fields.zip"
+              b = graph_case("extra-crosslink", "--attribute-dc", "--fields", str(archive))
+              with ZipFile(archive) as saved:
+                  assert saved.testzip() is None
+                  manifest = json.loads(saved.read("manifest.json"))
+                  assert manifest["summary"] == b and manifest["coordinate_unit"] == "m"
+                  assert b["solid_dc"]["finite_geometry_power"]["closure_relative_to_state_power"] < 1e-9
+                  assert set(manifest["files"]) == {
+                      f"{state}-{domain}.vtu" for state in ("reference", "deformed")
+                      for domain in ("solid", "pore")
+                  }
+              assert a["graph"] == dict(variant="reference", nodes=16, edges=18)
+              assert b["graph"] == dict(variant="extra-crosslink", nodes=18, edges=21)
+              assert a["shared_cad_surfaces"] == 14 and b["shared_cad_surfaces"] == 15
+              assert b["solid_CAD_volume_mm3"] > a["solid_CAD_volume_mm3"]
+              assert .88 < b["before"]["flow_m3_s"] / a["before"]["flow_m3_s"] < .97
+              for example in (a, b):
+                  assert -4e-4 < example["relative_flow_change"] < -1e-4
+                  assert example["solid_dc"]["relative_resistance_change"] > 0.
+                  for state in ("before", "after"):
+                      assert abs(example[state]["cap_mass_relative_error"]) < 1e-8
+                      assert abs(example[state]["pressure_work_relative_error"]) < 1e-8
+                      assert example["solid_dc"][state]["terminal_power_relative_error"] < 1e-8
+              uniform = graph_case("reference", "--materials", "uniform")
+              soft = graph_case("reference", "--materials", "soft-left")
+              assert soft["solid_tetrahedra"] == uniform["solid_tetrahedra"]
+              assert soft["pore_tetrahedra"] == uniform["pore_tetrahedra"]
+              assert soft["materials"]["interface_x_m"] == .0015
+              assert [r["young_modulus_Pa"] for r in soft["materials"]["regions"]] == [.5e9, 1e9]
+              assert .64 < soft["grip_reaction_N"] / uniform["grip_reaction_N"] < .70
+              assert abs(soft["solid_dc"]["before"]["resistance_ohm"] /
+                         uniform["solid_dc"]["before"]["resistance_ohm"] - 1.) < 1e-9
+              force_archive = Path(work) / "contrast-force-fields.zip"
+              force = graph_case("reference", "--materials", "soft-left", "--grip-force-n", ".06",
+                                 "--conductivity", "1=500", "--conductivity", "2=1000",
+                                 "--attribute-dc", "--conductivity-response", "--attribute-flow", "--fields", str(force_archive))
+              assert abs(force["grip_reaction_N"] / .06 - 1.) < 1e-8
+              assert force["target_grip_force_N"] == .06 and 2.2e-6 < force["grip_stroke_m"] < 2.8e-6
+              mixed = force["solid_dc"]
+              pump = force["flow_geometry_power"]
+              fluid_work_delta = force["pressure_drop_Pa"] * (force["after"]["flow_m3_s"] - force["before"]["flow_m3_s"])
+              assert isclose(pump["change_W"], fluid_work_delta, rel_tol=1e-7)
+              assert pump["closure_relative_to_state_work"] < 1e-8
+              assert isclose(pump["cell_sum_W"], pump["viscous_operator_change_W"] +
+                             pump["pressure_divergence_change_W"], rel_tol=1e-9)
+              assert mixed["relative_resistance_change"] > soft["solid_dc"]["relative_resistance_change"]
+              assert mixed["conductivity_S_per_m_by_material"] == {"1": 500., "2": 1000.}
+              assert 1.4 < mixed["before"]["resistance_ohm"] / soft["solid_dc"]["before"]["resistance_ohm"] < 1.6
+              assert mixed["finite_geometry_power"]["closure_relative_to_state_power"] < 1e-9
+              import meshio
+              import numpy as np
+              with ZipFile(force_archive) as saved:
+                  assert json.loads(saved.read("manifest.json"))["summary"] == force
+                  undeformed_grid = meshio.read(saved.extract("reference-solid.vtu", work))
+                  grid = meshio.read(saved.extract("deformed-solid.vtu", work))
+                  for name in ("reference-pore.vtu", "deformed-pore.vtu"):
+                      flow_mesh = meshio.read(saved.extract(name, work))
+                      pressure = flow_mesh.point_data["pressure_Pa"]
+                      tets = flow_mesh.cells[0].data
+                      pairs = np.array([[0,1], [1,2], [2,0], [0,3], [1,3], [2,3]])
+                      assert pressure.shape == (len(flow_mesh.points),) and np.ptp(pressure) > 0.
+                      work_name = "geometry_pumping_power_change_W"
+                      if name == "reference-pore.vtu":
+                          assert work_name not in flow_mesh.cell_data
+                      else:
+                          watts = flow_mesh.cell_data[work_name][0]
+                          assert watts.shape == (force["pore_tetrahedra"],)
+                          assert watts.min() < 0. < watts.max()
+                          assert isclose(fsum(watts), pump["cell_sum_W"], rel_tol=1e-10)
+                      np.testing.assert_allclose(pressure[tets[:, 4:]],
+                                                 pressure[tets[:, pairs]].mean(axis=2),
+                                                 rtol=0., atol=1e-15)
+              regional = mixed["regional_conductivity_response"]
+              assert [r["material_id"] for r in regional] == [1, 2]
+              for row in regional:
+                  tag = row["material_id"]
+                  fractions = {}
+                  for state, data in (("before", undeformed_grid), ("after", grid)):
+                      cells = data.cell_data["material_id"][0] == tag
+                      watts = fsum(data.cell_data["joule_power_W"][0][cells])
+                      share = watts / mixed[state]["joule_power_W"]
+                      assert isclose(watts, row[f"joule_power_{state}_W"], rel_tol=1e-9)
+                      assert isclose(share, row[f"share_{state}"], rel_tol=1e-9)
+                      fractions[state] = share
+                  slope = row["dlog_resistance_ratio_dlog_conductivity"]
+                  assert isclose(slope, fractions["before"] - fractions["after"], abs_tol=1e-9)
+              assert regional[0]["dlog_resistance_ratio_dlog_conductivity"] < -1e-4
+              assert regional[1]["dlog_resistance_ratio_dlog_conductivity"] > 1e-4
+              ids = grid.cell_data["material_id"][0]
+              tet = grid.cells[0].data
+              xyz, v = grid.points[tet], grid.point_data["voltage_V"][tet]
+              grad = np.linalg.solve(xyz[:, 1:] - xyz[:, :1], (v[:, 1:] - v[:, :1])[..., None])[:, :, 0]
+              expected_J = -np.where(ids == 1, 500., 1000.)[:, None] * grad
+              np.testing.assert_allclose(grid.cell_data["current_density_A_per_m2"][0],
+                                         expected_J, rtol=1e-8, atol=1e-8)
+              assert isclose(fsum(grid.cell_data["geometry_power_change_W"][0]),
+                             mixed["finite_geometry_power"]["change_W"], rel_tol=1e-6)
+              reverse = graph_case("reference", "--materials", "soft-left", "--grip-force-n", ".06",
+                                   "--conductivity", "1=500", "--conductivity", "2=1000",
+                                   "--pressure-drop-pa", "-.007", "--viscosity-pa-s", ".004",
+                                   "--match-reference-flow")
+              assert reverse["pressure_drop_Pa"] == -.007 and reverse["viscosity_Pa_s"] == .004
+              same_flow = reverse["matched_reference_flow"]
+              q0, q1 = (reverse[state]["flow_m3_s"] for state in ("before", "after"))
+              assert same_flow["target_axial_flow_m3_s"] == q0 < 0.
+              assert same_flow["loaded"]["pressure_drop_Pa"] < -.007
+              expected = -.007 * q0
+              assert isclose(same_flow["reference"]["pumping_power_W"], expected, rel_tol=1e-14)
+              assert isclose(same_flow["loaded"]["pumping_power_W"] / expected,
+                             q0 / q1, rel_tol=1e-14)
+              assert isclose(same_flow["relative_pumping_power_change"],
+                             q0 / q1 - 1., rel_tol=1e-9)
+              assert isclose(reverse["grip_reaction_N"], force["grip_reaction_N"], rel_tol=1e-8)
+              assert isclose(reverse["solid_dc"]["relative_resistance_change"],
+                             mixed["relative_resistance_change"], rel_tol=1e-8)
+              for state in ("before", "after"):
+                  assert isclose(reverse[state]["flow_m3_s"], -.5 * force[state]["flow_m3_s"], rel_tol=5e-8)
+                  assert reverse[state]["cap_mass_relative_error"] < 1e-8
+                  assert reverse[state]["pressure_work_relative_error"] < 1e-8
+              if platform.system() == "Linux":
+                  subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:", "pytest"],
+                                 check=True, cwd=work)
+                  focused = Path(work) / "test_open_stokes_matched.py"
+                  shutil.copyfile("tests/test_open_stokes_matched.py", focused)
+                  subprocess.run([sys.executable, "-I", "-m", "pytest", "-q", str(focused)],
+                                 check=True, cwd=work)
+                  coupled = Path(work) / "test_tet4_round_pore_example.py"
+                  shutil.copyfile("tests/test_tet4_round_pore_example.py", coupled)
+                  subprocess.run([sys.executable, "-I", "-m", "pytest", "-q",
+                                  str(coupled) + "::test_native_surface_force_compression_flow_and_dc"],
+                                 check=True, cwd=work)

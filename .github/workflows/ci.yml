@@ -23,7 +23,8 @@ env:
 
 jobs:
   test:
-    runs-on: ${{ matrix.os }}
+    # Keep the matrix label stable; Ubuntu 26.04 has no setup-python 3.9 build.
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.9' && 'ubuntu-24.04' || matrix.os }}
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
@@ -62,6 +63,135 @@ jobs:
     - name: Run tests (Windows)
       if: runner.os == 'Windows'
       run: pytest tests/ -v --tb=short -o addopts="" -k "not (TestSimulation3D or TestVisualization3D or TestEnergyComputation or TestOOMGuard)"
+
+    - name: Verify real manufacturing provider floor and reference
+      if: runner.os == 'Linux' && matrix.python-version == '3.12'
+      shell: bash
+      run: |
+        for version in 3.2.0 3.5.1; do
+          python -m pip install --force-reinstall --no-deps --only-binary=:all: "manifold3d==$version"
+          timeout --kill-after=15s 90s python - "$version" <<'PY'
+        import importlib.metadata
+        from pathlib import Path
+        import sys
+        import manifold3d
+        import pytest
+
+        distribution = importlib.metadata.distribution("manifold3d")
+        assert distribution.version == sys.argv[1]
+        assert Path(manifold3d.__file__).resolve().parent == Path(distribution.locate_file("")).resolve()
+        print("Native manufacturing provider:", distribution.version, manifold3d.__file__)
+
+        class NoSkippedTests:
+            def pytest_sessionfinish(self, session, exitstatus):
+                reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+                if reporter.stats.get("skipped"):
+                    session.exitstatus = 1
+
+        raise SystemExit(pytest.main([
+            "-q", "--tb=short", "-o", "addopts=",
+            "tests/test_manifold_provider_contract.py",
+            "tests/test_manifold_native_workflow.py",
+            "tests/test_manufacturing_export.py",
+        ], plugins=[NoSkippedTests()]))
+        PY
+        done
+
+    - name: Verify opt-in periodic pore flow with the real provider
+      if: matrix.python-version == '3.12'
+      shell: python
+      env:
+        OPENBLAS_NUM_THREADS: "1"
+        OMP_NUM_THREADS: "1"
+      run: |
+        from importlib.metadata import version
+        import subprocess
+        import sys
+
+        subprocess.run([sys.executable, "-m", "pip", "install", "-e", ".[pore-flow]"],
+                       check=True, timeout=120)
+        import skfem
+        assert version("scikit-fem") == "12.0.2"
+        subprocess.run([sys.executable, "-m", "pytest", "-q", "--tb=short", "-o", "addopts=",
+                        "tests/test_tet4_periodic_pore.py"], check=True, timeout=90)
+
+    - name: Verify opt-in iterative solid mechanics with the real provider
+      if: runner.os == 'Linux' && matrix.python-version == '3.12'
+      env:
+        OPENBLAS_NUM_THREADS: "1"
+        OMP_NUM_THREADS: "1"
+      run: |
+        python -m pip install -e ".[solid-iterative]" "meshio==5.3.5"
+        python -c "import importlib.metadata; import pyamg; assert importlib.metadata.version('pyamg') == '5.3.0'"
+        timeout --kill-after=10s 90s python -m pytest -q --tb=short -o addopts= tests/test_tet4_static_iterative.py tests/test_tet4_tagged_grips_example.py tests/test_tet4_load_cases.py tests/test_tet4_mechanoelectric_patch_screen.py tests/test_tet4_electrode_axis_example.py
+
+    - name: Verify installed four-terminal example with PyAMG
+      if: runner.os != 'Linux' && matrix.python-version == '3.12'
+      shell: bash
+      env:
+        OPENBLAS_NUM_THREADS: "1"
+        OMP_NUM_THREADS: "1"
+      run: |
+        python -m pip install --only-binary=pyamg ".[solid-iterative]"
+        python -I - <<'PYCODE'
+        import importlib.metadata
+        import importlib.util
+        import json
+        import subprocess
+        import sys
+        import sysconfig
+        import tempfile
+        from pathlib import Path
+
+        assert importlib.metadata.version("pyamg") == "5.3.0"
+        spec = importlib.util.find_spec("fibernet")
+        assert spec and spec.origin
+        assert Path(spec.origin).resolve().is_relative_to(Path(sysconfig.get_path("purelib")).resolve())
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run(
+                [sys.executable, "-I", "-m", "fibernet.examples.tet4_four_terminal_mechanoelectric",
+                 "--refinement", "2"], cwd=tmp, capture_output=True, text=True, timeout=45
+            )
+        if result.returncode:
+            raise SystemExit(result.stderr)
+        data = json.loads(result.stdout)
+        assert (data["nodes"], data["cells"]) == (2175, 8448)
+        assert 16e-6 < data["sense_voltage_change_V"] < 19e-6, data
+        for state in ("unloaded", "loaded"):
+            assert data[state]["current_residual"] < 1e-8, data
+        print(result.stdout, end="")
+        PYCODE
+
+    - name: Verify graph VTU interchange with Meshio
+      if: runner.os == 'Linux' && matrix.python-version == '3.12'
+      env:
+        MPLBACKEND: Agg
+        OPENBLAS_NUM_THREADS: "1"
+        OMP_NUM_THREADS: "1"
+      run: |
+        timeout --kill-after=10s 60s python - <<'PY'
+        from importlib.metadata import version
+
+        import matplotlib
+        import meshio
+        import pytest
+
+        if version("meshio") != "5.3.5":
+            raise SystemExit("Expected the Meshio version installed by the previous step")
+        print(f"Meshio {meshio.__version__}, Matplotlib {matplotlib.__version__}", flush=True)
+
+        class NoSkippedTests:
+            def pytest_sessionfinish(self, session, exitstatus):
+                reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+                if reporter.stats.get("skipped"):
+                    session.exitstatus = 1
+
+        raise SystemExit(pytest.main([
+            "-q", "--tb=short", "-o", "addopts=",
+            "tests/test_meshio_id_fields.py",
+            "tests/test_current_direction_vtu_example.py",
+        ], plugins=[NoSkippedTests()]))
+        PY
 
   training-cpu-contracts:
     name: CPU training contracts (Python 3.12)
@@ -180,4 +310,3 @@ jobs:
       with:
         name: dist
         path: dist/
-

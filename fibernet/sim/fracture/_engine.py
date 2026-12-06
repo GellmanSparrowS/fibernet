@@ -36,7 +36,7 @@ def stress_envelope(local_end,parameters):
     return dict(ends=values,criterion=max(v['criterion'] for v in values),
         scope='Conservative non-coincident maxima stress envelope; declared brittle strengths, not calibrated pointwise PLA')
 
-def equilibrium(parameters,g,mask,displacement,guard=None):
+def equilibrium(parameters,g,mask,displacement,guard=None,*,reference_cache=None):
     displacement=base.number(displacement,'nonnegative imposed displacement')
     require(0<=displacement<=parameters['maximum_displacement_m'],'Declared loading extent')
     if guard:guard.check(512*MIB)
@@ -52,7 +52,8 @@ def equilibrium(parameters,g,mask,displacement,guard=None):
     length=parameters['characteristic_length_m']
     if attached:
         K,order,elements,forecast=base.assemble_sparse(network,diameter_m=parameters['diameter_m'],young_modulus_Pa=parameters['young_modulus_Pa'],
-            poisson_ratio=parameters['poisson_ratio'],model='timoshenko',kappa=parameters['shear_coefficient'],guard=guard,profile_name=base.LARGE_PROFILE)
+            poisson_ratio=parameters['poisson_ratio'],model='timoshenko',kappa=parameters['shear_coefficient'],guard=guard,profile_name=base.LARGE_PROFILE,
+            reference_cache=reference_cache)
         prescribed={6*index[i]+d:((displacement-rigid[i]) if i in loaded and d==g['axis'] else 0.) for i in fixed|loaded for d in range(6)}
         omitted=[6*index[i]+d for i in undefined if i not in fixed|loaded for d in range(6)]
         u,reaction,_,metrics=base.solve_sparse(K,prescribed,omitted_dofs=omitted,guard=guard,
@@ -61,7 +62,10 @@ def equilibrium(parameters,g,mask,displacement,guard=None):
         require(abs(energy-work)<=1e-8*max(abs(energy),abs(work),1e-30),'Unchanged half-work1e-8 gate')
         members=[]
         for e in elements:
-            a,b=e['node_ids'];_,R=ref.triad(g['positions'][a],g['positions'][b]);glob=e['stiffness']@u[e['dofs']]
+            R = e.get('reference_frame')
+            if R is None:
+                a,b=e['node_ids'];_,R=ref.triad(g['positions'][a],g['positions'][b])
+            glob=e['stiffness']@u[e['dofs']]
             local=np.concatenate([R@glob[k:k+3] for k in (0,3,6,9)]).tolist();criterion=stress_envelope(local,parameters)
             members.append(dict(id=e['id'],local_end_resultants=local,**criterion))
         rows=reaction.reshape((-1,6));force=np.sum(rows[:,:3],axis=0)

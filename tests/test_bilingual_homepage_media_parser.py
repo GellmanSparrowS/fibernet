@@ -1,6 +1,7 @@
 """Regression controls for displayed-image source counting, not visual rendering."""
 from pathlib import Path
 import importlib.util
+import json
 import re
 import unittest
 
@@ -68,29 +69,74 @@ class InlineGifParserTests(unittest.TestCase):
     def test_actual_homepage_gate(self):
         readme = (ROOT / 'README.md').read_text(encoding='utf-8')
         chinese = (ROOT / 'README_CN.md').read_text(encoding='utf-8')
-        english, _ = CHECK.check_locale_structure(readme, chinese)
-        image = re.search(r'<img[^>]+src="([^"]+\.gif)"[^>]*>', english)
+        CHECK.check_locale_structure(readme, chinese)
+        visible = readme.split("<details", 1)[0]
+        image = re.search(r'<img[^>]+src="([^"]+\.webp)"[^>]*>', visible)
         self.assertIsNotNone(image)
         target, src = image[0], image[1]
         for name, text in NEGATIVE.items():
-            bad = english.replace(target, text.replace('x.gif', src), 1)
-            # An unclosed fence masks the language closing tag, so malformed
-            # disclosure structure is rejected before image-count validation.
-            message = ('Unclosed details control' if name == 'unclosed_fence'
-                       else 'inline animations must match the homepage selection')
+            bad = visible.replace(target, text.replace('x.gif', src), 1)
+            # A fence can hide nested API controls before a later code fence
+            # closes it, so either unbalanced-control direction may be found.
+            message = ('Unclosed details control|Unmatched details close|Missing/duplicate' if name == 'unclosed_fence'
+                       else 'Expected all previews in order before the language sections')
             with self.subTest(name=name):
                 with self.assertRaisesRegex(ValueError, message):
-                    CHECK.check_locale_structure(readme.replace(english, bad), chinese)
+                    CHECK.check_locale_structure(readme.replace(visible, bad), chinese)
         for name, text in POSITIVE.items():
-            good = english.replace(target, text.replace('x.gif', src), 1)
+            good = visible.replace(target, text.replace('x.gif', src), 1)
             with self.subTest(name=name):
-                CHECK.check_locale_structure(readme.replace(english, good), chinese)
-        for name, bad in [('missing', english.replace(target, '', 1)),
-                          ('duplicate', english + '\n' + target),
-                          ('substituted', english.replace(src, 'unselected.gif', 1))]:
+                CHECK.check_locale_structure(readme.replace(visible, good), chinese)
+        for name, bad in [('missing', visible.replace(target, '', 1)),
+                          ('duplicate', visible + '\n' + target),
+                          ('substituted', visible.replace(src, 'unselected.webp', 1))]:
             with self.subTest(name=name):
-                with self.assertRaisesRegex(ValueError, 'inline animations must match the homepage selection'):
-                    CHECK.check_locale_structure(readme.replace(english, bad), chinese)
+                with self.assertRaisesRegex(ValueError, 'Expected all previews in order before the language sections'):
+                    CHECK.check_locale_structure(readme.replace(visible, bad), chinese)
+
+
+    def test_preview_after_language_disclosures_is_rejected(self):
+        readme = (ROOT / 'README.md').read_text(encoding='utf-8')
+        chinese = (ROOT / 'README_CN.md').read_text(encoding='utf-8')
+        fracture = re.search(r'<img[^>]+woven-fracture\.webp[^>]*>', readme)[0]
+        misplaced = readme.replace(fracture, '', 1) + '\n' + fracture
+        with self.assertRaisesRegex(ValueError, 'before the language sections'):
+            CHECK.check_locale_structure(misplaced, chinese)
+
+    def test_new_previews_immediately_follow_pore_flow(self):
+        readme = (ROOT / 'README.md').read_text(encoding='utf-8')
+        chinese = (ROOT / 'README_CN.md').read_text(encoding='utf-8')
+        clips = ['docs/media/homepage/porous-fiber-flow.webp',
+                 'docs/media/homepage/woven-contact-current.webp',
+                 'docs/media/homepage/reinforcement-bridge.webp',
+                 'docs/media/homepage/helical-recruitment.webp',
+                 'docs/media/homepage/electrothermal-switch.webp']
+        visible = readme.split('<details', 1)[0]
+        self.assertEqual(CHECK.inline_images(visible, '.webp')[-len(clips):], clips)
+        for first, second in zip(clips, clips[1:]):
+            with self.subTest(first=first, second=second):
+                reverse = readme.replace(first, 'swap.webp').replace(second, first).replace('swap.webp', second)
+                with self.assertRaisesRegex(ValueError, 'Expected all previews in order'):
+                    CHECK.check_locale_structure(reverse, chinese)
+
+    def test_spiderweb_gif_immediately_follows_electrothermal(self):
+        readme = (ROOT / 'README.md').read_text(encoding='utf-8')
+        chinese = (ROOT / 'README_CN.md').read_text(encoding='utf-8')
+        prelude = readme.split('<details', 1)[0]
+        self.assertEqual(CHECK.inline_images(prelude, ('.webp', '.gif'))[-2:],
+                         ['docs/media/homepage/electrothermal-switch.webp', CHECK.SPIDERWEB_GIF])
+        first, last = CHECK.inline_images(prelude, ('.webp', '.gif'))[-2:]
+        reordered = readme.replace(first, '__swap__').replace(last, first).replace('__swap__', last)
+        with self.assertRaisesRegex(ValueError, 'Expected all previews in order'):
+            CHECK.check_locale_structure(reordered, chinese)
+
+    def test_no_preview_is_hidden_inside_language_disclosure(self):
+        readme = (ROOT / 'README.md').read_text(encoding='utf-8')
+        chinese = (ROOT / 'README_CN.md').read_text(encoding='utf-8')
+        last_clip = f'<img src="{CHECK.VISIBLE_MOTION[-1]}">'
+        duplicated = readme.replace('<!-- locale:en:start -->', '<!-- locale:en:start -->\n'+last_clip+'\n', 1)
+        with self.assertRaisesRegex(ValueError, 'must not be duplicated'):
+            CHECK.check_locale_structure(duplicated, chinese)
 
 
 class NativeDisclosureParserTests(unittest.TestCase):
@@ -159,6 +205,57 @@ class NativeDisclosureParserTests(unittest.TestCase):
                                   '<!-- locale:zh:start -->changed', 1)
         with self.assertRaisesRegex(ValueError, 'Standalone Chinese differs'):
             CHECK.check_locale_structure(readme, altered)
+
+
+class PublicHomepageTests(unittest.TestCase):
+    def test_shared_visible_animations_and_bilingual_links_to_detailed_docs(self):
+        selection = json.loads((ROOT / 'docs/media/homepage_overview/selection.json').read_text(encoding='utf-8'))
+        originals = {record['path'] for record in selection['original_gifs']}
+        self.assertEqual(len(originals), 19)
+        self.assertTrue(all((ROOT / path).is_file() for path in originals))
+        homepage = (ROOT / 'README.md').read_text(encoding='utf-8')
+        self.assertEqual(CHECK.inline_images(homepage.split('<details', 1)[0], ('.webp', '.gif')),
+                         [CHECK.HOMEPAGE_HERO, *CHECK.VISIBLE_MOTION])
+        for language in ('en', 'zh'):
+            body = CHECK.locale_block(homepage, language)
+            with self.subTest(language=language):
+                self.assertLess(len(body.splitlines()), 60)
+                self.assertEqual(CHECK.inline_images(body, '.webp'), [])
+                self.assertIn('docs/MEDIA_GALLERY.md', CHECK.destinations(body))
+                self.assertIn('docs/api/WORKFLOW_MAP.md', CHECK.destinations(body))
+                self.assertIn('docs/DEFORMED_TRANSPORT_PREPARATION.md', CHECK.destinations(body))
+                self.assertNotIn('api-navigation:', body)
+        self.assertEqual(selection['displayed_gifs'], list(CHECK.HISTORICAL_HOMEPAGE_GIFS))
+
+    def test_fast_path_uses_installed_package_before_folding_source_commands(self):
+        homepage = (ROOT / 'README.md').read_text(encoding='utf-8')
+        self.assertIn('](#quick-start)', homepage.split('<details>', 1)[0])
+        self.assertIn('quick-start', CHECK.headings(homepage))
+        for language in ('en', 'zh'):
+            body = CHECK.locale_block(homepage, language)
+            visible, source = body.split('<details>', 1)
+            self.assertIn('python -m pip install fibernet', visible)
+            self.assertIn('python -m fibernet.examples.basic_usage', visible)
+            self.assertNotIn('git clone', visible)
+            self.assertIn('python -m pip install -e .', source)
+            self.assertIn('python -m examples.open_source_workflow', source)
+
+    def test_public_entrypoints_do_not_link_working_material(self):
+        docs = ('README.md', 'README_CN.md', 'docs/README_VNEXT.md', 'docs/RELEASE_4_2_0.md')
+        for doc in docs:
+            content = (ROOT / doc).read_text(encoding='utf-8')
+            with self.subTest(path=doc):
+                for name in ('manuscript/', 'handoff/', 'PAPER_POSITIONING_2026-09-24.md'):
+                    self.assertNotIn(name, content)
+
+    def test_named_github_anchors_are_checked_but_literals_are_not(self):
+        source = ('<a name="api-en-graph"></a>\n<a id="sample"></a>\n'
+                  '<!-- <a name="comment"></a> -->\n'
+                  '`<a name="inline"></a>`\n'
+                  '```html\n<a name="fenced"></a>\n```')
+        self.assertEqual(CHECK.explicit_anchors(source),
+                         {'api-en-graph', 'user-content-api-en-graph',
+                          'sample', 'user-content-sample'})
 
 
 if __name__ == '__main__':

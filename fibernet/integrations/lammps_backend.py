@@ -28,6 +28,9 @@ from fibernet.units import LENGTH_FACTORS
 from . import _harmonic_profile as _profiles
 
 
+_BPM_MODEL = 'explicit-rotational-bpm-micro/1'
+
+
 class LAMMPSContractError(ValueError):
     """Invalid or unsupported input/output; never a successful empty result."""
 
@@ -120,6 +123,9 @@ class PreparedRun:
         return 'FIBERNET_LAMMPS_COMPLETE_' + _digest(_json([self.graph_json,self.contract_json,self.data_text]))
 
     def manifest(self):
+        if json.loads(self.contract_json).get('model') == _BPM_MODEL:
+            from .lammps_bpm import manifest_fields
+            return manifest_fields(self)
         return dict(schema=('fibernet.lammps.conservative-cg/1' if json.loads(self.contract_json).get('model') == 'conservative-ball-cosine-strand-cg/1' else 'fibernet.lammps.explicit-beads-exact-mass-types.v3'), identity=self.identity,
                     graph_sha256=_digest(self.graph_json),
                     files={'model.data': _digest(self.data_text), 'in.model': _digest(self.input_text)},
@@ -339,6 +345,11 @@ def validate_prepared(prepared: PreparedRun):
             _profiles.string_bytes((prepared.graph_json, prepared.contract_json, prepared.data_text,
                                     prepared.input_text), requested['prepared_bytes'])
         c = json.loads(prepared.contract_json)
+        if c.get('model') == _BPM_MODEL:
+            from .lammps_bpm import regenerate
+            if type(prepared) is not PreparedRun or regenerate(prepared, c) != prepared:
+                raise LAMMPSContractError('BPM files differ from deterministic compiler')
+            return prepared
         if c.get('model') == 'conservative-ball-cosine-strand-cg/1':
             _profiles.string_bytes((prepared.graph_json,prepared.contract_json,prepared.data_text,prepared.input_text),requested['prepared_bytes'] if requested else 1024*1024)
             from ._lammps_cg import regenerate
@@ -398,6 +409,8 @@ def parse_outputs(prepared: PreparedRun, trajectory_text: str, log_text: str,
     validate_prepared(prepared)
     # PreparedRun is revalidated above; reuse only this call's immutable JSON.
     contract = json.loads(prepared.contract_json)
+    if contract.get('model') == _BPM_MODEL:
+        raise LAMMPSContractError('read BPM output through its managed LAMMPSTask result')
     selected = _profiles.contract_profile(contract)
     if selected:
         _integer(max_output_bytes, 'max_output_bytes', 1, selected['raw_bytes'])
@@ -647,7 +660,7 @@ class RuntimeSpec:
     file_sha256: Tuple[Tuple[str, str], ...] = ()
     environment: Tuple[Tuple[str, str], ...] = ()
 
-    def checked(self):
+    def checked(self, *, _named_digests=False):
         if self.mode == 'cli_serial_static':
             return _check_serial_static_runtime(self)
         if self.mode != 'cli':
@@ -666,16 +679,16 @@ class RuntimeSpec:
         if not self.expected_banner.startswith('LAMMPS (') or '\n' in self.expected_banner:
             raise LAMMPSContractError('exact preflight-verified native log banner required')
         pins = dict(self.file_sha256)
-        required = {str(Path(self.python_executable).resolve()), str(package/'liblammps.so'), str(package/'liblammps.so.0')}
+        python_path = str(Path(self.python_executable).resolve())
+        required = {python_path, str(package/'liblammps.so'), str(package/'liblammps.so.0')}
         required.update(str(p) for p in (package.parent/'lammps.libs').glob('*') if p.is_file())
-        if Path(self.lammps_executable).resolve() != (package/'lmp').resolve():
+        native_path = str(Path(self.lammps_executable).resolve())
+        if native_path != str((package/'lmp').resolve()):
             raise LAMMPSContractError('CLI must use native package lmp, never bin/lmp wrapper')
-        required.add(str(Path(self.lammps_executable).resolve()))
-        environment = dict(self.environment)
-        library_dir = environment.get('LD_LIBRARY_PATH')
+        library_dir = dict(self.environment).get('LD_LIBRARY_PATH')
         if not library_dir or ':' in library_dir:
             raise LAMMPSContractError('single explicit existing MPI library directory required')
-        required.add(str(Path(library_dir)/'libmpi.so.12'))
+        required.update((native_path, str(Path(library_dir)/'libmpi.so.12')))
         if not required <= set(pins) or len(pins) != len(self.file_sha256):
             raise LAMMPSContractError('runtime binary/library/Python source identity pins incomplete')
         for path, expected in pins.items():
@@ -686,7 +699,7 @@ class RuntimeSpec:
                 for chunk in iter(lambda: stream.read(1024*1024), b''): h.update(chunk)
             if h.hexdigest() != expected:
                 raise LAMMPSContractError('runtime identity mismatch: ' + path)
-        return self
+        return (pins[python_path], pins[native_path]) if _named_digests else self
 
 
 class LAMMPSTask:
@@ -705,6 +718,19 @@ class LAMMPSTask:
         contract = json.loads(self.prepared.contract_json)
         self.output_forecast = None
         profile = _profiles.contract_profile(contract)
+        if prepared.profile is None and contract['model'] == 'explicit-synthetic-or-coarse-grained-beads':
+            # The validated unprofiled compiler dumps every step, including zero.
+            # Each atom row has 11 nonempty tokens, 10 separators and a newline.
+            # This integer-only floor excludes headers, thermo and setup files;
+            # it is not a forecast or a promise that an admitted run will fit.
+            trajectory_floor = 22 * len(prepared.node_ids) * (prepared.steps + 1)
+            if (trajectory_floor > self.limits.output_bytes or
+                    trajectory_floor > self.limits.file_size_bytes):
+                raise LAMMPSContractError(
+                    f'unprofiled harmonic trajectory atom rows alone require at least '
+                    f'{trajectory_floor} bytes, exceeding output_bytes='
+                    f'{self.limits.output_bytes} or file_size_bytes='
+                    f'{self.limits.file_size_bytes}')
         if _profiles.variable_steps(profile):
             size = _profiles.string_bytes((prepared.graph_json,prepared.contract_json,prepared.data_text,prepared.input_text),profile['prepared_bytes'])
             manifest = dict(prepared.manifest(),runtime=asdict(runtime),limits=asdict(self.limits))
@@ -714,7 +740,9 @@ class LAMMPSTask:
             setup_bytes = _profiles.string_bytes((prepared.data_text,prepared.input_text,
                 prepared.graph_json,_json(manifest)),self.limits.output_bytes)
             self.output_forecast = _profiles.resource_forecast(len(prepared.node_ids),len(prepared.edge_ids),prepared.steps,contract['output_stride'],size,setup_bytes,profile=prepared.profile)
-            _profiles.json_bytes(_profiles.export_metadata(prepared,runtime),profile['prepared_bytes'],indent=2)
+            metadata = _profiles.export_metadata(prepared, runtime)
+            reserve = _profiles.named_runtime_hash_reserve(metadata)
+            _profiles.json_bytes(metadata, profile['prepared_bytes'] - reserve, indent=2)
             forecast = self.output_forecast
             if (forecast['native_aggregate_forecast_bytes'] > self.limits.output_bytes or
                     forecast['trajectory_bytes'] > self.limits.file_size_bytes or
@@ -736,9 +764,13 @@ class LAMMPSTask:
         lower_bound = contract['type_pair_cutoff_payload_lower_bound_bytes']
         if lower_bound > self.limits.memory_bytes:
             raise LAMMPSContractError('type-pair cutoff tables alone exceed declared memory budget')
+        if contract.get('model') == _BPM_MODEL:
+            from .lammps_bpm import check_runtime
+            check_runtime(runtime)
         self.runtime = runtime.checked()
         self.workdir = Path(workdir).absolute()
         self.state, self.error, self.result = TaskState.CREATED, None, None
+        self._named_runtime_digests = None
         self._process, self._thread, self._stream = None, None, None
         self._lock, self._done = threading.RLock(), threading.Event()
 
@@ -749,7 +781,16 @@ class LAMMPSTask:
             if os.name != 'posix':
                 raise LAMMPSContractError('bounded execution currently requires POSIX resource limits')
             validate_prepared(self.prepared)
-            self.runtime.checked()
+            if json.loads(self.prepared.contract_json).get('model') == _BPM_MODEL:
+                from .lammps_bpm import check_runtime
+                check_runtime(self.runtime)
+            pins = dict(self.runtime.file_sha256) if self.runtime.mode == 'cli' else {}
+            if pins and (
+                    self.runtime.python_executable not in pins
+                    or self.runtime.lammps_executable not in pins):
+                self._named_runtime_digests = self.runtime.checked(_named_digests=True)
+            else:
+                self.runtime.checked()
             self.workdir.mkdir(parents=False, exist_ok=False)
             try:
                 for name, data in [('model.data',self.prepared.data_text),('in.model',self.prepared.input_text),
@@ -863,6 +904,11 @@ class LAMMPSTask:
                 if self._process.returncode:
                     self.state, self.error = TaskState.FAILED, f'native child exit {self._process.returncode}; see process.log'
                     return
+                if json.loads(self.prepared.contract_json).get('model') == _BPM_MODEL:
+                    from .lammps_bpm import parse_task_output
+                    self.result = parse_task_output(self.prepared,self.workdir,self.runtime,self.limits.output_bytes)
+                    self.state = TaskState.SUCCEEDED
+                    return
                 texts = []
                 for name in ('trajectory.dump','log.lammps'):
                     path = self.workdir/name
@@ -946,3 +992,64 @@ def parse_output_files(prepared: PreparedRun, trajectory_path, log_path, *,
             raise LAMMPSContractError('native log banner differs from expected banner')
     return parse_outputs(prepared, trajectory_text, log_text, max_output_bytes=budget)
 
+
+@dataclass(frozen=True)
+class EdgeLengthHistory:
+    """Endpoint separation of one stable graph edge, in SI units."""
+    edge_id: int
+    node_i: int
+    node_j: int
+    steps: tuple
+    times_s: tuple
+    lengths_m: tuple
+
+
+def edge_length_history(prepared: PreparedRun, result: LAMMPSRunResult,
+                        edge_id: int) -> EdgeLengthHistory:
+    """Extract the endpoint distance of an edge from a parsed trajectory.
+
+    ``edge_id`` is the StructureGraph stable ID, not a LAMMPS bond index.
+    Lengths are straight endpoint separations in meters, not curve arc length,
+    strain, stress or an inferred material response. Existing prepared runs use
+    fixed nonperiodic boxes; no minimum-image correction is applied. The function checks the
+    prepared contract, identity, sampling schedule, node ordering and finite
+    positions. Identity matching detects accidental mixing; it does not
+    authenticate a manually constructed result or revalidate initial state, box,
+    bond reach, fixed constraints, forces, energies or other native output.
+    """
+    validate_prepared(prepared)
+    if not isinstance(result, LAMMPSRunResult) or result.identity != prepared.identity:
+        raise LAMMPSContractError('result identity differs from prepared run')
+    eid = _integer(edge_id, 'edge_id')
+    if eid not in prepared.edge_ids:
+        raise LAMMPSContractError('unknown graph edge ID')
+    graph = json.loads(prepared.graph_json)
+    edge = next(e for e in graph['edges'] if e['id'] == eid)
+    indices = {nid: i for i, nid in enumerate(prepared.node_ids)}
+    i, j = indices[edge['node_i']], indices[edge['node_j']]
+    expected = range(0, prepared.steps + 1, prepared.sample_every)
+    steps, times, lengths = [], [], []
+    try:
+        if len(result.trajectory) != len(expected):
+            raise LAMMPSContractError('trajectory sampling schedule differs from prepared run')
+        for frame, step in zip(result.trajectory, expected):
+            if not isinstance(frame, TrajectoryFrame) or type(frame.step) is not int or frame.step != step:
+                raise LAMMPSContractError('trajectory sampling schedule differs from prepared run')
+            actual_time = _number(frame.time_s, 'trajectory time')
+            if not math.isclose(actual_time, step * prepared.timestep_s, rel_tol=1e-12, abs_tol=0.0):
+                raise LAMMPSContractError('trajectory time differs from prepared run')
+            if (len(frame.node_ids) != len(prepared.node_ids)
+                    or any(type(n) is not int for n in frame.node_ids)
+                    or tuple(frame.node_ids) != prepared.node_ids):
+                raise LAMMPSContractError('trajectory node order differs from prepared run')
+            if len(frame.positions_m) != len(prepared.node_ids):
+                raise LAMMPSContractError('trajectory position count differs from prepared run')
+            positions = tuple(_vector(v, 'trajectory position') for v in frame.positions_m)
+            distance = _number(math.dist(positions[i], positions[j]), 'edge length')
+            steps.append(step)
+            times.append(actual_time)
+            lengths.append(distance)
+    except (TypeError, OverflowError) as exc:
+        raise LAMMPSContractError('malformed trajectory geometry') from exc
+    return EdgeLengthHistory(eid, edge['node_i'], edge['node_j'],
+                             tuple(steps), tuple(times), tuple(lengths))

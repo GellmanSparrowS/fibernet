@@ -13,8 +13,12 @@ PROTECTED = (
     'fibernet/_json.py',
     'tests/fixtures/release_input_contract_v1/easy_json_delta.json',
     'tests/fixtures/release_input_contract_v1/api_json_delta.json',
+    'tests/fixtures/release_input_contract_v1/api_vtp_fields_delta.json',
+    'tests/fixtures/release_input_contract_v1/api_metamaterial_legacy_delta.json',
     'tests/fixtures/release_input_contract_v1/easy_batch_input_delta.json',
     'tests/fixtures/release_input_contract_v1/easy_output_collision_delta.json',
+    'tests/fixtures/release_input_contract_v1/easy_training_csv_delta.json',
+    'tests/fixtures/release_input_contract_v1/easy_training_csv_entry_delta.json',
     'tests/fixtures/legacy_analysis_v1/api_delta.json',
     'tests/fixtures/deformed_transport_preparation_v1/arithmetic_reference.py.txt',
     'tests/fixtures/deformed_transport_preparation_v1/planar_golden.json',
@@ -45,7 +49,10 @@ PROTECTED = (
     'tests/fixtures/public_api_contract_v2/fibernet/sim/accelerated.py.txt',
     'fibernet/sim/accelerated.py',
     'tests/fixtures/result_processing_v1/accelerated_delta.json',
+    'tests/fixtures/compute_detailed_validation_v1/accelerated_delta.json',
     'fibernet/integrations/_lammps_cg.py',
+    'tests/fixtures/lammps_cg_fiber_only_acceptance.json',
+    'tests/fixtures/lammps_cg_crosslinked_observations.json',
     'fibernet/sim/_energy_accounting.py',
     'fibernet/viz/__init__.py',
     'tests/fixtures/observer_prior71_accelerated.txt',
@@ -64,7 +71,10 @@ PROTECTED = tuple(dict.fromkeys(
 GIT_TIMEOUT_SECONDS = 15
 BULK_ADD_TIMEOUT_SECONDS = 60
 BULK_ADD_MAX_FILES = 300
+CHECKOUT_STAGE_TARGET_FILES = 96
 BULK_ADD_MAX_BYTES = 5 * 1024 * 1024
+# The complete protected fixture grows independently of each Git invocation.
+CHECKOUT_STAGE_MAX_BYTES = 6 * 1024 * 1024
 DIAGNOSTIC_TAIL_CHARS = 4096
 
 
@@ -144,6 +154,27 @@ def _git(repo, env, autocrlf, *args):
         raise
 
 
+def _stage_checkout_inventory(repo, git, names):
+    # This is one disposable fixture, not an atomic staging transaction.
+    # Keep the total byte limit, preflight every batch before writing the
+    # index, then stop on the first Git failure (before deleting any copy).
+    if not 1 <= len(names) <= 2 * BULK_ADD_MAX_FILES:
+        raise ValueError('checkout staging inventory exceeds the bounded file count')
+    # Keep each I/O operation short on slower Windows runners without expanding
+    # the allowance for a process or reducing the exact inventory checked.
+    step = min(CHECKOUT_STAGE_TARGET_FILES, BULK_ADD_MAX_FILES)
+    batches = [names[i:i + step] for i in range(0, len(names), step)]
+    total = sum(_staging_size(repo, batch) for batch in batches)
+    if len({name.casefold() for name in names}) != len(names):
+        raise ValueError('duplicate checkout staging path')
+    if total > CHECKOUT_STAGE_MAX_BYTES:
+        raise ValueError('checkout staging exceeds the bounded total byte count')
+    for batch in batches:
+        git('add', '--', *batch)
+    # NUL-separated literal names: no omissions or unexpected tracked files.
+    assert sorted(git('ls-files', '-z').split('\0')) == ['', *sorted(names)]
+
+
 def test_checkout_inventory_covers_the_native_core_manifest():
     core = ROOT / 'fibernet'
     assert set(CORE_MANIFEST) == {
@@ -183,7 +214,7 @@ def test_byte_sealed_checkout_preserves_raw_hashes(tmp_path, autocrlf):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(raw)
         expected[name] = hashlib.sha256(raw).hexdigest()
-    git('add', '--', '.gitattributes', 'unprotected.txt', *expected)
+    _stage_checkout_inventory(repo, git, ('.gitattributes', 'unprotected.txt', *expected))
     # Remove only these disposable working copies, then materialize from index.
     for name in (*expected, 'unprotected.txt'):
         (repo / name).unlink()
@@ -360,17 +391,93 @@ def test_diagnostic_failure_preserves_original_error(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize('autocrlf', ['false', 'true'])
-def test_roundtrip_stops_before_checkout_when_staging_fails(tmp_path, monkeypatch, autocrlf):
+@pytest.mark.parametrize('fail_batch', [1, 2])
+def test_roundtrip_stops_before_checkout_when_staging_fails(tmp_path, monkeypatch,
+                                                           autocrlf, fail_batch):
     error = subprocess.TimeoutExpired(['git'], 60)
     phases = []
+    envs = []
+    real_run = subprocess.run
+
     def run(argv, **kwargs):
         phases.append(argv[7])
-        if argv[7] == 'add':
+        envs.append(kwargs['env'])
+        if argv[7] == 'add' and phases.count('add') == fail_batch:
             raise error
-        return subprocess.CompletedProcess(argv, 0, stdout='')
+        return real_run(argv, **kwargs)
+
+    # Force two batches even if the protected source inventory later shrinks
+    # below the production test helper's per-invocation limit.
+    monkeypatch.setitem(globals(), 'BULK_ADD_MAX_FILES', 200)
+    monkeypatch.setitem(globals(), 'CHECKOUT_STAGE_TARGET_FILES', 200)
     monkeypatch.setattr(subprocess, 'run', run)
     with pytest.raises(subprocess.TimeoutExpired) as caught:
         test_byte_sealed_checkout_preserves_raw_hashes(tmp_path, autocrlf)
     assert caught.value is error
-    assert phases == ['init', 'add']
-    assert (tmp_path / 'repo/unprotected.txt').read_bytes() == b'first line\nsecond line\n'
+    assert phases == ['init'] + ['add'] * fail_batch
+    repo = tmp_path / 'repo'
+    assert (repo / 'unprotected.txt').read_bytes() == b'first line\nsecond line\n'
+    for name in PROTECTED:
+        assert (repo / name).read_bytes() == (ROOT / name).read_bytes()
+    assert (repo / 'fibernet/checkout_probe/nested/raw_crlf.py').read_bytes() == b'first line\r\nsecond line\r\n'
+    tracked = real_run(['git', 'ls-files', '-z'], cwd=repo, env=envs[0], check=True,
+                       capture_output=True, timeout=GIT_TIMEOUT_SECONDS).stdout
+    assert tracked.count(b'\0') == (200 if fail_batch == 2 else 0)
+
+
+def test_checkout_staging_prevalidates_cross_batch_duplicates_and_total_bytes(tmp_path,
+                                                                             monkeypatch):
+    for name in ('first', 'second', 'third', 'FIRST'):
+        (tmp_path / name).write_bytes(b'xx')
+
+    def forbidden(*args):
+        pytest.fail('invalid complete inventory must fail before the first add')
+
+    monkeypatch.setitem(globals(), 'BULK_ADD_MAX_FILES', 2)
+    with pytest.raises(ValueError, match='bounded file count'):
+        _stage_checkout_inventory(tmp_path, forbidden, ('first',) * 5)
+    with pytest.raises(ValueError, match='duplicate checkout'):
+        _stage_checkout_inventory(tmp_path, forbidden, ('first', 'second', 'FIRST'))
+    monkeypatch.setitem(globals(), 'CHECKOUT_STAGE_MAX_BYTES', 5)
+    with pytest.raises(ValueError, match='checkout staging exceeds'):
+        _stage_checkout_inventory(tmp_path, forbidden, ('first', 'second', 'third'))
+
+
+
+def test_checkout_accepts_bounded_total_larger_than_one_batch(tmp_path, monkeypatch):
+    names = ('first', 'second', 'third')
+    for name in names:
+        (tmp_path / name).write_bytes(b'xx')
+
+    monkeypatch.setitem(globals(), 'CHECKOUT_STAGE_TARGET_FILES', 2)
+    monkeypatch.setitem(globals(), 'BULK_ADD_MAX_BYTES', 4)
+    monkeypatch.setitem(globals(), 'CHECKOUT_STAGE_MAX_BYTES', 6)
+    calls = []
+
+    def git(*args):
+        calls.append(args)
+        if args == ('ls-files', '-z'):
+            return '\0'.join((*names, ''))
+        assert _staging_size(tmp_path, args[2:]) <= 4
+
+    _stage_checkout_inventory(tmp_path, git, names)
+    assert calls == [('add', '--', *names[:2]), ('add', '--', names[2]),
+                     ('ls-files', '-z')]
+
+
+def test_checkout_staging_keeps_exact_inventory_in_small_batches(tmp_path):
+    names = tuple('item_{:03d}.txt'.format(i) for i in range(225))
+    for name in names:
+        (tmp_path / name).write_bytes(b'x')
+    commands = []
+
+    def git(*args):
+        commands.append(args)
+        if args == ('ls-files', '-z'):
+            return '\0'.join((*sorted(names), ''))
+        return ''
+
+    _stage_checkout_inventory(tmp_path, git, names)
+    assert [len(cmd) - 2 for cmd in commands[:-1]] == [96, 96, 33]
+    assert tuple(name for cmd in commands[:-1] for name in cmd[2:]) == names
+    assert commands[-1] == ('ls-files', '-z')

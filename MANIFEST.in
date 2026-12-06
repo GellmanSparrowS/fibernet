@@ -8,7 +8,9 @@ include requirements-dev.txt
 recursive-include fibernet *.py
 recursive-include tests *.py
 recursive-include examples *.py
+include examples/README.md
 recursive-include docs *.rst *.py *.md *.png
+exclude docs/PAPER_POSITIONING_2026-09-24.md
 global-exclude __pycache__
 global-exclude *.py[cod]
 global-exclude .DS_Store
@@ -20,7 +22,10 @@ include examples/data/lammps_braced_network_si.json
 
 # Source-distribution inputs for the standalone library examples and tests.
 recursive-include examples/fixtures *.json
+include examples/fixtures/fitted_axial_B.geo
 recursive-include tests/fixtures *.json *.txt *.md
+include tests/fixtures/stokes_cap_cli_v1/reference.vtu
+include tests/fixtures/stokes_cap_cli_v1/candidate.vtu
 include .gitattributes
 include scripts/deformation_test/run_large_deformation_fem.py
 # Only the project-generated procedural pyramid, with its license/provenance.
@@ -49,3 +54,21 @@ include docs/integrations/thermal_frozen_contract.json
 
 # Small independent reference for the experimental electrothermal model.
 include benchmarks/electrothermal_two_node.py
+
+# Workflow-local PyPI visibility checks run only from the repository checkout.
+exclude tests/test_pypi_index_visibility.py
+
+# Verification example for the experimental open pressure solver.
+include scripts/smoke_tet4_open_stokes.py
+
+# The optional local MCP adapter uses the same installed FiberNet source.
+recursive-include adapters/mcp/src/fibernet_mcp *.py *.json
+include adapters/mcp/LICENSE
+
+# The published API guides are readable offline; their maintenance tests run in a checkout.
+include code_registry.json
+include docs/media/ui/api-relationship-map-en.svg
+include docs/media/ui/api-relationship-map-zh.svg
+exclude tests/test_api_graph_maintenance.py
+exclude tests/test_api_navigation.py
+exclude tests/test_api_registry_update.py
