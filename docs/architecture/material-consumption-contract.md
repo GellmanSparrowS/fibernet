@@ -22,6 +22,24 @@ all simulation is Taichi; that is not a current capability inventory. The matrix
 above follows implementations and public dispatch rather than those historical
 claims. Separate legacy/archived implementations are outside current validation.
 
+## Editing stored edge properties
+
+Create a new graph without changing the original or its stable node/edge IDs:
+
+```python
+baseline = graph.with_edge_materials(youngs_modulus=1e9)
+group_stiffened = baseline.with_edge_materials(edge_ids=group_ids, youngs_modulus=2e9)
+single_stiffened = baseline.with_edge_materials(edge_ids=[edge_id], youngs_modulus=2e9)
+result = fn.simulate(group_stiffened, backend="fem", nonlinear=False,
+                     material_mode="graph", length_unit="m", stretch_ratio=1.01)
+```
+
+Use Material's field names and units. Pass an existing `Material` as the first
+argument to replace the selected records instead of only changing named fields.
+Edited records are independent, so later changes to the template do not change
+the graph. Graph-mode linear FEM reads edge Young's modulus and Poisson's ratio;
+other backends keep their own material-consumption rules below.
+
 ## Executed precedence checks
 
 `tests/test_material_parameter_precedence.py` uses real solves where stated:

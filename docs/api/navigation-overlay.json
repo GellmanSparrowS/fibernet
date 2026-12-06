@@ -382,8 +382,8 @@
         "zh": "可附于边或传入明确接口的 Material 记录。"
       },
       "caveat": {
-        "en": "Graph material records do not silently supply FEM modulus, spring coefficients or conductance.",
-        "zh": "图中的材料记录不会自动提供 FEM 模量、弹簧系数或边电导。"
+        "en": "Linear FEM reads supported edge properties only with material_mode='graph'; springs and DC have separate explicit inputs.",
+        "zh": "仅显式选择 material_mode='graph' 的线性 FEM 读取受支持的边材料属性；弹簧和直流使用各自显式输入。"
       },
       "docsPath": "docs/API_LAYERS.md",
       "availability": "source_documented_not_runtime_certified",
@@ -630,8 +630,8 @@
         "zh": "采用明确设备与物理输入运行 Taichi 轴向弹簧路径。"
       },
       "input": {
-        "en": "Graph, coefficients, masses, supports, forces and time controls.",
-        "zh": "图、系数、质量、支座、力和时间控制。"
+        "en": "Graph, coefficients, masses, supports, forces and time controls. For schedules keyed by stable node ID, use `fibernet.sim.nodal_controls.prepare_taichi_schedule_by_id` and unpack `**schedule.taichi_kwargs(graph)` in `dynamics`. Waypoints use integration steps, not seconds.",
+        "zh": "图、系数、质量、支座、力和时间控制。按稳定节点 ID 指定位移时程时，用 `fibernet.sim.nodal_controls.prepare_taichi_schedule_by_id` 准备，再在 `dynamics` 调用中用 `**schedule.taichi_kwargs(graph)` 展开关键字参数。时间点使用积分步，不是秒。"
       },
       "output": {
         "en": "SimResult with selected history/state records.",
@@ -650,7 +650,7 @@
       "group": "simulation",
       "registryKey": "fibernet/ml/beam_frame_fem.py",
       "sourceSymbol": "BeamFrameFEM",
-      "publicNamespace": "fibernet.ml.BeamFrameFEM",
+      "publicNamespace": "fibernet.sim.fem.BeamFrameFEM",
       "kind": "class",
       "label": "BeamFrameFEM",
       "title": {
@@ -670,12 +670,12 @@
         "zh": "原始框架结果、SimResult 转换结果或 ViscoelasticResult。"
       },
       "caveat": {
-        "en": "3D stretch is linear-only; raw row controls and stable-ID history controls differ.",
-        "zh": "三维拉伸只支持线性；原始行控制与稳定 ID 历史控制不同。"
+        "en": "3D stretch is linear-only; raw row controls and stable-ID history controls differ. Nonempty internal edge points are rejected; use intermediate graph nodes to represent a curved fiber as piecewise straight members.",
+        "zh": "三维拉伸只支持线性；原始行控制与稳定 ID 历史控制不同。 含内部点的边会被拒绝；需用中间图节点将曲线纤维表示为分段直杆。"
       },
       "docsPath": "docs/METHODS_BEAM_FEM_CONTRACT.md",
       "availability": "source_documented_not_runtime_certified",
-      "exportPath": "fibernet/ml/__init__.py"
+      "exportPath": "fibernet/sim/fem.py"
     },
     {
       "id": "reduced",
@@ -798,8 +798,8 @@
         "zh": "包含模型与身份记录的 PreparedRun。"
       },
       "caveat": {
-        "en": "Straight, nonperiodic 3D geometry; no automatic chemistry or material-to-force-field conversion.",
-        "zh": "限直边、非周期三维几何；不自动生成化学模型或将材料转换为力场。"
+        "en": "Nonperiodic. For sampled edges, call expand_edge_samples first and assign bond inputs to new IDs. No automatic force-field conversion.",
+        "zh": "限非周期结构。采样边先用 expand_edge_samples 转为直段，并为新 ID 指定键参数。不自动转换力场。"
       },
       "docsPath": "docs/integrations/LAMMPS_HARMONIC_CLI.md",
       "availability": "source_documented_not_runtime_certified",
@@ -1636,6 +1636,774 @@
       "docsPath": "docs/architecture/result-identity-contract.md",
       "availability": "source_documented_not_runtime_certified",
       "exportPath": "fibernet/__init__.py"
+    },
+    {
+      "id": "edge_materials",
+      "group": "contracts",
+      "registryKey": "fibernet/core/structure_graph.py",
+      "sourceSymbol": "StructureGraph",
+      "publicNamespace": "fibernet.StructureGraph.with_edge_materials",
+      "kind": "method",
+      "label": "StructureGraph.with_edge_materials",
+      "title": {
+        "en": "Change selected fiber materials",
+        "zh": "修改选定纤维材料"
+      },
+      "description": {
+        "en": "Return a detached graph with material edits selected by stable edge ID.",
+        "zh": "按稳定边 ID 修改材料，返回独立的图。"
+      },
+      "input": {
+        "en": "Graph, optional edge_ids, a Material or named property overrides.",
+        "zh": "图、可选 edge_ids，以及完整 Material 或指定属性。"
+      },
+      "output": {
+        "en": "New StructureGraph; unchanged geometry, topology and IDs.",
+        "zh": "新的 StructureGraph；几何、拓扑和 ID 不变。"
+      },
+      "caveat": {
+        "en": "Omitting edge_ids edits all edges. Each solver decides which fields it consumes.",
+        "zh": "不指定 edge_ids 时更新所有边；具体读取哪些字段由求解器决定。"
+      },
+      "docsPath": "docs/API_LAYERS.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/__init__.py"
+    },
+    {
+      "id": "deformed_transport_3d",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/deformed_transport.py",
+      "sourceSymbol": "prepare_deformed_transport_3d",
+      "publicNamespace": "fibernet.sim.deformed_transport.prepare_deformed_transport_3d",
+      "kind": "function",
+      "label": "prepare_deformed_transport_3d",
+      "title": {
+        "en": "3D deformed transport preparation",
+        "zh": "三维变形导电预处理"
+      },
+      "description": {
+        "en": "Update straight-fiber lengths and conductance before a separate DC solve.",
+        "zh": "更新直纤维的长度和边电导，供独立直流求解。"
+      },
+      "input": {
+        "en": "3D StructureGraph, complete xyz translations in m by node ID, positive reference conductance in S by edge ID, and graph length unit.",
+        "zh": "三维 StructureGraph、按节点 ID 给出的完整 xyz 位移（m）、按边 ID 给出的正初始边电导（S），以及图长度单位。"
+      },
+      "output": {
+        "en": "Detached 3D graph, updated edge conductance and a geometric report.",
+        "zh": "独立的三维图、更新后的边电导及几何报告。"
+      },
+      "caveat": {
+        "en": "Fixed reference conductivity-area product; no changing contact, intrinsic piezoresistivity or mechanical feedback.",
+        "zh": "保持初始电导率与截面积的乘积不变，不包含接触变化、本征压阻或力学反馈。"
+      },
+      "docsPath": "docs/DEFORMED_TRANSPORT_PREPARATION.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/deformed_transport.py"
+    },
+    {
+      "id": "tet4_bundle",
+      "group": "contracts",
+      "registryKey": "fibernet/io/tet4_meshio.py",
+      "sourceSymbol": "Tet4Bundle",
+      "publicNamespace": "fibernet.io.tet4_meshio.Tet4Bundle",
+      "kind": "class",
+      "label": "Tet4Bundle",
+      "title": {
+        "en": "Volumetric Tet4 mesh",
+        "zh": "Tet4 实体网格"
+      },
+      "description": {
+        "en": "Carry tetrahedral geometry, stable node and cell IDs, and material assignment.",
+        "zh": "保存四面体几何、稳定节点和单元 ID 以及材料分配。"
+      },
+      "input": {
+        "en": "Points, tetrahedral connectivity, node and cell IDs, material IDs and table, length unit.",
+        "zh": "坐标、四面体连接、节点和单元 ID、材料 ID 与材料表、长度单位。"
+      },
+      "output": {
+        "en": "Tet4Bundle for supported solid-mesh solvers.",
+        "zh": "供支持的实体网格求解器使用的 Tet4Bundle。"
+      },
+      "caveat": {
+        "en": "Not a beam StructureGraph; material assignment and meshing require an explicit solid-model step.",
+        "zh": "不是梁模型的 StructureGraph；网格划分与材料分配需要明确的实体建模步骤。"
+      },
+      "docsPath": "docs/TET4_VTU_BUNDLE.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/io/tet4_meshio.py"
+    },
+    {
+      "id": "tet4_surface_traction",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4_loads.py",
+      "sourceSymbol": "nodal_forces_from_traction",
+      "publicNamespace": "fibernet.sim.tet4_loads.nodal_forces_from_traction",
+      "kind": "function",
+      "label": "nodal_forces_from_traction",
+      "title": {
+        "en": "Surface traction to nodal forces",
+        "zh": "表面牵引转换为节点力"
+      },
+      "description": {
+        "en": "Integrate a fixed Cartesian traction over selected reference exterior triangles.",
+        "zh": "在指定的参考外表面三角形上积分固定笛卡尔方向的牵引。"
+      },
+      "input": {
+        "en": "Tet4Bundle, exterior triangles by stable node ID, traction vector in Pa.",
+        "zh": "Tet4Bundle、按稳定节点 ID 指定的外表面三角形、牵引矢量（Pa）。"
+      },
+      "output": {
+        "en": "Stable node IDs mapped to Cartesian force triples in N.",
+        "zh": "稳定节点 ID 到三分量笛卡尔节点力（N）的映射。"
+      },
+      "caveat": {
+        "en": "Does not compute normals, accept a total force as traction, or run a solver.",
+        "zh": "不计算法向，不把合力当作牵引输入，也不调用求解器。"
+      },
+      "docsPath": "docs/TET4_TRACTION.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_loads.py"
+    },
+    {
+      "id": "tet4_static",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4.py",
+      "sourceSymbol": "solve_static_tet4",
+      "publicNamespace": "fibernet.sim.tet4.solve_static_tet4",
+      "kind": "function",
+      "label": "solve_static_tet4",
+      "title": {
+        "en": "3D solid elasticity",
+        "zh": "三维实体弹性"
+      },
+      "description": {
+        "en": "Solve isotropic small-strain static elasticity on a conforming tetrahedral mesh.",
+        "zh": "在共形四面体网格上求解各向同性小应变静力弹性。"
+      },
+      "input": {
+        "en": "Tet4Bundle with elastic moduli in Pa, forces in N and held DOFs by node ID; optional prescribed displacements in m.",
+        "zh": "Tet4Bundle（弹性模量为 Pa），按节点 ID 施加力（N）和自由度约束，可选规定位移（m）。"
+      },
+      "output": {
+        "en": "Tet4StaticResult with SI displacement, reaction, energy and optional cell fields.",
+        "zh": "Tet4StaticResult，含 SI 位移、反力、能量及可选单元场。"
+      },
+      "caveat": {
+        "en": "Small-strain elasticity, not large deformation, buckling or fracture.",
+        "zh": "仅小应变弹性，不是大变形、屈曲或断裂模型。"
+      },
+      "docsPath": "docs/TET4_STATIC.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4.py"
+    },
+    {
+      "id": "tet4_static_load_cases",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4.py",
+      "sourceSymbol": "solve_static_tet4_load_cases",
+      "publicNamespace": "fibernet.sim.tet4.solve_static_tet4_load_cases",
+      "kind": "function",
+      "label": "solve_static_tet4_load_cases",
+      "title": {
+        "en": "Multiple loads on the same solid",
+        "zh": "同一实体的多组载荷"
+      },
+      "description": {
+        "en": "Reuse one elastic system for one to eight ordered force cases.",
+        "zh": "在同一个弹性系统上依次求解一到八组力载荷。"
+      },
+      "input": {
+        "en": "One Tet4Bundle, shared zero-displacement restraints and one node-to-force map in N per case.",
+        "zh": "一个 Tet4Bundle、所有工况共用的零位移约束，以及每组工况各自的节点力映射（N）。"
+      },
+      "output": {
+        "en": "Ordered Tet4StaticResult tuple, optionally with cell strain and stress for each case.",
+        "zh": "按工况顺序返回 Tet4StaticResult，可逐组返回单元应变和应力。"
+      },
+      "caveat": {
+        "en": "Geometry, elastic materials, and restraints must stay fixed. Prescribed motion is not supported.",
+        "zh": "几何、弹性材料和约束必须不变；不支持规定位移边界。"
+      },
+      "docsPath": "docs/TET4_STATIC.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4.py"
+    },
+    {
+      "id": "tet4_dc",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4_dc.py",
+      "sourceSymbol": "solve_dc_tet4",
+      "publicNamespace": "fibernet.sim.tet4_dc.solve_dc_tet4",
+      "kind": "function",
+      "label": "solve_dc_tet4",
+      "title": {
+        "en": "3D solid DC conduction",
+        "zh": "三维实体直流导电"
+      },
+      "description": {
+        "en": "Solve fixed-voltage conduction on a solid mesh with an insulating exterior.",
+        "zh": "在外表面绝缘的实体网格上求解固定电压直流导电。"
+      },
+      "input": {
+        "en": "Tet4Bundle, explicit conductivity in S/m by material ID, electrode voltages in V by node ID.",
+        "zh": "Tet4Bundle、按材料 ID 指定电导率（S/m）、按节点 ID 指定电极电压（V）。"
+      },
+      "output": {
+        "en": "Tet4DCResult with recovered currents and power.",
+        "zh": "Tet4DCResult，含恢复得到的电流和功率。"
+      },
+      "caveat": {
+        "en": "Not edge conductance in S; no transfer of elastic material values into electrical conductivity.",
+        "zh": "不同于 S 单位的边电导；弹性材料参数不会自动转换为电导率。"
+      },
+      "docsPath": "docs/TET4_DC_JOULE.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_dc.py"
+    },
+    {
+      "id": "tet4_terminal_dc",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4_dc.py",
+      "sourceSymbol": "solve_terminal_dc_tet4",
+      "publicNamespace": "fibernet.sim.tet4_dc.solve_terminal_dc_tet4",
+      "kind": "function",
+      "label": "solve_terminal_dc_tet4",
+      "title": {
+        "en": "3D solid DC terminal voltages",
+        "zh": "三维实体恒流测压"
+      },
+      "description": {
+        "en": "Read terminal voltages from prescribed net currents on one connected solid.",
+        "zh": "由指定净电流计算单个连通实体的端口电压。"
+      },
+      "input": {
+        "en": "Tet4Bundle; material conductivity (S/m); 2–8 disjoint equipotential node groups; balanced net currents (A), positive into the solid.",
+        "zh": "Tet4Bundle；材料电导率（S/m）；2–8 个互不重叠的等势节点组；总和为零的净电流（A），流入实体为正。"
+      },
+      "output": {
+        "en": "Tet4TerminalDCResult: voltages (V) in input order, maximum current residual, and total Joule power.",
+        "zh": "Tet4TerminalDCResult：按输入顺序返回端口电压（V）、最大电流残差与总焦耳功率。"
+      },
+      "caveat": {
+        "en": "Zero-net-current groups float; the last group sets the voltage reference. No spatial fields.",
+        "zh": "净电流为零的端口浮置，末组为电压参考。不返回空间场。"
+      },
+      "docsPath": "docs/TET4_DC_JOULE.md#calculate-four-terminal-voltage-directly-from-the-drive-current",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_dc.py"
+    },
+    {
+      "id": "tet4_pore_wall",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4_pore_interface.py",
+      "sourceSymbol": "prepare_conforming_pore_wall",
+      "publicNamespace": "fibernet.sim.tet4_pore_interface.prepare_conforming_pore_wall",
+      "kind": "function",
+      "label": "prepare_conforming_pore_wall",
+      "title": {
+        "en": "Conforming solid–pore interface",
+        "zh": "共形实体–孔隙界面"
+      },
+      "description": {
+        "en": "Match a closed solid–pore interface and prepare reusable pore mesh motion.",
+        "zh": "匹配闭合的实体–孔隙界面，准备可复用的孔隙网格运动。"
+      },
+      "input": {
+        "en": "Reference solid and pore Tet4Bundle on a common length unit with matching interface geometry.",
+        "zh": "参考实体、孔隙的 Tet4Bundle，网格长度单位一致且界面几何吻合。"
+      },
+      "output": {
+        "en": "PoreWallMotion tied to the reference solid. If displacement is already solved, call its deform(displacement_m, node_ids=...) with metre-valued rows and their matching stable node IDs.",
+        "zh": "绑定参考实体的 PoreWallMotion。若已算出位移，用 deform(displacement_m, node_ids=...)，传入以米为单位的位移及逐行对应的稳定节点 ID。"
+      },
+      "caveat": {
+        "en": "The interface match does not certify global non-overlap.",
+        "zh": "界面匹配不等于全域无重叠认证。"
+      },
+      "docsPath": "docs/TET4_OPEN_STOKES.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_pore_interface.py"
+    },
+    {
+      "id": "tet4_static_pore",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4_pore_interface.py",
+      "sourceSymbol": "PoreWallMotion",
+      "publicNamespace": "fibernet.sim.tet4_pore_interface.PoreWallMotion.solve_static_and_deform",
+      "kind": "method",
+      "label": "PoreWallMotion.solve_static_and_deform",
+      "title": {
+        "en": "Solid elasticity to pore motion",
+        "zh": "实体变形传递到孔隙"
+      },
+      "description": {
+        "en": "Solve the prepared solid, then extend its wall displacement to the pore mesh.",
+        "zh": "求解已准备的实体，将壁面位移延拓到孔隙网格。"
+      },
+      "input": {
+        "en": "Same reference solid by stable IDs, coordinates, connectivity and unit; loads in N and prescribed displacement in m.",
+        "zh": "实体须沿用相同参考 ID、坐标、连接关系和单位；载荷为 N，规定位移为 m。"
+      },
+      "output": {
+        "en": "Tet4StaticResult and deformed pore Tet4Bundle.",
+        "zh": "Tet4StaticResult 和变形后的孔隙 Tet4Bundle。"
+      },
+      "caveat": {
+        "en": "Row reordering and material edits are allowed; this call does not solve fluid flow.",
+        "zh": "允许调整行顺序和材料；本接口不求解流动。"
+      },
+      "docsPath": "docs/TET4_OPEN_STOKES.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_pore_interface.py"
+    },
+    {
+      "id": "tet4_open_matched",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4_open_stokes.py",
+      "sourceSymbol": "solve_matched_open_pressure_stokes",
+      "publicNamespace": "fibernet.sim.tet4_open_stokes.solve_matched_open_pressure_stokes",
+      "kind": "function",
+      "label": "solve_matched_open_pressure_stokes",
+      "title": {
+        "en": "Flow before and after deformation",
+        "zh": "变形前后流动"
+      },
+      "description": {
+        "en": "Compare two steady open-pore Stokes solves under identical driving conditions.",
+        "zh": "在相同驱动条件下比较两套孔隙网格的稳态 Stokes 流动。"
+      },
+      "input": {
+        "en": "Reference and deformed pore bundles; signed pressure drop in Pa and viscosity in Pa·s.",
+        "zh": "参考与变形孔隙网格；带符号的压降（Pa）与黏度（Pa·s）。"
+      },
+      "output": {
+        "en": "Two OpenStokesResult instances in reference/deformed order.",
+        "zh": "两个 OpenStokesResult，按参考态、变形态排列。"
+      },
+      "caveat": {
+        "en": "For several loaded geometries with the same pressure drop and viscosity, use the batch comparison in the method guide. Fluid loads are not fed back to the solid.",
+        "zh": "压降和黏度相同、要比较多组加载后几何时，见方法文档中的批量对照。流体载荷不反馈给实体。"
+      },
+      "docsPath": "docs/TET4_OPEN_STOKES.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_open_stokes.py"
+    },
+    {
+      "id": "tet4_periodic_stokes",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4_pore.py",
+      "sourceSymbol": "solve_x_periodic_stokes",
+      "publicNamespace": "fibernet.sim.tet4_pore.solve_x_periodic_stokes",
+      "kind": "function",
+      "label": "solve_x_periodic_stokes",
+      "title": {
+        "en": "X-periodic Stokes flow",
+        "zh": "X 向周期 Stokes 流动"
+      },
+      "description": {
+        "en": "Solve steady Stokes flow through a connected, x-periodic pore with no-slip walls.",
+        "zh": "求解连通孔隙中的 X 向周期稳态 Stokes 流动，侧壁无滑移。"
+      },
+      "input": {
+        "en": "Pore Tet4Bundle with matching cap triangulations, signed driver −dp/dx (Pa/m), and viscosity (Pa·s).",
+        "zh": "两端三角网格须能平移匹配；传入孔隙 Tet4Bundle、驱动 −dp/dx（Pa/m）和黏度（Pa·s）。"
+      },
+      "output": {
+        "en": "PeriodicStokesResult with axial and cap flow rates (m³/s, signed along +x), dissipated power (W), and balance diagnostics.",
+        "zh": "PeriodicStokesResult，含轴向与端面流量（m³/s，统一按 +X 计符号）、耗散功率（W）及守恒诊断。"
+      },
+      "caveat": {
+        "en": "Optional pore-flow dependency. Applies −dp/dx as a body force, not open-cap pressures.",
+        "zh": "需可选 pore-flow 依赖。以体力施加 −dp/dx，不是开口端面压力。"
+      },
+      "docsPath": "docs/tet4_periodic_pore.rst",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_pore.py"
+    },
+    {
+      "id": "tet4_open_single",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4_open_stokes.py",
+      "sourceSymbol": "solve_open_pressure_stokes",
+      "publicNamespace": "fibernet.sim.tet4_open_stokes.solve_open_pressure_stokes",
+      "kind": "function",
+      "label": "solve_open_pressure_stokes",
+      "title": {
+        "en": "Single-drive open Stokes flow",
+        "zh": "单工况开口 Stokes 流动"
+      },
+      "description": {
+        "en": "Solve steady flow on one fixed pore geometry with pressure-loaded end caps and no-slip walls.",
+        "zh": "在固定孔隙几何上求解稳态流动，两端施加压力，侧壁无滑移。"
+      },
+      "input": {
+        "en": "One pore Tet4Bundle, one signed pressure drop (Pa) and viscosity (Pa·s).",
+        "zh": "一个孔隙 Tet4Bundle、一组带符号压降（Pa）与黏度（Pa·s）。"
+      },
+      "output": {
+        "en": "One OpenStokesResult with integrated cap fluxes, pressure, and velocity; full P2 velocity is opt-in.",
+        "zh": "一个 OpenStokesResult，含端面积分流量、压力和速度；完整 P2 速度场按需保留。"
+      },
+      "caveat": {
+        "en": "Optional native NGSolve. This fixed open-cap model is not periodic flow.",
+        "zh": "需可选的 NGSolve 原生依赖；只计算固定几何上的开口流动，不是周期流。"
+      },
+      "docsPath": "docs/TET4_OPEN_STOKES.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_open_stokes.py"
+    },
+    {
+      "id": "tet4_open_sweep",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4_open_stokes.py",
+      "sourceSymbol": "sweep_open_pressure_stokes",
+      "publicNamespace": "fibernet.sim.tet4_open_stokes.sweep_open_pressure_stokes",
+      "kind": "function",
+      "label": "sweep_open_pressure_stokes",
+      "title": {
+        "en": "Fixed-pore pressure and viscosity scan",
+        "zh": "固定孔隙的压降–黏度扫描"
+      },
+      "description": {
+        "en": "Scale one native steady Stokes solution across multiple drives on the same geometry.",
+        "zh": "在同一几何上，用一次原生稳态 Stokes 求解得到多组驱动积分量。"
+      },
+      "input": {
+        "en": "One fixed pore Tet4Bundle; 1–32 pairs of signed pressure drop (Pa) and viscosity (Pa·s).",
+        "zh": "一个固定孔隙 Tet4Bundle；1–32 对带符号压降（Pa）和黏度（Pa·s）。"
+      },
+      "output": {
+        "en": "Ordered integral summaries for the supplied drives.",
+        "zh": "按输入驱动顺序返回积分量摘要。"
+      },
+      "caveat": {
+        "en": "No velocity field per drive; this scan does not include changes of geometry or inertia.",
+        "zh": "不逐组输出速度场，也不涵盖几何变化或惯性。"
+      },
+      "docsPath": "docs/TET4_OPEN_STOKES.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_open_stokes.py"
+    },
+    {
+      "id": "tet4_modal",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4_modal.py",
+      "sourceSymbol": "solve_modal_tet4",
+      "publicNamespace": "fibernet.sim.tet4_modal.solve_modal_tet4",
+      "kind": "function",
+      "label": "solve_modal_tet4",
+      "title": {
+        "en": "Restrained 3D solid vibration modes",
+        "zh": "有约束的三维实体振型"
+      },
+      "description": {
+        "en": "Compute small-amplitude natural modes of a restrained elastic solid.",
+        "zh": "求解有约束弹性实体的小振幅固有振型。"
+      },
+      "input": {
+        "en": "Elastic Tet4Bundle, held axes by node ID, explicit positive density (kg/m³) by material ID.",
+        "zh": "弹性 Tet4Bundle，按节点 ID 约束方向，按材料 ID 显式指定正密度（kg/m³）。"
+      },
+      "output": {
+        "en": "Natural frequencies in Hz and mass-normalized nodal mode vectors.",
+        "zh": "固有频率（Hz）及质量归一化的节点振型。"
+      },
+      "caveat": {
+        "en": "Not a time-history, prestressed, damping or contact solver.",
+        "zh": "不求解时程、预应力、阻尼或接触。"
+      },
+      "docsPath": "docs/TET4_MODAL.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_modal.py"
+    },
+    {
+      "id": "beam_fracture",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/fracture/__init__.py",
+      "sourceSymbol": "FractureSolver",
+      "publicNamespace": "fibernet.sim.fracture.FractureSolver.run",
+      "kind": "method",
+      "label": "FractureSolver.run",
+      "title": {
+        "en": "Beam-network fracture history",
+        "zh": "梁网络断裂历程"
+      },
+      "description": {
+        "en": "Advance the imposed displacement and resolve quasistatic failure events.",
+        "zh": "增加规定位移，求解各准静态断杆事件。"
+      },
+      "input": {
+        "en": "Construct the solver with a StructureGraph, length unit, strengths in Pa, explicit grip IDs and optional pre-broken IDs.",
+        "zh": "构造时传入 StructureGraph、长度单位、强度（Pa）、夹持节点 ID 及可选预断边 ID。"
+      },
+      "output": {
+        "en": "FractureResult: events by original edge ID, pre- and post-event observations, and material-path status.",
+        "zh": "FractureResult：原始边 ID 对应的断裂事件、事件前后状态及贯通状态。"
+      },
+      "caveat": {
+        "en": "Straight, uniform-radius homogeneous welded beams only. Member failure is not a continuum crack tip.",
+        "zh": "仅支持等半径均质直梁和刚性连接；断杆位置不等于实体裂纹尖端。"
+      },
+      "docsPath": "docs/FRACTURE_METHODS.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/fracture/__init__.py"
+    },
+    {
+      "id": "fiber_sphere_adhesion",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/fiber_adhesion.py",
+      "sourceSymbol": "simulate_fiber_sphere_adhesion",
+      "publicNamespace": "fibernet.sim.fiber_adhesion.simulate_fiber_sphere_adhesion",
+      "kind": "function",
+      "label": "simulate_fiber_sphere_adhesion",
+      "title": {
+        "en": "Fiber–sphere impact and adhesion",
+        "zh": "纤维网络与小球冲击黏附"
+      },
+      "description": {
+        "en": "Advance a free sphere and an anchored axial-fiber network under soft contact.",
+        "zh": "用软接触模型推进自由小球与有锚点的轴向纤维网络。"
+      },
+      "input": {
+        "en": "Straight 3D graph in metres, explicit nodal masses, anchors and axial rigidity, sphere state, contact and time controls.",
+        "zh": "米制三维直纤维图；显式给定节点质量、锚点、轴向刚度、小球初始状态、接触和时间参数。"
+      },
+      "output": {
+        "en": "Sampled fiber positions, per-step sphere, gap and energy traces, optional failure records.",
+        "zh": "纤维位置采样、小球逐步轨迹、间隙和能量，以及可选失效记录。"
+      },
+      "caveat": {
+        "en": "No fiber–fiber contact, beam bending or friction. Contact at the end of a run does not establish capture.",
+        "zh": "不含纤维间接触、梁弯曲或摩擦；计算结束时仍接触不能说明已截留。"
+      },
+      "docsPath": "docs/FIBER_ADHESION.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/fiber_adhesion.py"
+    },
+    {
+      "id": "fiber_strand_split",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/fiber_strand.py",
+      "sourceSymbol": "split_straight_spans",
+      "publicNamespace": "fibernet.sim.fiber_strand.split_straight_spans",
+      "kind": "function",
+      "label": "split_straight_spans",
+      "title": {
+        "en": "Prepare strand-rupture sites",
+        "zh": "准备纤维断裂位置"
+      },
+      "description": {
+        "en": "Split straight spans at selected sites while retaining both physical halves.",
+        "zh": "沿选定位置拆分直纤维，保留两段。"
+      },
+      "input": {
+        "en": "3D graph and an interior fraction for each selected stable edge ID.",
+        "zh": "三维图与按稳定边 ID 指定的内部断点比例。"
+      },
+      "output": {
+        "en": "Detached graph and a mapping from old edges to their halves and seam stencils.",
+        "zh": "独立的新图，以及旧边到新两段和接缝节点的映射。"
+      },
+      "caveat": {
+        "en": "Transfer edge-indexed properties and recompute nodal masses before solving.",
+        "zh": "求解前须转移按边定义的属性并重新计算节点质量。"
+      },
+      "docsPath": "docs/FIBER_ADHESION.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/fiber_strand.py"
+    },
+    {
+      "id": "fiber_cohesive_junction",
+      "group": "contracts",
+      "registryKey": "fibernet/sim/_cohesive_junction.py",
+      "sourceSymbol": "BilinearPointJunction",
+      "publicNamespace": "fibernet.sim.fiber_adhesion.BilinearPointJunction",
+      "kind": "class",
+      "label": "BilinearPointJunction",
+      "title": {
+        "en": "Bilinear cohesive point law",
+        "zh": "双线性黏结点材料律"
+      },
+      "description": {
+        "en": "Specify point stiffness, peak force and fracture work.",
+        "zh": "指定点刚度、峰值力和断裂功。"
+      },
+      "input": {
+        "en": "Positive stiffness (N/m), peak force (N) and fracture work (J).",
+        "zh": "正的刚度（N/m）、峰值力（N）和断裂功（J）。"
+      },
+      "output": {
+        "en": "Material law with onset and failure openings.",
+        "zh": "包含损伤起始和完全失效开口量的材料律。"
+      },
+      "caveat": {
+        "en": "Assign separate laws for crossing debond and strand rupture. These are not sphere-coating parameters.",
+        "zh": "交点脱黏和纤维断裂可分别指定材料律，不等同于小球界面的涂层参数。"
+      },
+      "docsPath": "docs/FIBER_ADHESION.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/fiber_adhesion.py"
+    },
+    {
+      "id": "fiber_interlayer_init",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/interlayer_fiber_contact.py",
+      "sourceSymbol": "InterlayerFiberContact",
+      "publicNamespace": "fibernet.sim.interlayer_fiber_contact.InterlayerFiberContact",
+      "kind": "class",
+      "label": "InterlayerFiberContact",
+      "title": {
+        "en": "Prepare interlayer fiber contact",
+        "zh": "准备层间纤维接触"
+      },
+      "description": {
+        "en": "Snapshot two sets of straight fibers for conservative soft contact.",
+        "zh": "为两组直纤维建立保守软接触模型。"
+      },
+      "input": {
+        "en": "3D graph in metres, two edge groups covering the graph with no shared nodes, and interaction parameters.",
+        "zh": "米制三维图、覆盖全图且不共用节点的两组边、相互作用参数。"
+      },
+      "output": {
+        "en": "Interlayer contact evaluator with stable node IDs.",
+        "zh": "带稳定节点 ID 的层间接触评估器。"
+      },
+      "caveat": {
+        "en": "No hard impenetrability, friction, contact history or within-group contact.",
+        "zh": "不保证硬接触不可穿透，不含摩擦、接触历史或组内接触。"
+      },
+      "docsPath": "docs/INTERLAYER_CONTACT.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/interlayer_fiber_contact.py"
+    },
+    {
+      "id": "fiber_interlayer_eval",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/interlayer_fiber_contact.py",
+      "sourceSymbol": "InterlayerFiberContact",
+      "publicNamespace": "fibernet.sim.interlayer_fiber_contact.InterlayerFiberContact.evaluate",
+      "kind": "method",
+      "label": "InterlayerFiberContact.evaluate",
+      "title": {
+        "en": "Evaluate interlayer forces and energy",
+        "zh": "评估层间接触力和能量"
+      },
+      "description": {
+        "en": "Evaluate one state at reference or supplied node coordinates.",
+        "zh": "在参考坐标或指定坐标处评估一个状态。"
+      },
+      "input": {
+        "en": "Prepared evaluator; optional complete stable-ID position mapping in metres.",
+        "zh": "已准备的评估器；可选，按稳定 ID 给出所有节点的米制坐标。"
+      },
+      "output": {
+        "en": "Nodal forces and contact energies, with stable node IDs.",
+        "zh": "节点力、接触能量及稳定节点 ID。"
+      },
+      "caveat": {
+        "en": "Does not advance motion or automatically feed another solver.",
+        "zh": "不推进运动，也不自动接入其他求解器。"
+      },
+      "docsPath": "docs/INTERLAYER_CONTACT.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/interlayer_fiber_contact.py"
+    },
+    {
+      "id": "vtu_line_fields",
+      "group": "exchange",
+      "registryKey": "fibernet/io/meshio_adapter.py",
+      "sourceSymbol": "write_vtu_bundle",
+      "publicNamespace": "fibernet.io.meshio_adapter.write_vtu_bundle",
+      "kind": "function",
+      "label": "write_vtu_bundle",
+      "title": {
+        "en": "Export straight fibers and result fields",
+        "zh": "导出直纤维及结果字段"
+      },
+      "description": {
+        "en": "Write geometry and complete point or cell fields through optional meshio.",
+        "zh": "用可选的 meshio 写出几何及完整的节点或单元字段。"
+      },
+      "input": {
+        "en": "Straight StructureGraph, explicit length unit, a new directory and optional complete per-location fields.",
+        "zh": "直纤维 StructureGraph、指定长度单位、新目录，以及可选的完整节点或单元字段。"
+      },
+      "output": {
+        "en": "network.vtu and manifest.json; line-cell endpoint order and stable IDs.",
+        "zh": "network.vtu 和 manifest.json，保留线单元端点顺序及稳定 ID。"
+      },
+      "caveat": {
+        "en": "Rejects nonempty edge internal points. Field values are not interpolated, imputed or unit-converted.",
+        "zh": "拒绝含内部点的边；不插值、不补齐字段、不换算单位。"
+      },
+      "docsPath": "docs/integrations/MESHIO_USAGE.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/io/meshio_adapter.py"
+    },
+    {
+      "id": "vtu_polyline_geometry",
+      "group": "exchange",
+      "registryKey": "fibernet/io/meshio_adapter.py",
+      "sourceSymbol": "write_polyline_vtu_bundle",
+      "publicNamespace": "fibernet.io.meshio_adapter.write_polyline_vtu_bundle",
+      "kind": "function",
+      "label": "write_polyline_vtu_bundle",
+      "title": {
+        "en": "Export original fiber polylines",
+        "zh": "导出原始纤维折线"
+      },
+      "description": {
+        "en": "Write the ordered edge samples and segment lineage through optional meshio.",
+        "zh": "用可选的 meshio 写出按原顺序排列的边采样点和分段来源。"
+      },
+      "input": {
+        "en": "3D StructureGraph with finite, exactly representable stored coordinates, explicit length unit and a new directory.",
+        "zh": "坐标有限且可精确表示的三维 StructureGraph、指定长度单位及新目录。"
+      },
+      "output": {
+        "en": "VTU line cells and parent_edge_id/subsegment_index with a manifest.",
+        "zh": "VTU 线单元、源边 ID 与分段序号，以及清单文件。"
+      },
+      "caveat": {
+        "en": "Geometry-only. Does not fit curves or transfer solver fields to their subsegments.",
+        "zh": "仅导出几何；不拟合曲线，也不将求解字段分配给子段。"
+      },
+      "docsPath": "docs/integrations/MESHIO_USAGE.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/io/meshio_adapter.py"
+    },
+    {
+      "id": "tet4_dc_attribution",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4_resistance_attribution.py",
+      "sourceSymbol": "compare_tet4_resistance",
+      "publicNamespace": "fibernet.sim.tet4_resistance_attribution.compare_tet4_resistance",
+      "kind": "function",
+      "label": "compare_tet4_resistance",
+      "title": {
+        "en": "Finite solid resistance comparison",
+        "zh": "实体电阻变化对照"
+      },
+      "description": {
+        "en": "Separate the effect of displacement and prescribed conductivity changes on two-terminal DC resistance.",
+        "zh": "区分位移和指定电导率变化对两端直流电阻的影响。"
+      },
+      "input": {
+        "en": "Reference Tet4Bundle, displacements in m by node ID, two conductivity tables in S/m, and one node-ID voltage map with exactly two levels (V).",
+        "zh": "参考 Tet4Bundle、按节点 ID 对齐的位移（m）、两份材料电导率表（S/m）及按节点 ID 指定的电极电压表（恰好两个不同电位，V）。"
+      },
+      "output": {
+        "en": "Four resistance values in ohms and the shape, conductivity and interaction contributions to the change in log resistance.",
+        "zh": "四个电阻值（Ω），以及几何、电导率及其交互对电阻对数变化的贡献。"
+      },
+      "caveat": {
+        "en": "To isolate geometry, use the same conductivity table and keep electrode membership fixed. For separate drive and sense pads, see the four-terminal example in the method guide.",
+        "zh": "只比较几何效应时，电导率和电极归属保持不变。若驱动与测压使用不同电极，见方法文档中的四端测压示例。"
+      },
+      "docsPath": "docs/TET4_DC_JOULE.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_resistance_attribution.py"
     }
   ],
   "edges": [
@@ -2135,8 +2903,8 @@
       "target": "graph",
       "type": "dataflow",
       "label": {
-        "en": "tiled graph",
-        "zh": "平铺后的图"
+        "en": "Pass the welded graph without collapsing independent physical parallel edges.",
+        "zh": "传入焊接后的图，保留独立的物理平行边。"
       },
       "automatic": false
     },
@@ -2315,8 +3083,8 @@
       "target": "lammps_prepare",
       "type": "dataflow",
       "label": {
-        "en": "explicit 3D geometry",
-        "zh": "明确的三维几何"
+        "en": "straight 3D geometry",
+        "zh": "直边三维几何"
       },
       "automatic": false
     },
@@ -2335,8 +3103,8 @@
       "target": "features94",
       "type": "dataflow",
       "label": {
-        "en": "supported feature input",
-        "zh": "受支持的特征输入"
+        "en": "Pass an eligible graph without physical parallel edges; this legacy schema rejects them.",
+        "zh": "传入符合条件且无物理平行边的图；旧版特征模式会拒绝物理平行边。"
       },
       "automatic": false
     },
@@ -2599,7 +3367,573 @@
         "zh": "默认候选评估器"
       },
       "automatic": false
+    },
+    {
+      "source": "contracts",
+      "target": "edge_materials",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "deformed_transport_3d",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "contracts",
+      "target": "tet4_bundle",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_static",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_dc",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_terminal_dc",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "edge_materials",
+      "type": "dataflow",
+      "label": {
+        "en": "Select physical edges on the authoritative graph",
+        "zh": "在共享结构图上按 ID 选物理边"
+      },
+      "automatic": false
+    },
+    {
+      "source": "material",
+      "target": "edge_materials",
+      "type": "dataflow",
+      "label": {
+        "en": "Supply a Material or override its named properties",
+        "zh": "传入 Material 或覆盖指定属性"
+      },
+      "automatic": false
+    },
+    {
+      "source": "edge_materials",
+      "target": "fem",
+      "type": "dataflow",
+      "label": {
+        "en": "Pass the updated graph to stretch_test(..., nonlinear=False, material_mode='graph', length_unit='m')",
+        "zh": "把修改后的图传入 stretch_test(..., nonlinear=False, material_mode='graph', length_unit='m')"
+      },
+      "automatic": false
+    },
+    {
+      "source": "graph",
+      "target": "deformed_transport_3d",
+      "type": "dataflow",
+      "label": {
+        "en": "Straight 3D reference geometry with an explicit length unit",
+        "zh": "三维直杆参考几何，明确长度单位"
+      },
+      "automatic": false
+    },
+    {
+      "source": "sim_result",
+      "target": "deformed_transport_3d",
+      "type": "dataflow",
+      "label": {
+        "en": "Explicitly map full xyz translations to reference node IDs in metres",
+        "zh": "将完整 xyz 位移转换为米，并显式按参考图节点 ID 建立映射"
+      },
+      "automatic": false
+    },
+    {
+      "source": "deformed_transport_3d",
+      "target": "transport",
+      "type": "dataflow",
+      "label": {
+        "en": "Pass the detached deformed graph and updated conductance in S; apply electrode voltages separately",
+        "zh": "传入变形图和更新的边电导（S），另行指定电极电压"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_bundle",
+      "target": "tet4_static",
+      "type": "dataflow",
+      "label": {
+        "en": "Validated reference solid with elastic material definitions",
+        "zh": "已校验的参考实体及其弹性材料定义"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_bundle",
+      "target": "tet4_dc",
+      "type": "dataflow",
+      "label": {
+        "en": "Validated solid with separate conductivity table keyed by material ID",
+        "zh": "已校验的实体网格，按材料 ID 提供独立电导率表"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_bundle",
+      "target": "tet4_terminal_dc",
+      "type": "dataflow",
+      "label": {
+        "en": "Provide one connected solid mesh; specify stable node IDs for each electrode group and its net current separately.",
+        "zh": "传入单个连通实体网格，另行指定各电极组的稳定节点 ID 和净电流。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_static",
+      "target": "tet4_dc",
+      "type": "dataflow",
+      "label": {
+        "en": "Match displacement to reference node IDs, convert metres to mesh units, and check orientation before solving DC on the moved solid",
+        "zh": "按参考节点 ID 对齐位移，将米换为网格单位，检查单元取向后再求解变形实体直流"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_bundle",
+      "target": "tet4_pore_wall",
+      "type": "dataflow",
+      "label": {
+        "en": "Supply separate reference solid and pore meshes with same-unit conforming interfaces",
+        "zh": "分别传入参考实体和孔隙网格，确保单位一致、界面共形"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_pore_wall",
+      "target": "tet4_static_pore",
+      "type": "dataflow",
+      "label": {
+        "en": "Call on the prepared PoreWallMotion for the same solid reference",
+        "zh": "在已准备的 PoreWallMotion 上用同一参考实体求解"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_static_pore",
+      "target": "tet4_open_matched",
+      "type": "dataflow",
+      "label": {
+        "en": "Pass the returned deformed pore and the original reference pore; specify pressure and viscosity separately",
+        "zh": "传入返回的变形孔隙与原参考孔隙，另行指定压降和黏度"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_bundle",
+      "target": "tet4_periodic_stokes",
+      "type": "dataflow",
+      "label": {
+        "en": "Pass the fluid mesh with x-periodic matching caps, not the solid fibers.",
+        "zh": "传入 X 向两端周期匹配的流体网格，而非固体纤维网格。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_bundle",
+      "target": "tet4_open_single",
+      "type": "dataflow",
+      "label": {
+        "en": "Pass one eligible fixed pore mesh and one pressure–viscosity pair",
+        "zh": "传入一套符合条件的固定孔隙网格和一组压降、黏度参数"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_bundle",
+      "target": "tet4_open_sweep",
+      "type": "dataflow",
+      "label": {
+        "en": "Supply one eligible fixed pore mesh and drive pairs",
+        "zh": "传入一套符合条件的固定孔隙网格及驱动参数"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_bundle",
+      "target": "tet4_modal",
+      "type": "dataflow",
+      "label": {
+        "en": "Add held axes by node ID and density by material ID to the elastic mesh",
+        "zh": "在弹性网格之外，按节点 ID 指定约束、按材料 ID 指定密度"
+      },
+      "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_pore_wall",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_static_pore",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_open_matched",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_periodic_stokes",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_open_single",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_open_sweep",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_modal",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "fiber_sphere_adhesion",
+      "type": "dataflow",
+      "label": {
+        "en": "Supply an eligible straight graph and explicit mass and contact inputs.",
+        "zh": "传入符合条件的直纤维图，并显式指定质量和接触参数。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "graph",
+      "target": "fiber_strand_split",
+      "type": "dataflow",
+      "label": {
+        "en": "Select stable physical edge IDs and interior fractions.",
+        "zh": "按稳定物理边 ID 选择内部断点。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "fiber_strand_split",
+      "target": "fiber_sphere_adhesion",
+      "type": "dataflow",
+      "label": {
+        "en": "Transfer edge properties and recompute nodal masses before passing the split graph and seam stencils.",
+        "zh": "转移边属性并重算节点质量后，传入拆分后的图与接缝节点。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "fiber_cohesive_junction",
+      "target": "fiber_sphere_adhesion",
+      "type": "dataflow",
+      "label": {
+        "en": "Pass separately chosen material laws for declared crossings or strand seams.",
+        "zh": "为指定交点或预设断裂位置传入各自的材料律。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "graph",
+      "target": "fiber_interlayer_init",
+      "type": "dataflow",
+      "label": {
+        "en": "Partition the graph into two edge groups that share no nodes.",
+        "zh": "将图分成两组不共用节点的边。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "fiber_interlayer_init",
+      "target": "fiber_interlayer_eval",
+      "type": "dataflow",
+      "label": {
+        "en": "Call evaluate on the prepared contact evaluator.",
+        "zh": "用已准备的接触评估器调用 evaluate。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "fiber_sphere_adhesion",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "fiber_strand_split",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "contracts",
+      "target": "fiber_cohesive_junction",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "fiber_interlayer_init",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "fiber_interlayer_eval",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "vtu_line_fields",
+      "type": "dataflow",
+      "label": {
+        "en": "Supply a graph without internal edge points, an explicit length unit and a new directory.",
+        "zh": "传入不含边内部点的图，指定长度单位及新目录。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "graph",
+      "target": "vtu_polyline_geometry",
+      "type": "dataflow",
+      "label": {
+        "en": "Pass the original graph with its ordered samples; keep source edge lineage.",
+        "zh": "传入保留原顺序采样点的图，并保留各段与源边的对应关系。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "transport",
+      "target": "vtu_line_fields",
+      "type": "dataflow",
+      "label": {
+        "en": "For the same graph, join voltages and signed currents by stable ID; provide complete point and cell mappings.",
+        "zh": "在同一张图上按稳定 ID 对应电势和有符号电流，提供完整的节点及单元映射。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "exchange",
+      "target": "vtu_line_fields",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "exchange",
+      "target": "vtu_polyline_geometry",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "tet4_bundle",
+      "target": "tet4_surface_traction",
+      "type": "dataflow",
+      "label": {
+        "en": "Select exterior triangles on the reference solid by stable node ID",
+        "zh": "在参考实体上按稳定节点 ID 选取外表面三角形"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_surface_traction",
+      "target": "tet4_static",
+      "type": "dataflow",
+      "label": {
+        "en": "Pass N-valued force triples as forces_by_id on the same mesh; add restraints separately",
+        "zh": "在同一网格上将节点力（N）传入 forces_by_id，另行指定约束"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_surface_traction",
+      "target": "tet4_static_pore",
+      "type": "dataflow",
+      "label": {
+        "en": "Use the same solid reference and pass the mapped nodal load in N to forces_by_id",
+        "zh": "使用同一实体参考网格，将转换后的节点力（N）传入 forces_by_id"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_bundle",
+      "target": "tet4_static_load_cases",
+      "type": "dataflow",
+      "label": {
+        "en": "Use one solid with unchanged geometry, elastic materials, and held axes",
+        "zh": "使用同一实体，保持几何、弹性材料和约束方向不变"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_surface_traction",
+      "target": "tet4_static_load_cases",
+      "type": "dataflow",
+      "label": {
+        "en": "Collect one force map per reference-surface load in the ordered force_cases list or tuple",
+        "zh": "把每组参考面牵引转换成节点力映射，再按工况顺序放入 force_cases 列表或元组"
+      },
+      "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_surface_traction",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_static_load_cases",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "beam_fracture",
+      "type": "dataflow",
+      "label": {
+        "en": "Use stable IDs for the straight welded members, grips and any initial notch",
+        "zh": "用稳定 ID 指定焊接直梁、夹持节点和初始缺口"
+      },
+      "automatic": false
+    },
+    {
+      "source": "beam_fracture",
+      "target": "transport",
+      "type": "dataflow",
+      "label": {
+        "en": "Match active masks to original sorted edge IDs; zero broken-edge conductance at fixed geometry and electrodes",
+        "zh": "按原始边 ID 排序对齐有效边掩码，将断边电导置零，保持参考几何和电极不变"
+      },
+      "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "beam_fracture",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_dc_attribution",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "tet4_bundle",
+      "target": "tet4_dc_attribution",
+      "type": "dataflow",
+      "label": {
+        "en": "Provide the undeformed reference mesh and explicit reference and changed conductivity tables",
+        "zh": "传入未变形参考网格，并明确指定参考和改变后的电导率表"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_static",
+      "target": "tet4_dc_attribution",
+      "type": "dataflow",
+      "label": {
+        "en": "Pass displacement_m and its node_ids from the same reference solid; specify fixed electrode voltages separately",
+        "zh": "传入同一参考实体的 displacement_m 和对应 node_ids，另行指定固定电极电压"
+      },
+      "automatic": false
     }
   ],
-  "sourceCommit": "e36aad7860824da08c404b8d068bdac94147468d"
+  "sourceCommit": "cd89187eaa9a169cb35bdadb5d4746a5db8b3583"
 }

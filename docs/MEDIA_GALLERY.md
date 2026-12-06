@@ -1,8 +1,75 @@
 # FiberNet animated gallery
 
-[English homepage](../README.md) · [中文主页](../README_CN.md)
+[English homepage](../README.md) · [中文](../README.md#fibernet-zh)
 
-Explore network geometry, saved deformation, thresholded connectivity, and continuous routes. Each visual below has a specific meaning: camera motion, parameterized geometry, recorded simulation, or route traversal. The corresponding manifests preserve source hashes and parameters; vector keyframes remain editable.
+Explore network geometry, saved deformation, thresholded connectivity, and continuous routes. Each visual below has a specific meaning: camera motion, parameterized geometry, recorded simulation, or route traversal. Where linked, manifests record source hashes and parameters, and vector keyframes are editable.
+
+## One topology, two shapes
+
+![An 8 by 8 lattice changes geometry without changing its closed route order](media/homepage/network-morph.webp)
+
+Five interior control points on each reference fiber change the geometry of an 8 × 8 square network. A local twist changes the center while leaving the outer region fixed. The right-hand panels traverse the same 1,728 edge segments in the same order. [Planar geometry and continuous routes](METHODS_MANUFACTURING_UNIFIED.md).
+
+## Tensile fracture of a notched weave
+
+![A reduced spring-network trajectory shows a pre-notched weave opening under tension](media/homepage/woven-fracture.webp)
+
+The synthetic weave starts with a notch and is pulled from opposing grips. The motion replays a damped spring-network calculation. The animated grips and colors help locate loading and failure; the model does not include yarn contact or friction. [Explore the reduced mechanical methods](METHODS_REDUCED_SOLVER_UNIFIED.md).
+
+## From orientation field to fibers
+
+![A planar matrix becomes a layered orientation field, then a three-dimensional bundle](media/homepage/orientation-to-bundle.webp)
+
+The planar matrix shows unoriented fiber axes using double-headed arrows. Nine display layers reveal a volume with synthetic through-thickness variation. The 298 curves follow the principal axes of the three-dimensional orientation field; their colors and widths distinguish depth and individual fibers in the animation.
+
+## From leaf venation to a graph neural network
+
+![A magnolia leaf zooms into traced connections, an adjacency matrix, and two-hop message passing](media/homepage/leaf-venation-gnn.webp)
+
+The camera follows a crop of a real magnolia leaf. The ten junctions and their traced connections define the same symmetric adjacency matrix shown in the animation. Light pulses illustrate one- and two-hop message passing on that graph. This is a visual explanation, not a prediction about the leaf.
+
+The animation adapts [Vein skeleton of a leaf](https://commons.wikimedia.org/wiki/File:Vein_skeleton_of_a_leaf.JPG) by Brocken Inaglory (Wikimedia Commons). The source is cropped, recolored and skeletonized. This animation is licensed [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), separate from the software license.
+
+## Flow through a 3D fiber network
+
+![A tracer pulse moves across a deforming three-dimensional fiber scaffold, splitting and rejoining along connected routes](media/homepage/porous-fiber-flow.webp)
+
+A passive tracer pulse goes through a synthetic biomimetic fiber scaffold.
+It splits and mixes at junctions as the pore geometry changes. Ribbon width
+tracks volumetric flow, hue tracks mean speed, and brightness follows the
+tracer. The animation uses a reduced hydraulic network solved on successive
+fixed shapes; its playback clock is illustrative. For an independent
+continuum example, see [how deformation changes pore flow](../examples/README.md#how-solid-deformation-changes-pore-flow).
+
+## Electric current reroutes under compression
+
+![Electric current switches from the outside path to a shorter path when two woven plies touch](media/homepage/woven-contact-current.webp)
+
+In this synthetic 3D weave, a prescribed displacement closes a gap between two conductive tips. A 1 V resistor-network calculation on 195 nodes and 483 connections shows current through the outside path dropping from 0.100 A to 0.045 A, while the new path carries 0.273 A. Brightness tracks branch current; the moving highlights mark its direction, not its speed. The motion prescribes the gap closure and contact conductance rather than solving the contact forces. [Deformation-to-transport workflow](DEFORMED_TRANSPORT_PREPARATION.md).
+
+## Learning where to brace a bridge
+
+![A three-dimensional bridge is braced and loaded in three trials, with scores of 44, 52, and 85](media/homepage/reinforcement-bridge.webp)
+
+An agent places two bracing kits on a 49-node frame and tests it under the same two loads. Each kit adds two diagonal members. The clip replays two selected training trials and a final greedy evaluation of a learned tabular Q policy. The score is the percent reduction in compliance relative to the unbraced frame under the same load. The final pair also gives the lowest calculated compliance among the six possible pairs in this example. Displacements from the linear frame model are enlarged 218× for visibility. [Reinforcement-learning tools](api/WORKFLOW_MAP.md).
+
+## From a cylindrical mesh to helical load paths
+
+![Three helical paths emerge in sequence as a patterned cylindrical fiber network is stretched and twisted](media/homepage/helical-recruitment.webp)
+
+Two fibers share each grid edge. Five interior control points shape each fiber, and a local twist changes the pattern before the grips move. The example uses prescribed stretch and twist and a tension-only cable model with graded initial slack. The three highlighted paths share no fibers and connect the grips as their fibers cross a tensile-strain threshold. The threshold marks connectivity in the loaded network, not a rigidity transition. [Compare with recruitment on a recorded mechanical trajectory](#recorded-stretch-and-recruitment).
+
+## Current stops, heat lingers
+
+![Blue current stops when the circuit opens while the hot fiber network gradually cools](media/homepage/electrothermal-switch.webp)
+
+In this fixed-geometry example, Joule heating concentrates near the narrowed section, and the network keeps cooling after the current stops.
+
+## A spiderweb catches a sphere
+
+![A sphere hits a dense spiderweb, which sags and rebounds while the sphere stays in contact](media/homepage/spiderweb-adhesion.gif)
+
+A simulated 0.93 m/s impact shows the web deflecting and rebounding. The sphere remains in contact through the displayed interval. [Fiber adhesion model](FIBER_ADHESION.md).
 
 ## Geometry and response hero
 
@@ -100,7 +167,7 @@ A camera orbit presents the fixed voltage and current field of a saved 80-node, 
 
 ## Reproduce the visuals
 
-The new hero is a **render-only** composition of saved geometry and saved GIF frames. Its renderer uses NumPy, Pillow, and the DejaVu Sans / Sans Mono fonts:
+The legacy geometry-and-response montage above is a **render-only** composition of saved geometry and saved GIF frames. Its renderer uses NumPy, Pillow, and the DejaVu Sans / Sans Mono fonts:
 
 ```bash
 python scripts/render_saved_homepage_hero.py

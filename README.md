@@ -1,14 +1,54 @@
+# FiberNet
+
+Generate, simulate, and design fiber networks in Python.
+
+[Quick start](#quick-start) · [Examples](examples/README.md) · [Animations](#animations) · [Gallery](docs/MEDIA_GALLERY.md) · [中文](#fibernet-zh)
+
+<a name="animations"></a>
+
+### [Same network, new shape](docs/MEDIA_GALLERY.md#one-topology-two-shapes)
+
 <table>
 <tr><td align="center">
-<img src="docs/media/ui/homepage-cover-v2.svg" alt="FiberNet and FiberScope" width="820">
+<img src="docs/media/homepage/network-morph.webp" alt="A square fiber lattice changes shape while retaining its traversal order" width="960">
 </td></tr>
 </table>
 
-# FiberNet
+### [A tear opens under tension](docs/MEDIA_GALLERY.md#tensile-fracture-of-a-notched-weave)
 
-Generate fiber networks, simulate their response, and reuse the same structure for analysis, learning, or fabrication.
+<img src="docs/media/homepage/woven-fracture.webp" alt="A notched weave stretches and tears" width="960">
 
-[Start here](#quick-start) · [PyPI](https://pypi.org/project/fibernet/) · [Examples](examples/README.md) · [中文](#fibernet-zh)
+### [From orientation to fibers](docs/MEDIA_GALLERY.md#from-orientation-field-to-fibers)
+
+<img src="docs/media/homepage/orientation-to-bundle.webp" alt="A planar orientation field grows into a three-dimensional fiber bundle" width="960">
+
+### [From leaf veins to a graph neural network](docs/MEDIA_GALLERY.md#from-leaf-venation-to-a-graph-neural-network)
+
+<img src="docs/media/homepage/leaf-venation-gnn.webp" alt="A leaf vein network becomes a graph that passes messages" width="960">
+
+### [Flow through a 3D fiber network](docs/MEDIA_GALLERY.md#flow-through-a-3d-fiber-network)
+
+<img src="docs/media/homepage/porous-fiber-flow.webp" alt="Tracer pulses split and rejoin through a changing fiber scaffold" width="960">
+
+### [Current reroutes when fibers touch](docs/MEDIA_GALLERY.md#electric-current-reroutes-under-compression)
+
+<img src="docs/media/homepage/woven-contact-current.webp" alt="Compression brings fibers into contact and opens a shorter electrical route" width="960">
+
+### [Learning where to brace a bridge](docs/MEDIA_GALLERY.md#learning-where-to-brace-a-bridge)
+
+<img src="docs/media/homepage/reinforcement-bridge.webp" alt="A learning agent scores different brace placements on the same bridge" width="960">
+
+### [Twisting reveals helical load paths](docs/MEDIA_GALLERY.md#from-a-cylindrical-mesh-to-helical-load-paths)
+
+<img src="docs/media/homepage/helical-recruitment.webp" alt="A patterned cylindrical network recruits three helical paths in sequence" width="960">
+
+### [Current stops, heat lingers](docs/MEDIA_GALLERY.md#current-stops-heat-lingers)
+
+<img src="docs/media/homepage/electrothermal-switch.webp" alt="A switch cuts the blue current while the warm center of a fiber network cools" width="960">
+
+### [A spiderweb catches a sphere](docs/MEDIA_GALLERY.md#a-spiderweb-catches-a-sphere)
+
+<img src="docs/media/homepage/spiderweb-adhesion.gif" alt="A sphere hits a dense spiderweb, which sags and rebounds while the sphere stays in contact" width="960">
 
 <a name="fibernet-zh"></a>
 
@@ -18,19 +58,29 @@ Generate fiber networks, simulate their response, and reuse the same structure f
 <!-- locale:zh:start -->
 ## 快速开始
 
-需要 Python 3.9 或更高版本。安装 [PyPI 正式版](https://pypi.org/project/fibernet/) 后即可运行内置示例，不用下载源码、准备输入文件或使用 GPU。
+Python 3.9+ · [PyPI](https://pypi.org/project/fibernet/) · 算例输出：`fibernet_demo/`
 
 ```bash
 python -m pip install fibernet
 python -m fibernet.examples.basic_usage --output-dir fibernet_demo
 ```
 
-示例会生成纤维网络，计算小变形响应，并保存结构、图片和模拟结果。
+[在 Colab 试跑三维力电算例](https://colab.research.google.com/github/GellmanSparrowS/fibernet/blob/main/tutorials/FiberNet_3D_quickstart.ipynb)
+
+[查看三维可视化示例](tutorials/FiberNet_3D_visualization.ipynb)。
+
+## 接下来可以做什么
+
+- **建模与模拟：**[二维/三维生成](docs/METHODS_3D_GENERATION_PARAMETERS.md) · [三维力学](docs/TET4_STATIC.md) · [纤维黏附](docs/FIBER_ADHESION.md)。
+- **变形与输运：**[纤维网络电阻](docs/DEFORMED_TRANSPORT_PREPARATION.md) · [三维实体电阻](examples/README.md#predicting-strain-induced-resistance-in-a-fused-solid-lattice) · [孔隙流动](examples/README.md#how-solid-deformation-changes-pore-flow)。
+- **用 `StructureGraph` 学习与制造：**[模型训练](examples/physical_learning_workflow.py) · [闭合路径](docs/MANUFACTURING_GRAPH_MAPPING.md) · [多段路径](docs/MULTISTROKE_MANUFACTURING.md)。
+
+[动图画廊](docs/MEDIA_GALLERY.md) · [本地 MCP（Linux）](adapters/mcp/README.md)
 
 <details>
-<summary>从源码运行仓库里的算例</summary>
+<summary>从源码运行仓库算例</summary>
 
-**开发版源码：4.24.0**
+**开发版源码：4.78.0**
 
 ```bash
 git clone https://github.com/GellmanSparrowS/fibernet.git
@@ -39,31 +89,11 @@ python -m pip install -e .
 python -m examples.open_source_workflow --output-dir demo_output
 ```
 
-其他流程和可选依赖见[算例索引](examples/README.md)。仓库算例可能比 PyPI 正式版更新。
+[更多算例与可选依赖](examples/README.md) · [流程索引](docs/api/WORKFLOW_MAP.md) · [接口与求解器](docs/API_LAYERS.md)
 
 </details>
 
-## 按研究问题选算例
-
-- **生成二维或三维纤维网络**：[生成参数与示例](docs/METHODS_3D_GENERATION_PARAMETERS.md)
-- **算变形、比较材料，或模拟熔合接点**：[梁模型](docs/API_LAYERS.md) · [三维实体力学](docs/TET4_STATIC.md)
-- **看整个三维网络受力后电阻怎么变**：[360 杆三维力电算例](docs/DEFORMED_TRANSPORT_PREPARATION.md)
-- **分析网络、构建数据集或训练代理模型**：[网络分析](examples/snapshot_features_workflow.py) · [物理量学习流程](examples/physical_learning_workflow.py)
-- **沿用同一个 `StructureGraph` 导出制造路径**：[闭合路径](docs/MANUFACTURING_GRAPH_MAPPING.md) · [多段路径](docs/MULTISTROKE_MANUFACTURING.md)
-
-力电算例在变形后的几何上重算电阻，不包含材料本征压阻，也不把电学结果反馈给力学。其他模块见[功能与接口导航](docs/api/WORKFLOW_MAP.md)。
-
-<img src="docs/media/three_dimensional_topologies.gif" alt="从不同角度观察固定的 octet、diamond 和 gyroid 纤维网络" width="750">
-
-*从不同角度看 octet、diamond 和 gyroid 网络。[更多动图及来源](docs/MEDIA_GALLERY.md)。*
-
-## FiberScope 桌面应用
-
-[下载 FiberScope Windows x64 版](https://github.com/GellmanSparrowS/fibernet/releases/tag/v4.2.0) · [桌面指南](FiberScope/README.md)
-
-完整解压 ZIP 后打开 `FiberScope.exe`。桌面程序和 Python 包独立安装。
-
-[更新记录](CHANGELOG.md) · [参与贡献](.github/CONTRIBUTING.md) · [MIT 许可证](LICENSE)
+[FiberScope 桌面应用](FiberScope/README.md) · [更新记录](CHANGELOG.md) · [参与贡献](.github/CONTRIBUTING.md) · [MIT 许可证](LICENSE)
 <!-- locale:zh:end -->
 
 </details>
@@ -74,19 +104,29 @@ python -m examples.open_source_workflow --output-dir demo_output
 <!-- locale:en:start -->
 ## Quick start
 
-Requires Python 3.9 or newer. Install the [published package](https://pypi.org/project/fibernet/) and run the built-in example. No checkout, input files, or GPU are needed.
+Python 3.9+ · [PyPI](https://pypi.org/project/fibernet/) · Example output: `fibernet_demo/`
 
 ```bash
 python -m pip install fibernet
 python -m fibernet.examples.basic_usage --output-dir fibernet_demo
 ```
 
-The example generates a network, solves its small-deformation response, and saves the graph, a figure, and simulation results.
+[Run the 3D mechanics-to-resistance notebook in Colab](https://colab.research.google.com/github/GellmanSparrowS/fibernet/blob/main/tutorials/FiberNet_3D_quickstart.ipynb)
+
+[See the 3D visualization notebook](tutorials/FiberNet_3D_visualization.ipynb).
+
+## Choose a workflow
+
+- **Build and simulate:** [2D/3D generation](docs/METHODS_3D_GENERATION_PARAMETERS.md) · [3D mechanics](docs/TET4_STATIC.md) · [Fiber adhesion](docs/FIBER_ADHESION.md).
+- **Deformation and transport:** [Fiber resistance](docs/DEFORMED_TRANSPORT_PREPARATION.md) · [Solid resistance](examples/README.md#predicting-strain-induced-resistance-in-a-fused-solid-lattice) · [Pore flow](examples/README.md#how-solid-deformation-changes-pore-flow).
+- **Learn and fabricate with `StructureGraph`:** [Model training](examples/physical_learning_workflow.py) · [Closed routes](docs/MANUFACTURING_GRAPH_MAPPING.md) · [Multi-stroke routes](docs/MULTISTROKE_MANUFACTURING.md).
+
+[Gallery](docs/MEDIA_GALLERY.md) · [Local MCP (Linux)](adapters/mcp/README.md)
 
 <details>
-<summary>Run examples from a source checkout</summary>
+<summary>Run repository examples from source</summary>
 
-**Development checkout: 4.24.0**
+**Development checkout: 4.78.0**
 
 ```bash
 git clone https://github.com/GellmanSparrowS/fibernet.git
@@ -95,31 +135,11 @@ python -m pip install -e .
 python -m examples.open_source_workflow --output-dir demo_output
 ```
 
-See the [example index](examples/README.md) for other workflows and optional dependencies. The repository examples may be ahead of the published package.
+[More examples and optional dependencies](examples/README.md) · [Workflow map](docs/api/WORKFLOW_MAP.md) · [API layers and solvers](docs/API_LAYERS.md)
 
 </details>
 
-## Choose a workflow
-
-- **Generate a 2D or 3D network**: [Generation parameters and examples](docs/METHODS_3D_GENERATION_PARAMETERS.md)
-- **Simulate deformation, compare materials, or model welded joints**: [Beam models](docs/API_LAYERS.md) · [3D solid mechanics](docs/TET4_STATIC.md)
-- **See how a complete 3D network's resistance changes under load**: [360-member mechanoelectric example](docs/DEFORMED_TRANSPORT_PREPARATION.md)
-- **Analyze structure, build a dataset, or train a surrogate**: [Network analysis](examples/snapshot_features_workflow.py) · [Physical learning workflow](examples/physical_learning_workflow.py)
-- **Export the same `StructureGraph` for fabrication**: [Closed routes](docs/MANUFACTURING_GRAPH_MAPPING.md) · [Multiple strokes](docs/MULTISTROKE_MANUFACTURING.md)
-
-The mechanoelectric example recomputes resistance on the deformed geometry; it does not model intrinsic piezoresistivity or electrical feedback into mechanics. For other modules, see the [module and API guide](docs/api/WORKFLOW_MAP.md).
-
-<img src="docs/media/three_dimensional_topologies.gif" alt="Camera views of fixed octet, diamond, and gyroid fiber networks" width="750">
-
-*Octet, diamond, and gyroid networks shown from different angles. [More animations and their sources](docs/MEDIA_GALLERY.md).*
-
-## FiberScope desktop app
-
-[Download FiberScope for Windows x64](https://github.com/GellmanSparrowS/fibernet/releases/tag/v4.2.0) · [Desktop guide](FiberScope/README.md)
-
-Extract the entire ZIP and open `FiberScope.exe`. The desktop app is separate from the Python package.
-
-[Changelog](CHANGELOG.md) · [Contributing](.github/CONTRIBUTING.md) · [MIT license](LICENSE)
+[FiberScope desktop app](FiberScope/README.md) · [Changelog](CHANGELOG.md) · [Contributing](.github/CONTRIBUTING.md) · [MIT license](LICENSE)
 <!-- locale:en:end -->
 
 </details>

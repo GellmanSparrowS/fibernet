@@ -10,8 +10,10 @@ tests/fixtures/observer_prior71_accelerated.txt -text
 # Public regression baselines retain their source UTF-8 bytes.
 tests/fixtures/public_source_contract/**/*.txt -text
 
-# The retained CG acceptance record pins exact compiler bytes.
+# Preserve exact LAMMPS compiler and historical acceptance receipt bytes.
 fibernet/integrations/_lammps_cg.py -text
+tests/fixtures/lammps_cg_fiber_only_acceptance.json -text
+tests/fixtures/lammps_cg_crosslinked_observations.json -text
 
 # Exact API contract snapshots and their facade sources must keep Git bytes.
 fibernet/__init__.py -text

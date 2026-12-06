@@ -333,6 +333,96 @@ the earlier example's particular tip displacement. This conversion
 does not transfer arbitrary Gmsh fields or turn physical group labels into
 units or material constants.
 
+## Run a tagged mesh above the banded solver limits
+
+For a single larger bonded solid, use prescribed grip motion and the
+optional iterative solver. Use a trusted local mesh file. The example
+reads ASCII Gmsh 2.2 or 4.1. The default two-material mode uses
+these named physical groups:
+
+- Volumes: `material_low` and `material_high`, with exactly one group per cell.
+- Surface triangles: `hold_face` and `pull_face`, with distinct exterior
+  triangles and no shared grip nodes.
+
+The names above are defaults. For an existing mesh, supply its real names
+without editing the mesh file: `--material-groups "Soft phase" "Stiff phase"`
+sets the order for the low and high modulus inputs, and
+`--grip-groups "Fixed end" "Driven end"` selects the two exterior grips.
+
+Install FiberNet 4.32.0 with the iterative back end and Meshio:
+
+~~~sh
+python -m pip install "fibernet[solid-iterative]==4.32.0" "meshio==5.3.5"
+python -m fibernet.examples.tet4_tagged_grip_iterative --input my-mesh.msh --output grip-run \
+  --length-unit mm --axis x --stroke-um 1.5 --material-low-gpa 1 --material-high-gpa 2
+~~~
+
+Choose the input unit, axis, stroke, and material values for your sample.
+The held faces are fixed and the pull face is driven as a rigid grip
+along the selected axis. Omit `--input` and `--length-unit` to build a
+28,512-tetrahedron fixture. The output directory must be new.
+
+Outputs are `tagged-solid.zip` (Tet4 geometry and material bundle),
+`grips.json` (grip IDs, stroke in metres and bundle hash),
+`summary.json` (force, energy and residual), and `nodal-fields.npz`
+(stable `node_ids`, `displacement_m` and `reaction_N`). IDs are assigned
+from the imported rows; they are not original Gmsh tag numbers. Change
+grip settings through command-line options and rerun in a new output
+directory rather than editing the recorded sidecar.
+The example calls standalone `solve_static_tet4(..., solver="amg-cg")`.
+The small-mesh traction, band inspection, and VTU result wrappers retain
+their existing limits.
+
+For a homogeneous solid, provide one physical volume name and its
+modulus with `--material-group "Solid" --young-modulus-gpa 2` instead of
+the two-material flags. In Gmsh, assign the volume group to the whole
+solid you intend to export, even when it spans several geometric volumes.
+The two exterior grip groups and coordinate units are still required.
+
+To compare different materials on the same geometry, keep the same mesh
+and pass `--materials-json materials.json` in place of the other material
+flags. Use the exact Gmsh physical volume names. Each of the 1–64 named
+regions has its own Young modulus in pascals and Poisson ratio:
+
+~~~json
+{
+  "Soft phase": {"young_modulus_pa": 1000000000, "poisson_ratio": 0.24},
+  "Junction phase": {"young_modulus_pa": 2000000000, "poisson_ratio": 0.32},
+  "Stiff phase": {"young_modulus_pa": 5000000000, "poisson_ratio": 0.39}
+}
+~~~
+
+~~~sh
+python -m fibernet.examples.tet4_tagged_grip_iterative --input my-mesh.msh \
+  --output grip-run --length-unit mm --materials-json materials.json --write-vtu
+~~~
+
+If the grip names differ from the defaults, also pass `--grip-groups`.
+Rerun with another material file and a new output directory to preserve
+both results. Each tetrahedral volume in Gmsh 4.1 must belong to exactly
+one declared physical volume group; overlapping physical volume groups
+are rejected rather than assigning whichever label comes first.
+
+To change **which cells** carry a material without remeshing, use the
+[same-mesh example](TET4_STATIC.md#assign-a-different-material-on-the-same-mesh),
+which selects tetrahedra by stable cell ID instead of Gmsh region name.
+
+Add `--material-sensitivities` to rank which material changes matter most
+for the signed grip reaction near the current settings. From the same
+solve, `summary.json` reports `d_reaction_d_ln_young_modulus_N` and
+`d_reaction_d_poisson_ratio_N` keyed by the Gmsh physical volume IDs.
+For small changes, multiply those slopes by the change in log modulus
+(or approximate fractional modulus change) and in Poisson ratio.
+The geometry and grip displacement stay fixed. The report does not
+predict a new displacement field; use a new solve for large changes.
+
+To inspect the displacement directly, pass `--write-vtu` in the same run.
+Open the resulting `deformation.vtu` in ParaView and select **Warp By Vector**
+with `displacement_m`. Use scale factor 1 for the physical deformation;
+the reference coordinates and displacement are both in metres. The file
+also contains `reaction_N`, material IDs, and stable node/cell IDs. It is a
+display result, separate from the unchanged interchange ZIP.
+
 ## Input and output
 
 - `points` is nonempty `(N, 3)` finite binary64 geometry.
@@ -353,6 +443,11 @@ units or material constants.
   booleans, negative and out-of-range integers are rejected. Supply the source
   Python sequence or a correctly typed ndarray: the writer cannot recover an
   ID rounded by an earlier external float cast.
+- Zero-volume cells are rejected for the represented coordinates. An
+  outward-rounded determinant interval can establish that a cell is
+  nonzero; if the interval cannot exclude zero or the coordinate scale is
+  extreme, the exact binary64 determinant is used. This is not a mesh
+  quality test and does not change the solver's conditioning limits.
 - The material mapping must cover **exactly** the material IDs used by cells.
   It carries only `young_modulus_pa` (positive, in Pa) and `poisson_ratio`
   (dimensionless, strictly between `-1` and `0.5`) as finite binary64 values.

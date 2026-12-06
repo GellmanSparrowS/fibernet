@@ -1,8 +1,7 @@
 """Installed-package binding smoke, without tool calls or native computation.
 
 Run with Python -B, --wheels DIR and --installed-root DIR. Build/install are
-separate steps. The wheel directory must contain one matching native wheel and
-one adapter wheel. This check does not replace distribution.py's full parity
+separate steps. The directory must contain the combined wheel or two matching legacy wheels. This check does not replace distribution.py's full parity
 checks. Only disposable copies are changed for the one stale-manifest refusal.
 Use --work-root DIR to retain receipts, refusal output and failure diagnostics.
 """
@@ -30,7 +29,7 @@ TOOLS = (
     'fibernet_solve_thermoelastic_network_snapshot',
     'fibernet_project_fiber_network_report',
 )
-NATIVE_SOURCE_COUNT = 275
+NATIVE_SOURCE_COUNT = 319
 FORBIDDEN = frozenset((
     'fibernet', 'numpy', 'scipy', 'networkx', 'matplotlib', 'torch',
     'torch_geometric', 'taichi', 'lammps', 'exudyn', 'mujoco', 'pybullet',
@@ -93,12 +92,13 @@ def inspect_wheels(directory, adapter):
     assert len(manifest) == NATIVE_SOURCE_COUNT
     assert 'examples/linear_static_network.py' in manifest
     assert 'sim/deformed_transport.py' in manifest
+    assert 'sim/tet4_modal.py' in manifest
     license_bytes = (adapter / 'LICENSE').read_bytes()
     adapter_wheels = list(directory.glob('fibernet_mcp-*.whl'))
     core_wheels = list(directory.glob('fibernet-*.whl'))
-    assert len(adapter_wheels) == len(core_wheels) == 1
+    assert len(core_wheels) == 1 and len(adapter_wheels) in (0, 1)
     assert set(directory.glob('*.whl')) == set(adapter_wheels + core_wheels)
-    for path, package in ((adapter_wheels[0], 'fibernet_mcp'),
+    for path, package in (((adapter_wheels or core_wheels)[0], 'fibernet_mcp'),
                           (core_wheels[0], 'fibernet')):
         with zipfile.ZipFile(path) as wheel:
             names = wheel.namelist()

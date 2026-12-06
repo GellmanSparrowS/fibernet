@@ -69,6 +69,56 @@ class LinearViscoelasticMaterial:
         """Spring modulus; a parallel dashpot has no finite step-strain modulus."""
         return self.equilibrium_modulus + sum(e for e, _ in self.branches)
 
+    def complex_modulus(self, angular_frequency_rad_per_s):
+        """Return material storage + i loss modulus (Pa) for exp(+i omega t).
+
+        Input is a finite nonnegative scalar in rad/s, not Hz. This describes
+        a steady harmonic small-strain response, not a load-history update.
+        At zero frequency it returns the equilibrium modulus with zero loss.
+        Extreme results outside binary64 raise FloatingPointError. Nonzero
+        subnormal arithmetic requires gradual underflow. Expressions with
+        subnormal terms are accumulated exactly for at most 64 branches.
+        """
+        omega = _number(angular_frequency_rad_per_s, "angular_frequency_rad_per_s")
+        _frequency_operand(omega)
+        _frequency_operand(self.equilibrium_modulus)
+        if omega == 0.0:
+            return complex(self.equilibrium_modulus)
+        _frequency_operand(self.parallel_viscosity)
+        mw, ew = math.frexp(omega)
+        storage = [self.equilibrium_modulus]
+        try:
+            loss = [_frequency_scaled(self.parallel_viscosity, mw, ew)]
+            for modulus, tau in self.branches:
+                _frequency_operand(modulus)
+                _frequency_operand(tau)
+                mt, et = math.frexp(tau)
+                m, k = mw * mt, ew + et
+                if k <= 0 or k == 1 and m * 2 <= 1:
+                    # The denominator rounds to 1 well below machine precision.
+                    # Scale the numerator separately, without rounding a tiny ωτ
+                    # to zero before multiplication by a large branch modulus.
+                    x = math.ldexp(m, k) if k > -32 else 0.0
+                    denominator = 1.0 + x * x
+                    storage.append(_frequency_scaled(modulus, m * m / denominator, 2 * k))
+                    loss.append(_frequency_scaled(modulus, m / denominator, k))
+                else:
+                    y = math.ldexp(1.0 / m, -k) if k < 36 else 0.0
+                    denominator = 1.0 + y * y
+                    storage.append(_frequency_scaled(modulus, 1.0 / denominator, 0))
+                    loss.append(_frequency_scaled(modulus, (1.0 / m) / denominator, -k))
+            value = complex(math.fsum(storage), math.fsum(loss))
+        except _SmallFrequencyTerm:
+            try:
+                value = _frequency_exact(self, omega)
+            except OverflowError as exc:
+                raise FloatingPointError("complex modulus exceeds binary64") from exc
+        except OverflowError as exc:
+            raise FloatingPointError("complex modulus exceeds binary64") from exc
+        if not (math.isfinite(value.real) and math.isfinite(value.imag)):
+            raise FloatingPointError("complex modulus exceeds binary64")
+        return value
+
     def to_dict(self):
         return {'schema': 'fibernet.linear_viscoelastic/1',
                 'equilibrium_modulus': self.equilibrium_modulus,
@@ -146,3 +196,62 @@ class LinearViscoelasticMaterial:
         if not all(np.isfinite(x).all() for x in values.values()):
             raise FloatingPointError('nonfinite material trial')
         return values
+
+
+def _stored_smallest_subnormal():
+    import struct
+    return struct.unpack(">d", bytes.fromhex("0000000000000001"))[0]
+
+
+_SMALLEST_SUBNORMAL = _stored_smallest_subnormal()
+
+
+def _require_frequency_underflow():
+    # Passively check the calling thread. Do not change numerical settings.
+    x = _SMALLEST_SUBNORMAL
+    if not (x > 0.0 and x + x > 0.0):
+        raise FloatingPointError("subnormal frequency arithmetic requires gradual underflow")
+
+
+def _frequency_operand(value):
+    import struct
+    bits = struct.unpack(">Q", struct.pack(">d", value))[0]
+    magnitude = bits & 0x7fffffffffffffff
+    if magnitude and bits >> 63:
+        raise ValueError("frequency response requires nonnegative stored operands")
+    if 0 < magnitude < 0x0010000000000000:
+        _require_frequency_underflow()
+
+
+class _SmallFrequencyTerm(ArithmeticError):
+    pass
+
+
+def _frequency_scaled(value, multiplier, power):
+    if value == 0.0:
+        return 0.0
+    m, e = math.frexp(value)
+    m, correction = math.frexp(m * multiplier)
+    exponent = e + power + correction
+    if exponent < -1021:
+        raise _SmallFrequencyTerm
+    return math.ldexp(m, exponent)
+
+
+def _frequency_exact(material, omega):
+    """Accumulate rare underflow-sensitive terms before binary64 rounding."""
+    from fractions import Fraction
+    _require_frequency_underflow()
+    if len(material.branches) > 64:
+        raise FloatingPointError("subnormal frequency accumulation supports up to 64 branches")
+    exact = Fraction.from_float
+    w = exact(omega)
+    real = exact(material.equilibrium_modulus)
+    imaginary = exact(material.parallel_viscosity) * w
+    for modulus, tau in material.branches:
+        e = exact(modulus)
+        z = w * exact(tau)
+        den = 1 + z * z
+        real += e * z * z / den
+        imaginary += e * z / den
+    return complex(float(real), float(imaginary))

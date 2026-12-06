@@ -1,0 +1,50 @@
+{
+  "schema": "fibernet.lammps.cg_compiler_replay/1",
+  "scope": "Paired Linux x86-64 replay of the historical six cases through the Python examples with identical prepared bytes and native trajectories; no new physics or resource qualification.",
+  "runtime_version": 20250722,
+  "runtime_executable_sha256": "9e900904e54988e53cef3f2ed74b4efd1b12d1e3a81c6e329ff2cdb91ef00b57",
+  "original_compiler_sha256": "ef09090ede530f4bfa31c8bd218bfe83f18189cc010ccca36bc3befcdcf2328d",
+  "current_compiler_sha256": "4e2320f198fd9f782dc8ae245b8843704d91c70d8d7a611e7e31b6975ded8bdc",
+  "historical_receipts_sha256": {
+    "lammps_cg_fiber_only_acceptance.json": "35975e8d28e3b80fdf62e8e79992a5c86ee934d8614a9d2ebf3e5ee3ebae2766",
+    "lammps_cg_crosslinked_observations.json": "66e868c7fc7b7d67b9fbe83d55abe6c7a186964fc215221af1b29ae3d204bba0"
+  },
+  "cases": {
+    "fiber_only_acceptance/static": {
+      "prepared": "102ac16c3805555c7b9c2c18865224137de6dc53099f7af3f68274866f33dabf",
+      "trajectory_sha256": "b1d5aecbbbae22495b64b35a409c1e67c5197204bf3a6ad53787bef2d7c5e28e",
+      "frames": 1,
+      "selected_result_sha256": "825ee00b28c22b08b432e282c98fe228634683f7025d9db8a01aa7d7285a4178"
+    },
+    "fiber_only_acceptance/coarse": {
+      "prepared": "ebf0db6e2fd56828c43d37d27466c259982ea9d255ed0ae3ab68e4b82525201a",
+      "trajectory_sha256": "60d1b20369ef40dc894f26ca03f60e2cbc761752f962b4edf95cd9bc1dca4ea9",
+      "frames": 101,
+      "selected_result_sha256": "d226c29a6d8a83a1cd354aece2d97373846f12ed2fc4cfd3597c427452b9bc09"
+    },
+    "fiber_only_acceptance/fine": {
+      "prepared": "4f81343250e2fc70a17c217acfb2802d8287593a7c331d2e02d4dee71def2a9b",
+      "trajectory_sha256": "1dbe96ba4dc46075ec4d336acb2b881554f3a6ead9332355f2ee86a96b4250f2",
+      "frames": 201,
+      "selected_result_sha256": "8966aac23d6f08b204c72801feab850f7e82c199f49b52b3bbb32f7fb694765e"
+    },
+    "crosslinked_observations/coarse": {
+      "prepared": "ed88feed507eb77e11690761868e04e73f479abafc27c3fbcbb55e5a614178a0",
+      "trajectory_sha256": "00df89f2969bee67db663d11dda3189e6f304ecf1c49b387ae28170af171837c",
+      "frames": 501,
+      "selected_result_sha256": "886eafd05b113cd0fb321f667a7343a71b155008d27470bdc2657929ddadbcad"
+    },
+    "crosslinked_observations/fine": {
+      "prepared": "eac7f801e83c570dacc862fdc3931e52d8e28d0494583f7d23c8fc65f90fb7fa",
+      "trajectory_sha256": "bff758df534371e05687b87efafca1c234f1ded5fa2b54827a8b0e76894b3dd0",
+      "frames": 1001,
+      "selected_result_sha256": "ef41ec7cda50a6e266ced07923510ecf697442b7dff0e29540bd68b7d1beca2d"
+    },
+    "crosslinked_observations/static": {
+      "prepared": "4593acabca2ff86a2b6c8cc9e0f9edc96268ba765e2fe49eaa6bcfe114fa280f",
+      "trajectory_sha256": "d06796dfd7da2047d354e06320fade031151e7c755d3f05b3fe3fcc36d481c7b",
+      "frames": 1,
+      "selected_result_sha256": "c316bafbf5fb8e88f6e0a15ab082b2fbd0b2a18cbdba7a1b143ce59ce5b61474"
+    }
+  }
+}

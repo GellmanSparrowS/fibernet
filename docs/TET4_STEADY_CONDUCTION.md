@@ -64,6 +64,11 @@ terminal, source and free residual pairings summed using component-centered
 temperatures, not stored energy. This is a prescribed source, not a
 temperature-dependent law, Joule heating calculation, or transient solve.
 
+Choose `solver="cg"` for volume-source cases up to 16,000 nodes and 60,000
+Tet4 cells. The sparse path uses the same Kelvin, source and conservation
+checks. The default banded solver and the surface and convection APIs are
+unchanged.
+
 ## Prescribe signed surface heat flux
 
 Use the separate surface-only entry point to apply one uniform heat flux to

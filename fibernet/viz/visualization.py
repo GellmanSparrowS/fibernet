@@ -28,6 +28,15 @@ from ..core import FiberNetwork
 # ============================================================================
 
 _THEMES = {
+    "studio": {
+        "bg_color": "#09121D",
+        "bg_highlight": "#25394C",
+        "fiber_color": "#8BD1E8",
+        "crosslink_color": "#F7B282",
+        "axis_color": "#64859D",
+        "text_color": "#D8E5EE",
+        "grid_alpha": 0.0,
+    },
     "light": {
         "bg_color": "#FAFAFA",
         "fiber_color": "#2C3E50",
@@ -255,9 +264,65 @@ def _style_axes(ax, theme, is_2d, title=None):
 # 3D Visualization
 # ============================================================================
 
+def _studio_backdrop(fig):
+    """Draw a resizable gradient without adding a fake data axes."""
+    from matplotlib.colors import to_rgb
+    from matplotlib.image import BboxImage
+
+    t = _THEMES["studio"]
+    y, x = np.mgrid[0:1:128j, 0:1:192j]
+    intensity = np.exp(-3.8 * ((x - 0.47)**2 + (y - 0.59)**2))
+    edge = np.asarray(to_rgb(t["bg_color"]))
+    light = np.asarray(to_rgb(t["bg_highlight"]))
+    class Backdrop(BboxImage):
+        def draw(self, renderer):
+            # Match Matplotlib's transparent export, including direct fig.savefig.
+            if fig.patch.get_facecolor()[3] > 0:
+                super().draw(renderer)
+
+    image = Backdrop(fig.bbox, interpolation="bilinear", origin="lower", zorder=-10)
+    image.set_data(edge + intensity[..., None] * (light - edge))
+    image.set_in_layout(False)
+    fig.add_artist(image)
+    image.set_gid("fibernet-studio-backdrop")
+
+
+def _studio_fibers(ax, fibers, color, alpha, scale):
+    from matplotlib.colors import to_rgba
+    from mpl_toolkits.mplot3d.art3d import Line3DCollection
+    from mpl_toolkits.mplot3d.proj3d import proj_transform
+
+    lines = [fiber.centerline for fiber in fibers]
+    if not lines:
+        return
+    centers = np.array([np.mean(line, axis=0) for line in lines])
+    radii = np.array([fiber.radius for fiber in fibers])
+    reference = max(float(np.median(radii)), np.finfo(float).tiny)
+    widths = 1.25 * scale * np.sqrt(np.clip(radii / reference, 0.25, 4))
+    rgba = np.array(to_rgba(color))
+
+    class DepthCollection(Line3DCollection):
+        def do_3d_projection(self, *_legacy_renderer):
+            # Matplotlib 3.5 may pass a renderer to third-party artists.
+            _, _, depth = proj_transform(*centers.T, self.axes.M)
+            order = np.argsort(-depth, kind="stable")
+            span = np.ptp(depth)
+            shade = 0.5 + 0.5 * (depth.max() - depth) / span if span > 1e-12 else np.ones_like(depth)
+            shades = np.tile(rgba, (len(order), 1))
+            shades[:, 3] *= alpha * shade[order]
+            self.set_segments([lines[i] for i in order])
+            self.set_linewidth(widths[order])
+            self.set_color(shades)
+            return super().do_3d_projection()
+
+    ax.add_collection3d(DepthCollection(lines, capstyle="round"))
+    points = np.concatenate(lines)
+    ax.auto_scale_xyz(*points.T)
+
+
 def plot_3d(
     network: FiberNetwork,
-    color: str = "#4A90D9",
+    color: Optional[str] = None,
     linewidth_scale: float = 1.0,
     alpha: float = 0.9,
     show_crosslinks: bool = False,
@@ -265,7 +330,7 @@ def plot_3d(
     figsize: Tuple[float, float] = (10, 8),
     save_path: Optional[str] = None,
     dpi: int = 200,
-    theme: str = "light",
+    theme: str = "studio",
     elevation: float = 25,
     azimuth: float = -60,
     **kwargs,
@@ -277,7 +342,7 @@ def plot_3d(
     network : FiberNetwork
         3D fiber network to visualize.
     color : str
-        Base color for fibers (hex or named).
+        Base color for fibers (hex or named). If omitted, use the theme default.
     linewidth_scale : float
         Width multiplier.
     alpha : float
@@ -293,7 +358,9 @@ def plot_3d(
     dpi : int
         Output resolution.
     theme : str
-        Visual theme.
+        "studio" (default) uses a gradient and equal data scale; "publication"
+        provides a white background and labeled axes. "light" restores the
+        previous default look; "dark" and "blueprint" remain available.
     elevation : float
         Camera elevation angle.
     azimuth : float
@@ -308,27 +375,45 @@ def plot_3d(
     from mpl_toolkits.mplot3d import Axes3D  # noqa
     
     t = _THEMES.get(theme, _THEMES["light"])
-    
+    studio = theme == "studio"
+    if color is None:
+        color = t["fiber_color"] if studio else "#4A90D9"
+
     fig = plt.figure(figsize=figsize)
     fig.patch.set_facecolor(t["bg_color"])
     ax = fig.add_subplot(111, projection="3d")
-    
-    ax.set_facecolor(t["bg_color"])
+    ax.set_facecolor("none" if studio else t["bg_color"])
     ax.view_init(elev=elevation, azim=azimuth)
-    
-    # Plot fibers
-    for fiber in network.fibers:
-        cl = fiber.centerline
-        lw = max(linewidth_scale * fiber.radius * 3, 0.2)
-        ax.plot(cl[:, 0], cl[:, 1], cl[:, 2],
-               color=color, linewidth=lw, alpha=alpha,
-               solid_capstyle="round")
+    if studio:
+        _studio_backdrop(fig)
+        ax.set_position([0.03, 0.035, 0.94, 0.89 if title else 0.93])
+        ax.set_axis_off()
+        ax.set_proj_type("persp")
+        # The collection sorts its own fibers; preserve crosslink overlay order.
+        ax.computed_zorder = False
+
+    if studio:
+        _studio_fibers(ax, network.fibers, color, alpha, linewidth_scale)
+    else:
+        for fiber in network.fibers:
+            cl = fiber.centerline
+            lw = max(linewidth_scale * fiber.radius * 3, 0.2)
+            ax.plot(cl[:, 0], cl[:, 1], cl[:, 2],
+                    color=color, linewidth=lw, alpha=alpha, solid_capstyle="round")
+
+    if studio:
+        # Matplotlib uses box lengths for visual aspect, not field scaling.
+        spans = np.array([np.ptp(ax.get_xlim3d()), np.ptp(ax.get_ylim3d()),
+                          np.ptp(ax.get_zlim3d())])
+        if np.isfinite(spans).all() and np.max(spans) > 0:
+            ax.set_box_aspect(spans / np.max(spans))
     
     # Crosslinks
     if show_crosslinks and network.crosslinks:
         cl_pos = np.array([cl.position for cl in network.crosslinks])
         ax.scatter(cl_pos[:, 0], cl_pos[:, 1], cl_pos[:, 2],
-                  c=t["crosslink_color"], s=3, alpha=0.4)
+                  c=t["crosslink_color"], s=3, alpha=0.4,
+                  **({"zorder": 3} if studio else {}))
     
     # Style
     ax.set_xlabel("X", color=t["text_color"], fontsize=9)

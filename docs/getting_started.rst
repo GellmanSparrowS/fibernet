@@ -9,6 +9,15 @@ in the same repository. Installing the library does not install the desktop UI.
 Start with :doc:`quickstart` for a small graph, a beam-FEM simulation, and a
 saved result. No GPU, Taichi, or desktop application is needed for that example.
 
+For a 3D ``FiberNetwork``, ``fibernet.viz.plot_3d(network)`` uses the studio
+view by default. Use ``theme="publication"`` for white background and labeled
+axes. See the `executed visualization notebook
+<https://github.com/GellmanSparrowS/fibernet/blob/main/tutorials/FiberNet_3D_visualization.ipynb>`_.
+
+For interactive tubes on a 3D ``StructureGraph``, use
+``fibernet.render_structure_graph_3d(graph)`` with the optional PyVista provider.
+Pass ``background="white"`` for the legacy solid-background look.
+
 Installation
 ------------
 
@@ -141,10 +150,9 @@ positions or change the feature definitions.
 Choose the model deliberately
 -----------------------------
 
-* ``fn.simulate(..., backend="fem", mode="stretch", strain=1.01)`` uses the
-  beam-frame FEM shortcut. Despite the parameter name, ``strain`` here is a
-  stretch ratio: 1.01 means 1% extension. Use a small extension for this
-  small-strain model.
+* For small extensions, use beam-frame FEM with ``backend="fem"``,
+  ``mode="stretch"`` and ``nonlinear=False``. Set ``stretch_ratio=1.01``
+  for 1% extension.
 * ``ReducedBeamSolver`` and ``ReducedBeamConfig`` expose the desktop's reduced
   axial-spring, degree-two bending, and optional node-contact model. The
   source example ``python -m examples.reduced_recruitment_workflow`` saves

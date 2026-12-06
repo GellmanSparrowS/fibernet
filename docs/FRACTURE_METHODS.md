@@ -27,7 +27,7 @@ A material path loss means no connected active-edge component touches both grips
 
 `stop_after_epochs` permits deliberate bounded pauses. `paused`, `epoch_bound`, and `numerical_stall` are incomplete outcomes. The solver caps graph sizes, avalanche/epoch counts, history bytes and cooperative runtime/RSS use. Its default memory budget is 768 MiB above baseline with 512 MiB free-memory reserve. A sparse factorization forecast can refuse a graph below the count limit. Memory/time checks are cooperative; they are not OS hard isolation. Numerical thread pools are limited to one during execution, so do not run concurrent calls in threads in the same process; use independently budgeted processes.
 
-Results expose stable original node/edge IDs, failure events, pre/post event observations, final state and source/config/geometry bindings. `FractureResult.save` creates a new JSON file and refuses overwrite. JSON null fragment poses must not be interpolated as zero motion. The existing physical-learning three-target schema and old archived fracture/toughness fields are unchanged; fracture labels require a separate schema and must never silently be mixed with reduced-model labels.
+Results expose stable original node/edge IDs, failure events, pre/post event observations, final state and source/config/geometry bindings. Reference member matrices and bases can be reused within one run; they are not stored in checkpoints. `FractureResult.save` creates a new JSON file and refuses overwrite. JSON null fragment poses must not be interpolated as zero motion. The existing physical-learning three-target schema and old archived fracture/toughness fields are unchanged; fracture labels require a separate schema and must never silently be mixed with reduced-model labels.
 
 ## Command line
 
@@ -73,6 +73,40 @@ loss, external work, final elastic strain energy and released elastic energy.
 The summary retains completion and termination states. A path-loss displacement
 is recorded only when loss is observed; a run that retains a path at its loading
 limit has a null threshold rather than a zero-valued failure label.
+
+To locate the first **new** failures, use the first pre-event observation with
+pending members and look up their original IDs on the input graph:
+
+```python
+first = next(
+    (obs for obs in result.observations
+     if obs["phase"] == "event_pre" and obs["pending_failed_ids"]),
+    None,
+)
+if first is not None:
+    for edge_id in first["pending_failed_ids"]:
+        edge = graph.edges[edge_id]
+        reference_endpoints = (
+            graph.nodes[edge.node_i].position,
+            graph.nodes[edge.node_j].position,
+        )
+        # Endpoints use the input graph's length unit.
+```
+
+To retain the solved geometry immediately before each break group:
+
+```python
+result = solver.run(stop_after_epochs=6, capture_pre_break_positions=True)
+```
+
+Each `event_pre` then carries `positions_m` by stringified original node ID.
+Undefined fragment poses remain `null`. Use a short epoch budget to limit
+output; the capture option cannot be combined with checkpoints or resume.
+These are pre-break equilibrium positions, not post-break redistribution.
+
+Keep the entire group, including recorded numerical near-ties. The result
+identifies failed members, not a pointwise crack tip. Report grip-adjacent
+failures separately from gauge failures; do not discard them after the solve.
 
 External work is integrated along the recorded loading sequence, retaining
 force drops at repeated displacement. Released elastic energy is external work
@@ -141,8 +175,8 @@ effective conductance and a null resistance.
 including consecutive changes at equal displacement. Each row pairs the
 mechanical reaction and strain energy with the electrical values. The JSON
 retains stable ID-ordered fields and hashes for the source graph and fracture result.
-The mechanical observation history does not supply per-observation nodal
-poses, so the calculation holds geometry and area at their reference values.
+The default observation history omits nodal poses. This electrical example
+keeps geometry and area fixed at their reference values.
 It uses no electrical feedback into fracture.
 
 ## Manuscript wording draft

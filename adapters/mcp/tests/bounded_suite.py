@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ('provenance_contract.py', 'tool_descriptions.py', 'monitor_checks.py', 'bounded_smoke.py', 'core_binding.py',
            'adversarial.py', 'transport_edges.py', 'cleanup_failures.py', 'test_electrical.py',
            'test_preparation.py', 'test_shared_lifecycle.py', 'test_thermoelastic.py',
-           'test_projection_fixtures.py', 'test_projection.py', 'test_projection_lifecycle.py', 'tet4_stdio.py', 'tet4_lifecycle.py', 'tet4_operator_stdio.py', 'tet4_operator_registration.py')
+           'test_projection_fixtures.py', 'test_projection.py', 'test_projection_lifecycle.py', 'tet4_stdio.py', 'tet4_lifecycle.py', 'tet4_operator_stdio.py', 'tet4_operator_registration.py', 'translated_transport_stdio.py')
 DEFAULT_LIMITS = {'cpu_seconds': 180, 'wall_seconds': 300,
                   'rss_bytes': 1024 ** 3, 'disk_bytes': 60 * 1024 ** 2}
 REPORT_RESERVE = 16384
@@ -65,6 +65,18 @@ def subreaper(value=None):
         return result.value
     if call(36, value, 0, 0, 0):
         raise OSError(ctypes.get_errno(), 'cannot set child-subreaper state')
+
+
+
+def encode_resource_report(report):
+    """Preserve all evidence without charging indentation against a large report."""
+    raw = json.dumps(report, indent=2) + '\n'
+    if len(raw.encode('utf-8')) <= REPORT_RESERVE:
+        return raw
+    compact = json.dumps(report, separators=(',', ':')) + '\n'
+    if len(compact.encode('utf-8')) > REPORT_RESERVE:
+        raise RuntimeError('supervisor report exceeds reserved output budget')
+    return compact
 
 
 def run_bounded(command, directory, disk_root, limits=None, interval=.05):
@@ -231,10 +243,7 @@ def run_bounded(command, directory, disk_root, limits=None, interval=.05):
                                                   for pid, born in observed],
                   'limits': limits,
                   'scope': 'Terminal kernel waited-child CPU plus supervisor CPU snapshot, with one CPU second reserved for finishing. RSS and intermediate observations sampled. No OS aggregate-memory sandbox.'}
-        raw = json.dumps(report, indent=2) + '\n'
-        if len(raw.encode()) > REPORT_RESERVE:
-            raise RuntimeError('supervisor report exceeds reserved output budget')
-        (directory / 'resource-report.json').write_text(raw)
+        (directory / 'resource-report.json').write_text(encode_resource_report(report), encoding='utf-8')
     if caught is not None:
         raise caught
     return report

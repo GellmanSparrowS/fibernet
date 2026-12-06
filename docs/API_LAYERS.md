@@ -2,6 +2,73 @@
 
 [Feature availability and checked dataset selections](FEATURE_AVAILABILITY.md)
 
+## Maintain the API graph
+
+The [public workflow map](api/WORKFLOW_MAP.md) shows selected APIs and
+documented handoffs. Its nodes come from the existing module registry and
+navigation overlay. Run these commands from a checkout; no FiberNet
+installation or optional solver is needed:
+
+```sh
+python scripts/audit_api_graph.py --check
+python scripts/audit_api_graph.py --check-registry
+python scripts/audit_api_graph.py --impact fibernet.solve_linear_transport
+python scripts/audit_api_graph.py --json
+```
+
+The default check validates the graph and local source declarations and
+reports missing or stale registry bindings. Use `--check-registry` to make
+those findings fail the check. To refresh only the files selected by the
+API graph, run `python scripts/update_code_registry.py --api-graph`. It
+leaves records outside the graph unchanged. Source links use the overlay's
+pinned revision; the audit does not fetch or verify that remote revision.
+
+The impact query follows documented handoffs, not runtime calls. A listed
+handoff does not automatically convert data or make contracts compatible.
+
+Examples of concrete boundaries checked by regression tests:
+
+| Route | Contract | Regression |
+| --- | --- | --- |
+| StructureGraph → straight beam-frame FEM | Nonempty edge internal points are rejected rather than silently projected to the chord. Represent the curve with intermediate graph nodes and straight spans. | [Beam geometry](../tests/test_fem_curved_geometry.py) |
+| Tiling → StructureGraph | Tiling retains independent physical parallel fibers, including multiple matching fibers in one cell. | [Physical multiedges](../tests/test_tiling_physical_multiedges.py) |
+| StructureGraph → historical feature schemas | The 94- and 60-feature extractors reject physical parallel fibers instead of merging them. | [94-feature contract](../tests/test_graph_feature_topology_contract.py), [60-feature contract](../tests/test_graph_feature_3d_topology_contract.py) |
+
+## Preferred public imports
+
+| Model or task | Preferred entry |
+| --- | --- |
+| Fiber network geometry and identity | `fibernet.StructureGraph` |
+| Straight beam-frame FEM | `fibernet.sim.fem.BeamFrameFEM` |
+| Tetrahedral continuum mechanics | `fibernet.sim.tet4` |
+| Axial spring dynamics | `fibernet.sim.TaichiEngine` |
+| Stable-ID forces and supports | `fibernet.sim.nodal_controls.prepare_nodal_controls` |
+| Stable-ID prescribed displacement | `fibernet.sim.nodal_controls.prepare_taichi_schedule_by_id` |
+
+The existing `fibernet.ml.BeamFrameFEM` and
+`fibernet.ml.beam_frame_fem.BeamFrameFEM` imports still refer to the same class. Choose the model first, then check the selected route's
+units, controls, and result contract before switching backends.
+
+
+The historical `fibernet.api` registry serves the existing FiberNetwork API.
+Registering a backend there does not extend `fibernet.simulate`, which
+dispatches a separate StructureGraph workflow.
+
+## Choose the simulation route by what you model
+
+| Goal | Start with | Call or follow |
+| --- | --- | --- |
+| Force changes resistance in a network of straight fibers | `StructureGraph`, nodal translations from a mechanical solve, and reference edge conductance | [3D deformed-graph transport](DEFORMED_TRANSPORT_PREPARATION.md#prepare-a-3d-straight-member-network), then `solve_linear_transport`. The model keeps conductivity × area fixed and updates chord lengths. |
+| Force changes resistance in a meshed solid | Solid `Tet4Bundle`, mechanical loads and electrical electrodes | Run `python -m fibernet.examples.tet4_mechanoelectric_looped_network --matched-force` for solid elasticity followed by DC on the displaced solid. The [Colab tutorial](../tutorials/FiberNet_3D_quickstart.ipynb) requires FiberNet 4.66.0; use a fresh kernel. |
+| Solid deformation changes flow through a pore | Reference and deformed pore meshes, dynamic viscosity, and pressure drop | [Recompute pressure-driven Stokes flow after loading](TET4_OPEN_STOKES.md#recompute-flow-after-solid-loading). Flow does not feed back into the solid. |
+| Change elastic properties without changing a fiber network | `StructureGraph` and stable edge IDs | Use `with_edge_materials`, then select graph material mode in [linear beam FEM](heterogeneous_fem.rst). |
+| Change elastic properties without remeshing a solid | `Tet4Bundle` and stable cell IDs, or named Gmsh volumes | Follow the [same-mesh Tet4 example](TET4_STATIC.md#assign-a-different-material-on-the-same-mesh) for cell assignment, or [set constants by named region](TET4_VTU_BUNDLE.md#run-a-tagged-mesh-above-the-banded-solver-limits). |
+| A moving sphere contacts a fibrous network | `StructureGraph`, free-sphere initial state, fiber properties and contact parameters | [Fiber–sphere adhesion](FIBER_ADHESION.md), including optional predefined breakable strand seams. |
+
+Choose a row from the physical representation, not from a backend name.
+The same geometry can have different representations; graph conductance
+is not solid DC, and one-way deformation-to-flow is not two-way coupling.
+
 ## Detailed-result identity boundary
 
 `SimResult.compute_detailed` checks strict graph key/record identity for nodes

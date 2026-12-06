@@ -20,20 +20,32 @@ GUIDE_ZH = "docs/api/WORKFLOW_MAP_CN.md"
 ASSETS = ("docs/media/ui/api-relationship-map-en.svg", "docs/media/ui/api-relationship-map-zh.svg")
 
 def declaration(tree, spec):
-    owner = next((n for n in tree.body
-                  if isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
-                  and n.name == spec["sourceSymbol"]), None)
-    if owner is None:
-        raise ValueError("Source symbol missing: " + spec["registryKey"] + ":" + spec["sourceSymbol"])
-    if spec["kind"] == "method":
+    kind = spec["kind"]
+    functions = (ast.FunctionDef, ast.AsyncFunctionDef)
+    by_kind = {"class": (ast.ClassDef,), "function": functions, "method": (ast.ClassDef,)}
+    if not isinstance(kind, str) or kind not in by_kind:
+        raise ValueError("Unknown source kind: " + repr(kind))
+    owners = [node for node in tree.body
+              if isinstance(node, (ast.ClassDef, *functions))
+              and node.name == spec["sourceSymbol"]]
+    location = spec["registryKey"] + ":" + spec["sourceSymbol"]
+    if not owners:
+        raise ValueError("Source symbol missing: " + location)
+    if len(owners) != 1:
+        raise ValueError("Source symbol ambiguous: " + location)
+    owner = owners[0]
+    if not isinstance(owner, by_kind[kind]):
+        raise ValueError("Source kind mismatch: " + location + " (" + kind + ")")
+    if kind == "method":
         method = spec["publicNamespace"].rsplit(".", 1)[-1]
-        owner = next((n for n in owner.body
-                      if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
-                      and n.name == method), None)
-        if owner is None:
+        matches = [node for node in owner.body if isinstance(node, functions)
+                   and node.name == method]
+        if not matches:
             raise ValueError("Method missing: " + spec["publicNamespace"])
+        if len(matches) != 1:
+            raise ValueError("Method ambiguous: " + spec["publicNamespace"])
+        owner = matches[0]
     return owner.lineno
-
 
 def derive(repo_root, overlay_path, commit):
     registry_path = repo_root / "code_registry.json"
@@ -89,7 +101,7 @@ def derive(repo_root, overlay_path, commit):
             "path": "code_registry.json",
             "sha256": hashlib.sha256(raw_registry).hexdigest(),
             "url": url_base + "code_registry.json",
-            "rule": "Existing registry keys plus current-source verification; presentation overlay only."
+            "rule": "The digest is from the current checkout; the URL is the pinned reference, not verified here."
         },
         groups=overlay["groups"], nodes=nodes, edges=edges,
         maintenance={
@@ -225,17 +237,21 @@ def handoff_list(data, l):
                   '**Record ownership (containment, not dataflow):**')]
     for edge in ownership:
         rows.append(f'- {node_link(edge["source"])} → {node_link(edge["target"])} — {text(edge["label"], l)}')
-    rows += ['', ('另有 49 条接口与流程分组的归属关系，见下方分支；分组不表示类继承。' if zh else
-                  'The 49 API-to-workflow memberships appear in the branches below; grouping is not class inheritance.'), '']
+    rows += ['', ('下方按工作流程组织接口，不表示类继承。' if zh else
+                  'The branches below group APIs by workflow, not by class inheritance.'), '']
     for node_id in sorted(used):
         rows.append(f'[api-{l}-src-{node_id}]: {nodes[node_id]["sourceUrl"]}')
     return '\n'.join(rows + ['', '</details>', ''])
 
 def section(data, l):
     zh=l=='zh';s=[]
+    refs = {}
+    def link(kind, url, label, node_id):
+        ref = refs.setdefault((kind, url), f'api-{l}-{kind}-{node_id}')
+        return f'[{label}][{ref}]'
     s += ['## '+('API 关系导航' if zh else 'API relationship map'),'']
-    s += [('按 7 类工作流程浏览 49 个代表性接口。展开条目可查看准确命名空间、输入输出及数据传递关系；模块清单见 [`code_registry.json`](../../code_registry.json)。' if zh else 'Browse 49 representative interfaces across 7 workflows. Expand an entry for its exact namespace, inputs, outputs and documented handoffs; see [`code_registry.json`](../../code_registry.json) for the module inventory.'),'']
-    s += [f'![{"静态有向弦图：49 个代表性接口、50 条文档关系；36 条跨组、14 条组内，完整文字表见下方。" if zh else "Static directed chord summary: 49 selected APIs, 50 documented handoffs; 36 cross-workflow and 14 within-workflow. Full text list below."}](../media/ui/api-relationship-map-{l}.svg)','']
+    s += [(f'按 {len(data["groups"])} 类工作流程浏览 {len(data["nodes"])} 个代表性接口。展开条目可查看准确命名空间、输入输出及数据传递关系；模块清单见 [`code_registry.json`](../../code_registry.json)。' if zh else f'Browse {len(data["nodes"])} representative interfaces across {len(data["groups"])} workflows. Expand an entry for its exact namespace, inputs, outputs and documented handoffs; see [`code_registry.json`](../../code_registry.json) for the module inventory.'),'']
+    s += [f'![{"按工作流程查看接口之间的有向数据传递。完整文字表见下方。" if zh else "Directed API handoffs by workflow. The full list follows."}](../media/ui/api-relationship-map-{l}.svg)','']
     s += [('上图是静态有向弦图，不提供图内点击，也不是运行时调用图。下方原生折叠条目提供接口说明和关系链接。' if zh else 'The image is a static directed chord summary, not clickable navigation or a runtime call graph. Native disclosures below provide interface details and relationship links.'),'']
     s += [handoff_list(data, l), '']
     for g in data['groups']:
@@ -252,11 +268,24 @@ def section(data, l):
                 for edge in links:
                     other=next(x for x in data['nodes'] if x['id']==(edge['target'] if edge['source']==n['id'] else edge['source']))
                     direction='→' if edge['source']==n['id'] else '←'
-                    s += [f'- {direction} [`{other["namespace"]}`]({entry_href(other["id"], l)}) — {text(edge["label"],l)} · [{"源码" if zh else "Source"}]({other["sourceUrl"]})']
+                    detail = (f' — {text(edge["label"],l)} · '
+                              f'[{"源码" if zh else "Source"}][api-{l}-src-{other["id"]}]'
+                              if direction == '→' else '')
+                    s += [f'- {direction} [`{other["label"]}`]({entry_href(other["id"], l)}){detail}']
                 s += ['','</details>','']
-            s += [f'[{"源码" if zh else "Source"}]({n["sourceUrl"]}) · [{"公共导出" if zh else "Public export"}]({n["publicExportUrl"]})'+(f' · [{"文档" if zh else "Documentation"}]({n["docsUrl"]})' if n.get('docsUrl') else ''),'','</details>','']
+            source_label = "源码" if zh else "Source"
+            source_link = (f'[{source_label}][api-{l}-src-{n["id"]}]' if links else
+                           f'[{source_label}]({n["sourceUrl"]})')
+            export_link = link('export', n["publicExportUrl"],
+                               "公共导出" if zh else "Public export", n["id"])
+            docs = n.get('docsUrl')
+            refs_line = source_link + ' · ' + export_link
+            if docs:
+                refs_line += ' · ' + link('doc', docs, "文档" if zh else "Documentation", n["id"])
+            s += [refs_line, '', '</details>', '']
         s += ['</details>','']
     s += [('分支表示工作流程分组，不表示继承关系。关系链接指向本语言区的接口条目，源码链接单独保留。若目标条目仍被折叠，请展开对应分组；数据传递关系说明需要由调用方完成的衔接。' if zh else 'Branches represent workflows, not inheritance. Relationship links target entries in this language; source links remain separate. If a destination is still hidden, expand its workflow group. Handoffs describe the connections the caller supplies.'),'']
+    s += [f'[{ref}]: {url}' for (_, url), ref in refs.items()] + ['']
     return '\n'.join(s)
 
 

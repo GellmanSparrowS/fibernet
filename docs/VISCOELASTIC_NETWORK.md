@@ -58,6 +58,9 @@ the final cycle. Compare physical loss to `trapezoid_loop_work_J` from the
 actual grip reactions. The solver's endpoint work includes the change in
 stored energy and both losses. For this proportional drive, the single
 relaxation time gives the largest loss of the three cases at `omega_tau = 1`.
+`material.complex_modulus(omega)` gives the steady harmonic storage and loss
+moduli in Pa (real and imaginary parts); `omega` is in rad/s. The example
+reports both alongside the measured frame loss, not in place of it.
 Use `--quick` for 32 instead of 128 samples per cycle to see the trend with
 more time-discretization error. This synthetic small-strain example does
 not fit a material or test fracture.

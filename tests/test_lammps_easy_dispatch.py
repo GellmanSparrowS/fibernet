@@ -283,27 +283,30 @@ class RendererTests(unittest.TestCase):
             module=ast.Module(body=body,type_ignores=[]);ast.fix_missing_locations(module)
             exec(compile(module,str(path),'exec'),ns)
         aligned={'np':np}
-        extract('fibernet/viz/render.py',{'_identity_order','_aligned_array','_align_result'},aligned)
+        helpers=('_align_result','_require_known_curve_motion')
+        extract('fibernet/viz/render.py',{'_identity_order','_aligned_array',*helpers},aligned)
         namespace={'np':np}
         extract('fibernet/viz/render3d.py',{'_require_pyvista', 'render_structure_graph_3d'},namespace)
         g=graph();g.add_node([2,0,0]);g.add_edge(40,41,n_internal=0)
         d=g.to_dict();d['edges'][1]['id']=15;g=StructureGraph.from_dict(d)
         r=SimResult(deformed_positions=np.array([[0,0,0],[1.1,0,0],[2,0,0]]),edge_forces=np.array([1.,3.]),
             metadata={'node_ids':[10,40,41],'edge_ids':[15,77]})
-        colors=[];segments=[]
+        colors=[];segments=[];backgrounds=[]
         class Plotter:
             def __init__(self,**kwargs):pass
+            def set_background(self, color, *, top=None):backgrounds.append((color, top))
             def add_mesh(self,mesh,**kwargs):colors.append(kwargs['color'])
-            def add_axes(self):pass
+            def add_axes(self,**kwargs):pass
         class Spline:
             def __init__(self,points,**kwargs):segments.append(points.copy())
             def tube(self,**kwargs):return self
         import sys
         modules={'pyvista':types.SimpleNamespace(Plotter=Plotter,Spline=Spline),
             'matplotlib':types.SimpleNamespace(colormaps={'RdYlBu_r':lambda x:(x,0,0,1)}),
-            'fibernet.viz.render':types.SimpleNamespace(_align_result=aligned['_align_result'])}
+            'fibernet.viz.render':types.SimpleNamespace(**{name:aligned[name] for name in helpers})}
         with patch.dict(sys.modules,modules):
             namespace['render_structure_graph_3d'](g,r,color_by='stress',show_nodes=False)
+        self.assertEqual(backgrounds,[('#09121D','#25394C')])
         self.assertEqual(colors,[[255,0,0],[0,0,0]])
         np.testing.assert_array_equal(segments[0],[[0,0,0],[1.1,0,0]])
         np.testing.assert_array_equal(r.edge_forces,[1.,3.])

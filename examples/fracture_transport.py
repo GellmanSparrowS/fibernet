@@ -5,12 +5,14 @@ Run: python -m examples.fracture_transport --output-dir NEW_DIRECTORY
 import argparse
 import csv
 from hashlib import sha256
+from itertools import product
 import math
 from pathlib import Path
 
+from fibernet import Material, StructureGraph
 from fibernet.sim.fracture import FractureConfig, FractureSolver
 
-from .fracture_scan import FULL_UM, POISSON, STRENGTH_PA, YOUNG_PA, make_network
+from .fracture_scan import FULL_UM, POISSON, RADIUS_M, STRENGTH_PA, YOUNG_PA, make_network
 from .percolation_transport import _electrodes, _measure, _write_json
 
 
@@ -73,27 +75,99 @@ def _electrical_history(graph, fracture, *, mask_edge_ids, electrodes):
     )
 
 
-def run(output_dir):
-    """Solve the fixed notched seed 11 case and measure every saved observation."""
+def _spatial_network(case):
+    """Synthetic metre-scale coordinates, with 10 mm lattice pitch."""
+    lattice = case == 'spatial-lattice'
+    nx, ny, nz = (5, 5, 5) if lattice else (3, 4, 3)
+    graph = StructureGraph(dimension=3)
+    material = Material(youngs_modulus=YOUNG_PA, poissons_ratio=POISSON)
+    nodes = {q: graph.add_node([.01 * i for i in q], merge=False)
+             for q in product(range(nx), range(ny), range(nz))}
+    fixed = [node for q, node in nodes.items() if q[1] == 0]
+    loaded = [node for q, node in nodes.items() if q[1] == ny - 1]
+    cuts, bridge = [], None
+    offsets = ((1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 0),
+               (1, 0, 1), (0, 1, 1), (1, 1, 1))
+    for q, node in nodes.items():
+        for offset in offsets:
+            p = tuple(a + b for a, b in zip(q, offset))
+            if p not in nodes:
+                continue
+            edge = graph.add_edge(node, nodes[p], radius=RADIUS_M, material=material)
+            if lattice and q[1] == 2 and p[1] == 3 and q[0] + p[0] <= 2:
+                cuts.append(edge)
+            elif not lattice and q[1] == 1 and p[1] == 2:
+                if q == (1, 1, 1) and offset == (0, 1, 0):
+                    bridge = edge
+                else:
+                    cuts.append(edge)
+    return graph, fixed, loaded, cuts, bridge
+
+
+def _spatial_event_pairs(rows):
+    pairs = []
+    for pre, post in zip(rows, rows[1:]):
+        if pre['phase'] != 'event_pre':
+            continue
+        if (post['phase'] != 'equilibrated_post' or
+                pre['epoch'] != post['epoch'] or pre['cascade'] + 1 != post['cascade'] or
+                pre['displacement_m'] != post['displacement_m'] or
+                sorted(pre['pending_failed_edge_ids']) != post['removed_edge_ids']):
+            raise ValueError('spatial fracture event has no matching post-break observation')
+        pairs.append(dict(pre_observation=pre['observation'],
+                          post_observation=post['observation'],
+                          removed_edge_ids=post['removed_edge_ids']))
+    if rows[-1]['phase'] == 'event_pre':
+        raise ValueError('spatial fracture history ends before its post-break observation')
+    return pairs
+
+
+def run(output_dir, *, case='planar'):
+    """Replay fixed-reference DC on fracture masks at 1 V, without feedback.
+
+    The spatial examples use y-min as 1 V and y-max as 0 V, at the same
+    nodes as the fixed and loaded grips. They are synthetic rod lattices.
+    """
+    if case not in ('planar', 'spatial-lattice', 'spatial-open'):
+        raise ValueError('unknown fracture transport case')
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=False)
-    graph, fixed, loaded, notch = make_network(11)
+    spatial = case != 'planar'
+    if spatial:
+        graph, fixed, loaded, notch, bridge = _spatial_network(case)
+        limit = 6 if case == 'spatial-lattice' else 8
+        controls = dict(maximum_displacement_m=400e-6 if bridge is None else 600e-6,
+                        timeout_seconds=90 if bridge is None else 45)
+    else:
+        graph, fixed, loaded, notch = make_network(11)
+        controls = dict(maximum_displacement_m=FULL_UM*1e-6)
     electrodes = _electrodes(graph, axis=1)
     if electrodes != {'high_V': fixed, 'low_V': loaded}:
         raise AssertionError('original electrode locations differ from the fixed mechanical grips')
     config = FractureConfig(YOUNG_PA, POISSON, STRENGTH_PA, STRENGTH_PA, axis=1,
-                            maximum_displacement_m=FULL_UM*1e-6, reference_displacement_m=1e-6)
+                            reference_displacement_m=1e-6, **controls)
     solver = FractureSolver(graph, config, fixed_nodes=fixed, loaded_nodes=loaded,
                             length_unit='m', initially_broken_edges=notch)
-    fracture = solver.run()
-    if not fracture.data['complete'] or fracture.data['binding'] != solver.binding:
+    fracture = solver.run(stop_after_epochs=limit) if spatial else solver.run()
+    complete = fracture.data['complete']
+    allowed_pause = case == 'spatial-lattice' and fracture.termination_reason == 'paused'
+    if (not complete and not allowed_pause) or fracture.data['binding'] != solver.binding:
         raise RuntimeError('incomplete or mismatched fracture response')
     mask_edge_ids = [eid for eid, _, _ in solver.geometry['original_edges']]
     report = _electrical_history(graph, fracture, mask_edge_ids=mask_edge_ids, electrodes=electrodes)
     rows = report['observations']
     if any(bool(row['spanning_component_ids']) != row['mechanical_grip_path_present'] for row in rows):
         raise AssertionError('fixed-electrode and mechanical grip paths disagree')
-    report['seed'] = 11
+    if spatial:
+        pairs = _spatial_event_pairs(rows)
+        report.update(case=case, mechanical_complete=complete,
+                      mechanical_termination=fracture.termination_reason, epoch_limit=limit,
+                      deliberately_retained_bridge_id=bridge, event_pairs=pairs)
+        if case == 'spatial-open' and (rows[-1]['status'] != 'open_circuit' or not any(
+                bridge in pair['removed_edge_ids'] for pair in pairs)):
+            raise RuntimeError('the retained bridge did not open the circuit')
+    else:
+        report['seed'] = 11
     graph_path, fracture_path = output/'graph.json', output/'fracture-result.json'
     graph.save_json(graph_path)
     fracture.save(fracture_path)
@@ -113,10 +187,16 @@ def run(output_dir):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output-dir', required=True, help='new directory for saved results')
+    parser.add_argument('--case', choices=('planar', 'spatial-lattice', 'spatial-open'),
+                        default='planar', help='spatial-lattice stops after six epochs')
     args = parser.parse_args()
-    rows = run(args.output_dir)['observations']
+    report = run(args.output_dir, case=args.case)
+    rows = report['observations']
     print(f"{len(rows)} observations, initial G={rows[0]['effective_conductance_S']:.8g} S, "
           f"final G={rows[-1]['effective_conductance_S']:.8g} S ({rows[-1]['status']})")
+    if args.case != 'planar':
+        print(f"mechanical history: {report['mechanical_termination']}, "
+              f"complete={report['mechanical_complete']}")
 
 
 if __name__ == '__main__':

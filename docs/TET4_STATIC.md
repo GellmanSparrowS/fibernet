@@ -118,16 +118,26 @@ bundle, pull_N, held_axes = build_example()
 push_N = {node_id: tuple(-f for f in load) for node_id, load in pull_N.items()}
 pull, push = solve_static_tet4_load_cases(
     bundle, force_cases=[pull_N, push_N], fixed_dofs_by_id=held_axes,
+    return_cell_fields=True,  # optional: element strain, stress (Pa), volume (m³)
 )
 print(pull.reaction_N.sum(axis=0), push.reaction_N.sum(axis=0))  # N
 ```
 
 The tuple preserves case order, and each detached result keeps its own
 reaction, energy, and residual checks. If any case fails, no partial result
-is returned. The usual mesh, band-factor, and numerical limits still apply.
-No shared factor is kept after the call. Use separate calls for different
-material assignments and the single-case API for prescribed motion,
-cell fields, or VTU export.
+is returned. The usual mesh, band-factor, and numerical limits still apply
+to the default solver. For a larger connected solid, install the
+`solid-iterative` extra and add `solver="amg-cg"` to the same call. It
+builds one AMG preconditioner and checks each nonzero free load separately,
+including nonproportional loads. The factor is not kept after the call.
+
+Cell fields are off by default. When requested, each result has its own
+read-only cell IDs, material IDs, strain and stress tensors, and volumes,
+in input cell order. The batch is limited to 600,000 cell results in total
+(e.g. three cases of 200,000 cells each, subject to the solver limits).
+
+Use separate calls for different material assignments or held axes. Use the
+single-case API for prescribed motion or VTU export.
 
 ## Prescribe a measured displacement
 
@@ -548,3 +558,25 @@ not a remesh, changed coordinates, units, or local vertex order. It binds the
 mesh, not the original phase assignment: record the original materials
 separately if the study depends on them. This is an example, not a new solver
 entry point. Native preflight and solve checks still apply.
+
+
+## Iterative option for larger solids
+
+Install the optional CPU solver with `pip install "fibernet[solid-iterative]"`.
+Pass `solver="amg-cg"` to `solve_static_tet4`. Mesh units, stable IDs, load
+arguments and output fields are unchanged. Use the default `solver="banded"`
+for a direct small-mesh reference.
+
+The iterative method assembles conventional cells in bounded batches and
+uses the scalar element routine near cell shape or scale limits. It is for
+one face-connected solid, at most 60,000 nodes
+and 200,000 tetrahedra. It uses isotropic elasticity with Young's modulus
+between 1 kPa and 10 TPa and Poisson ratio from −0.95 to 0.495. Matrices
+with excessive connectivity, over-budget preconditioners, failed
+convergence, or unverifiable residuals and energies are rejected. This
+method does not inherit the direct solver's shifted-band conditioning
+test. Prefer well-shaped cells and verify the quantities you care about
+under mesh refinement. The fixed-support force-case API uses these same
+iterative limits when explicitly selected. The coupled solvers keep their
+existing method and limits. The separate material-energy summary still
+uses its original 8,000-cell limit.

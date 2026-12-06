@@ -51,6 +51,8 @@ PROTECTED = (
     'tests/fixtures/result_processing_v1/accelerated_delta.json',
     'tests/fixtures/compute_detailed_validation_v1/accelerated_delta.json',
     'fibernet/integrations/_lammps_cg.py',
+    'tests/fixtures/lammps_cg_fiber_only_acceptance.json',
+    'tests/fixtures/lammps_cg_crosslinked_observations.json',
     'fibernet/sim/_energy_accounting.py',
     'fibernet/viz/__init__.py',
     'tests/fixtures/observer_prior71_accelerated.txt',
@@ -71,6 +73,8 @@ BULK_ADD_TIMEOUT_SECONDS = 60
 BULK_ADD_MAX_FILES = 300
 CHECKOUT_STAGE_TARGET_FILES = 96
 BULK_ADD_MAX_BYTES = 5 * 1024 * 1024
+# The complete protected fixture grows independently of each Git invocation.
+CHECKOUT_STAGE_MAX_BYTES = 6 * 1024 * 1024
 DIAGNOSTIC_TAIL_CHARS = 4096
 
 
@@ -163,8 +167,8 @@ def _stage_checkout_inventory(repo, git, names):
     total = sum(_staging_size(repo, batch) for batch in batches)
     if len({name.casefold() for name in names}) != len(names):
         raise ValueError('duplicate checkout staging path')
-    if total > BULK_ADD_MAX_BYTES:
-        raise ValueError('checkout staging exceeds 5 MiB')
+    if total > CHECKOUT_STAGE_MAX_BYTES:
+        raise ValueError('checkout staging exceeds the bounded total byte count')
     for batch in batches:
         git('add', '--', *batch)
     # NUL-separated literal names: no omissions or unexpected tracked files.
@@ -434,10 +438,31 @@ def test_checkout_staging_prevalidates_cross_batch_duplicates_and_total_bytes(tm
         _stage_checkout_inventory(tmp_path, forbidden, ('first',) * 5)
     with pytest.raises(ValueError, match='duplicate checkout'):
         _stage_checkout_inventory(tmp_path, forbidden, ('first', 'second', 'FIRST'))
-    monkeypatch.setitem(globals(), 'BULK_ADD_MAX_BYTES', 5)
+    monkeypatch.setitem(globals(), 'CHECKOUT_STAGE_MAX_BYTES', 5)
     with pytest.raises(ValueError, match='checkout staging exceeds'):
         _stage_checkout_inventory(tmp_path, forbidden, ('first', 'second', 'third'))
 
+
+
+def test_checkout_accepts_bounded_total_larger_than_one_batch(tmp_path, monkeypatch):
+    names = ('first', 'second', 'third')
+    for name in names:
+        (tmp_path / name).write_bytes(b'xx')
+
+    monkeypatch.setitem(globals(), 'CHECKOUT_STAGE_TARGET_FILES', 2)
+    monkeypatch.setitem(globals(), 'BULK_ADD_MAX_BYTES', 4)
+    monkeypatch.setitem(globals(), 'CHECKOUT_STAGE_MAX_BYTES', 6)
+    calls = []
+
+    def git(*args):
+        calls.append(args)
+        if args == ('ls-files', '-z'):
+            return '\0'.join((*names, ''))
+        assert _staging_size(tmp_path, args[2:]) <= 4
+
+    _stage_checkout_inventory(tmp_path, git, names)
+    assert calls == [('add', '--', *names[:2]), ('add', '--', names[2]),
+                     ('ls-files', '-z')]
 
 
 def test_checkout_staging_keeps_exact_inventory_in_small_batches(tmp_path):

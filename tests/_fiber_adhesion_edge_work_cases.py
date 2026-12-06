@@ -1,0 +1,178 @@
+import pytest
+import numpy as np
+from fibernet import StructureGraph
+from fibernet.sim.fiber_adhesion import simulate_fiber_sphere_adhesion as sim
+
+def fixture():
+    g=StructureGraph(dimension=3,tolerance=1e-12)
+    A,B=(g.add_node((s,0.,0.)) for s in (-.00075,.00075))
+    e=tuple(g.add_edge(A,B,radius=5e-5,allow_parallel=True) for _ in range(2))
+    d=dict(nodal_masses_kg={A:1e-7,B:1e-7},fixed_node_ids=(A,B), axial_EA_N=.001,
+        sphere_center_m=(8e-5,0.,.00107),sphere_velocity_m_per_s=(0.,0.,-.025),
+        sphere_mass_kg=1e-6,sphere_radius_m=.001,contact_kappa_N_per_m2=137.,
+        work_per_length_J_per_m=1e-7,interaction_range_m=.0004,
+        time_step_s=2e-6,steps=32,save_every=8)
+    return g,e,d
+
+def equal(a,b):
+    for p in ('sphere_centers_m','sphere_velocities_m_per_s','sphere_contact_force_N','energy_J','fiber_dissipation_J'):
+        np.testing.assert_array_equal(getattr(a,p),getattr(b,p))
+
+@pytest.mark.parametrize('mode',('reference','checked_gauss'))
+@pytest.mark.parametrize('w',(0.,1e-7))
+def test_uniform_legacy_bit_exact(w,mode):
+    g,e,d=fixture()
+    mapped=sim(g,edge_work_overrides_J_per_m=dict.fromkeys(e,w),contact_integration=mode,**d)
+    d['work_per_length_J_per_m']=w
+    old=sim(g,contact_integration=mode,**d)
+    equal(old,mapped)
+    assert old.contact_evaluation_counts==mapped.contact_evaluation_counts
+
+def test_mixed_parallel_edges_match_checked_quadrature_and_half_work():
+    g,e,d=fixture()
+    mixed=sim(g,edge_work_overrides_J_per_m={e[0]:0.},**d)
+    guarded=sim(g,edge_work_overrides_J_per_m={e[0]:0.},contact_integration='checked_gauss',**d)
+    assert guarded.contact_evaluation_counts==(('guarded-gauss',33),)
+    np.testing.assert_allclose(mixed.minimum_coated_surface_gap_m, guarded.minimum_coated_surface_gap_m,
+                               atol=1e-17, rtol=1e-12)
+    d['work_per_length_J_per_m']=.5e-7
+    half=sim(g,**d)
+    for p in ('sphere_centers_m','sphere_velocities_m_per_s','sphere_contact_force_N','energy_J'):
+        np.testing.assert_allclose(getattr(mixed,p),getattr(half,p),atol=1e-17,rtol=1e-12)
+        np.testing.assert_allclose(getattr(mixed,p),getattr(guarded,p),atol=1e-17,rtol=1e-12)
+    assert abs(mixed.energy_J[-1,3]-mixed.energy_J[0,3])<1e-15
+
+@pytest.mark.parametrize('mapping,cls',(({999:0.},ValueError),({True:0.},ValueError),({0:float('nan')},ValueError),({0:-1.},ValueError),('bad',TypeError)))
+def test_reject_bad_fields(mapping,cls):
+    g,_,d=fixture()
+    with pytest.raises(cls):sim(g,edge_work_overrides_J_per_m=mapping,**d)
+
+
+def test_coated_geometric_gap_tracks_only_positive_effective_work():
+    g, edges, d = fixture()
+    d.update(sphere_center_m=(0.,0.,.00104), sphere_velocity_m_per_s=(0.,0.,0.),
+             steps=8, save_every=8)
+    ends = [g.add_node((x,0.,-.00032)) for x in (-.00075,.00075)]
+    offset = g.add_edge(*ends, radius=5e-5)
+    d['nodal_masses_kg'].update(dict.fromkeys(ends,1e-7))
+    d['fixed_node_ids'] = (*d['fixed_node_ids'], *ends)
+    r = sim(g, **d, edge_work_overrides_J_per_m=dict.fromkeys(edges,0.))
+    z = r.sphere_centers_m[:,2]
+    np.testing.assert_allclose(r.minimum_surface_gap_m, z-.00105, rtol=0., atol=1e-18)
+    np.testing.assert_allclose(r.minimum_coated_surface_gap_m, z-.00073, rtol=0., atol=1e-18)
+    assert r.minimum_surface_gap_m[0] < 0. < r.minimum_coated_surface_gap_m[0] < .0004
+    assert r.minimum_coated_surface_gap_m.shape == (9,)
+    with pytest.raises(ValueError):
+        r.minimum_coated_surface_gap_m.setflags(write=True)
+    dry = sim(g, **d, edge_work_overrides_J_per_m=dict.fromkeys((*edges,offset),0.))
+    assert dry.minimum_coated_surface_gap_m is None
+
+
+@pytest.mark.parametrize('mode',('reference','checked_gauss'))
+def test_uniform_coated_gap_matches_full_network_gap(mode):
+    g, _, d = fixture()
+    r = sim(g, **d, contact_integration=mode)
+    np.testing.assert_array_equal(r.minimum_coated_surface_gap_m, r.minimum_surface_gap_m)
+
+
+
+def test_small_positive_work_uses_mixed_reference_fallback():
+    g,e,d=fixture()
+    field={e[0]:1e-13}
+    native=sim(g,edge_work_overrides_J_per_m=field,**d)
+    checked=sim(g,edge_work_overrides_J_per_m=field,contact_integration='checked_gauss',**d)
+    assert checked.contact_evaluation_counts==(('native:static-domain',33),)
+    equal(native,checked)
+
+
+def test_uncoated_edge_outside_overlap_is_not_in_cohesive_support():
+    g,edges,d=fixture()
+    d.update(sphere_center_m=(0.,0.,.00115),sphere_velocity_m_per_s=(0.,0.,0.),steps=8)
+    ends=[g.add_node((x,0.,-.0006)) for x in (-.00075,.00075)]
+    g.add_edge(*ends,radius=5e-5)
+    d['nodal_masses_kg'].update(dict.fromkeys(ends,1e-7))
+    d['fixed_node_ids']=(*d['fixed_node_ids'],*ends)
+    field=dict.fromkeys(edges,0.)
+    checked=sim(g,**d,edge_work_overrides_J_per_m=field,contact_integration='checked_gauss')
+    native=sim(g,**d,edge_work_overrides_J_per_m=field)
+    assert checked.contact_evaluation_counts==(('proven-zero',9),)
+    assert checked.minimum_surface_gap_m[0]<.0004<checked.minimum_coated_surface_gap_m[0]
+    assert np.all(checked.sphere_contact_force_N==0.)
+    equal(native,checked)
+
+
+def test_mixed_two_positive_work_values_without_dry_edges():
+    g,e,d=fixture()
+    field={e[0]:2e-7}
+    native=sim(g,edge_work_overrides_J_per_m=field,**d)
+    checked=sim(g,edge_work_overrides_J_per_m=field,contact_integration='checked_gauss',**d)
+    assert checked.contact_evaluation_counts==(('guarded-gauss',33),)
+    np.testing.assert_allclose(checked.sphere_contact_force_N,native.sphere_contact_force_N,
+                               atol=1e-17,rtol=1e-12)
+
+
+def test_tangent_dry_edge_does_not_skip_an_active_coated_neighbor():
+    g=StructureGraph(dimension=3,tolerance=1e-12)
+    radius,fiber=2.**-10,2.**-14
+    rows=[tuple(g.add_node((x,0.,z)) for x in (-.00075,.00075))
+          for z in (0.,-.00012)]
+    dry,coated=[g.add_edge(*pair,radius=fiber) for pair in rows]
+    nodes=(*rows[0],*rows[1])
+    d=dict(nodal_masses_kg=dict.fromkeys(nodes,1e-7),fixed_node_ids=nodes,
+        axial_EA_N=.001,sphere_center_m=(0.,0.,radius+fiber),
+        sphere_velocity_m_per_s=(0.,0.,0.),sphere_mass_kg=1e-6,
+        sphere_radius_m=radius,contact_kappa_N_per_m2=137.,
+        work_per_length_J_per_m=0.,edge_work_overrides_J_per_m={dry:0.,coated:2e-7},
+        interaction_range_m=.0004,time_step_s=1e-6,steps=2,save_every=1)
+    native=sim(g,**d)
+    checked=sim(g,**d,contact_integration='checked_gauss')
+    assert checked.minimum_surface_gap_m[0]==0.
+    assert checked.sphere_contact_force_N[0,2]<0.
+    assert dict(checked.contact_evaluation_counts).get('native:boundary',0)>=1
+    np.testing.assert_allclose(checked.sphere_contact_force_N,native.sphere_contact_force_N,
+                               atol=1e-17,rtol=1e-12)
+
+
+@pytest.mark.parametrize("mode",("reference","checked_gauss"))
+def test_optional_cohesive_force_is_separate_readonly_and_does_not_change_default_path(mode):
+    g,edges,d=fixture()
+    # Hold the sphere outside the repulsive radius but inside the cohesive tail.
+    d.update(sphere_center_m=(8e-5,0.,.00108),sphere_velocity_m_per_s=(0.,0.,0.),steps=4)
+    field={edges[0]:0.}
+    initial=sim(g,**d,contact_integration=mode,edge_work_overrides_J_per_m=field)
+    r=sim(g,**d,contact_integration=mode,edge_work_overrides_J_per_m=field,record_cohesive_force=True)
+    assert initial.sphere_cohesive_force_N is None
+    equal(initial,r)
+    assert r.sphere_cohesive_force_N.shape==(5,3)
+    assert r.sphere_cohesive_force_N[0,2]<0
+    np.testing.assert_allclose(r.sphere_cohesive_force_N,r.sphere_contact_force_N,rtol=1e-10,atol=1e-16)
+    with pytest.raises(ValueError):
+        r.sphere_cohesive_force_N.setflags(write=True)
+    dry=sim(g,**d,edge_work_overrides_J_per_m=dict.fromkeys(edges,0.),record_cohesive_force=True)
+    assert np.all(dry.sphere_cohesive_force_N==0.)
+
+
+def test_cohesive_force_stays_available_on_static_fallback():
+    g,edges,d=fixture()
+    r=sim(g,**d,edge_work_overrides_J_per_m={edges[0]:1e-13},
+        record_cohesive_force=True,contact_integration="checked_gauss")
+    assert r.contact_evaluation_counts == (("native:static-domain",33),)
+    assert r.sphere_cohesive_force_N[0,2]<0
+
+
+@pytest.mark.parametrize("mode",("reference","checked_gauss"))
+def test_opposing_attractive_forces_cancel_without_erasing_cohesive_energy(mode):
+    g=StructureGraph(dimension=3,tolerance=1e-12)
+    pairs=[tuple(g.add_node((x,0.,z)) for x in (-.00075,.00075))
+           for z in (-.00115,.00115)]
+    for pair in pairs:
+        g.add_edge(*pair,radius=5e-5)
+    nodes=tuple(g.nodes)
+    r=sim(g,nodal_masses_kg=dict.fromkeys(nodes,1e-7),fixed_node_ids=nodes,
+          axial_EA_N=.001,sphere_center_m=(0.,0.,0.),sphere_velocity_m_per_s=(0.,0.,0.),
+          sphere_mass_kg=1e-6,sphere_radius_m=.001,contact_kappa_N_per_m2=137.,
+          work_per_length_J_per_m=2e-7,interaction_range_m=.0004,
+          time_step_s=1e-6,steps=2,contact_integration=mode,record_cohesive_force=True)
+    assert np.all(r.minimum_surface_gap_m > 0.)
+    assert np.all(r.energy_J[:,2] < 0.)
+    np.testing.assert_allclose(r.sphere_cohesive_force_N,0.,atol=1e-19,rtol=0.)

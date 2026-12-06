@@ -14,13 +14,16 @@ from fibernet.sim.tet4 import (
     Tet4StaticResult, _LENGTH_TO_M, _solve_static_validated, _validate_static_mesh,
 )
 
+from fibernet.sim.tet4_dc_thermal import Tet4DCThermalResult
 from fibernet.sim.tet4_thermoelastic import Tet4ThermoelasticResult
 
-__all__ = ['solve_static_tet4_to_vtu', 'solve_prescribed_temperature_tet4_to_vtu']
+__all__ = ['solve_static_tet4_to_vtu', 'solve_prescribed_temperature_tet4_to_vtu',
+           'solve_dc_thermal_tet4_to_vtu']
 
 # At the existing solver size cap, the fixed arrays fit below this cap even
 # with uncompressed, base64-encoded VTU data and XML overhead.
 _MAX_RESULT_VTU_BYTES = 4 * 1024**2
+_MAX_DC_THERMAL_VTU_BYTES = 8 * 1024**2
 
 
 def solve_static_tet4_to_vtu(path, bundle: Tet4Bundle, *, forces_by_id: Mapping,
@@ -103,6 +106,41 @@ def solve_prescribed_temperature_tet4_to_vtu(
     return result
 
 
+
+def solve_dc_thermal_tet4_to_vtu(
+    path, bundle: Tet4Bundle, *, conductivity_S_per_m_by_material: Mapping,
+    electrode_voltage_V_by_id: Mapping, conductivity_W_per_m_K_by_material: Mapping,
+    prescribed_K_by_id: Mapping, solver="banded",
+) -> Tet4DCThermalResult:
+    """Solve one-way DC-to-Joule heating and save the same solid as a new VTU.
+
+    Points use metres; nodal fields are absolute voltage (V) and temperature
+    (K). Cell data include integrated Joule watts and the material ID.
+    Stable node/cell/material IDs are UInt64. Requires optional Meshio.
+    This is a diagnostic, not a restart or strict Tet4 interchange bundle.
+    The trusted destination directory must support atomic hard links.
+    """
+    from fibernet.sim.tet4_dc_thermal import _snapshot, _solve_dc_thermal_snapshot
+
+    target, meshio = _prepare_tet4_result_export(path)
+    mesh = _snapshot(bundle, solver)
+    result = _solve_dc_thermal_snapshot(
+        mesh, conductivity_S_per_m_by_material, electrode_voltage_V_by_id,
+        conductivity_W_per_m_K_by_material, prescribed_K_by_id, solver=solver,
+    )
+    vtu_mesh = meshio.Mesh(
+        mesh.points * _LENGTH_TO_M[mesh.length_unit], [('tetra', mesh.tetrahedra)],
+        point_data={'node_id': np.asarray(mesh.node_ids, dtype=np.uint64),
+                    'voltage_V': result.electrical.voltage_V,
+                    'temperature_K': result.thermal.temperature_K},
+        cell_data={'cell_id': [np.asarray(mesh.cell_ids, dtype=np.uint64)],
+                   'material_id': [np.asarray(mesh.material_ids, dtype=np.uint64)],
+                   'joule_power_W': [result.electrical.joule_power_W_by_cell]},
+    )
+    _publish_tet4_result(meshio, target, vtu_mesh, max_bytes=_MAX_DC_THERMAL_VTU_BYTES)
+    return result
+
+
 def _prepare_tet4_result_export(path):
     target = Path(path)
     if target.suffix.lower() != '.vtu':
@@ -121,12 +159,12 @@ def _prepare_tet4_result_export(path):
     return target, meshio
 
 
-def _publish_tet4_result(meshio, target, vtu_mesh):
+def _publish_tet4_result(meshio, target, vtu_mesh, *, max_bytes=_MAX_RESULT_VTU_BYTES):
     with TemporaryDirectory(prefix='.tet4-results-', dir=target.parent) as staging:
         vtupath = Path(staging) / 'results.vtu'
         meshio.vtu.write(vtupath, vtu_mesh, binary=True, compression=None)
-        if not 0 < vtupath.stat().st_size <= _MAX_RESULT_VTU_BYTES:
-            raise ValueError('Tet4 result VTU is empty or exceeds its 4 MiB size limit')
+        if not 0 < vtupath.stat().st_size <= max_bytes:
+            raise ValueError(f'Tet4 result VTU is empty or exceeds its {max_bytes // 1024**2} MiB size limit')
         try:
             os.link(vtupath, target)
         except FileExistsError:
