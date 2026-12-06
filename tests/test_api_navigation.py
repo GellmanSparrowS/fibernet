@@ -25,8 +25,9 @@ class APINavigationTests(unittest.TestCase):
 
     def test_selected_interfaces_and_handoffs(self):
         self.assertEqual(len(self.data['groups']), 7)
-        self.assertEqual(len(self.data['nodes']), 72)
-        self.assertEqual(sum(e['type'] == 'dataflow' for e in self.data['edges']), 84)
+        self.assertEqual(len(self.data['nodes']), len(self.overlay['nodes']))
+        self.assertEqual(sum(e['type'] == 'dataflow' for e in self.data['edges']),
+                         sum(e['type'] == 'dataflow' for e in self.overlay['edges']))
         self.assertEqual(self.overlay['canonicalRegistry'], 'code_registry.json')
         self.assertTrue(all(e['automatic'] is False for e in self.data['edges']
                             if e['type'] == 'dataflow'))
@@ -105,6 +106,24 @@ class APINavigationTests(unittest.TestCase):
         self.assertIn('PoreWallMotion.solve_static_and_deform',
                       by_id['tet4_static_pore']['namespace'])
         self.assertIn('kg/m³', by_id['tet4_modal']['input']['en'])
+
+    def test_prescribed_current_solid_dc_is_terminal_only(self):
+        nodes, handoffs, _, _ = NAV.relationships(self.data)
+        node = nodes['tet4_terminal_dc']
+        self.assertEqual(node['namespace'], 'fibernet.sim.tet4_dc.solve_terminal_dc_tet4')
+        self.assertTrue(node['docsUrl'].endswith(
+            'TET4_DC_JOULE.md#calculate-four-terminal-voltage-directly-from-the-drive-current'))
+        self.assertIn('fixed-voltage', nodes['tet4_dc']['description']['en'])
+        self.assertIn('固定电压', nodes['tet4_dc']['description']['zh'])
+        self.assertIn('No spatial fields', node['caveat']['en'])
+        self.assertIn('不返回空间场', node['caveat']['zh'])
+        for language in ('en', 'zh'):
+            for unit in ('S/m', 'A'):
+                self.assertIn(unit, node['input'][language])
+            self.assertIn('Tet4TerminalDCResult', node['output'][language])
+        inputs = [edge for edge in handoffs if edge['target'] == node['id']]
+        self.assertEqual([(edge['source'], edge['automatic']) for edge in inputs],
+                         [('tet4_bundle', False)])
 
     def test_finite_solid_resistance_comparison_has_explicit_inputs(self):
         nodes = {n['id']: n for n in self.data['nodes']}
@@ -396,6 +415,8 @@ class APINavigationTests(unittest.TestCase):
 
     def test_entry_anchors_and_relationship_destinations(self):
         by_id = {n['id']: n for n in self.data['nodes']}
+        labels = [node['label'] for node in by_id.values()]
+        self.assertEqual(len(labels), len(set(labels)))
         pattern = r'<a name="(api-(?:en|zh)-[a-z][a-z0-9_]*)"></a>'
         for language in ('en', 'zh'):
             section = NAV.section(self.data, language)
@@ -414,13 +435,13 @@ class APINavigationTests(unittest.TestCase):
                     other_id = edge['target'] if edge['source'] == node['id'] else edge['source']
                     other = by_id[other_id]
                     href = NAV.entry_href(other_id, language)
-                    expected_links.append((other['namespace'], href))
+                    expected_links.append((other['label'], href))
                     source_label = 'Source' if language == 'en' else '源码'
                     direction = '→' if edge['source'] == node['id'] else '←'
                     detail = (f' — {edge["label"][language]} · '
                               f'[{source_label}][api-{language}-src-{other["id"]}]'
                               if direction == '→' else '')
-                    suffix = f'- {direction} [`{other["namespace"]}`]({href}){detail}\n'
+                    suffix = f'- {direction} [`{other["label"]}`]({href}){detail}\n'
                     self.assertIn(suffix, entry)
                 actual_links = re.findall(r'\[`([^`]+)`\]\((#user-content-api-[^)]+)\)', entry)
                 self.assertCountEqual(actual_links, expected_links)
@@ -474,11 +495,9 @@ class APINavigationTests(unittest.TestCase):
         expected = Counter((nodes[e['source']]['group'], nodes[e['target']]['group'])
                            for e in self.data['edges'] if e['type'] == 'dataflow')
         self.assertEqual({(s, t): count for s, t, count in pairs}, dict(expected))
-        self.assertEqual(len(handoffs), 84)
-        self.assertEqual(sum(count for s, t, count in pairs if s != t), 57)
-        self.assertEqual(sum(count for s, t, count in pairs if s == t), 27)
-        self.assertEqual(sum(s != t for s, t, _ in pairs), 16)
-        self.assertEqual(sum(s == t for s, t, _ in pairs), 6)
+        self.assertEqual(len(handoffs), sum(expected.values()))
+        self.assertTrue(any(s != t for s, t in expected))
+        self.assertTrue(any(s == t for s, t in expected))
         self.assertEqual({(e['source'], e['target']) for e in ownership},
                          {('graph', 'snode'), ('graph', 'sedge')})
         memberships = [e for e in self.data['edges'] if e['type'] == 'containment'
@@ -506,8 +525,14 @@ class APINavigationTests(unittest.TestCase):
                 within = int(expected.get((group['id'], group['id']), '0'))
                 phrase = f'组内 {within} 条' if language == 'zh' else f'{within} within'
                 self.assertIn(phrase, labels)
-            self.assertIn('84', labels)
-            self.assertIn('27', labels)
+            cross_count = sum(count for s, t, count in pairs if s != t)
+            within_count = sum(count for s, t, count in pairs if s == t)
+            total = cross_count + within_count
+            if language == 'zh':
+                self.assertIn(f'跨组 {cross_count} 条 + 组内 {within_count} 条 = {total} 条', labels)
+            else:
+                self.assertIn(f'{cross_count} cross-workflow + {within_count} within = {total} handoffs',
+                              labels)
 
     def test_linear_handoff_list_has_one_row_per_edge_and_sources(self):
         nodes, handoffs, _, ownership = NAV.relationships(self.data)

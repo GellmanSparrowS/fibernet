@@ -1862,6 +1862,38 @@
       "exportPath": "fibernet/sim/tet4_dc.py"
     },
     {
+      "id": "tet4_terminal_dc",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4_dc.py",
+      "sourceSymbol": "solve_terminal_dc_tet4",
+      "publicNamespace": "fibernet.sim.tet4_dc.solve_terminal_dc_tet4",
+      "kind": "function",
+      "label": "solve_terminal_dc_tet4",
+      "title": {
+        "en": "3D solid DC terminal voltages",
+        "zh": "三维实体恒流测压"
+      },
+      "description": {
+        "en": "Read terminal voltages from prescribed net currents on one connected solid.",
+        "zh": "由指定净电流计算单个连通实体的端口电压。"
+      },
+      "input": {
+        "en": "Tet4Bundle; material conductivity (S/m); 2–8 disjoint equipotential node groups; balanced net currents (A), positive into the solid.",
+        "zh": "Tet4Bundle；材料电导率（S/m）；2–8 个互不重叠的等势节点组；总和为零的净电流（A），流入实体为正。"
+      },
+      "output": {
+        "en": "Tet4TerminalDCResult: voltages (V) in input order, maximum current residual, and total Joule power.",
+        "zh": "Tet4TerminalDCResult：按输入顺序返回端口电压（V）、最大电流残差与总焦耳功率。"
+      },
+      "caveat": {
+        "en": "Zero-net-current groups float; the last group sets the voltage reference. No spatial fields.",
+        "zh": "净电流为零的端口浮置，末组为电压参考。不返回空间场。"
+      },
+      "docsPath": "docs/TET4_DC_JOULE.md#calculate-four-terminal-voltage-directly-from-the-drive-current",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_dc.py"
+    },
+    {
       "id": "tet4_pore_wall",
       "group": "simulation",
       "registryKey": "fibernet/sim/tet4_pore_interface.py",
@@ -3382,6 +3414,15 @@
       }
     },
     {
+      "source": "simulation",
+      "target": "tet4_terminal_dc",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
       "source": "graph",
       "target": "edge_materials",
       "type": "dataflow",
@@ -3458,6 +3499,16 @@
       "label": {
         "en": "Validated solid with separate conductivity table keyed by material ID",
         "zh": "已校验的实体网格，按材料 ID 提供独立电导率表"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_bundle",
+      "target": "tet4_terminal_dc",
+      "type": "dataflow",
+      "label": {
+        "en": "Provide one connected solid mesh; specify stable node IDs for each electrode group and its net current separately.",
+        "zh": "传入单个连通实体网格，另行指定各电极组的稳定节点 ID 和净电流。"
       },
       "automatic": false
     },
@@ -3884,5 +3935,5 @@
       "automatic": false
     }
   ],
-  "sourceCommit": "fadee6bb52f26b13b24bb46acc5e83d57a2eea00"
+  "sourceCommit": "28062e78bbf1d273f1c4e1b848f2882d0f4907b1"
 }
