@@ -327,8 +327,9 @@ for label, stiff in regions.items():
 The default grid gives +9.208 and +5.847 µV. At refinement 3, with
 `solid-iterative` installed, those become +9.488 and +5.996 µV. Matching
 0.75 µm displacement instead preserves the sense-voltage ordering on that grid,
-while the drive-resistance change ranks the two layouts in the opposite order
-under matched force. This is a one-way, geometry-driven result for this fixture.
+while the center-stiff layout gives a larger drive-resistance change at
+matched force, with or without floating sense pads. This is a one-way,
+geometry-driven result for this fixture.
 
 ### Locate the regions that affect the four-terminal reading
 
