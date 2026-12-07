@@ -1,3 +1,8 @@
+## [4.85.0]
+
+### Added
+- Add optional `grip_node_ids` to beam-FEM stretch tests to select fixed and moving grips by stable node ID in 2D and 3D. This supports unequal grip sizes and preserves selection when graph records are reordered. The default percentile-based selection is unchanged.
+
 ## [4.84.0]
 
 - Speed up bulk edge material replacement with an explicit template. The API, detached material records, and solver results are unchanged.
