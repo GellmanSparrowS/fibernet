@@ -452,7 +452,7 @@ def render_deformation(
         graph node insertion order (the historical convention).
     """
     # Legacy displacement arrays follow deformed graph node insertion order.
-    _, order = _identity_order(node_ids, list(deformed.nodes), "node_ids")
+    node_order, order = _identity_order(node_ids, list(deformed.nodes), "node_ids")
     if displacement_data is not None:
         displacement_data = _aligned_array(displacement_data, order, "displacement_data", vector=True)
     t = _get_theme(theme)
@@ -467,9 +467,10 @@ def render_deformation(
     if displacement_data is not None and color_by == "displacement":
         # Compute per-edge average displacement magnitude
         edge_data = []
+        node_rows = {nid: row for row, nid in enumerate(node_order)}
         for edge in deformed.edges.values():
-            ni_idx = list(deformed.nodes.keys()).index(edge.node_i)
-            nj_idx = list(deformed.nodes.keys()).index(edge.node_j)
+            ni_idx = node_rows[edge.node_i]
+            nj_idx = node_rows[edge.node_j]
             di = np.linalg.norm(displacement_data[ni_idx, :2])
             dj = np.linalg.norm(displacement_data[nj_idx, :2])
             edge_data.append((di + dj) / 2)
