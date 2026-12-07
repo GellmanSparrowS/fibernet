@@ -65,7 +65,10 @@ This example uses uniform ``E`` and ``nu``. To read each edge's material,
 omit both and pass ``material_mode="graph", length_unit="m"``. The solver does
 not convert units. FEM stretch selects the outermost ``pct`` fraction of
 nodes by x coordinate at each end (default 10%), not necessarily every node
-on each end face.
+on each end face. To reuse exact grips after reordering the graph, pass
+``grip_node_ids={"left": left_ids, "right": right_ids}`` instead of changing
+``pct``. Each group uses stable node IDs and may have a different size.
+The stroke still uses the full specimen x span.
 See the `rendered 3D material-placement notebook <https://github.com/GellmanSparrowS/fibernet/blob/main/tutorials/FiberNet_3D_materials.ipynb>`_
 for an end-face displacement check.
 
