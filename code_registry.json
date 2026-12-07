@@ -7364,7 +7364,7 @@
    "_resistance_sensitivity",
    "_finite_geometry_power_distribution"
   ],
-  "sha256": "6e3022cc7e30055e78811e25b1b7c9c9b22a6d12b7f396a6d9e5d409d0168b91"
+  "sha256": "d5f66f99b6a60bb4d4e8770b753b2aa8dfc743190993869aa143f5664caa81d5"
  },
  "tests/test_tet4_resistance_attribution.py": {
   "purpose": "Independent finite-scale reference for the DC attribution.",
@@ -7374,6 +7374,7 @@
    "test_affine_bar_exact_resistance_with_reordered_large_ids",
    "test_inverted_cell_is_not_reoriented_and_solved",
    "test_identical_states_reuse_dc_and_give_exact_zeros",
+   "test_binary_conductivity_scaling_checks_recovered_fields",
    "test_rejects_bad_input_before_solves",
    "test_two_materials_on_fused_three_path_network",
    "test_geometric_sensitivity_affine_bar_exact_ids_and_dimensionless_parameter",
@@ -7385,10 +7386,11 @@
    "test_combined_sensitivity_matches_series_bar_and_uses_one_reference",
    "test_combined_sensitivity_rejects_invalid_material_rates_before_dc",
    "test_combined_sensitivity_passive_material_does_not_change_terminal_resistance",
+   "test_axial_cancellation_does_not_cancel_transverse_readout",
    "test_finite_cell_geometry_power_matches_affine_bar",
    "test_finite_cell_geometry_power_two_parallel_conductivities"
   ],
-  "sha256": "780bd1756f3001ce8b3c098a4faff53115647e30596f611410675e53778affab"
+  "sha256": "7ef7d3f62ff03e8735c8d6a2834490ca2768f883ff5a8fea68ab402c3de4efad"
  },
  "tests/test_tet4_mechanoelectric_looped_network.py": {
   "purpose": "test_tet4_mechanoelectric_looped_network",

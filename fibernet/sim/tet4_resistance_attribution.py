@@ -18,7 +18,7 @@ __all__ = [
 
 @dataclass(frozen=True)
 class Tet4ResistanceAttribution:
-    """Four terminal resistances and an additive log-resistance attribution."""
+    """Two-terminal resistances for four cases and their log-ratio attribution."""
 
     reference_ohm: float
     shape_only_ohm: float
