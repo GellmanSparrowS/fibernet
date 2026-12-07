@@ -35,6 +35,10 @@ setting. A later engine cannot silently replace an active runtime's settings.
 Requesting `"gpu"` does not establish GPU availability or validated GPU accuracy.
 See [the lifecycle contract](architecture/taichi-lifecycle-audit.md).
 
+If Taichi's default [offline cache](https://docs.taichi-lang.org/docs/performance#offline-cache)
+is read-only, set `TI_OFFLINE_CACHE_FILE_PATH` to a writable directory before
+starting Python. Taichi may otherwise fail while writing the cache at exit.
+
 ## Physical inputs and identities
 
 The native spring coefficient is force-like: F = k strain and
