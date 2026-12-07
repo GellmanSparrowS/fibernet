@@ -164,6 +164,11 @@ axis may also have an applied force: the reported reaction is then the
 **net force on the mesh from the support or actuator**, not the applied
 force or its opposite. Read `fixed_mask` as the union of held axes.
 
+For a grip moving along x, prescribe x in both cases. Hold y and z in
+`fixed_dofs_by_id` for a rigid grip, or leave them unlisted for transverse
+sliding. Check `fixed_mask` and `displacement_m` before comparing runs.
+To match the total axial reaction, calibrate the stroke separately for each grip.
+
 `half_external_work_J` is half the signed sum of applied force times nodal
 displacement and net support/actuator force times prescribed displacement,
 for proportional loading from zero in this static linear model. A moving
