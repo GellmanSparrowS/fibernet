@@ -397,7 +397,7 @@
   "symbols": [
    "main"
   ],
-  "sha256": "f9035ae48d9914c4f7228373e715fed68b5e3b92eca4b4afe9378fe494848f8a"
+  "sha256": "66bbb7c92067c3114ca315790746ef6dca97a668142a13e003ffb2b17a846903"
  },
  "fibernet/gen/__init__.py": {
   "purpose": "Fiber network generators.",

@@ -7,16 +7,19 @@ import sys
 import textwrap
 
 import numpy as np
+import pytest
 
 import fibernet as fn
+from fibernet.examples.basic_usage import run_example
 
 
 def test_packaged_example_from_another_directory(tmp_path):
     output = tmp_path / "example"
     env = dict(os.environ, MPLBACKEND="Agg", MPLCONFIGDIR=str(tmp_path / "mpl"))
+    command = [sys.executable, "-m", "fibernet.examples.basic_usage",
+               "--output-dir", str(output)]
     completed = subprocess.run(
-        [sys.executable, "-m", "fibernet.examples.basic_usage",
-         "--output-dir", str(output)],
+        command,
         cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60,
     )
     assert completed.returncode == 0, completed.stdout + completed.stderr
@@ -33,6 +36,23 @@ def test_packaged_example_from_another_directory(tmp_path):
     assert set(result.metadata["node_ids"]) == set(graph.nodes)
     assert set(result.metadata["edge_ids"]) == set(graph.edges)
     assert (output / "network.png").stat().st_size > 1000
+    before = {p.name: p.read_bytes() for p in output.iterdir()}
+    repeated = subprocess.run(
+        command, cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60,
+    )
+    assert repeated.returncode != 0
+    assert "Choose another --output-dir." in repeated.stderr
+    assert {p.name: p.read_bytes() for p in output.iterdir()} == before
+
+
+@pytest.mark.parametrize("name", ["network.json", "network.png", "fem_result.json", "summary.json"])
+def test_packaged_example_refuses_a_collision_before_writing(tmp_path, name):
+    target = tmp_path / name
+    target.write_bytes(b"existing file")
+    with pytest.raises(FileExistsError, match=name):
+        run_example(tmp_path)
+    assert list(tmp_path.iterdir()) == [target]
+    assert target.read_bytes() == b"existing file"
 
 
 def test_tutorial_python_blocks(tmp_path, monkeypatch):
