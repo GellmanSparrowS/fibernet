@@ -1266,7 +1266,7 @@ class BeamFrameFEM:
 
     def stretch_test(self, graph, target_stretch=2.0, dim=2, pct=0.10,
                      nonlinear=None, deduplicate=False, *,
-                     material_mode='uniform', length_unit=None):
+                     material_mode='uniform', length_unit=None, grip_node_ids=None):
         """One-liner uniaxial stretch test using beam frame FEM.
         
         Analogous to TaichiEngine.stretch_test() but uses FEM.
@@ -1284,6 +1284,15 @@ class BeamFrameFEM:
             Fraction of nodes per side in [0, 0.5], finite and not boolean.
             The default is 0.10; 0 retains at least one node per side.
             Opposite grips use disjoint row sets; at least two nodes are needed.
+            Leave at the default when passing explicit grip_node_ids.
+        grip_node_ids : dict or None, keyword-only
+            Optional {'left': [...], 'right': [...]} of stable graph node IDs.
+            Both groups are nonempty and disjoint, with the left group fully
+            before the right in x. They may have different sizes. The left
+            grip clamps translations and rotations; the right prescribes only
+            translations (axial stroke and zero transverse movement). Stroke
+            is (target_stretch - 1) times the full reference x span, not the
+            distance between the selected grips. Omit for automatic selection.
         nonlinear : bool or None
             In 2-D, None auto-selects incremental updated-geometry solves for
             |stretch-1| > 0.3; True selects this experimental path explicitly.
@@ -1326,6 +1335,29 @@ class BeamFrameFEM:
             raise ValueError('target_stretch must be a finite real stretch ratio')
         if not isinstance(material_mode, str) or material_mode not in ('uniform', 'graph'):
             raise ValueError("material_mode must be 'uniform' or 'graph'")
+        grip_rows = None
+        if grip_node_ids is not None:
+            from fibernet.sim.accelerated import _strict_state_ids
+            if (not isinstance(pct, (float, np.floating)) or pct != 0.10):
+                raise ValueError("choose grip_node_ids or a nondefault pct, not both")
+            if not isinstance(grip_node_ids, dict) or set(grip_node_ids) != {'left', 'right'}:
+                raise ValueError("grip_node_ids must contain left and right ID lists")
+            def ids_for(side):
+                ids = grip_node_ids[side]
+                if isinstance(ids, (list, tuple)) and any(isinstance(i, np.timedelta64) for i in ids):
+                    raise ValueError(f'grip_node_ids {side} must contain strict integer IDs')
+                return _strict_state_ids(ids, f'grip_node_ids {side}', nonnegative=True)
+
+            left_ids, right_ids = ids_for('left'), ids_for('right')
+            if not left_ids or not right_ids:
+                raise ValueError('grip_node_ids groups must be nonempty')
+            if set(left_ids).intersection(right_ids):
+                raise ValueError('grip_node_ids groups must be disjoint')
+            row_by_id = {nid: row for row, nid in enumerate(graph.nodes)}
+            if any(nid not in row_by_id for nid in (*left_ids, *right_ids)):
+                raise ValueError('grip_node_ids contains an unknown node ID')
+            grip_rows = ([row_by_id[nid] for nid in left_ids],
+                         [row_by_id[nid] for nid in right_ids])
         material_kwargs = {}
         if material_mode == 'graph':
             if nonlinear is None or bool(nonlinear):
@@ -1361,8 +1393,14 @@ class BeamFrameFEM:
                 '3-D FEM x stretch with a nonunit ratio requires a nonzero x span; '
                 'use solve_3d with explicit loads or prescribed displacements for another axis.'
             )
-        left = inp['boundaries'].get('left', [])
-        right = inp['boundaries'].get('right', [])
+        if grip_rows is None:
+            left = inp['boundaries'].get('left', [])
+            right = inp['boundaries'].get('right', [])
+        else:
+            left, right = grip_rows
+            x = inp['node_pos'][:, 0]
+            if not np.isfinite(x).all() or not np.max(x[left]) < np.min(x[right]):
+                raise ValueError('grip_node_ids left group must lie before right in finite x coordinates')
         target_disp = inp['x_range'] * (target_stretch - 1.0)
         
         if dim == 2:
