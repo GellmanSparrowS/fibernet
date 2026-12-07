@@ -1,3 +1,10 @@
+## [4.84.0]
+
+- Speed up bulk edge material replacement with an explicit template. The API, detached material records, and solver results are unchanged.
+- Clarify two-terminal resistance attribution and test its recovered-current range check.
+- Document Taichi cache configuration for read-only environments.
+- See the [4.84.0 release notes](docs/RELEASE_4_84_0.md).
+
 ## [4.83.0]
 
 - Protect existing quickstart outputs before solving or writing files.
