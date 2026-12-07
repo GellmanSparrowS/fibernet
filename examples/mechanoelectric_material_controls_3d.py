@@ -25,10 +25,9 @@ def run_example():
         )
 
     fem = BeamFrameFEM()
-    inp = fem.graph_to_fem_input(g, dim=3, pct=16.5 / len(nids))
+    inp = fem.graph_to_fem_input(g, dim=3)
     np.testing.assert_array_equal(inp["node_pos"], x)
-    left, right = (inp["boundaries"][side] for side in ("left", "right"))
-    assert set(right) == set(np.flatnonzero(x[:, 0] == x[:, 0].max()))
+    left, right = (np.flatnonzero(x[:, 0] == face) for face in (0., .006))
     displacement = .005 * float(inp["x_range"])
     prescribed = {i: (displacement, 0., 0.) for i in right}
 

@@ -45,16 +45,17 @@ def run_example(phase=0):
         graph.edges[eid].material = fn.Material(
             youngs_modulus=float(stiffness), poissons_ratio=.3)
     strain = .005
+    lo, hi = corners_nm[:, 0] == 0, corners_nm[:, 0] == 6_000_000
+    grips = {side: [nid for nid, selected in zip(nids, mask) if selected]
+             for side, mask in (("left", lo), ("right", hi))}
     solution = fn.simulate(
         graph, backend="fem", nonlinear=False, material_mode="graph",
-        length_unit="m", stretch_ratio=1.+strain, pct=16.5/len(nids))
+        length_unit="m", stretch_ratio=1.+strain, grip_node_ids=grips)
     by_id = dict(zip(solution.metadata["node_ids"], solution.deformed_positions))
     if len(by_id) != len(nids) or set(by_id) != set(nids):
         raise RuntimeError("Mechanical node identities changed")
     y = np.asarray([by_id[j] for j in nids])
     movement = np.zeros_like(x)
-    hi = corners_nm[:, 0] == 6_000_000
-    lo = corners_nm[:, 0] == 0
     movement[hi, 0] = strain * .006
     np.testing.assert_allclose(y[lo|hi]-x[lo|hi], movement[lo|hi], rtol=0, atol=3e-14)
     L = _length(x, ends)
