@@ -41,6 +41,45 @@ class EdgeMaterialUpdateTests(unittest.TestCase):
         self.assertEqual(empty.to_dict(), before)
         self.assertIsNot(empty.edges[a].material, source.edges[a].material)
 
+    def test_replacement_template_copies_tensor_and_nested_extra(self):
+        source = fn.StructureGraph()
+        nodes = [source.add_node((float(i), 0.)) for i in range(4)]
+        edges = [source.add_edge(a, b) for a, b in zip(nodes, nodes[1:])]
+        template = fn.Material(stiffness_tensor=np.eye(6) * 4e9,
+                               extra={"coating": {"labels": ["dry"]}})
+        variant = source.with_edge_materials(template, edge_ids=edges[:2], thermal_conductivity=.4)
+        first, second = (variant.edges[i].material for i in edges[:2])
+        self.assertEqual((first.thermal_conductivity, second.thermal_conductivity), (.4, .4))
+        first.stiffness_tensor[0, 0] = 1.
+        first.extra["coating"]["labels"].append("private")
+        self.assertEqual(second.stiffness_tensor[0, 0], 4e9)
+        self.assertEqual(template.stiffness_tensor[0, 0], 4e9)
+        self.assertEqual(second.extra, {"coating": {"labels": ["dry"]}})
+        self.assertEqual(template.extra, second.extra)
+        self.assertEqual(variant.edges[edges[2]].material.to_dict(),
+                         source.edges[edges[2]].material.to_dict())
+        with self.assertRaisesRegex(ValueError, "explicit stiffness_tensor"):
+            source.with_edge_materials(template, youngs_modulus=2e9)
+        empty = source.with_edge_materials(template, edge_ids=[], youngs_modulus=2e9)
+        self.assertEqual(empty.to_dict(), source.to_dict())
+
+    def test_template_reuses_no_custom_material_copies(self):
+        class CopyCounter(int):
+            def __deepcopy__(self, memo):
+                return CopyCounter(int(self) + 1)
+
+        source = fn.StructureGraph()
+        nodes = [source.add_node((float(i), 0.)) for i in range(3)]
+        a, b = [source.add_edge(i, j) for i, j in zip(nodes, nodes[1:])]
+        tagged = {"nested": {"copies": CopyCounter(0)}}
+        for template, properties in ((fn.Material(extra=tagged), {}), (fn.Material(), {"extra": tagged})):
+            with self.subTest(properties=properties):
+                graph = source.with_edge_materials(template, **properties)
+                values = [graph.edges[e].material.extra["nested"]["copies"] for e in (a, b)]
+                self.assertEqual(values, [1, 1])
+                self.assertTrue(all(type(value) is CopyCounter for value in values))
+                self.assertEqual(tagged["nested"]["copies"], 0)
+
     def test_invalid_selection_and_elastic_inputs_do_not_change_source(self):
         source = fn.StructureGraph()
         n, m = source.add_node((0., 0.)), source.add_node((1., 0.))
