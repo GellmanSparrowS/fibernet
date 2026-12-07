@@ -61,7 +61,14 @@ Run this complete block in a notebook or Python script. It writes into a
 ``stretch_ratio=1.01`` means 1% extension; ``nonlinear=False`` selects the
 small-deformation linear beam solver. Coordinates and radii are in m, ``E``
 is in Pa, and ``nu`` is dimensionless; displacement is in m and force in N.
-The solver does not convert units or infer moduli from graph material records.
+This example uses uniform ``E`` and ``nu``. To read each edge's material,
+omit both and pass ``material_mode="graph", length_unit="m"``. The solver does
+not convert units. FEM stretch selects the outermost ``pct`` fraction of
+nodes by x coordinate at each end (default 10%), not necessarily every node
+on each end face.
+See the `rendered 3D material-placement notebook <https://github.com/GellmanSparrowS/fibernet/blob/main/tutorials/FiberNet_3D_materials.ipynb>`_
+for an end-face displacement check.
+
 Omitting the ratio retains the legacy default 2.0, which automatically selects
 experimental 2-D updated-geometry increments with unverified final equilibrium.
 That route is not a validated nonlinear beam solver. The warning switch at
