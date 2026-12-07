@@ -270,7 +270,7 @@ def render_graph(
     colormap : str
         Matplotlib colormap name for non-uniform coloring.
     color_data : np.ndarray, optional
-        Per-edge scalar data for coloring (M,).
+        One scalar per edge (M,), in graph edge insertion order.
     line_width : float
         Base line width for edges.
     show_nodes : bool
@@ -435,7 +435,7 @@ def render_deformation(
     save_path: Optional[str] = None,
     dpi: int = 200,
 ) -> plt.Figure:
-    """Render side-by-side original and deformed structure.
+    """Compare original and deformed geometry. For stress, use ``render_graph``.
 
     Parameters
     ----------
@@ -444,9 +444,9 @@ def render_deformation(
     deformed : StructureGraph
         Deformed structure (from FEM result).
     color_by : str
-        "displacement" or "stress" for the deformed view.
+        "displacement" uses the supplied vectors; otherwise colors are uniform.
     displacement_data : np.ndarray, optional
-        (N, 3) displacement vectors for coloring.
+        (N, 3) vectors; each edge uses the mean of its two endpoint XY magnitudes.
     node_ids : sequence of int, optional
         IDs in displacement row order. Without IDs, rows follow the deformed
         graph node insertion order (the historical convention).
@@ -516,10 +516,10 @@ def render_trajectory(
     line_width: float = 1.2,
     save_path: Optional[str] = None,
 ) -> 'plt.Figure':
-    """Render multi-frame trajectory visualization with stress distribution.
+    """Render sampled trajectory frames with a shared edge-stretch field.
 
-    Creates a grid of subplots showing the structure at different time steps,
-    colored by edge stretch (stress proxy).
+    All frames use the same supplied edge colors. The plot does not compute
+    a time-varying stretch or stress field.
 
     Parameters
     ----------
@@ -528,7 +528,7 @@ def render_trajectory(
     positions_trajectory : list of np.ndarray
         List of (N, 3) position arrays per frame.
     edge_stretches : np.ndarray
-        Edge stretch ratio for coloring (len = num_edges).
+        One stretch ratio per edge, reused across all displayed frames.
     node_ids, edge_ids : sequence of int, optional
         Original IDs in coordinate and edge-field row order. Without maps,
         rows follow sorted node IDs and graph edge insertion order respectively.
@@ -577,7 +577,7 @@ def render_trajectory(
     # Get edge topology from original
     edge_pairs = [(node_rows[e.node_i], node_rows[e.node_j]) for e in original.edges.values()]
 
-    # Compute stress colors from edge_stretches
+    # Compute shared colors from edge_stretches
     min_stretch = float(np.percentile(edge_stretches, 1))
     max_stretch = float(np.percentile(edge_stretches, 99))
     norm = Normalize(vmin=min_stretch, vmax=max_stretch)
