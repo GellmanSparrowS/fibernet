@@ -6,6 +6,9 @@ from itertools import combinations
 import numpy as np
 
 from examples import tet4_mechanoelectric_looped_network as demo
+from fibernet.sim.tet4 import solve_static_tet4
+from fibernet.sim.tet4_dc import solve_dc_tet4
+from fibernet.sim.tet4_loads import nodal_forces_from_traction
 
 
 def test_looped_solid_has_one_manifold_and_three_terminal_paths():
@@ -125,6 +128,56 @@ def test_same_rigid_grip_at_matched_signed_resultant():
     np.testing.assert_allclose(stiff.resistance_slope_per_N,
                                0.5 * soft.resistance_slope_per_N, rtol=2e-6)
     assert 0.72 < half.resistance_slope_per_N / soft.resistance_slope_per_N < 0.78
+
+
+def test_replaying_grip_reactions_preserves_shape_but_uniform_traction_does_not():
+    points, cells = demo._lattice()
+    mesh = demo._bundle(points, cells, "stiff_half")
+    right, jaw_ids, holds, electrodes, length_m = demo._fixture(mesh)
+    left = points[:, 0] == points[:, 0].min()
+    left_holds = {node: axes for node, axes in holds.items() if node not in jaw_ids}
+    stroke = demo.STRAIN * length_m
+    grip = solve_static_tet4(
+        mesh, forces_by_id={}, fixed_dofs_by_id=left_holds,
+        prescribed_displacements_m_by_id={i: {"x": stroke} for i in jaw_ids},
+    )
+    expected_mask = np.zeros_like(grip.fixed_mask)
+    expected_mask[left] = True
+    expected_mask[right, 0] = True
+    np.testing.assert_array_equal(grip.node_ids, mesh.node_ids)
+    np.testing.assert_array_equal(grip.fixed_mask, expected_mask)
+    np.testing.assert_array_equal(grip.displacement_m[right, 0], stroke)
+    resultant = grip.reaction_N[right, 0].sum()
+    assert resultant > 0
+
+    replay_load = {int(i): tuple(force) for i, force in
+                   zip(grip.node_ids[right], grip.reaction_N[right])}
+    replay = solve_static_tet4(mesh, forces_by_id=replay_load, fixed_dofs_by_id=left_holds)
+    np.testing.assert_allclose(replay.displacement_m, grip.displacement_m, rtol=1e-9, atol=1e-14)
+
+    faces = np.concatenate([cells[:, cols] for cols in combinations(range(4), 3)])
+    cap = faces[np.all(right[faces], axis=1)]
+    triangle_m = points[cap] * 1e-3
+    area_m2 = np.linalg.norm(np.cross(triangle_m[:, 1] - triangle_m[:, 0],
+                                     triangle_m[:, 2] - triangle_m[:, 0]), axis=1).sum() / 2
+    traction_load = nodal_forces_from_traction(
+        mesh, mesh.node_ids[cap].tolist(), traction_Pa=(resultant / area_m2, 0., 0.))
+    traction = solve_static_tet4(mesh, forces_by_id=traction_load, fixed_dofs_by_id=left_holds)
+    np.testing.assert_allclose(-traction.reaction_N[left, 0].sum(), resultant, rtol=1e-9)
+    assert not traction.fixed_mask[right].any()
+    assert np.ptp(traction.displacement_m[right, 0]) > 1e-8
+
+    def high_electrode_current(result):
+        dc = solve_dc_tet4(
+            replace(mesh, points=points + 1e3 * result.displacement_m),
+            conductivity_S_per_m_by_material=dict.fromkeys(mesh.materials, 1.),
+            electrode_voltage_V_by_id=electrodes,
+        )
+        return dc.electrode_current_into_solid_A[right].sum()
+
+    reference_current = high_electrode_current(grip)
+    assert reference_current > 0
+    np.testing.assert_allclose(high_electrode_current(replay), reference_current, rtol=1e-9)
 
 
 def test_geometric_breakdown_matches_two_signed_resolves():
