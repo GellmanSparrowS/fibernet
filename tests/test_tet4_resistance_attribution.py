@@ -83,6 +83,31 @@ def test_identical_states_reuse_dc_and_give_exact_zeros(monkeypatch):
     assert b.shape_log_ratio == b.interaction_log_ratio == 0.
 
 
+@pytest.mark.parametrize("solver", ["banded", "cg"])
+def test_binary_conductivity_scaling_checks_recovered_fields(solver):
+    points = np.array([[0., 0., 0.], [.5, 0., 0.], [6e-308, .5, 0.], [0., 0., .5]])
+    if float(points[2, 0]) * .25 == 0.:
+        pytest.skip("This process flushes subnormal binary64 values to zero")
+    ids = np.arange(4)
+    mesh = Tet4Bundle(points, np.array([[0, 1, 2, 3]]), ids, np.array([0]),
+                      np.array([7]), {7: {"young_modulus_pa": 1e9, "poisson_ratio": .28}}, "m")
+    motion = np.zeros_like(points)
+    motion[1, 0] = .01
+    kwargs = dict(node_ids=ids, reference_conductivity_S_per_m_by_material={7: .125},
+                  electrode_voltage_V_by_id={0: 0., 1: 1., 2: 0., 3: 0.}, solver=solver)
+    # Same shape change and reference conductivity give finite terminal resistance.
+    control = compare_tet4_resistance(
+        mesh, motion, changed_conductivity_S_per_m_by_material={7: .125}, **kwargs,
+    )
+    np.testing.assert_allclose([control.reference_ohm, control.shape_only_ohm], [96., 97.92],
+                               rtol=1e-13, atol=0.)
+    # Halving leaves the terminal resistance finite but the transverse J subnormal.
+    with pytest.raises(ValueError, match="recovered DC fields outside supported normal binary64 range"):
+        compare_tet4_resistance(
+            mesh, motion, changed_conductivity_S_per_m_by_material={7: .0625}, **kwargs,
+        )
+
+
 @pytest.mark.parametrize("case,match", [
     ("ids", "IDs must match"),
     ("voltage", "exactly two"),
