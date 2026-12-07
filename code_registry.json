@@ -2052,7 +2052,7 @@
    "render_multi_angle_3d",
    "render_fem_stress"
   ],
-  "sha256": "3cebf7c2a310f492bef98718736b15c7b953297620fd29f19b01549370f620fc"
+  "sha256": "a7ab63a49a9cb0525c98d00060986c0722b23c9113b7066db2b00911343b3c12"
  },
  "fibernet/viz/render3d.py": {
   "purpose": "3D visualization for fiber networks using PyVista.",
