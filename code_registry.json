@@ -275,7 +275,7 @@
    "SEdge",
    "StructureGraph"
   ],
-  "sha256": "6dd9740034c25c0c4d7c0255127108258b42ac0b7d4412c3017883ea8b7e25be"
+  "sha256": "e2250a152a093d681848533edb17e42200bfba940f5fd3f80b60fff4ebe1ba2c"
  },
  "fibernet/core/tiling.py": {
   "purpose": "Tiling and welding engine for StructureGraph.",
@@ -7919,7 +7919,7 @@
   "symbols": [
    "EdgeMaterialUpdateTests"
   ],
-  "sha256": "4282f02296a802c64223bd2fe2f49b697dee0df83cab716715d2cc9706b617a3"
+  "sha256": "e635ca829332a30dbf68a27ea15741d303c021edcccef730ff4dd7a07b42c1c8"
  },
  "tests/test_visualization_studio.py": {
   "purpose": "test_visualization_studio",

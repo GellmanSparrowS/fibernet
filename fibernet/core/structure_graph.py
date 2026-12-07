@@ -1396,11 +1396,27 @@ class StructureGraph:
             return _material_record(base.to_dict())
 
         template = record_for(material) if material is not None else None
+
+        def plain_record(value):
+            kind = type(value)
+            if kind is dict:
+                return all(type(key) is str and plain_record(item) for key, item in value.items())
+            if kind is list:
+                return all(map(plain_record, value))
+            return value is None or kind is str or kind is int or kind is float or kind is bool
+
+        # JSON-compatible subclasses can implement custom copy behavior.
+        reuse_template = (template is not None and len(selected) > 1
+                          and plain_record(template) and plain_record(patches))
         update_isotropic = bool({"youngs_modulus", "poissons_ratio"} & patches.keys())
         update_elastic = update_isotropic or "shear_modulus" in patches
         graph = self.copy()
+        replacement = None
         for edge_id in selected:
             edge = graph._edges[edge_id]
+            if replacement is not None:
+                edge.material = copy.deepcopy(replacement)
+                continue
             record = record_for(edge.material) if template is None else template.copy()
             if update_elastic and record.get("stiffness_tensor") is not None and "stiffness_tensor" not in patches:
                 raise ValueError("elastic overrides on anisotropic materials require an explicit stiffness_tensor")
@@ -1413,4 +1429,7 @@ class StructureGraph:
                 raise ValueError("cannot derive shear_modulus when poissons_ratio is -1") from exc
             _material_record(edited.to_dict())
             edge.material = edited
+            if reuse_template:
+                # Reuse validation, not the mutable material object.
+                replacement = edited
         return graph
