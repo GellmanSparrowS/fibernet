@@ -1,3 +1,10 @@
+## [4.83.0]
+
+- Protect existing quickstart outputs before solving or writing files.
+- Speed up the side-by-side 2D deformation plot without changing the output.
+- Clarify displacement and edge-stretch displays and 3D solid grip constraints.
+- See the [4.83.0 release notes](docs/RELEASE_4_83_0.md).
+
 ## [4.82.0]
 
 - Color curved fibers by their stored path length, not the distance between endpoints.
