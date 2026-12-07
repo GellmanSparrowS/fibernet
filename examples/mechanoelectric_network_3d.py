@@ -107,15 +107,18 @@ def run_example(strain=.005, *, compare_affine=False):
     l0 = _length(x, ends)
     reference = sigma * a0 / l0
     baseline = [_dc_state(graph, eids, reference, el) for el in electrodes]
+    lo, hi = x[:, 0] == 0., x[:, 0] == .006
+    grips = {side: [nid for nid, selected in zip(nids, mask) if selected]
+             for side, mask in (("left", lo), ("right", hi))}
     s = fn.simulate(graph, backend="fem", nonlinear=False, material_mode="graph",
-                    length_unit="m", stretch_ratio=1.+strain, pct=16.5/len(nids))
+                    length_unit="m", stretch_ratio=1.+strain, grip_node_ids=grips)
     positions = dict(zip(s.metadata["node_ids"], s.deformed_positions))
     if set(positions) != set(nids) or len(s.deformed_positions) != len(nids):
         raise RuntimeError("Displacement rows do not match the source node IDs")
     y = np.asarray([positions[nid] for nid in nids])
     shift = np.array([.006 * strain, 0., 0.])
-    np.testing.assert_allclose(y[x[:, 0] == 0.], x[x[:, 0] == 0.], rtol=0., atol=3e-14)
-    np.testing.assert_allclose(y[x[:, 0] == .006], x[x[:, 0] == .006] + shift, rtol=0., atol=3e-14)
+    np.testing.assert_allclose(y[lo], x[lo], rtol=0., atol=3e-14)
+    np.testing.assert_allclose(y[hi], x[hi] + shift, rtol=0., atol=3e-14)
     translations_m_by_id = {nid: y[row] - x[row] for row, nid in enumerate(nids)}
     derived, fixed_area_by_id, _ = prepare_deformed_transport_3d(
         graph, translations_m_by_id=translations_m_by_id,
