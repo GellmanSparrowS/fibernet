@@ -137,6 +137,18 @@ This contract is limited to FEM graph input conversion and its stretch
 shortcuts; other backends and fixed-tolerance selection keep their existing
 behavior.
 
+## Explicit FEM stretch grips
+
+Pass `grip_node_ids={"left": left_ids, "right": right_ids}` to
+`BeamFrameFEM.stretch_test` or the FEM stretch facade to hold the same nodes after
+reordering or when comparing material layouts. Each side must contain existing
+stable node IDs, without duplicates or overlap; every left node must lie at a
+smaller x coordinate than every right node. The sides may have different counts.
+
+Do not combine these IDs with a nondefault `pct`. The prescribed right-side
+travel remains `(stretch_ratio - 1) * (x_max - x_min)` for the full specimen,
+not the distance between the selected grip nodes.
+
 ## Public shortcut dimension selection
 
 `simulate(graph, backend="fem")` selects the existing beam solver from
