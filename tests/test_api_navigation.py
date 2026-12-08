@@ -126,6 +126,11 @@ class APINavigationTests(unittest.TestCase):
             [(edge['source'], edge['automatic']) for edge in inputs],
             [('tet4_bundle', False), ('tet4_static', False)],
         )
+        outputs = [edge for edge in handoffs if edge['source'] == node['id']]
+        self.assertEqual([(edge['target'], edge['automatic']) for edge in outputs],
+                         [('tet4_dc', False)])
+        self.assertIn('sense pads', outputs[0]['label']['en'])
+        self.assertIn('感测电极', outputs[0]['label']['zh'])
 
     def test_finite_solid_resistance_comparison_has_explicit_inputs(self):
         nodes = {n['id']: n for n in self.data['nodes']}
@@ -438,11 +443,8 @@ class APINavigationTests(unittest.TestCase):
                     other = by_id[other_id]
                     href = NAV.entry_href(other_id, language)
                     expected_links.append((other['label'], href))
-                    source_label = 'Source' if language == 'en' else '源码'
                     direction = '→' if edge['source'] == node['id'] else '←'
-                    detail = (f' — {edge["label"][language]} · '
-                              f'[{source_label}][api-{language}-src-{other["id"]}]'
-                              if direction == '→' else '')
+                    detail = f' — {edge["label"][language]}' if direction == '→' else ''
                     suffix = f'- {direction} [`{other["label"]}`]({href}){detail}\n'
                     self.assertIn(suffix, entry)
                 actual_links = re.findall(r'\[`([^`]+)`\]\((#user-content-api-[^)]+)\)', entry)
