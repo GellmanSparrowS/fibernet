@@ -475,3 +475,20 @@ but leaves the second at zero. The routine treats all triangles on each cap
 together. It does not reconstruct load conditions, infer permeability, or
 trace fluid paths through the interior. Check that the cases use comparable
 loads and boundary conditions before interpreting the difference.
+
+To compare two solved fields on the same caps, run the loaded-scaffold
+example with a fresh output directory and compare its baseline with the
+1 GPa case:
+
+```bash
+python -m fibernet.examples.tet4_solid_to_pore_flow --open-pressure --velocity-vtu-dir stokes-fields
+python -m fibernet.analysis.stokes_cap_comparison stokes-fields/baseline.vtu stokes-fields/loaded_1gpa.vtu
+```
+
+In this synthetic example, the grip reaction is +0.6 N and the pressure drop
+and viscosity are unchanged. Outlet flow falls by about 0.10%, while the
+relative L2 difference in the outlet normal velocity after throughput
+scaling is 0.31% on the 2,268-cell pore grid and 0.35% with `--refined`
+(18,144 pore cells; choose a new output directory). The loaded and unloaded
+caps match within each grid. The residual describes redistribution on the
+cap, not interior flow paths or mesh convergence.
