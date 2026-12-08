@@ -1,3 +1,11 @@
+## [4.88.0]
+
+### Performance
+- Reuse compact force results for sphere impacts without adhesion; the existing solver and public API are unchanged.
+
+### Documentation
+- Show how to recover spatial current fields from four-terminal voltages and compare flow profiles after deformation.
+
 ## [4.87.0]
 
 ### Examples
