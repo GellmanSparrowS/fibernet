@@ -167,6 +167,23 @@ velocity fields for ParaView, add `--velocity-vtu-dir results` (requires
 Meshio and a new directory). The three VTUs contain tetra10 cells, velocity in
 m/s and stable source IDs; the JSON names the files relative to that directory.
 
+### Compare flow and resistance after the same solid deformation
+
+On the same bonded scaffold, keep Young’s modulus at 1 GPa and the solid
+conductivity at 1 S/m. Change Poisson’s ratio from 0.15 to 0.42 and adjust
+each prescribed x stroke to give the same signed axial grip reaction, with
+both end faces blocked transversely. Solve mechanics once per load case,
+then reuse its displacement field to move the solid for end-to-end DC
+and transfer wall motion to the pore for Stokes flow. Keep the electrode node IDs, 3.5 mPa pressure drop
+and 1 mPa·s viscosity unchanged.
+
+At +0.30 N on the two tested meshes, the flow drop changes from about
+0.071% to 0.028–0.031%, while the axial resistance rise changes from
+0.27–0.29% to 0.31–0.36%. The corresponding −0.30 N cases reverse the
+sign of both responses. Both trends held on the two grids; the
+percentages describe this synthetic scaffold and fixture. Neither
+transport solution feeds back into the solid.
+
 ## Fused round-fiber scaffold
 
 ```sh
