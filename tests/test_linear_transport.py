@@ -145,6 +145,22 @@ def test_separate_anchored_components_and_isolated_node():
     np.testing.assert_array_equal(r.current_A, [0, 0])
 
 
+def test_interleaved_components_keep_edge_order_and_local_power():
+    graph = network([(4, 7), (0, 3), (3, 4), (3, 6), (1, 4), (2, 5), (3, 0)],
+                    [8, 4, 0, 1, 6, 5, 3, 7, 2])
+    result = solve(graph, dict(enumerate([1., 1., 0., 2., 1., 1., 1.])),
+                   [(8, 8.), (7, 0.), (6, 0.), (2, -3.), (0, 2.), (1, 4.)])
+    np.testing.assert_array_equal(result.node_ids, np.arange(9))
+    np.testing.assert_array_equal(result.edge_ids, np.arange(7))
+    np.testing.assert_array_equal(result.voltage_V, [2., 4., -3., 1., 2., -3., 0., 0., 8.])
+    np.testing.assert_array_equal(result.current_A, [2., 1., 0., 2., 2., 0., -1.])
+    components = result.provenance['achieved_limits']['components']
+    assert [entry['node_ids'] for entry in components] == [[0, 3, 6], [1, 4, 7], [2, 5], [8]]
+    assert [entry['dissipated_power_W'] for entry in components] == [4., 8., 0., 0.]
+    assert [entry['reference_shifted_boundary_power_W'] for entry in components] == [4., 8., 0., 0.]
+    assert result.dissipated_power_W == result.boundary_power_W == 12.
+
+
 def test_singleton_without_edges():
     r = solve(network([], [20]), {}, [(20, 3)])
     assert r.current_A.shape == (0,)

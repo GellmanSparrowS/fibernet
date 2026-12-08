@@ -228,10 +228,11 @@ def solve_linear_transport(graph, conductance_S, dirichlet_voltage_V, *,
     prescribed = {nid: _voltage_as_binary64(value, identity, nid)
                   for nid, (value, identity) in supplied_voltages.items()}
     n, e = len(node_ids), len(edge_ids)
-    active = conn[g > 0]
+    active_edge_rows = np.flatnonzero(g > 0)
+    active = conn[active_edge_rows]
     adjacency = coo_matrix((np.ones(len(active)),
                            (active[:, 0], active[:, 1])), shape=(n, n)).tocsr()
-    _, labels = connected_components(adjacency, directed=False)
+    component_count, labels = connected_components(adjacency, directed=False)
     anchored = {int(labels[rows[nid]]) for nid in prescribed}
     floating = [nid for nid in node_ids if int(labels[rows[nid]]) not in anchored]
     if floating:
@@ -242,17 +243,25 @@ def solve_linear_transport(graph, conductance_S, dirichlet_voltage_V, *,
         L = (B.T @ diags(g, dtype=np.float64) @ B).tocsc()
     if not np.isfinite(L.data).all():
         raise TransportSolveError('conductance assembly overflowed')
-    fixed = np.array(sorted(rows[nid] for nid in prescribed), dtype=np.int64)
-    free = np.array([i for i in range(n) if node_ids[i] not in prescribed], dtype=np.int64)
+    is_fixed = np.zeros(n, dtype=bool)
+    is_fixed[[rows[nid] for nid in prescribed]] = True
+    free = np.flatnonzero(~is_fixed)
     v = np.zeros(n, dtype=np.float64)
     for nid, value in prescribed.items(): v[rows[nid]] = value
     # Independent components are solved independently. A component with one
     # prescribed potential value has the exact constant solution, avoiding
     # roundoff-only currents in heterogeneous equipotential networks.
-    component_rows = [np.flatnonzero(labels == label) for label in np.unique(labels)]
+    # Group once, retaining the same node and edge order within each component.
+    def component_groups(row_ids, row_labels):
+        cuts = np.cumsum(np.bincount(row_labels, minlength=component_count))[:-1]
+        return np.split(row_ids[np.argsort(row_labels, kind='stable')], cuts)
+
+    component_rows = component_groups(np.arange(n), labels)
+    component_edges = component_groups(active_edge_rows, labels[active[:, 0]])
     for members in component_rows:
-        component_fixed = np.intersect1d(members, fixed)
-        component_free = np.intersect1d(members, free)
+        held = is_fixed[members]
+        component_fixed = members[held]
+        component_free = members[~held]
         if not len(component_free):
             continue
         values = v[component_fixed]
@@ -337,10 +346,9 @@ def solve_linear_transport(graph, conductance_S, dirichlet_voltage_V, *,
     if np.any(np.abs(injection[free]) > node_limits[free]):
         raise TransportSolveError('node-local current conservation tolerance failed')
     component_checks = []
-    for members in component_rows:
-        component_fixed = np.intersect1d(members, fixed)
-        edge_mask = (g > 0) & np.isin(conn[:, 0], members)
-        component_power = float(np.sum(edge_power[edge_mask]))
+    for members, edges in zip(component_rows, component_edges):
+        component_fixed = members[is_fixed[members]]
+        component_power = float(np.sum(edge_power[edges]))
         # A reference shift avoids cancellation from arbitrary voltage offsets.
         reference = v[component_fixed[0]]
         supplied_power = float(np.dot(v[component_fixed]-reference, injection[component_fixed]))
