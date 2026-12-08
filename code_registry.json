@@ -4963,7 +4963,7 @@
    "LinearTransportResult",
    "solve_linear_transport"
   ],
-  "sha256": "39ca9ea331230f0df471612be6d82f91fd90d3c043616b93987192f975daf0ab"
+  "sha256": "8377747ad2ab93c2614bebf97fdc6bee92cc7802f7d9bb28305b531685ebd615"
  },
  "fibernet/sim/transient_thermal.py": {
   "purpose": "Explicit lumped thermal network; constant inputs and backward Euler only.",
