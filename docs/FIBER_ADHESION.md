@@ -149,6 +149,28 @@ The two regional modes record the work per edge and the gap to coated
 fibers in `trajectory.npz`. Nominal coating work is a property of the
 assigned field, not the work done in the impact.
 
+## Compare fixed and compliant web rims
+
+```sh
+python -m fibernet.examples.fiber_adhesion_web --output anchor-pair --compare-anchors --time-step 0.000003
+```
+
+The four runs use the same 913-node web and assigned nodal masses. The tips
+of the 16 nonadhesive tails are fixed. The fixed case also pins the web rim;
+the compliant case leaves it free. Both boundary conditions run dry and
+coated, with the same 0.25 m/s initial sphere speed. Each trajectory records
+the fixed node IDs and cohesive force separately from total contact force.
+Force traces are indexed by solver step; `saved_steps` indexes the saved
+fiber frames.
+
+In this intact, undamped model, with the web coated, the sphere center reaches about
+0.41 mm below the initial web plane with a fixed rim and 1.75 mm with a
+compliant rim. The dry compliant case briefly develops a positive gap and
+then recontacts. The coated compliant case shows no geometric gap above
+0.1 µm lasting at least three steps in the 24 ms run; the sphere is still
+moving downward at the end. These observations describe the finite window,
+not permanent capture.
+
 ## Generated benchmark
 
 ```sh
