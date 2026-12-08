@@ -122,8 +122,10 @@ class APINavigationTests(unittest.TestCase):
                 self.assertIn(unit, node['input'][language])
             self.assertIn('Tet4TerminalDCResult', node['output'][language])
         inputs = [edge for edge in handoffs if edge['target'] == node['id']]
-        self.assertEqual([(edge['source'], edge['automatic']) for edge in inputs],
-                         [('tet4_bundle', False)])
+        self.assertCountEqual(
+            [(edge['source'], edge['automatic']) for edge in inputs],
+            [('tet4_bundle', False), ('tet4_static', False)],
+        )
 
     def test_finite_solid_resistance_comparison_has_explicit_inputs(self):
         nodes = {n['id']: n for n in self.data['nodes']}
