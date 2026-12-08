@@ -3523,6 +3523,16 @@
       "automatic": false
     },
     {
+      "source": "tet4_terminal_dc",
+      "target": "tet4_dc",
+      "type": "dataflow",
+      "label": {
+        "en": "Keep mesh and conductivity; apply each terminal voltage to every node of its pad, including sense pads.",
+        "zh": "保留网格和电导率；将端电压施加到对应电极的每个节点，包括感测电极。"
+      },
+      "automatic": false
+    },
+    {
       "source": "tet4_static",
       "target": "tet4_dc",
       "type": "dataflow",
@@ -3945,5 +3955,5 @@
       "automatic": false
     }
   ],
-  "sourceCommit": "7b930f9ce19ad21eabf98486217f9a556013496e"
+  "sourceCommit": "2acd3d69937831e432cddcf7c503d5213ad72e72"
 }
