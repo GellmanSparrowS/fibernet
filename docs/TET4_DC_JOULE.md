@@ -137,6 +137,12 @@ between opposite x, y or z boundary electrodes. At +0.5 N on the default
 mesh, resistance rises along x but falls along y and z. This is a
 two-terminal result for these contacts, not a material tensor.
 
+### Separate the Poisson ratio from the grip constraint
+
+In the same synthetic fused lattice, keep Young’s modulus at 1 GPa and conductivity at 1 S/m. Measure resistance across the x, y and z electrode pairs at −0.5 N and +0.5 N of **axial grip reaction**, adjusting the prescribed x displacement for each material. Divide the resistance difference by its unloaded value and the 1 N interval. Use the same reference mesh and electrode node IDs before and after deformation. When Poisson’s ratio rises from 0.15 to 0.42, the axial resistance slope grows by 36% with lateral grip motion blocked and by 41% with both grip faces free to slide laterally. The magnitude of the transverse slope drops by 29% and 14%, respectively.
+
+The sliding check fixes x on the left face and prescribes x on the right. Three transverse degrees of freedom at two left-face nodes remove rigid-body motion; swapping which anchor also fixes z leaves the initial resistance slopes unchanged to numerical precision. The comparison isolates geometry at fixed conductivity on this fixture, rather than describing intrinsic piezoresistivity.
+
 ### Use your own Tet4 mesh and displacement field
 
 ~~~python
