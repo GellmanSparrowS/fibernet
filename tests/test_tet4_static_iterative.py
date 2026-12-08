@@ -225,13 +225,14 @@ def test_packed_face_forest_keeps_high_point_bits():
 def test_initial_geometric_slope_requires_only_reference_dc(monkeypatch):
     pytest.importorskip('pyamg')
     from fibernet.examples import tet4_iterative_mechanoelectric_sweep as example
+    from fibernet.sim import tet4_resistance_attribution as sensitivity
     curve=example.run(refinement=1)["states"]
     states=[]
-    solve=example.solve_dc_tet4
+    solve=sensitivity.solve_dc_tet4
     def counted(mesh, **kwargs):
         states.append(mesh.points.copy())
         return solve(mesh, **kwargs)
-    monkeypatch.setattr(example,"solve_dc_tet4",counted)
+    monkeypatch.setattr(sensitivity,"solve_dc_tet4",counted)
     initial=example.run_initial_slope(refinement=1)
     assert len(states)==1
     np.testing.assert_array_equal(states[0],_lattice(refinement=1)[0])
@@ -320,7 +321,7 @@ def test_prescribed_releases_the_factor_before_element_recovery(monkeypatch, sol
 def test_geometry_tangent_matches_uniform_dilation_in_welded_network():
     from dataclasses import replace
     from math import fsum
-    from fibernet.examples.tet4_iterative_mechanoelectric_sweep import _power_weighted_strain
+    from fibernet.sim.tet4_resistance_attribution import _power_weighted_strain
     from fibernet.sim.tet4_dc import solve_dc_tet4
 
     points, cells = _lattice(refinement=2)

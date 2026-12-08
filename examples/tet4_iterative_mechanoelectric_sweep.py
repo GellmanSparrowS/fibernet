@@ -5,6 +5,8 @@ from fibernet.examples.tet4_iterative_mechanoelectric_sweep import (
     main as main,
     run as run,
     run_initial_slope as run_initial_slope,
+)
+from fibernet.sim.tet4_resistance_attribution import (
     _power_weighted_strain as _power_weighted_strain,
 )
 

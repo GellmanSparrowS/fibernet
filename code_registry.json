@@ -6850,7 +6850,7 @@
   "purpose": "Compute the resistance of a fused lattice over a small proportional stroke sweep.",
   "status": "active",
   "symbols": [],
-  "sha256": "4e24157d8496e0df5f11656d8cb2492863f21f07a4c453f916c3b9efb14417b7"
+  "sha256": "e4c6c1d690bd4dea2e5830754e052036ec64af0667b00d5f722828918f054513"
  },
  "tests/test_tet4_static_iterative.py": {
   "purpose": "Numerical parity and admission for iterative solid mechanics.",
@@ -6874,7 +6874,7 @@
    "test_prescribed_releases_the_factor_before_element_recovery",
    "test_geometry_tangent_matches_uniform_dilation_in_welded_network"
   ],
-  "sha256": "5bf9a5c4fab06e55b2768ae9e42ced71afd9d5b2b1c608d601554c7a4ff8cc1f"
+  "sha256": "8bdb3968396d579511594ff82ce808f8f182a340a36e0ec404b4283de9edfdff"
  },
  "examples/tet4_tagged_grip_iterative.py": {
   "purpose": "Source-tree wrapper for the installed Tet4 named-grip example.",
