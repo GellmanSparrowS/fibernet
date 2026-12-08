@@ -217,21 +217,40 @@ to the points. Checking element orientation alone does not catch a mismatch.
 ### Calculate four-terminal voltage directly from the drive current
 
 ```python
-from fibernet.sim.tet4_dc import solve_terminal_dc_tet4
+from fibernet.sim.tet4_dc import solve_dc_tet4, solve_terminal_dc_tet4
 
+pad_ids = (drive_high_ids, drive_low_ids, sense_high_ids, sense_low_ids)
+pads = tuple(tuple(map(int, ids)) for ids in pad_ids)
 reading = solve_terminal_dc_tet4(
     mesh,
     conductivity_S_per_m_by_material=conductivity,
-    electrode_node_ids=(drive_high_ids, drive_low_ids, sense_high_ids, sense_low_ids),
+    electrode_node_ids=pads,
     currents_A=(10e-6, -10e-6, 0, 0),
 )
 sense_voltage_V = reading.terminal_voltage_V[2] - reading.terminal_voltage_V[3]
 ```
 
-The last pad sets the voltage reference. Each sense pad stays equipotential
-with zero net current. This returns terminal readouts on one connected solid;
-use the fixed-voltage solver for spatial fields, or the sweep below when
-reusing one geometry across many voltage settings.
+The last pad sets the voltage reference. The first solve returns terminal
+readouts only. To recover spatial current density and Joule heating, set every
+node of each original pad to its returned voltage on the same mesh:
+
+```python
+fields = solve_dc_tet4(
+    mesh,
+    conductivity_S_per_m_by_material=conductivity,
+    electrode_voltage_V_by_id={
+        node: float(voltage)
+        for pad, voltage in zip(pads, reading.terminal_voltage_V)
+        for node in pad
+    },
+    solver="cg",
+)
+```
+
+Group `fields.electrode_current_into_solid_A` by stable `fields.node_ids` and
+check that the pad totals match the prescribed currents within solver tolerance.
+A sense pad has zero net current, but its nodes can exchange current locally.
+Keep both sense pads in the voltage map.
 
 ### Compare several drive currents on the same mesh
 
