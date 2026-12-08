@@ -1,3 +1,11 @@
+## [4.86.0]
+
+### Performance
+- Reduce repeated scans of disconnected components in steady graph DC while preserving node and edge ordering, conservation checks, and the public API.
+
+### Documentation
+- The 3D materials notebook now includes a rendered comparison of resistance at matched axial grip reaction.
+
 ## [4.85.0]
 
 ### Added
