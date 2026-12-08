@@ -473,6 +473,23 @@ compliance comparison to interpret this result. Do not use an individual
 cross term as a precise sensitivity, or infer local stress, strength,
 or mesh convergence from two grids.
 
+## Compare transverse grip stiffness with a beam frame
+
+Run the [fused-scaffold benchmark](../benchmarks/fused_scaffold_transverse_stiffness.py)
+from the repository checkout. The axis order is axial x, transverse y.
+The benchmark compares a beam frame, the native Tet4 result, and independent
+linear and quadratic displacement approximations on the same affine solid mesh.
+It does not isolate the effect of fused junctions.
+
+```sh
+python -m pip install ".[solid-iterative,pore-flow]" "gmsh==4.13.1" "meshio==5.3.5"
+python benchmarks/fused_scaffold_transverse_stiffness.py
+```
+
+The Linux CPython 3.12 run uses the system libGLU runtime for Gmsh. Add
+`--refined` for a larger comparison; it used about 1.7 GiB peak memory in
+the tested environment.
+
 ## View a static result in ParaView
 
 To compare both welded-junction materials without writing your own script,
