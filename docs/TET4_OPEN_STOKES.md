@@ -184,6 +184,31 @@ sign of both responses. Both trends held on the two grids; the
 percentages describe this synthetic scaffold and fixture. Neither
 transport solution feeds back into the solid.
 
+### Change the pressure direction without re-solving mechanics
+
+For box-like pores with planar end faces, put the desired pressure axis
+first in the coordinate array. Reuse the same unloaded and displaced
+pore meshes; keep connectivity, stable IDs, and length units unchanged.
+
+```python
+from dataclasses import replace
+from fibernet.sim.tet4_open_stokes import solve_matched_open_pressure_stokes
+
+for axis, cols in {"x": [0, 1, 2], "y": [1, 2, 0], "z": [2, 0, 1]}.items():
+    reference, deformed = solve_matched_open_pressure_stokes(
+        replace(pore_bundle, points=pore_bundle.points[:, cols]),
+        replace(loaded, points=loaded.points[:, cols]),
+        pressure_drop_Pa=3.5e-3, viscosity_Pa_s=1e-3,
+    )
+    print(axis, deformed.axial_flow_m3_s / reference.axial_flow_m3_s - 1)
+```
+
+Here `loaded` is the pore mesh from the checked wall transfer above.
+Both meshes must retain planar caps for each tested axis. A positive
+pressure drop drives flow from the minimum to the maximum face, with no
+slip on the remaining walls. These are separate tests, not a permeability
+tensor. Returned velocity components use the rearranged basis.
+
 ## Fused round-fiber scaffold
 
 ```sh
