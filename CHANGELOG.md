@@ -1,3 +1,11 @@
+## [4.87.0]
+
+### Examples
+- Add an opt-in comparison of fixed and compliant web rims, dry and coated, to the sphere adhesion example.
+
+### Documentation
+- Document how to reuse one solid displacement field for both electrical and pore-flow calculations.
+
 ## [4.86.0]
 
 ### Performance
