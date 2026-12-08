@@ -337,6 +337,15 @@ while the center-stiff layout gives a larger drive-resistance change at
 matched force, with or without floating sense pads. This is a one-way,
 geometry-driven result for this fixture.
 
+Keep those two loaded shapes and assign 0.7 S/m to 0.75 mm³ of reference
+volume at the ends or in the center, with 1 S/m elsewhere. At 10 µA,
+moving the lower conductivity to the center increases the contrast in the
+load-induced sense-voltage change between the two elastic layouts by about 43% on both tested
+grids. Relative to each conductivity map's own unloaded voltage, the
+increase is only about 3%. Keeping the lower conductivity at the ends
+instead roughly doubles the corresponding normalized drive-resistance
+difference. The preferred placement depends on the readout.
+
 ### Locate the regions that affect the four-terminal reading
 
 The drive-current heating map and the four-terminal sensitivity map answer
