@@ -6997,7 +6997,7 @@
    "run_electrode_axes",
    "main"
   ],
-  "sha256": "8cc47d2259a4f530f0aa92bc0e2afca64f4e785aee1dc6fbd0f3fdb6492cca04"
+  "sha256": "91ce3529d656bf6effd219e65be1c9b79f992775f39f7ead0c2b089511d27ed9"
  },
  "fibernet/examples/tet4_mechanoelectric_looped_network.py": {
   "purpose": "Predict how small axial strain changes DC resistance in a fused 3D lattice.",

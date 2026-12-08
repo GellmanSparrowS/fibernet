@@ -12,9 +12,7 @@ import numpy as np
 
 from fibernet.sim.tet4 import solve_static_tet4
 from fibernet.sim.tet4_dc import solve_dc_tet4
-from fibernet.sim.tet4_resistance_attribution import (
-    _power_weighted_strain, tet4_geometric_resistance_sensitivity,
-)
+from fibernet.sim.tet4_resistance_attribution import tet4_geometric_resistance_sensitivity
 from .tet4_mechanoelectric_looped_network import _bundle, _fixture, _lattice
 
 
@@ -66,27 +64,18 @@ def run_initial_slope(*, refinement=3):
     The two terms are power-weighted strain along and across local current.
     This does not approximate the resistance at a finite stroke.
     """
-    mesh, high, electrodes, stroke_m, mechanical, _ = _reference_mechanics(refinement)
-    dc = solve_dc_tet4(mesh, conductivity_S_per_m_by_material=dict.fromkeys(mesh.materials, 1.),
-                       electrode_voltage_V_by_id=electrodes, solver='cg')
-    if not (np.array_equal(mesh.cell_ids, dc.cell_ids) and
-            np.array_equal(mesh.node_ids, mechanical.node_ids) and
-            np.array_equal(mesh.node_ids, dc.node_ids)):
-        raise ValueError("Reference mechanics and DC must share the mesh row IDs")
-    current = fsum(dc.electrode_current_into_solid_A[high])
-    voltage_span = max(electrodes.values()) - min(electrodes.values())
-    power = fsum(dc.joule_power_W_by_cell)
-    if current <= 0 or power <= 0 or not isclose(power, current * voltage_span, rel_tol=3e-8):
-        raise ValueError("Reference power and electrode current disagree")
-    along, cross = _power_weighted_strain(mesh.points * 1.e-3, mesh.tetrahedra,
-                                          mechanical.displacement_m, dc.current_density_A_per_m2,
-                                          dc.joule_power_W_by_cell)
-    scale = power * (stroke_m * 1.e6)
+    mesh, _, electrodes, stroke_m, mechanical, _ = _reference_mechanics(refinement)
+    tangent = tet4_geometric_resistance_sensitivity(
+        mesh, mechanical.displacement_m, node_ids=mechanical.node_ids,
+        conductivity_S_per_m_by_material=dict.fromkeys(mesh.materials, 1.),
+        electrode_voltage_V_by_id=electrodes, solver="cg",
+    )
+    stroke_um = stroke_m * 1.e6
     return dict(nodes=len(mesh.points), tetrahedra=len(mesh.tetrahedra),
-                resistance_at_zero_ohm=voltage_span / current,
-                current_aligned_stretch_per_um=along / scale,
-                transverse_contraction_per_um=cross / scale,
-                relative_resistance_slope_per_um=(along + cross) / scale)
+                resistance_at_zero_ohm=tangent.reference_ohm,
+                current_aligned_stretch_per_um=tangent.current_aligned_log_derivative / stroke_um,
+                transverse_contraction_per_um=tangent.transverse_log_derivative / stroke_um,
+                relative_resistance_slope_per_um=tangent.log_derivative / stroke_um)
 
 
 def run_electrode_axes(*, refinement=3):
