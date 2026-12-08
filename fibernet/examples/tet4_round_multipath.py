@@ -19,7 +19,7 @@ import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
-from fibernet.examples.tet4_iterative_mechanoelectric_sweep import _power_weighted_strain
+from fibernet.sim.tet4_resistance_attribution import _power_weighted_strain
 from fibernet.io.tet4_meshio import read_tet4_vtu_bundle
 from fibernet.sim.tet4_dc import solve_dc_tet4
 
