@@ -292,7 +292,10 @@ def simulate_fiber_sphere_adhesion(
         f0=delta*(ea*inc/(rest*span))[:,None]
         f=np.stack([np.bincount(a,weights=f0[:,k],minlength=n+1)
                     -np.bincount(b,weights=f0[:,k],minlength=n+1) for k in range(3)],axis=1)
-        if guarded is None:
+        if not w and material_work is None:
+            contact = model.evaluate_summary_array(points[:-1], node_ids=ids, center=points[-1])
+            energy, sphere_force, nodal = contact.energy, contact.sphere_force, contact.node_forces
+        elif guarded is None:
             contact=model.evaluate(dict(zip(ids,points[:-1])),points[-1])
             energy, sphere_force = contact.energy, contact.sphere_force
             nodal = np.asarray([contact.node_forces[i] for i in ids])

@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from fibernet.core.structure_graph import StructureGraph
+from fibernet.sim.affine_sphere_contact_numpy import NumpyAffineSphereContact
 from fibernet.sim.fiber_adhesion import simulate_fiber_sphere_adhesion
 
 
@@ -34,6 +35,47 @@ def test_attraction_and_inactive_control_on_same_shared_node_graph():
     with pytest.raises(ValueError):
         yes.sphere_centers_m.setflags(write=True)
 
+
+@pytest.mark.parametrize("route", ("reference", "checked_gauss"))
+@pytest.mark.parametrize("record", (False, True))
+def test_dry_step_keeps_contact_forces_in_nodes_insertion_order(route, record):
+    nodes = (92, 3, 71)
+    xyz = ((-.00075, 0., 0.), (.00075, 0., 0.), (.00075, .0007, 0.))
+    graph = StructureGraph.from_dict({
+        "dimension": 3, "tolerance": 1e-12,
+        "nodes": [{"id": i, "position": x} for i, x in zip(nodes, xyz)],
+        "edges": [{"id": 17, "node_i": 92, "node_j": 3, "radius": .00005},
+                  {"id": 2, "node_i": 3, "node_j": 71, "radius": .00005}],
+    })
+    center = (.00015, .00023, .00096)
+    provider = NumpyAffineSphereContact(
+        graph, sphere_radius=.001, kappa=137., units="SI",
+        reference_lengths={17: .0015, 2: .0007},
+    )
+    expected = provider.evaluate(dict(zip(nodes, xyz)), center)
+    dt, mass = 2e-6, 1e-7
+    result = simulate_fiber_sphere_adhesion(
+        graph, nodal_masses_kg=dict.fromkeys(nodes, mass), fixed_node_ids=(92, 71),
+        axial_EA_N=.001, sphere_center_m=center, sphere_velocity_m_per_s=(0., 0., 0.),
+        sphere_mass_kg=1e-6, sphere_radius_m=.001, contact_kappa_N_per_m2=137.,
+        work_per_length_J_per_m=0., interaction_range_m=.0004,
+        time_step_s=dt, steps=1, save_every=1, contact_integration=route,
+        record_cohesive_force=record,
+    )
+    assert result.node_ids == nodes
+    assert result.edge_ids == (17, 2)
+    assert expected.sphere_force[2] > 0.
+    assert expected.node_forces[3][2] < 0.
+    assert np.array_equal(result.sphere_contact_force_N[0], expected.sphere_force)
+    np.testing.assert_allclose(
+        result.fiber_positions_m[1, 1], xyz[1] + .5*dt**2*np.asarray(expected.node_forces[3])/mass,
+        rtol=0., atol=5e-19,
+    )
+    assert np.array_equal(result.fiber_positions_m[1, (0, 2)], result.fiber_positions_m[0, (0, 2)])
+    if record:
+        assert np.array_equal(result.sphere_cohesive_force_N, np.zeros((2, 3)))
+    else:
+        assert result.sphere_cohesive_force_N is None
 
 @pytest.mark.parametrize("overrides",[
     {"time_step_s":1e-3},{"steps":False},{"fixed_node_ids":(0,0)},
