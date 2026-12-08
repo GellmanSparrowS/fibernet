@@ -101,7 +101,28 @@ def _coating_cases(graph, compare_coatings):
                        nominal_work_J=uniform * total_length)
 
 
-def run(output, *, time_step=6e-6, until=.024, compare_coatings=False):
+def _extend_anchors(graph, rim, masses):
+    """Add identical dry, inclined tails to both support conditions."""
+    distal, tails = [], []
+    radius = .000075
+    for node_id in rim:
+        start = graph.nodes[node_id].position
+        x, y, z = start
+        end = (1.30 * x, 1.30 * y, z - .008)
+        other_id = graph.add_node(end)
+        distal.append(other_id)
+        tails.append(graph.add_edge(node_id, other_id, radius=radius))
+        length = float(np.linalg.norm(np.asarray(end) - start))
+        half_mass = .5 * 1200 * math.pi * radius**2 * length
+        masses[node_id] += half_mass
+        masses[other_id] = half_mass
+    return tuple(distal), tuple(tails)
+
+
+def run(output, *, time_step=6e-6, until=.024, compare_coatings=False,
+        compare_anchors=False):
+    if compare_coatings and compare_anchors:
+        raise ValueError("choose only one web comparison")
     graph, anchors, masses = build_web()
     out = Path(output)
     if time_step not in (6e-6, 3e-6) or until not in (.006, .024):
@@ -114,27 +135,55 @@ def run(output, *, time_step=6e-6, until=.024, compare_coatings=False):
                     sphere_mass_kg=1e-6, sphere_radius_m=.001, contact_kappa_N_per_m2=137.,
                     interaction_range_m=.0004, time_step_s=time_step,
                     steps=round(until / time_step), save_every=40)
+    if compare_anchors:
+        distal, tails = _extend_anchors(graph, anchors, masses)
+        overrides = dict.fromkeys(tails, 0.)
+        cases = [(f"{boundary}_{coating_name}", work, overrides, fixed)
+                 for boundary, fixed in (("fixed_rim", distal + anchors),
+                                         ("compliant_rim", distal))
+                 for coating_name, work in (("dry", 0.), ("coated", 4e-7))]
+        settings.update(sphere_velocity_m_per_s=(0., 0., -.25),
+                        contact_integration="checked_gauss", record_cohesive_force=True,
+                        save_every=20)
+    else:
+        coating_cases, coating = _coating_cases(graph, compare_coatings)
+        cases = [(key, work, overrides, anchors) for key, work, overrides in coating_cases]
     report = dict(model="synthetic conservative axial web with a free sphere",
                   nodes=graph.num_nodes, edges=graph.num_edges, time_step_s=time_step,
                   duration_s=settings["steps"] * time_step)
-    cases, coating = _coating_cases(graph, compare_coatings)
-    if coating is not None:
+    if compare_anchors:
+        report["anchor_support"] = dict(rim_node_ids=anchors, distal_node_ids=distal,
+                                        nonadhesive_tail_edge_ids=tails,
+                                        impact_speed_m_per_s=.25,
+                                        coated_work_per_length_J_per_m=4e-7)
+    elif coating is not None:
         report["coating"] = coating
     with TemporaryDirectory(prefix=".fiber-adhesion-", dir=out.parent) as tmp:
         stage = Path(tmp)
-        for key, w, overrides in cases:
-            r = simulate_fiber_sphere_adhesion(graph, **settings, work_per_length_J_per_m=w,
-                                                edge_work_overrides_J_per_m=overrides)
+        for key, w, overrides, fixed in cases:
+            r = simulate_fiber_sphere_adhesion(
+                graph, **dict(settings, fixed_node_ids=fixed), work_per_length_J_per_m=w,
+                edge_work_overrides_J_per_m=overrides)
             report[key] = summarize(r, time_step)
+            extra = {}
+            if compare_anchors:
+                rim_rows = [r.node_ids.index(node_id) for node_id in anchors]
+                z = r.fiber_positions_m[:, rim_rows, 2]
+                report[key].update(
+                    maximum_sampled_depth_below_initial_plane_m=max(
+                        0., -float(r.sphere_centers_m[:, 2].min())),
+                    maximum_sampled_rim_vertical_motion_m=float(np.max(np.abs(z - z[:1]))))
+                extra = dict(fixed_node_ids=np.array(fixed),
+                             sphere_cohesive_force_N=r.sphere_cohesive_force_N)
             np.savez_compressed(stage / f"{key}.npz", node_ids=np.array(r.node_ids),
                 edges=np.array([(e.node_i,e.node_j) for e in graph.edges.values()]),
                 saved_steps=r.saved_steps, fiber_positions_m=r.fiber_positions_m,
                 sphere_centers_m=r.sphere_centers_m, sphere_velocities_m_per_s=r.sphere_velocities_m_per_s,
                 sphere_contact_force_N=r.sphere_contact_force_N, minimum_surface_gap_m=r.minimum_surface_gap_m,
-                energy_J=r.energy_J)
+                energy_J=r.energy_J, **extra)
         (stage / "summary.json").write_text(json.dumps(report, indent=2, allow_nan=False)+"\n", encoding="utf-8")
         out.mkdir()
-        for name in (*(f"{key}.npz" for key, _, _ in cases), "summary.json"):
+        for name in (*(f"{key}.npz" for key, *_ in cases), "summary.json"):
             (stage / name).replace(out / name)
     return report
 
@@ -144,10 +193,14 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--time-step", choices=(6e-6, 3e-6), default=6e-6, type=float)
     parser.add_argument("--until", choices=(.006, .024), default=.024, type=float)
-    parser.add_argument("--compare-coatings", action="store_true",
-                        help="Compare uniform and spiral-only coatings at equal nominal work.")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--compare-coatings", action="store_true",
+                       help="Compare uniform and spiral-only coatings at equal nominal work.")
+    modes.add_argument("--compare-anchors", action="store_true",
+                       help="Compare fixed and compliant web rims, dry and coated.")
     a = parser.parse_args()
-    report = run(a.output, time_step=a.time_step, until=a.until, compare_coatings=a.compare_coatings)
+    report = run(a.output, time_step=a.time_step, until=a.until,
+                 compare_coatings=a.compare_coatings, compare_anchors=a.compare_anchors)
     print(json.dumps(report, indent=2, allow_nan=False))
 
 

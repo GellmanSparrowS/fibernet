@@ -7549,10 +7549,11 @@
    "build_web",
    "summarize",
    "_coating_cases",
+   "_extend_anchors",
    "run",
    "main"
   ],
-  "sha256": "69a2445f6e2864f5cbd4813f01e29678fa67f232adc1e67ebe44064f7b151ea4"
+  "sha256": "44d024f7c1b527f994e000d6786b1fa1f09c5c8ad7dad79dd22bfb6f22e6831e"
  },
  "fibernet/sim/affine_sphere_contact.py": {
   "purpose": "Optional conservative affine-segment / sphere soft contact, SI units.",
@@ -7661,9 +7662,10 @@
    "test_unresolved_last_tile_abandons_full_frame",
    "test_web_coating_material_budget_and_continuous_spiral",
    "test_web_coating_cli_output_contract",
-   "test_conservation_ledger_keeps_group_order_and_original_fields"
+   "test_conservation_ledger_keeps_group_order_and_original_fields",
+   "test_web_anchor_cli_keeps_topology_and_separates_controls"
   ],
-  "sha256": "45f66aba0d1c6b58e0327c409387960e026c3ee16bc4c93757422c66265e75e1"
+  "sha256": "08142ae34d8342d5dfdeb4772dc0c53f43201153646bca207b5e60bfdadc17cc"
  },
  "fibernet/sim/interlayer_fiber_contact.py": {
   "purpose": "Interlayer fiber contact by a smooth reference-length pair potential.",

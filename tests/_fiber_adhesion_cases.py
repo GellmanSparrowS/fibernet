@@ -469,3 +469,58 @@ def test_conservation_ledger_keeps_group_order_and_original_fields():
                 for total, first, second, third in zip(energy[:, 3], loss, point, strand)]
     np.testing.assert_array_equal(combined.energy_ledger_J, expected)
     assert combined.energy_ledger_J[0] != math.fsum((1., half_ulp, half_ulp, half_ulp))
+
+
+def test_web_anchor_cli_keeps_topology_and_separates_controls(monkeypatch, tmp_path):
+    from dataclasses import replace
+    import json
+    import sys
+
+    from fibernet.examples import fiber_adhesion_web as demo
+
+    graph, settings = fixture()
+    sample = simulate_fiber_sphere_adhesion(graph, **settings)
+    calls = []
+
+    def simulate(web, **kw):
+        calls.append((web, kw))
+        ids = tuple(web.nodes)
+        points = np.array([web.nodes[i].position for i in ids])
+        positions = np.repeat(points[None, ...], 2, axis=0)
+        original_rim = tuple(i for i in ids if
+                             np.linalg.norm(web.nodes[i].position[:2]) == pytest.approx(.02))
+        if len(kw["fixed_node_ids"]) == 16:
+            positions[1, [ids.index(i) for i in original_rim], 2] -= 1e-3
+        return replace(sample, node_ids=ids, fiber_positions_m=positions,
+                       sphere_cohesive_force_N=np.zeros_like(sample.sphere_contact_force_N))
+
+    monkeypatch.setattr(demo, "simulate_fiber_sphere_adhesion", simulate)
+    out = tmp_path / "anchors"
+    argv = ["fiber_adhesion_web", "--output", str(out), "--until", "0.006"]
+    monkeypatch.setattr(sys, "argv", [*argv, "--compare-anchors", "--compare-coatings"])
+    with pytest.raises(SystemExit) as exc:
+        demo.main()
+    assert exc.value.code == 2 and not out.exists() and not calls
+    monkeypatch.setattr(sys, "argv", [*argv, "--compare-anchors"])
+    demo.main()
+
+    names = ("fixed_rim_dry", "fixed_rim_coated", "compliant_rim_dry", "compliant_rim_coated")
+    assert {p.name for p in out.iterdir()} == {"summary.json", *(f"{name}.npz" for name in names)}
+    summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+    assert (summary["nodes"], summary["edges"]) == (913, 1008)
+    control = summary["anchor_support"]
+    distal, rim = tuple(control["distal_node_ids"]), tuple(control["rim_node_ids"])
+    assert len(distal) == len(rim) == 16 and set(distal).isdisjoint(rim)
+    assert len(calls) == 4 and all(web is calls[0][0] for web, _ in calls)
+    for i, (name, (web, kwargs)) in enumerate(zip(names, calls)):
+        fixed = distal + rim if i < 2 else distal
+        assert kwargs["fixed_node_ids"] == fixed
+        assert kwargs["nodal_masses_kg"] is calls[0][1]["nodal_masses_kg"]
+        assert kwargs["edge_work_overrides_J_per_m"] == dict.fromkeys(
+            control["nonadhesive_tail_edge_ids"], 0.)
+        assert kwargs["work_per_length_J_per_m"] == (4e-7 if i % 2 else 0.)
+        assert kwargs["sphere_velocity_m_per_s"] == (0., 0., -.25)
+        assert summary[name]["maximum_sampled_rim_vertical_motion_m"] == (0. if i < 2 else .001)
+        with np.load(out / f"{name}.npz", allow_pickle=False) as data:
+            np.testing.assert_array_equal(data["fixed_node_ids"], fixed)
+            assert data["sphere_cohesive_force_N"].shape == sample.sphere_contact_force_N.shape
