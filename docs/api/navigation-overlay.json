@@ -3517,8 +3517,8 @@
       "target": "tet4_terminal_dc",
       "type": "dataflow",
       "label": {
-        "en": "Align displacement to the reference node IDs, convert metres to mesh units, and check cell orientation; keep the pad IDs and prescribe balanced currents on the moved solid.",
-        "zh": "按参考网格节点 ID 对齐位移，将米换为网格单位并检查单元取向；保留原电极组 ID，在变形实体上另行指定平衡净电流。"
+        "en": "Align displacement by reference node ID; convert m to mesh units. Check cell orientation, keep pad IDs, and balance net currents.",
+        "zh": "按参考节点 ID 对齐位移并将米换为网格单位；检查单元取向，保留电极组 ID，令净电流总和为零。"
       },
       "automatic": false
     },
