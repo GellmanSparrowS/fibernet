@@ -7623,7 +7623,7 @@
    "_sealed",
    "simulate_fiber_sphere_adhesion"
   ],
-  "sha256": "37383a15e3feb68f29af4a5a2b9f9dc883b53e7f890a25746575813cb8e6ca31"
+  "sha256": "f96f5e657ce9d09c2b6d16f9b53770440d888f5d85b2974fbdacf6e7f90ee21e"
  },
  "tests/test_fiber_adhesion.py": {
   "purpose": "Run the contact cases with the native core's standard arithmetic environment.",
@@ -7639,6 +7639,7 @@
   "symbols": [
    "fixture",
    "test_attraction_and_inactive_control_on_same_shared_node_graph",
+   "test_dry_step_keeps_contact_forces_in_nodes_insertion_order",
    "test_invalid_request_fails_before_motion",
    "test_public_orb_web_has_one_shared_continuous_spiral",
    "test_stiff_contact_cannot_return_numerically_created_energy",
@@ -7665,7 +7666,7 @@
    "test_conservation_ledger_keeps_group_order_and_original_fields",
    "test_web_anchor_cli_keeps_topology_and_separates_controls"
   ],
-  "sha256": "08142ae34d8342d5dfdeb4772dc0c53f43201153646bca207b5e60bfdadc17cc"
+  "sha256": "89edbc1cfcce0b793a9ec78187bc24f3ce1fec3e3bc2189d237d4c50380f2df5"
  },
  "fibernet/sim/interlayer_fiber_contact.py": {
   "purpose": "Interlayer fiber contact by a smooth reference-length pair potential.",
