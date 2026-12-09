@@ -28,7 +28,7 @@ __all__ = ['Tet4CellFields', 'Tet4StaticAdmission', 'Tet4StaticResult',
 _LENGTH_TO_M = {'m': 1., 'cm': 1e-2, 'mm': 1e-3, 'um': 1e-6, 'nm': 1e-9}
 _AXIS = {'x': 0, 'y': 1, 'z': 2}
 _MAX_POINTS = 1800
-_MAX_TETS = 8000
+_MAX_TETS, _MAX_AMG_TETS = 8000, 200_000
 _MAX_FACTOR_ENTRIES = 3_000_000
 _MAX_ELEMENT_CONDITION = 1e10
 _MIN_NORMAL_BITS = 1 << 52
@@ -69,8 +69,8 @@ class Tet4StaticResult:
 def static_tet4_strain_energy_by_material(result: Tet4StaticResult) -> dict[int, float]:
     """Return elastic Joules keyed by exact material IDs, in ascending ID order.
 
-    Use a mechanical solve with return_cell_fields=True. The tensors are
-    actual strain and Cauchy stress, so both off-diagonal entries contribute.
+    Use up to 200,000 cells from a static solve with return_cell_fields=True.
+    The strain and Cauchy stress tensors contribute both off-diagonal entries.
     Neither thermoelastic total strain nor viscoelastic loss is accepted.
     All material groups are retained, even with zero energy. Reject fields
     whose integrated energy disagrees with the solve instead of normalizing.
@@ -82,7 +82,7 @@ def static_tet4_strain_energy_by_material(result: Tet4StaticResult) -> dict[int,
         raise ValueError("solve with return_cell_fields=True")
     ids = f.cell_ids
     mids = f.material_ids
-    if not isinstance(ids, np.ndarray) or ids.ndim != 1 or not 0 < len(ids) <= _MAX_TETS:
+    if not isinstance(ids, np.ndarray) or ids.ndim != 1 or not 0 < len(ids) <= _MAX_AMG_TETS:
         raise ValueError("expected bounded one-dimensional cell IDs")
     n = len(ids)
     for a in (ids, mids):
@@ -106,14 +106,14 @@ def static_tet4_strain_energy_by_material(result: Tet4StaticResult) -> dict[int,
     groups = {}
     try:
         for mid, vol, e, s in zip(mids, f.volume_m3, f.strain, f.stress_Pa):
-            # Exact binary64 products avoid spurious under/overflow and
-            # preserve the full tensor terms before rounding to Joules.
-            energy = Fraction(float(vol)) * sum(
-                Fraction(float(a)) * Fraction(float(b))
-                for a, b in zip(e.ravel(), s.ravel())) / 2
-            if energy < 0 or 0 < energy < _MIN_NORMAL_EXACT:
-                raise ValueError("nonphysical or nonnormal cell strain energy")
-            groups.setdefault(int(mid), []).append(float(energy))
+            # Count both entries per shear term after exact symmetry
+            # validation. Round the per-cell result before grouping, not
+            # each product, preserving rounding and energy checks.
+            energy = _tet4_cell_strain_energy(
+                vol, e, s,
+            )
+            material_energy = groups.setdefault(int(mid), [])
+            material_energy.append(energy)
         out = {k: math.fsum(groups[k]) for k in sorted(groups)}
         summed = math.fsum(out.values())
     except OverflowError as exc:
@@ -908,7 +908,7 @@ def _owned_amg_mesh(bundle):
     if not isinstance(bundle, Tet4Bundle):
         raise TypeError('expected a Tet4Bundle')
     if (_row_count(bundle.points, 'points') > 60_000 or
-            _row_count(bundle.tetrahedra, 'tetrahedra') > 200_000):
+            _row_count(bundle.tetrahedra, 'tetrahedra') > _MAX_AMG_TETS):
         raise ValueError('iterative Tet4 mechanics mesh limits')
     mesh = _validate(bundle.points, bundle.tetrahedra, bundle.node_ids, bundle.cell_ids,
                      bundle.material_ids, bundle.materials, bundle.length_unit)
@@ -1151,3 +1151,32 @@ def _halve_engineering_shear(rows):
     if np.any((bits != 0) & (bits < 2 * _MIN_NORMAL_BITS)):
         raise ValueError('nonzero Tet4 cell strain outside supported normal binary64 range')
     rows[:, 3:] *= 0.5
+
+
+_SYMMETRIC_ENERGY_TERMS = ((0, 0, 0), (1, 1, 0), (2, 2, 0),
+                           (0, 1, 1), (0, 2, 1), (1, 2, 1))
+
+
+def _tet4_cell_strain_energy(volume, strain, stress):
+    """Evaluate validated symmetric binary64 tensors with one final rounding."""
+    total = power = 0
+    for row, column, extra in _SYMMETRIC_ENERGY_TERMS:
+        a, b = float(strain[row, column]), float(stress[row, column])
+        if not a or not b:
+            continue
+        na, da = a.as_integer_ratio()
+        nb, db = b.as_integer_ratio()
+        shift = da.bit_length() + db.bit_length() - 2
+        numerator = (na * nb) << extra  # Count both off-diagonal entries.
+        if shift > power:
+            total <<= shift - power
+            power = shift
+        total += numerator << (power - shift)
+    # Denominators are powers of two; the bit length also accounts for /2.
+    numerator, denominator = float(volume).as_integer_ratio()
+    total *= numerator
+    power += denominator.bit_length()
+    # Check against the smallest normal binary64 before rounding.
+    if total < 0 or (total and total.bit_length() <= power - 1022):
+        raise ValueError("nonphysical or nonnormal cell strain energy")
+    return total / (1 << power)

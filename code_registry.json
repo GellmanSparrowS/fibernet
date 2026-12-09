@@ -5984,9 +5984,10 @@
    "_solve_assembled_static",
    "solve_static_tet4_load_cases",
    "_recover_load_case_fields",
-   "_halve_engineering_shear"
+   "_halve_engineering_shear",
+   "_tet4_cell_strain_energy"
   ],
-  "sha256": "fb98a700fa3b9ae4b8dbaf86862a6e5d4d5e9acdbb7276bb2519e6e17ee687e4"
+  "sha256": "27b5d2ca67db26a733ebf0fed8e6b89c2b7002dc9a2ac7c25bbdca7869705bbb"
  },
  "tests/test_tet4_load_cases.py": {
   "purpose": "Verify per-case physics, validation and result ownership for ordered Tet4 load cases.",
