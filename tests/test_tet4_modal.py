@@ -71,3 +71,74 @@ class NativeModalPilot(unittest.TestCase):
         with patch('fibernet.sim.tet4_modal.eigsh',side_effect=ArpackError(-1)):
             with self.assertRaisesRegex(ValueError,'did not converge'):
                 solve_modal_tet4(b,fixed_dofs_by_id=fixed,density_kg_per_m3_by_material=density)
+
+    def test_explicit_iterative_modal_matches_default(self):
+        try:
+            import pyamg
+        except ImportError:
+            self.skipTest('requires solid-iterative')
+        p, t = _lattice()
+        b = _bundle(p, t, 'stiff_half')
+        fixed = dict.fromkeys(map(int, b.node_ids[p[:, 0] == p[:, 0].min()]), ('x', 'y', 'z'))
+        density = dict.fromkeys(b.materials, 1250.)
+        opts = dict(fixed_dofs_by_id=fixed, density_kg_per_m3_by_material=density)
+        band = solve_modal_tet4(b, **opts)
+        amg = solve_modal_tet4(b, solver='amg-cg', **opts)
+        np.testing.assert_allclose(amg.frequencies_hz, band.frequencies_hz, rtol=1e-9)
+        np.testing.assert_equal(amg.node_ids, band.node_ids)
+        self.assertEqual(amg.total_mass_kg, band.total_mass_kg)
+        self.assertFalse(amg.modes.flags.writeable)
+
+    def test_iterative_modal_admission_precedes_assembly(self):
+        p, t = _lattice()
+        b = _bundle(p, t, 'uniform')
+        kwargs = dict(fixed_dofs_by_id={}, density_kg_per_m3_by_material={})
+        with self.assertRaisesRegex(ValueError, 'solver must be'):
+            solve_modal_tet4(b, solver='automatic', **kwargs)
+        with patch('fibernet.sim.tet4._owned_amg_mesh',
+                   side_effect=AssertionError('oversized mesh must not be copied')):
+            for oversized in (replace(b, points=np.zeros((8001, 3))),
+                              replace(b, tetrahedra=np.zeros((30001, 4), dtype=np.int64))):
+                with self.assertRaisesRegex(ValueError, 'iterative Tet4 modal mesh limits'):
+                    solve_modal_tet4(oversized, solver='amg-cg', **kwargs)
+
+    def test_iterative_modal_reports_missing_optional_provider(self):
+        import sys
+
+        p, t = _lattice()
+        b = _bundle(p, t, 'uniform')
+        fixed = dict.fromkeys(map(int, b.node_ids[p[:, 0] == p[:, 0].min()]), ('x', 'y', 'z'))
+        density = dict.fromkeys(b.materials, 1250.)
+        with patch.dict(sys.modules, {'pyamg': None}):
+            with self.assertRaisesRegex(ImportError, 'solid-iterative'):
+                solve_modal_tet4(b, fixed_dofs_by_id=fixed,
+                                 density_kg_per_m3_by_material=density, solver='amg-cg')
+
+    def test_iterative_modal_refuses_bad_inverse_or_excess_calls(self):
+        from types import SimpleNamespace
+        from scipy import sparse
+
+        p, t = _lattice()
+        b = _bundle(p, t, 'uniform')
+        held = p[:, 0] == p[:, 0].min()
+        fixed = dict.fromkeys(map(int, b.node_ids[held]), ('x', 'y', 'z'))
+        free = np.flatnonzero(np.repeat(~held, 3))
+        density = dict.fromkeys(b.materials, 1250.)
+        plan = SimpleNamespace(free=free)
+        matrix = sparse.eye(len(free), format='csr')
+
+        def take_inverse(*args, OPinv, **kwargs):
+            for _ in range(193):
+                OPinv @ np.ones(len(free))
+            self.fail('expected the iterative modal admission checks to stop the solve')
+
+        with patch('fibernet.sim.tet4._assemble_amg_system', return_value=(plan, None, None)):
+            for inverse, message in ((np.zeros_like, 'inverse failed residual check'),
+                                     (np.copy, 'inverse budget exceeded')):
+                with self.subTest(message=message), patch(
+                        'fibernet.sim.tet4._prepare_fixed_solve',
+                        return_value=(1., matrix, 1., 0., 0., inverse)), patch(
+                        'fibernet.sim.tet4_modal.eigsh', side_effect=take_inverse):
+                    with self.assertRaisesRegex(ValueError, message):
+                        solve_modal_tet4(b, fixed_dofs_by_id=fixed,
+                                         density_kg_per_m3_by_material=density, solver='amg-cg')

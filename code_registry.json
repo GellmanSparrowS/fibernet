@@ -8009,7 +8009,7 @@
    "_consistent_mass",
    "solve_modal_tet4"
   ],
-  "sha256": "407660909087624d38b079fc2b2deb20730f87bc6ada482338ee57bc8dddcd9e"
+  "sha256": "3c4e84bde9a64574fbcf9b2319bd1dc2f9ee62609ecacd62407c067a06d281e3"
  },
  "fibernet/sim/fracture/__init__.py": {
   "purpose": "Experimental, uncalibrated linear-static brittle frame fracture.",
