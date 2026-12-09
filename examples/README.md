@@ -2,25 +2,30 @@
 
 Start with the installed [PyPI demo](../README.md#quick-start) for a complete
 network-generation and small-deformation run. Most workflows below use a
-**source checkout**. The two commands in the next section also run from an
-installation of this checkout, with no separate example archive.
+**source checkout**. The installed examples below run without one.
 
-### Run the one-way 3D examples from any directory
+### One-way 3D simulations from PyPI
 
-Install this checkout into a Python 3.10+ environment, then run either example
-from outside the repository:
+Use Python 3.10 or newer. Install only the extra for the example you want.
+
+**Mechanics → electrical resistance:**
 
 ```sh
-python -m pip install ".[solid-iterative,pore-flow]"
+python -m pip install "fibernet[solid-iterative]"
 python -m fibernet.examples.tet4_iterative_mechanoelectric_sweep
+```
+
+**Mechanics → pore flow:**
+
+```sh
+python -m pip install "fibernet[pore-flow]"
 python -m fibernet.examples.tet4_solid_to_pore_flow --matched-force
 ```
 
-The first returns the electrical resistance at five grip displacements on a
-28,512-tetrahedron network; add `--refinement 5` for 132,000 tetrahedra. The
-second compares pore flow through a single scaffold at matched grip forces
-with two different elastic moduli. Both print JSON to standard output. Install
-only `solid-iterative` for the first or `pore-flow` for the second.
+The electrical example reports resistance at five grip displacements on a
+28,512-tetrahedron network. Add `--refinement 5` for 132,000 tetrahedra. The flow
+example compares two elastic moduli in the same scaffold at matched grip forces.
+Both print JSON.
 
 ## Choose a 3D simulation
 
@@ -238,11 +243,11 @@ solver are required. Void volume does not give connected porosity or permeabilit
 
 ## Steady periodic flow through a 3D pore
 
-From a source checkout, using Python 3.10 or newer:
+With Python 3.10 or newer:
 
 ```bash
 python -m pip install "fibernet[pore-flow]"
-python -m examples.tet4_periodic_pore
+python -m fibernet.examples.tet4_periodic_pore
 ```
 
 Compare a square duct with and without a solid obstacle using the same
