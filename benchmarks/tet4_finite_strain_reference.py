@@ -6,7 +6,8 @@ core NumPy/SciPy dependencies. It is not a new library solver.
 """
 
 import argparse
-from math import fsum
+from dataclasses import replace
+from math import fsum, log
 import json
 
 import numpy as np
@@ -58,7 +59,42 @@ def _operators(points, cells, young_modulus, poisson_ratio):
     return state, tangent
 
 
-def _run(refinement):
+def _compare_resistance(points_mm, cells, displacement, linear, final):
+    """Re-solve DC on the same mesh IDs, changing only the coordinates."""
+    mesh = fixture._bundle(points_mm, cells, "uniform")
+    right, _, _, electrodes, _ = fixture._fixture(mesh)
+    conductivity = dict.fromkeys(mesh.materials, 1.)
+    reference_edges = points_mm[cells[:, 1:]] - points_mm[cells[:, :1]]
+    reference_volume = np.linalg.det(reference_edges)
+
+    def resistance(motion_m):
+        xyz = points_mm + 1e3 * motion_m.reshape(-1, 3)
+        current_edges = xyz[cells[:, 1:]] - xyz[cells[:, :1]]
+        relative_volume = np.linalg.det(current_edges) / reference_volume
+        if not np.all(np.isfinite(relative_volume) & (relative_volume > 0)):
+            raise ValueError("DC geometry inverted or collapsed an element")
+        result = fixture.solve_dc_tet4(
+            replace(mesh, points=xyz), conductivity_S_per_m_by_material=conductivity,
+            electrode_voltage_V_by_id=electrodes, solver="cg",
+        )
+        current = fsum(result.electrode_current_into_solid_A[right])
+        if not current > 0:
+            raise ValueError("Expected positive current at the high electrode")
+        return fixture.VOLTAGE_V / current
+
+    strain = final["strain"]
+    matched_strain = strain * final["reaction_N"] / final["linear_reaction_N"]
+    rest = resistance(np.zeros_like(displacement))
+    return dict(
+        reference_resistance_ohm=rest,
+        linear_reaction_matched_strain=matched_strain,
+        finite_log_resistance_ratio=log(resistance(displacement) / rest),
+        linear_stroke_matched_log_resistance_ratio=log(resistance(strain * linear) / rest),
+        linear_reaction_matched_log_resistance_ratio=log(resistance(matched_strain * linear) / rest),
+    )
+
+
+def _run(refinement, *, compression=False, electrical=False):
     points_mm, cells = fixture._lattice(refinement=refinement)
     points = points_mm * 1e-3
     state, tangent = _operators(points, cells, 1e9, .3)
@@ -78,7 +114,8 @@ def _run(refinement):
 
     results = []
     work = previous_force = previous_stroke = 0.
-    for strain in np.linspace(.005, .08, 16):
+    direction_sign = -1 if compression else 1
+    for strain in direction_sign * np.linspace(.005, .08, 16):
         stroke = float(span * strain)
         u[pull] = stroke
         for iteration in range(16):
@@ -106,11 +143,12 @@ def _run(refinement):
         else:
             raise ValueError("Free force did not converge")
         reaction = fsum(force[pull])
+        force_scale = abs(reaction)
         nodal_force = force.reshape(-1, 3)
         current_points = points + u.reshape(-1, 3)
-        np.testing.assert_allclose(nodal_force.sum(axis=0), 0., atol=1e-8 * reaction)
+        np.testing.assert_allclose(nodal_force.sum(axis=0), 0., atol=1e-8 * force_scale)
         np.testing.assert_allclose(np.cross(current_points, nodal_force).sum(axis=0), 0.,
-                                   atol=1e-8 * reaction * span)
+                                   atol=1e-8 * force_scale * span)
         work += .5 * (reaction + previous_force) * (stroke - previous_stroke)
         previous_force, previous_stroke = reaction, stroke
         results.append(dict(strain=float(strain), reaction_N=reaction,
@@ -133,15 +171,27 @@ def _run(refinement):
     tangent_error = float(np.max(abs(actual - expected)) / np.max(abs(expected)))
     if tangent_error > 2e-7:
         raise ValueError("Assembled tangent differs from the force derivative")
-    return dict(tetrahedra=len(cells), work_relative_error=error,
-                tangent_relative_error=tangent_error, states=results)
+    result = dict(tetrahedra=len(cells), work_relative_error=error,
+                  tangent_relative_error=tangent_error, states=results)
+    if electrical:
+        result["electrical"] = _compare_resistance(points_mm, cells, u, reference, results[-1])
+    return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--refined", action="store_true", help="use 8,448 instead of 1,056 tetrahedra")
+    parser.add_argument("--electrical", action="store_true",
+                        help="compare resistance at equal stroke and equal axial reaction in tension and compression")
     args = parser.parse_args()
-    result = _run(2 if args.refined else 1)
+    refinement = 2 if args.refined else 1
+    if args.electrical:
+        result = {
+            "tension": _run(refinement, electrical=True),
+            "compression": _run(refinement, compression=True, electrical=True),
+        }
+    else:
+        result = _run(refinement)
     print(json.dumps(result, allow_nan=False))
 
 

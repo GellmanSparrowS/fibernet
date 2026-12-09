@@ -527,6 +527,14 @@ On both tested grids, the reaction at 8% was about 6% below the linear extrapola
 This is a benchmark for a specified material model, not a finite-strain mode
 of `solve_static_tet4` or a general strain limit.
 
+Add `--electrical` to compare the geometry-only resistance change at ±8%.
+The JSON reports signed `log(R/R0)` for the finite-strain geometry and for
+linear geometries matched by either grip stroke or net axial reaction. Both
+use rigid grips and fixed conductivity; reaction matching rescales the
+linear grip displacement rather than applying a force boundary condition.
+On both grids, the linear model overestimates the rise in resistance under
+matched tensile stroke but underestimates it when matched by reaction.
+
 ## View a static result in ParaView
 
 To compare both welded-junction materials without writing your own script,
