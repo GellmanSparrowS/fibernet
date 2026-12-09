@@ -7,6 +7,7 @@ import numpy as np
 from fibernet.examples import tet4_mechanoelectric_looped_network as demo
 from fibernet.sim.tet4 import solve_static_tet4
 from fibernet.sim.tet4_dc import solve_dc_tet4
+from fibernet.sim.tet4_resistance_attribution import tet4_resistance_sensitivity
 
 
 def test_rigid_change_of_frame_preserves_loaded_network_response():
@@ -74,3 +75,42 @@ def test_rigid_change_of_frame_preserves_loaded_network_response():
     rotated_change = rotated_dc[1][1] - rotated_dc[0][1]
     assert abs(baseline_change) > .1  # Ensure the load did measurably change resistance.
     np.testing.assert_allclose(rotated_change, baseline_change, rtol=1e-8)
+
+    # The initial slope includes both geometry and independently specified
+    # material-rate perturbations. IDs, not row order, identify motion.
+    rates = {demo.BASE_ID: .4, demo.STIFF_ID: -.17}
+
+    def slope(frame, motion, ids):
+        return tet4_resistance_sensitivity(
+            frame, motion, node_ids=ids, conductivity_S_per_m_by_material=conductivity,
+            electrode_voltage_V_by_id=electrodes,
+            log_conductivity_derivative_by_material=rates,
+        )
+
+    original = slope(bundle, first.displacement_m, first.node_ids)
+    transformed = slope(rotated, second.displacement_m[::-1], second.node_ids[::-1])
+    for key in ("reference_ohm", "current_aligned_log_derivative", "transverse_log_derivative"):
+        np.testing.assert_allclose(getattr(transformed.geometry, key), getattr(original.geometry, key),
+                                   rtol=1e-9, atol=1e-12)
+    assert abs(original.geometry.log_derivative) > 1e-7
+    assert abs(original.material_log_derivative) > 1e-3
+    assert tuple(k for k, _ in transformed.material_log_derivatives) == tuple(
+        k for k, _ in original.material_log_derivatives
+    )
+    np.testing.assert_allclose([v for _, v in transformed.material_log_derivatives],
+                               [v for _, v in original.material_log_derivatives], rtol=1e-9)
+    np.testing.assert_allclose(transformed.log_derivative, original.log_derivative, rtol=1e-9)
+
+    def log_resistance(frame, displacement, step):
+        mesh = replace(frame, points=frame.points + (1e3 * step) * displacement)
+        sigma = {mid: value * np.exp(step * rates[mid]) for mid, value in conductivity.items()}
+        result = solve_dc_tet4(
+            mesh, conductivity_S_per_m_by_material=sigma, electrode_voltage_V_by_id=electrodes,
+        )
+        return -np.log(result.electrode_current_into_solid_A[right].sum())
+
+    step = .002
+    for frame, motion, result in ((bundle, first, original), (rotated, second, transformed)):
+        plus = log_resistance(frame, motion.displacement_m, step)
+        minus = log_resistance(frame, motion.displacement_m, -step)
+        np.testing.assert_allclose((plus - minus) / (2 * step), result.log_derivative, rtol=1e-6)
