@@ -15,6 +15,7 @@ import argparse
 import json
 import sys
 from contextlib import redirect_stdout
+from dataclasses import replace
 from math import fsum, log
 
 import numpy as np
@@ -35,7 +36,7 @@ NU = .3
 CAP_M = .003
 
 
-def _beam_grips(graph):
+def _beam_grips(graph, *, nu=NU):
     ids = {nid: row for row, nid in enumerate(graph.nodes)}
     xyz = np.array([node.position for node in graph.nodes.values()]) * 1e-3
     connectivity = np.asarray(
@@ -44,7 +45,7 @@ def _beam_grips(graph):
     radii = np.asarray([e.radius for e in graph.edges.values()]) * 1e-3
     left = np.flatnonzero(xyz[:, 0] == 0.).tolist()
     right = np.flatnonzero(xyz[:, 0] == CAP_M).tolist()
-    frame = BeamFrameFEM(E=E, nu=NU)
+    frame = BeamFrameFEM(E=E, nu=nu)
     records = {}
     for restrained in (False, True):
         stiffness = []
@@ -98,8 +99,8 @@ def _mesh_caps(solid):
     return mesh, caps
 
 
-def _elastic_bases(mesh, caps):
-    coefficients = linear_elasticity(*lame_parameters(E, NU))
+def _elastic_bases(mesh, caps, *, nu=NU):
+    coefficients = linear_elasticity(*lame_parameters(E, nu))
     for element in (ElementTetP1(), ElementTetP2()):
         basis = Basis(mesh, ElementVector(element), intorder=4)
         if basis.N > 130_000:
@@ -111,9 +112,9 @@ def _elastic_bases(mesh, caps):
         yield basis, sides, asm(coefficients, basis).tocsr()
 
 
-def _independent_grips(solid):
+def _independent_grips(solid, *, nu=NU):
     orders = []
-    for basis, sides, k in _elastic_bases(*_mesh_caps(solid)):
+    for basis, sides, k in _elastic_bases(*_mesh_caps(solid), nu=nu):
         fixed = np.union1d(*(side.all() for side in sides))
         free = np.setdiff1d(np.arange(basis.N), fixed)
         factor = splu(k[free][:, free].tocsc())
@@ -283,7 +284,10 @@ def _resistance_orders(solid):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--refined", action="store_true", help="use the finer solid mesh")
-    parser.add_argument("--resistance", action="store_true", help="compare geometric resistance slopes")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--resistance", action="store_true", help="compare geometric resistance slopes")
+    mode.add_argument("--near-incompressible", action="store_true",
+                      help="use Poisson ratio 0.49 in the stiffness comparison")
     args = parser.parse_args()
     refine = 22 if args.refined else 11
     graph = _scaffold_graph("reference")
@@ -297,19 +301,27 @@ def main():
     if resistance is not None:
         print(json.dumps(resistance, allow_nan=False))
         return
+    nu = .49 if args.near_incompressible else NU
+    if args.near_incompressible:
+        solid = replace(solid, materials={
+            mid: {**record, "poisson_ratio": nu} for mid, record in solid.materials.items()
+        })
     with redirect_stdout(sys.stderr):
-        beam = _beam_grips(graph)
+        beam = _beam_grips(graph, nu=nu)
         p1 = _tet4_grips(solid)
-        independent_p1, independent_p2 = _independent_grips(solid)
+        independent_p1, independent_p2 = _independent_grips(solid, nu=nu)
     np.testing.assert_allclose(p1, independent_p1, rtol=3e-8, atol=0.)
     if np.any(np.asarray(independent_p2) > (1. + 3e-8) * np.asarray(independent_p1)):
         raise ValueError("Nested quadratic space increased the same-mesh grip stiffness")
-    print(json.dumps({
+    result = {
         "axes": ["x", "y"], "solid_cells": len(solid.cell_ids), "grip_translation_m": STROKE,
         "beam_stiffness_N_per_m": beam, "fibernet_tet4_stiffness_N_per_m": p1,
         "independent_linear_stiffness_N_per_m": independent_p1,
         "independent_quadratic_stiffness_N_per_m": independent_p2,
-    }, allow_nan=False))
+    }
+    if args.near_incompressible:
+        result["poisson_ratio"] = nu
+    print(json.dumps(result, allow_nan=False))
 
 
 if __name__ == "__main__":

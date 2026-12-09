@@ -490,6 +490,14 @@ The Linux CPython 3.12 run uses the system libGLU runtime for Gmsh. Add
 `--refined` for a larger comparison; it used about 1.7 GiB peak memory in
 the tested environment.
 
+To compare near-incompressible material at the same Young modulus, run the
+stiffness benchmark with `--near-incompressible` (Poisson ratio 0.49 instead of
+0.30). For the two tested meshes, the transverse stiffness increased about
+36–50% with linear displacement and about 5% with quadratic displacement.
+Agreement between the two linear solvers does not resolve the difference
+between element orders. Use mesh refinement to check stiffness before comparing
+nearly incompressible materials.
+
 Use the same benchmark with `--resistance` to compare rigid grips and uniform
 transverse traction at a mean end displacement of 2 µm. On the 7,390- and
 16,725-tetrahedron meshes, dropping the quadratic displacement's edge
