@@ -43,3 +43,12 @@ checks. In the synthetic cantilever test the lowest bending frequency approaches
 the slender-beam estimate under refinement, with about 2.8% difference at
 7,560 tetrahedra.
 
+
+## Read a mode shape with DC terminals
+
+The [terminal benchmark](../benchmarks/tet4_modal_terminal_readout.py) chooses
+a small displacement amplitude, aligns the mode by stable node ID, and
+converts metres to the solid mesh's length unit. Check that no cell changes
+orientation before solving [DC on the displaced solid](TET4_DC_JOULE.md).
+Keep the electrodes and conductivity fixed to isolate the geometry change.
+The chosen amplitude is a normalization, not a simulated driven response.

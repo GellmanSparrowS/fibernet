@@ -17,7 +17,7 @@ Browse 73 representative interfaces across 7 workflows. Expand an entry for its 
 The image is a static directed chord summary, not clickable navigation or a runtime call graph. Native disclosures below provide interface details and relationship links.
 
 <details>
-<summary>All documented handoffs · 87 relations</summary>
+<summary>All documented handoffs · 88 relations</summary>
 
 Each row is a directed dataflow handoff supplied by the caller, not an automatic conversion or a runtime call. Source references identify both endpoint declarations; read the stated contract.
 
@@ -86,6 +86,7 @@ Each row is a directed dataflow handoff supplied by the caller, not an automatic
 | [`fibernet.simulate`](#user-content-api-en-simulate) | [`fibernet.SimResult`](#user-content-api-en-sim_result) | supported mechanical result | [From][api-en-src-simulate] / [To][api-en-src-sim_result] |
 | [`fibernet.simulate`](#user-content-api-en-simulate) | [`fibernet.TaichiEngine`](#user-content-api-en-taichi) | spring/taichi route | [From][api-en-src-simulate] / [To][api-en-src-taichi] |
 | [`fibernet.TaichiEngine`](#user-content-api-en-taichi) | [`fibernet.SimResult`](#user-content-api-en-sim_result) | spring result | [From][api-en-src-taichi] / [To][api-en-src-sim_result] |
+| [`fibernet.sim.tet4_modal.solve_modal_tet4`](#user-content-api-en-tet4_modal) | [`fibernet.sim.tet4_dc.solve_dc_tet4`](#user-content-api-en-tet4_dc) | Choose a mode amplitude, align displacement to stable node IDs, convert metres to mesh units, and check cell orientation; keep the electrode IDs and conductivity fixed. | [From][api-en-src-tet4_modal] / [To][api-en-src-tet4_dc] |
 | [`fibernet.sim.tet4_pore_interface.prepare_conforming_pore_wall`](#user-content-api-en-tet4_pore_wall) | [`fibernet.sim.tet4_pore_interface.PoreWallMotion.solve_static_and_deform`](#user-content-api-en-tet4_static_pore) | Call on the prepared PoreWallMotion for the same solid reference | [From][api-en-src-tet4_pore_wall] / [To][api-en-src-tet4_static_pore] |
 | [`fibernet.sim.tet4.solve_static_tet4`](#user-content-api-en-tet4_static) | [`fibernet.sim.tet4_dc.solve_dc_tet4`](#user-content-api-en-tet4_dc) | Match displacement to reference node IDs, convert metres to mesh units, and check orientation before solving DC on the moved solid | [From][api-en-src-tet4_static] / [To][api-en-src-tet4_dc] |
 | [`fibernet.sim.tet4.solve_static_tet4`](#user-content-api-en-tet4_static) | [`fibernet.sim.tet4_resistance_attribution.compare_tet4_resistance`](#user-content-api-en-tet4_dc_attribution) | Pass displacement_m and its node_ids from the same reference solid; specify fixed electrode voltages separately | [From][api-en-src-tet4_static] / [To][api-en-src-tet4_dc_attribution] |
@@ -1021,11 +1022,12 @@ Solve fixed-voltage conduction on a solid mesh with an insulating exterior.
 > Not edge conductance in S; no transfer of elastic material values into electrical conductivity.
 
 <details>
-<summary>Documented handoffs · 3</summary>
+<summary>Documented handoffs · 4</summary>
 
 - ← [`Tet4Bundle`](#user-content-api-en-tet4_bundle)
 - ← [`solve_terminal_dc_tet4`](#user-content-api-en-tet4_terminal_dc)
 - ← [`solve_static_tet4`](#user-content-api-en-tet4_static)
+- ← [`solve_modal_tet4`](#user-content-api-en-tet4_modal)
 
 </details>
 
@@ -1220,9 +1222,10 @@ Compute small-amplitude natural modes of a restrained elastic solid.
 > Not a time-history, prestressed, damping or contact solver.
 
 <details>
-<summary>Documented handoffs · 1</summary>
+<summary>Documented handoffs · 2</summary>
 
 - ← [`Tet4Bundle`](#user-content-api-en-tet4_bundle)
+- → [`solve_dc_tet4`](#user-content-api-en-tet4_dc) — Choose a mode amplitude, align displacement to stable node IDs, convert metres to mesh units, and check cell orientation; keep the electrode IDs and conductivity fixed.
 
 </details>
 
@@ -2134,7 +2137,7 @@ Branches represent workflows, not inheritance. Relationship links target entries
 上图是静态有向弦图，不提供图内点击，也不是运行时调用图。下方原生折叠条目提供接口说明和关系链接。
 
 <details>
-<summary>完整数据传递表 · 87 条</summary>
+<summary>完整数据传递表 · 88 条</summary>
 
 每行均为有向 dataflow 关系，由调用方完成衔接；不是自动转换或运行时调用记录。来源列链接到两端接口的源码，不能替代逐条契约。
 
@@ -2203,6 +2206,7 @@ Branches represent workflows, not inheritance. Relationship links target entries
 | [`fibernet.simulate`](#user-content-api-zh-simulate) | [`fibernet.SimResult`](#user-content-api-zh-sim_result) | 受支持的力学结果 | [来源][api-zh-src-simulate] / [目标][api-zh-src-sim_result] |
 | [`fibernet.simulate`](#user-content-api-zh-simulate) | [`fibernet.TaichiEngine`](#user-content-api-zh-taichi) | spring/taichi 路径 | [来源][api-zh-src-simulate] / [目标][api-zh-src-taichi] |
 | [`fibernet.TaichiEngine`](#user-content-api-zh-taichi) | [`fibernet.SimResult`](#user-content-api-zh-sim_result) | 弹簧结果 | [来源][api-zh-src-taichi] / [目标][api-zh-src-sim_result] |
+| [`fibernet.sim.tet4_modal.solve_modal_tet4`](#user-content-api-zh-tet4_modal) | [`fibernet.sim.tet4_dc.solve_dc_tet4`](#user-content-api-zh-tet4_dc) | 选定振型幅值，按稳定节点 ID 对齐位移，把米换为网格单位并检查单元取向；保持电极 ID 和电导率不变。 | [来源][api-zh-src-tet4_modal] / [目标][api-zh-src-tet4_dc] |
 | [`fibernet.sim.tet4_pore_interface.prepare_conforming_pore_wall`](#user-content-api-zh-tet4_pore_wall) | [`fibernet.sim.tet4_pore_interface.PoreWallMotion.solve_static_and_deform`](#user-content-api-zh-tet4_static_pore) | 在已准备的 PoreWallMotion 上用同一参考实体求解 | [来源][api-zh-src-tet4_pore_wall] / [目标][api-zh-src-tet4_static_pore] |
 | [`fibernet.sim.tet4.solve_static_tet4`](#user-content-api-zh-tet4_static) | [`fibernet.sim.tet4_dc.solve_dc_tet4`](#user-content-api-zh-tet4_dc) | 按参考节点 ID 对齐位移，将米换为网格单位，检查单元取向后再求解变形实体直流 | [来源][api-zh-src-tet4_static] / [目标][api-zh-src-tet4_dc] |
 | [`fibernet.sim.tet4.solve_static_tet4`](#user-content-api-zh-tet4_static) | [`fibernet.sim.tet4_resistance_attribution.compare_tet4_resistance`](#user-content-api-zh-tet4_dc_attribution) | 传入同一参考实体的 displacement_m 和对应 node_ids，另行指定固定电极电压 | [来源][api-zh-src-tet4_static] / [目标][api-zh-src-tet4_dc_attribution] |
@@ -3138,11 +3142,12 @@ graph = fn.pattern_2d(
 > 不同于 S 单位的边电导；弹性材料参数不会自动转换为电导率。
 
 <details>
-<summary>文档中的数据传递 · 3</summary>
+<summary>文档中的数据传递 · 4</summary>
 
 - ← [`Tet4Bundle`](#user-content-api-zh-tet4_bundle)
 - ← [`solve_terminal_dc_tet4`](#user-content-api-zh-tet4_terminal_dc)
 - ← [`solve_static_tet4`](#user-content-api-zh-tet4_static)
+- ← [`solve_modal_tet4`](#user-content-api-zh-tet4_modal)
 
 </details>
 
@@ -3337,9 +3342,10 @@ graph = fn.pattern_2d(
 > 不求解时程、预应力、阻尼或接触。
 
 <details>
-<summary>文档中的数据传递 · 1</summary>
+<summary>文档中的数据传递 · 2</summary>
 
 - ← [`Tet4Bundle`](#user-content-api-zh-tet4_bundle)
+- → [`solve_dc_tet4`](#user-content-api-zh-tet4_dc) — 选定振型幅值，按稳定节点 ID 对齐位移，把米换为网格单位并检查单元取向；保持电极 ID 和电导率不变。
 
 </details>
 
