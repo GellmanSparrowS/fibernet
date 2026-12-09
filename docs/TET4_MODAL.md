@@ -1,9 +1,9 @@
 # Restrained 3D solid vibration modes
 
 `fibernet.sim.tet4_modal.solve_modal_tet4` finds the lowest elastic modes of a
-conforming Tet4 solid. It reuses the small-strain stiffness and band limits of
-the static Tet4 solver and uses a consistent mass matrix. No extra solver
-backend is required. Create the archive with [the native bundle writer](TET4_VTU_BUNDLE.md).
+conforming Tet4 solid using small-strain stiffness and a consistent mass
+matrix. The default `solver="banded"` needs no extra backend and retains the
+static banded solver's limits. Create the archive with [the native bundle writer](TET4_VTU_BUNDLE.md).
 
 ```python
 from fibernet.io.tet4_meshio import read_tet4_vtu_bundle
@@ -25,6 +25,11 @@ result = solve_modal_tet4(
 print(result.frequencies_hz)
 ```
 
+For one restrained face-connected solid above the banded limit, install
+`fibernet[solid-iterative]` and pass `solver="amg-cg"` to the same call. The
+iterative path accepts up to 8,000 nodes and 30,000 tetrahedra, with a bounded
+number of inverse solves. It can reduce peak memory but may take longer.
+
 Assign density separately for each material ID (kg/m³). The mesh retains its
 explicit length unit and elastic material table. Mode vectors have shape
 `(mode, node, xyz)` in the order of `result.node_ids` and are normalized to
@@ -37,3 +42,4 @@ buckling. Treat eigenpair residuals as algebraic checks, not mesh-convergence
 checks. In the synthetic cantilever test the lowest bending frequency approaches
 the slender-beam estimate under refinement, with about 2.8% difference at
 7,560 tetrahedra.
+

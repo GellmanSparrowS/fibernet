@@ -69,31 +69,69 @@ def _consistent_mass(mesh, density):
 
 
 def solve_modal_tet4(bundle, *, fixed_dofs_by_id, density_kg_per_m3_by_material,
-                     mode_count=6) -> Tet4ModalResult:
+                     mode_count=6, solver='banded') -> Tet4ModalResult:
     """Solve for the lowest restrained 3D elastic vibration modes on a Tet4Bundle.
 
     Nodal Cartesian restraints use stable IDs and must remove rigid motion of
     each solid. Density is in kg/m³ and independent of the elastic material
     table. Uses small-strain isotropic stiffness with a consistent mass matrix.
     Version one does not admit free-free, damping, prestress, or buckling.
-    Inherits static mesh and band-factor limits, and returns at most 24 modes.
+    The default banded solver retains its existing limits. The optional
+    ``amg-cg`` solver requires the ``solid-iterative`` extra and admits one
+    restrained, face-connected solid with at most 8,000 nodes and 30,000
+    tetrahedra. It reduces peak memory on some meshes, not necessarily runtime.
+    Both solvers return at most 24 modes.
     """
     count = core._integer(mode_count, 'mode_count')
     if not 1 <= count <= 24:
         raise ValueError('mode_count must be in 1..24')
-    mesh = core._validate_static_mesh(bundle)
+    if not isinstance(solver, str) or solver not in ('banded', 'amg-cg'):
+        raise ValueError('Tet4 modal solver must be banded or amg-cg')
+    if solver == 'amg-cg':
+        if not isinstance(bundle, core.Tet4Bundle):
+            raise TypeError('expected a Tet4Bundle')
+        if (core._row_count(bundle.points, 'points') > 8_000 or
+                core._row_count(bundle.tetrahedra, 'tetrahedra') > 30_000):
+            raise ValueError('iterative Tet4 modal mesh limits')
+        mesh, parents = core._owned_amg_mesh(bundle)
+    else:
+        mesh = core._validate_static_mesh(bundle)
     density = _density_table(mesh, density_kg_per_m3_by_material)
     rows = {int(i): j for j, i in enumerate(mesh.node_ids)}
     fixed = core._fixed_axes(rows, fixed_dofs_by_id)
-    plan = core._static_topology_plan(mesh, fixed)
-    free = plan.free
+    if solver == 'banded':
+        plan = core._static_topology_plan(mesh, fixed)
+        free = plan.free
+    else:
+        free = np.flatnonzero(~fixed.ravel())
     if count >= len(free):
         raise ValueError('mode_count must be less than the number of free Cartesian DOFs')
 
     try:
         with np.errstate(divide='raise', over='raise', invalid='raise'):
-            K = core._assemble(mesh)
-            ks, Khat, knorm, _, _, factor = core._prepare_fixed_solve(K, plan)
+            if solver == 'amg-cg':
+                plan, K, iterative = core._assemble_amg_system(mesh, fixed, parents)
+                ks, Khat, knorm, _, _, factor = core._prepare_fixed_solve(
+                    K, plan, iterative_factor=iterative,
+                )
+                calls = 0
+
+                def bounded_inverse(rhs):
+                    nonlocal calls
+                    calls += 1
+                    if calls > 192:
+                        raise ValueError('iterative Tet4 modal inverse budget exceeded')
+                    answer = factor(rhs)
+                    scale = float(np.max(np.abs(rhs), initial=0.))
+                    residual = float(np.max(np.abs(Khat @ answer - rhs), initial=0.))
+                    if not math.isfinite(residual) or residual > 1e-8 * scale:
+                        raise ValueError('iterative Tet4 modal inverse failed residual check')
+                    return answer
+
+                inverse = bounded_inverse
+            else:
+                K = core._assemble(mesh)
+                ks, Khat, knorm, _, _, inverse = core._prepare_fixed_solve(K, plan)
             M, total = _consistent_mass(mesh, density)
             Mr = M[free, :][:, free]
             ms = float(np.max(Mr.diagonal()))
@@ -103,7 +141,7 @@ def solve_modal_tet4(bundle, *, fixed_dofs_by_id, density_kg_per_m3_by_material,
             Mhat = Mr / ms
             if np.any(Mhat.diagonal() <= 0.) or not np.isfinite(Mhat.data).all():
                 raise ValueError('normalized free mass is outside supported range')
-            inv = LinearOperator(Khat.shape, matvec=factor, dtype=np.float64)
+            inv = LinearOperator(Khat.shape, matvec=inverse, dtype=np.float64)
             v0 = np.random.default_rng(2404).standard_normal(len(free))
             vals, vectors = eigsh(Khat, k=count, M=Mhat, sigma=0., which='LM',
                                   OPinv=inv, tol=1e-11, maxiter=1200, v0=v0)
