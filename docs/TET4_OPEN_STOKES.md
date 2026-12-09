@@ -119,6 +119,7 @@ and compares the two moves at the same pressure drop.
 options = dict(viscosity_Pa_s=1e-3, pressure_drop_Pa=3.5e-3, solver="amg")
 reference = solve_open_pressure_stokes(pore_bundle, **options).axial_flow_m3_s
 clamp = dict.fromkeys(left_ids, ("x", "y", "z"))
+right_ids = set(right_ids)
 
 for stroke_m in (-8e-6, 8e-6):
     grip = {node: {"x": 0.0, "y": stroke_m, "z": 0.0} for node in right_ids}
@@ -126,14 +127,19 @@ for stroke_m in (-8e-6, 8e-6):
         solid_bundle, forces_by_id={}, fixed_dofs_by_id=clamp,
         prescribed_displacements_m_by_id=grip,
     )
+    rows = [i for i, node in enumerate(mechanics.node_ids) if int(node) in right_ids]
+    grip_reaction_N = mechanics.reaction_N[rows, 1].sum()
     flow = solve_open_pressure_stokes(loaded, **options).axial_flow_m3_s
-    print(stroke_m, flow / reference - 1.0)
+    print(stroke_m, grip_reaction_N, flow / reference - 1.0)
 ```
 
 On the synthetic three-path scaffold, +8 µm reduced flow and −8 µm
 increased it, both by about 0.2% on the two tested grids (2,268 and 18,144
-pore tetrahedra). The grip reactions differed between grids, so
-this is a fixed-displacement comparison, not an equal-force prediction.
+pore tetrahedra). At +8 µm the summed y reaction was 0.285 N on the coarse
+grid and 0.192 N on the finer grid. To compare meshes at equal force,
+keep the grip constraints and adjust the stroke on each mesh until the
+net y reaction matches. A fixed-displacement mesh check does not establish
+a fixed-force result.
 
 For larger solids, pass `solver="amg-cg"` to
 `wall.solve_static_and_deform` if the default banded elasticity factor exceeds
