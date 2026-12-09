@@ -1,0 +1,51 @@
+name: Tet4 iterative on Python 3.14
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - pyproject.toml
+      - 'fibernet/sim/tet4*.py'
+      - 'fibernet/sim/_tet4*.py'
+      - tests/test_tet4_modal.py
+      - .github/workflows/tet4-python314.yml
+  push:
+    branches: [main]
+    paths:
+      - pyproject.toml
+      - 'fibernet/sim/tet4*.py'
+      - 'fibernet/sim/_tet4*.py'
+      - tests/test_tet4_modal.py
+      - .github/workflows/tet4-python314.yml
+
+permissions:
+  contents: read
+
+env:
+  OMP_NUM_THREADS: "1"
+  OPENBLAS_NUM_THREADS: "1"
+  PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
+
+jobs:
+  solver-extra:
+    name: Tet4 iterative (Python 3.14, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v6.4.0
+        with:
+          python-version: "3.14"
+      - name: Install the optional backend from binary dependencies
+        run: |
+          python -m pip install --only-binary=:all: ".[solid-iterative]" pytest
+      - name: Check dependency resolution
+        run: |
+          python -m pip check
+          python -I -c "import pyamg; from importlib.metadata import version; assert version('pyamg') == pyamg.__version__ == '5.4.1'"
+      - name: Run the installed modal solver
+        run: |
+          python -I -c "from pathlib import Path; import subprocess,sys,tempfile,shutil; d=tempfile.TemporaryDirectory(); folder=Path(d.name); shutil.copy('tests/test_tet4_modal.py', folder); subprocess.run([sys.executable,'-I','-m','pytest','-q','test_tet4_modal.py'],cwd=folder,check=True)"
