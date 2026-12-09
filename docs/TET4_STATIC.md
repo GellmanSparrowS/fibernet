@@ -623,8 +623,9 @@ records no longer referenced by any cell. Keep the original selection
 signature: it tolerates reordered rows with correctly remapped connectivity,
 not a remesh, changed coordinates, units, or local vertex order. It binds the
 mesh, not the original phase assignment: record the original materials
-separately if the study depends on them. This is an example, not a new solver
-entry point. Native preflight and solve checks still apply.
+separately if the study depends on them. The helper uses the bounded Tet4
+interchange format, not the direct solver's mesh limit. For larger eligible
+solids, use the iterative option below; the solver checks its own limits.
 
 
 ## Iterative option for larger solids

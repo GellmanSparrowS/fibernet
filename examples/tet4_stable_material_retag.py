@@ -9,10 +9,8 @@ from types import MappingProxyType
 
 import numpy as np
 
-from fibernet.io.tet4_meshio import Tet4Bundle, _float64, _row_count, _validate
+from fibernet.io.tet4_meshio import Tet4Bundle, _float64, _validate
 
-_MAX_CELLS = 8000  # native static solve envelope
-_MAX_NODES = 1800
 _U64_MAX = 2**64 - 1
 
 
@@ -36,10 +34,8 @@ def _ids(values, size):
 def _owned(bundle):
     if not isinstance(bundle, Tet4Bundle):
         raise TypeError('expected a Tet4Bundle')
-    if not (1 <= _row_count(bundle.points, 'points') <= _MAX_NODES
-            and 1 <= _row_count(bundle.tetrahedra, 'tetrahedra') <= _MAX_CELLS):
-        raise ValueError('mesh exceeds native static example envelope')
-    # Reuse the interchange/native normalizer before hashing or coercing.
+    # Reuse bounded interchange validation before hashing or coercing.
+    # Solvers enforce their own, potentially smaller, mesh limits.
     return _validate(bundle.points, bundle.tetrahedra, bundle.node_ids, bundle.cell_ids,
                      bundle.material_ids, bundle.materials, bundle.length_unit)
 

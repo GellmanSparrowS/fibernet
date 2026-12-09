@@ -6,6 +6,7 @@ import pytest
 
 from examples.tet4_static_two_material import build_example
 from examples.tet4_stable_material_retag import mesh_identity, reassign_cells
+from fibernet.examples.tet4_mechanoelectric_looped_network import _bundle, _lattice
 from fibernet.io.tet4_meshio import Tet4Bundle
 from fibernet.sim.tet4 import inspect_static_tet4_admission, solve_static_tet4
 
@@ -113,3 +114,30 @@ def test_same_mesh_material_selection_changes_local_solved_response():
         results.append(result.strain_energy_J)
     np.testing.assert_allclose(results, 0.5 * 1e-3 * 0.625e-6, rtol=2e-12)
     np.testing.assert_array_equal(source.material_ids, phase)
+
+
+def test_retag_beyond_direct_cell_limit_keeps_exact_identity():
+    points, cells = _lattice(refinement=2)
+    source = _bundle(points, cells, 'uniform')
+    source = replace(source, cell_ids=source.cell_ids + np.uint64(2**53))
+    assert len(cells) == 8448
+    before = mesh_identity(source)
+    mask = (points[cells, 0] >= 1.5).all(axis=1)
+    edited = reassign_cells(
+        source, expected_mesh_identity=before, cell_ids=source.cell_ids[mask],
+        material_id=19, material=RED,
+    )
+    assert mesh_identity(edited) == before
+    np.testing.assert_array_equal(edited.material_ids, np.where(mask, 19, 7))
+    np.testing.assert_array_equal(source.material_ids, np.full(len(cells), 7))
+    np.testing.assert_array_equal(edited.cell_ids, source.cell_ids)
+    assert not edited.material_ids.flags.writeable
+
+
+@pytest.mark.parametrize('field, dimension, name', (
+    ('points', 3, 'point rows'), ('tetrahedra', 4, 'tetrahedra rows'),
+))
+def test_retag_respects_interchange_mesh_limit(field, dimension, name):
+    oversized = np.broadcast_to(np.zeros(dimension), (250_001, dimension))
+    with pytest.raises(ValueError, match=name):
+        mesh_identity(replace(bundle(), **{field: oversized}))
