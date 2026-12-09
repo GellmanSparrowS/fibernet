@@ -490,6 +490,20 @@ The Linux CPython 3.12 run uses the system libGLU runtime for Gmsh. Add
 `--refined` for a larger comparison; it used about 1.7 GiB peak memory in
 the tested environment.
 
+Use the same benchmark with `--resistance` to compare rigid grips and uniform
+transverse traction at a mean end displacement of 2 µm. On the 7,390- and
+16,725-tetrahedron meshes, dropping the quadratic displacement's edge
+midpoints increased the magnitude of the resistance slope under traction.
+The benchmark compares
+the full geometric resistance slope with a re-solve on the deformed geometry.
+
+```sh
+python benchmarks/fused_scaffold_transverse_stiffness.py --resistance --refined
+```
+
+The electrical potential uses linear elements in both orders. Only geometry
+changes; conductivity is fixed. The two meshes do not establish convergence.
+
 ## View a static result in ParaView
 
 To compare both welded-junction materials without writing your own script,
