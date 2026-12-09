@@ -1,3 +1,8 @@
+## [4.90.1]
+
+### Compatibility
+- Enable the optional `solid-iterative` extra on CPython 3.14. Earlier Python versions retain their existing PyAMG pin.
+
 ## [4.90.0]
 
 ### Simulation
