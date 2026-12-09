@@ -1,3 +1,11 @@
+## [4.89.0]
+
+### Simulation
+- Summarize static Tet4 strain energy by material on meshes up to the existing iterative solver's 200,000-cell limit. Exact rounding and solver limits are unchanged.
+
+### Benchmarks
+- Add source-checkout comparisons for finite-strain resistance and for pore flow after moving the same stiff material volume.
+
 ## [4.88.0]
 
 ### Performance
