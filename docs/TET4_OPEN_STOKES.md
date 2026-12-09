@@ -209,6 +209,20 @@ pressure drop drives flow from the minimum to the maximum face, with no
 slip on the remaining walls. These are separate tests, not a permeability
 tensor. Returned velocity components use the rearranged basis.
 
+## Compare material placement under two loading controls
+
+From the source checkout, with the open-pressure dependencies above:
+
+```sh
+python -m benchmarks.tet4_pore_material_placement --refined
+```
+
+The benchmark moves the same stiff material volume between axial fibers and
+crosslinks, then compares pore flow at equal grip stroke or equal axial
+reaction. Use no flag for the coarse open-pressure case, or use
+`--periodic` with the `pore-flow` extra for a coarse periodic comparison.
+The stiffness law is linear, and flow does not feed back into the solid.
+
 ## Fused round-fiber scaffold
 
 ```sh
