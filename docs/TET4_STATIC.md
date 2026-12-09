@@ -512,6 +512,21 @@ python benchmarks/fused_scaffold_transverse_stiffness.py --resistance --refined
 The electrical potential uses linear elements in both orders. Only geometry
 changes; conductivity is fixed. The two meshes do not establish convergence.
 
+## Compare finite strain with a linear extrapolation
+
+Run this [source benchmark](../benchmarks/tet4_finite_strain_reference.py)
+on a connected solid scaffold with the core dependencies installed:
+
+```sh
+python benchmarks/tet4_finite_strain_reference.py --refined
+```
+
+The compressible Neo-Hookean comparison uses rigid grips and reports reaction,
+strain energy, and minimum volume ratio through 8% axial engineering strain.
+On both tested grids, the reaction at 8% was about 6% below the linear extrapolation.
+This is a benchmark for a specified material model, not a finite-strain mode
+of `solve_static_tet4` or a general strain limit.
+
 ## View a static result in ParaView
 
 To compare both welded-junction materials without writing your own script,
