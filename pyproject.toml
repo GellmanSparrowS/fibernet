@@ -46,7 +46,10 @@ dependencies = [
 
 [project.optional-dependencies]
 mcp = ["mcp==1.29.0"]
-solid-iterative = ["pyamg==5.3.0"]
+solid-iterative = [
+    "pyamg==5.3.0; python_version < '3.14'",
+    "pyamg==5.4.1; python_version >= '3.14'",
+]
 pore-flow = ["scikit-fem==12.0.2; python_version >= '3.10'", "scipy>=1.12; python_version >= '3.10'"]
 fracture = ["psutil>=5.9", "threadpoolctl>=3.1"]
 viz = ["pyvista>=0.37"]
