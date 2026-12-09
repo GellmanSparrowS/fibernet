@@ -649,5 +649,5 @@ is not a substitute. For matched grip-force studies, verify that the reaction
 to the reference motion and the material ranking are both stable under
 refinement. The fixed-support force-case API uses these same
 iterative limits when explicitly selected. The coupled solvers keep their
-existing method and limits. The separate material-energy summary still
-uses its original 8,000-cell limit.
+existing method and limits. The material-energy summary accepts static
+results with up to 200,000 cells when cell fields were requested.
