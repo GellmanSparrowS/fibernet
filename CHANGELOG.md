@@ -1,3 +1,11 @@
+## [4.90.0]
+
+### Simulation
+- Add a bounded optional AMG-CG backend for restrained Tet4 modal analysis. The banded default is unchanged.
+
+### Benchmarks
+- Compare full-face and localized electrode readings for two synthetic traction cases on the same solid scaffold.
+
 ## [4.89.0]
 
 ### Simulation
