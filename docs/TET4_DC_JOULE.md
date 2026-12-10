@@ -296,6 +296,21 @@ each result separately. This option refuses plans beyond the existing
 factor-entry budget; use the default `"cg"` for wider bands. A direct solve
 reports zero CG iterations.
 
+### Separate deformation from conductivity drift
+
+The [six-pad checkout example](../examples/tet4_six_terminal_identifiability.py)
+drives three fixed electrode pairs in turn. The other pads remain
+equipotential with zero net current. It estimates axial strain, common
+conductivity drift and the contrast between two materials from three
+resistance changes. Use the unloaded readings for each mesh as its baseline.
+
+```sh
+python -m examples.tet4_six_terminal_identifiability
+```
+
+Use `--max-refinement 3` with `fibernet[solid-iterative]` to compare grids.
+This is a synthetic test with ideal electrodes.
+
 ### Compare equal amounts of stiff material at a matched grip force
 
 With FiberNet 4.77 or newer, compare the same solid and pad IDs while varying
