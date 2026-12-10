@@ -2404,6 +2404,38 @@
       "docsPath": "docs/TET4_DC_JOULE.md",
       "availability": "source_documented_not_runtime_certified",
       "exportPath": "fibernet/sim/tet4_resistance_attribution.py"
+    },
+    {
+      "id": "tet4_dc_initial_geometry",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4_resistance_attribution.py",
+      "sourceSymbol": "tet4_geometric_resistance_sensitivity",
+      "publicNamespace": "fibernet.sim.tet4_resistance_attribution.tet4_geometric_resistance_sensitivity",
+      "kind": "function",
+      "label": "tet4_geometric_resistance_sensitivity",
+      "title": {
+        "en": "Initial solid DC resistance slope",
+        "zh": "实体直流电阻初始斜率"
+      },
+      "description": {
+        "en": "Differentiate two-terminal log resistance along a supplied displacement direction.",
+        "zh": "沿给定的位移方向计算两端直流电阻的对数导数。"
+      },
+      "input": {
+        "en": "Reference Tet4Bundle, displacement direction in metres aligned by node ID, fixed conductivity in S/m and two electrode voltage levels.",
+        "zh": "参考 Tet4Bundle、按节点 ID 对齐的位移方向（m）、固定电导率（S/m）及两个电极电位。"
+      },
+      "output": {
+        "en": "Reference resistance in ohms and the geometry derivative of log resistance per unit of the dimensionless path parameter.",
+        "zh": "参考电阻（Ω），以及相对于无量纲路径参数的电阻对数几何导数。"
+      },
+      "caveat": {
+        "en": "Initial slope only. Electrode membership and conductivity stay fixed; choose the finite comparison for a finite motion.",
+        "zh": "仅给出初始斜率。电极归属和电导率不变；有限位移请用有限变化对照。"
+      },
+      "docsPath": "docs/TET4_DC_JOULE.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_resistance_attribution.py"
     }
   ],
   "edges": [
@@ -3961,6 +3993,35 @@
       "label": {
         "en": "Pass displacement_m and its node_ids from the same reference solid; specify fixed electrode voltages separately",
         "zh": "传入同一参考实体的 displacement_m 和对应 node_ids，另行指定固定电极电压"
+      },
+      "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_dc_initial_geometry",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "tet4_static",
+      "target": "tet4_dc_initial_geometry",
+      "type": "dataflow",
+      "label": {
+        "en": "Use the static displacement in metres as the direction, with the same reference mesh and node IDs.",
+        "zh": "使用同一参考网格及节点 ID，将静力位移（m）作为求导方向。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_modal",
+      "target": "tet4_dc_initial_geometry",
+      "type": "dataflow",
+      "label": {
+        "en": "Choose a physical amplitude in metres for the mode direction; align rows and keep conductivity and electrodes fixed.",
+        "zh": "给振型方向指定以米为单位的实际幅值；对齐节点行，保持电导率和电极不变。"
       },
       "automatic": false
     }
