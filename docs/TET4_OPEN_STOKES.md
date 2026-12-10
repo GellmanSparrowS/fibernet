@@ -155,6 +155,16 @@ keeping the conductivity table fixed (left 500, right 1,000 S/m). At a fixed
 0.15–0.18% and resistance by 2.5–3.1 ppm; −2 µm reversed both signs.
 Neither transport solve feeds back into elasticity.
 
+A [mirror-shear example](../examples/tet4_mirror_shear_flow.py) tests what
+happens when the scaffold, not the pressure drop, loses symmetry.
+Use the open-pressure setup above, then run `python examples/tet4_mirror_shear_flow.py`.
+Add `--refined` for the finer grid. Opposite shear strokes give the same flow
+in the symmetric control. Moving one voxel of a crosslink at unchanged solid
+volume breaks that equality, and mirroring the modified scaffold reverses the
+difference. At ±8 µm the half-difference divided by baseline flow is
+about 82 and 84 ppm in magnitude on the two pore grids. This is a
+fixed-displacement, steady-flow comparison, not pressure rectification.
+
 ### Compare two solid materials at equal grip force
 
 ```sh
