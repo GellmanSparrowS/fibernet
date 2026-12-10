@@ -311,6 +311,11 @@ python -m examples.tet4_six_terminal_identifiability
 Use `--max-refinement 3` with `fibernet[solid-iterative]` to compare grids.
 This is a synthetic test with ideal electrodes.
 
+The [shear example](../examples/tet4_six_terminal_shear.py) keeps the same six pads
+and adds one current drive from the right end to the far transverse pad. Compare
+the reciprocal transfer voltages after removing axial strain and conductivity
+changes. The synthetic signal depends on mesh and grip conditions.
+
 ### Compare equal amounts of stiff material at a matched grip force
 
 With FiberNet 4.77 or newer, compare the same solid and pad IDs while varying
