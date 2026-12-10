@@ -314,7 +314,9 @@ This is a synthetic test with ideal electrodes.
 The [shear example](../examples/tet4_six_terminal_shear.py) keeps the same six pads
 and adds one current drive from the right end to the far transverse pad. Compare
 the reciprocal transfer voltages after removing axial strain and conductivity
-changes. The synthetic signal depends on mesh and grip conditions.
+changes. Use fixed grip conditions and calibrate and infer on the same mesh.
+For this scaffold, transferring a calibration between meshes can reverse the
+inferred shear direction.
 
 ### Compare equal amounts of stiff material at a matched grip force
 
