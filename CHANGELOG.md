@@ -1,3 +1,8 @@
+## [4.90.3]
+
+### Performance
+- Skip uncoated fibers proven outside repulsive contact in mixed-adhesion simulations. Active and unresolved contacts still use the original calculation.
+
 ## [4.90.2]
 
 ### Performance
