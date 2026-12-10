@@ -167,6 +167,11 @@ It keeps conductivity and electrode membership fixed and requires local
 cell conditioning no worse than (10^6). Use
 `compare_tet4_resistance` for a finite move or a prescribed conductivity change.
 
+For tiny finite moves, use mesh coordinates near a local origin. A large
+coordinate offset can round the moved node coordinates back to their original
+values. Use the directional derivative above for an initial slope rather than
+making the finite move smaller until its signal disappears.
+
 ### Include a prescribed conductivity direction
 
 Use `tet4_resistance_sensitivity` from the same module and add
