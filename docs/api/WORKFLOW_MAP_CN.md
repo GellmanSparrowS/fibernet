@@ -7,14 +7,14 @@
 
 ## API 关系导航
 
-按 7 类工作流程浏览 73 个代表性接口。展开条目可查看准确命名空间、输入输出及数据传递关系；模块清单见 [`code_registry.json`](../../code_registry.json)。
+按 7 类工作流程浏览 74 个代表性接口。展开条目可查看准确命名空间、输入输出及数据传递关系；模块清单见 [`code_registry.json`](../../code_registry.json)。
 
 ![按工作流程查看接口之间的有向数据传递。完整文字表见下方。](../media/ui/api-relationship-map-zh.svg)
 
 上图是静态有向弦图，不提供图内点击，也不是运行时调用图。下方原生折叠条目提供接口说明和关系链接。
 
 <details>
-<summary>完整数据传递表 · 88 条</summary>
+<summary>完整数据传递表 · 90 条</summary>
 
 每行均为有向 dataflow 关系，由调用方完成衔接；不是自动转换或运行时调用记录。来源列链接到两端接口的源码，不能替代逐条契约。
 
@@ -84,9 +84,11 @@
 | [`fibernet.simulate`](#user-content-api-zh-simulate) | [`fibernet.TaichiEngine`](#user-content-api-zh-taichi) | spring/taichi 路径 | [来源][api-zh-src-simulate] / [目标][api-zh-src-taichi] |
 | [`fibernet.TaichiEngine`](#user-content-api-zh-taichi) | [`fibernet.SimResult`](#user-content-api-zh-sim_result) | 弹簧结果 | [来源][api-zh-src-taichi] / [目标][api-zh-src-sim_result] |
 | [`fibernet.sim.tet4_modal.solve_modal_tet4`](#user-content-api-zh-tet4_modal) | [`fibernet.sim.tet4_dc.solve_dc_tet4`](#user-content-api-zh-tet4_dc) | 选定振型幅值，按稳定节点 ID 对齐位移，把米换为网格单位并检查单元取向；保持电极 ID 和电导率不变。 | [来源][api-zh-src-tet4_modal] / [目标][api-zh-src-tet4_dc] |
+| [`fibernet.sim.tet4_modal.solve_modal_tet4`](#user-content-api-zh-tet4_modal) | [`fibernet.sim.tet4_resistance_attribution.tet4_geometric_resistance_sensitivity`](#user-content-api-zh-tet4_dc_initial_geometry) | 给振型方向指定以米为单位的实际幅值；对齐节点行，保持电导率和电极不变。 | [来源][api-zh-src-tet4_modal] / [目标][api-zh-src-tet4_dc_initial_geometry] |
 | [`fibernet.sim.tet4_pore_interface.prepare_conforming_pore_wall`](#user-content-api-zh-tet4_pore_wall) | [`fibernet.sim.tet4_pore_interface.PoreWallMotion.solve_static_and_deform`](#user-content-api-zh-tet4_static_pore) | 在已准备的 PoreWallMotion 上用同一参考实体求解 | [来源][api-zh-src-tet4_pore_wall] / [目标][api-zh-src-tet4_static_pore] |
 | [`fibernet.sim.tet4.solve_static_tet4`](#user-content-api-zh-tet4_static) | [`fibernet.sim.tet4_dc.solve_dc_tet4`](#user-content-api-zh-tet4_dc) | 按参考节点 ID 对齐位移，将米换为网格单位，检查单元取向后再求解变形实体直流 | [来源][api-zh-src-tet4_static] / [目标][api-zh-src-tet4_dc] |
 | [`fibernet.sim.tet4.solve_static_tet4`](#user-content-api-zh-tet4_static) | [`fibernet.sim.tet4_resistance_attribution.compare_tet4_resistance`](#user-content-api-zh-tet4_dc_attribution) | 传入同一参考实体的 displacement_m 和对应 node_ids，另行指定固定电极电压 | [来源][api-zh-src-tet4_static] / [目标][api-zh-src-tet4_dc_attribution] |
+| [`fibernet.sim.tet4.solve_static_tet4`](#user-content-api-zh-tet4_static) | [`fibernet.sim.tet4_resistance_attribution.tet4_geometric_resistance_sensitivity`](#user-content-api-zh-tet4_dc_initial_geometry) | 使用同一参考网格及节点 ID，将静力位移（m）作为求导方向。 | [来源][api-zh-src-tet4_static] / [目标][api-zh-src-tet4_dc_initial_geometry] |
 | [`fibernet.sim.tet4.solve_static_tet4`](#user-content-api-zh-tet4_static) | [`fibernet.sim.tet4_dc.solve_terminal_dc_tet4`](#user-content-api-zh-tet4_terminal_dc) | 按参考节点 ID 对齐位移并将米换为网格单位；检查单元取向，保留电极组 ID，令净电流总和为零。 | [来源][api-zh-src-tet4_static] / [目标][api-zh-src-tet4_terminal_dc] |
 | [`fibernet.sim.tet4_pore_interface.PoreWallMotion.solve_static_and_deform`](#user-content-api-zh-tet4_static_pore) | [`fibernet.sim.tet4_open_stokes.solve_matched_open_pressure_stokes`](#user-content-api-zh-tet4_open_matched) | 传入返回的变形孔隙与原参考孔隙，另行指定压降和黏度 | [来源][api-zh-src-tet4_static_pore] / [目标][api-zh-src-tet4_open_matched] |
 | [`fibernet.sim.tet4_loads.nodal_forces_from_traction`](#user-content-api-zh-tet4_surface_traction) | [`fibernet.sim.tet4.solve_static_tet4`](#user-content-api-zh-tet4_static) | 在同一网格上将节点力（N）传入 forces_by_id，另行指定约束 | [来源][api-zh-src-tet4_surface_traction] / [目标][api-zh-src-tet4_static] |
@@ -164,6 +166,7 @@
 [api-zh-src-tet4_bundle]: https://github.com/GellmanSparrowS/fibernet/blob/2acd3d69937831e432cddcf7c503d5213ad72e72/fibernet/io/tet4_meshio.py#L40
 [api-zh-src-tet4_dc]: https://github.com/GellmanSparrowS/fibernet/blob/2acd3d69937831e432cddcf7c503d5213ad72e72/fibernet/sim/tet4_dc.py#L84
 [api-zh-src-tet4_dc_attribution]: https://github.com/GellmanSparrowS/fibernet/blob/2acd3d69937831e432cddcf7c503d5213ad72e72/fibernet/sim/tet4_resistance_attribution.py#L67
+[api-zh-src-tet4_dc_initial_geometry]: https://github.com/GellmanSparrowS/fibernet/blob/2acd3d69937831e432cddcf7c503d5213ad72e72/fibernet/sim/tet4_resistance_attribution.py#L197
 [api-zh-src-tet4_modal]: https://github.com/GellmanSparrowS/fibernet/blob/2acd3d69937831e432cddcf7c503d5213ad72e72/fibernet/sim/tet4_modal.py#L71
 [api-zh-src-tet4_open_matched]: https://github.com/GellmanSparrowS/fibernet/blob/2acd3d69937831e432cddcf7c503d5213ad72e72/fibernet/sim/tet4_open_stokes.py#L452
 [api-zh-src-tet4_open_single]: https://github.com/GellmanSparrowS/fibernet/blob/2acd3d69937831e432cddcf7c503d5213ad72e72/fibernet/sim/tet4_open_stokes.py#L382
@@ -688,7 +691,7 @@ graph = fn.pattern_2d(
 </details>
 
 <details>
-<summary><strong>物理模拟</strong> · 27 个接口</summary>
+<summary><strong>物理模拟</strong> · 28 个接口</summary>
 
 <a name="api-zh-simulate"></a>
 
@@ -966,13 +969,14 @@ graph = fn.pattern_2d(
 > 仅小应变弹性，不是大变形、屈曲或断裂模型。
 
 <details>
-<summary>文档中的数据传递 · 5</summary>
+<summary>文档中的数据传递 · 6</summary>
 
 - ← [`Tet4Bundle`](#user-content-api-zh-tet4_bundle)
 - → [`solve_terminal_dc_tet4`](#user-content-api-zh-tet4_terminal_dc) — 按参考节点 ID 对齐位移并将米换为网格单位；检查单元取向，保留电极组 ID，令净电流总和为零。
 - → [`solve_dc_tet4`](#user-content-api-zh-tet4_dc) — 按参考节点 ID 对齐位移，将米换为网格单位，检查单元取向后再求解变形实体直流
 - ← [`nodal_forces_from_traction`](#user-content-api-zh-tet4_surface_traction)
 - → [`compare_tet4_resistance`](#user-content-api-zh-tet4_dc_attribution) — 传入同一参考实体的 displacement_m 和对应 node_ids，另行指定固定电极电压
+- → [`tet4_geometric_resistance_sensitivity`](#user-content-api-zh-tet4_dc_initial_geometry) — 使用同一参考网格及节点 ID，将静力位移（m）作为求导方向。
 
 </details>
 
@@ -1219,10 +1223,11 @@ graph = fn.pattern_2d(
 > 不求解时程、预应力、阻尼或接触。
 
 <details>
-<summary>文档中的数据传递 · 2</summary>
+<summary>文档中的数据传递 · 3</summary>
 
 - ← [`Tet4Bundle`](#user-content-api-zh-tet4_bundle)
 - → [`solve_dc_tet4`](#user-content-api-zh-tet4_dc) — 选定振型幅值，按稳定节点 ID 对齐位移，把米换为网格单位并检查单元取向；保持电极 ID 和电导率不变。
+- → [`tet4_geometric_resistance_sensitivity`](#user-content-api-zh-tet4_dc_initial_geometry) — 给振型方向指定以米为单位的实际幅值；对齐节点行，保持电导率和电极不变。
 
 </details>
 
@@ -1377,6 +1382,31 @@ graph = fn.pattern_2d(
 </details>
 
 [源码][api-zh-src-tet4_dc_attribution] · [公共导出][api-zh-export-tet4_dc_attribution] · [文档][api-zh-doc-tet4_dc]
+
+</details>
+
+<a name="api-zh-tet4_dc_initial_geometry"></a>
+
+<details>
+<summary><code>tet4_geometric_resistance_sensitivity</code> — 实体直流电阻初始斜率</summary>
+
+沿给定的位移方向计算两端直流电阻的对数导数。
+
+- **命名空间:** `fibernet.sim.tet4_resistance_attribution.tet4_geometric_resistance_sensitivity`
+- **输入:** 参考 Tet4Bundle、按节点 ID 对齐的位移方向（m）、固定电导率（S/m）及两个电极电位。
+- **输出:** 参考电阻（Ω），以及相对于无量纲路径参数的电阻对数几何导数。
+
+> 仅给出初始斜率。电极归属和电导率不变；有限位移请用有限变化对照。
+
+<details>
+<summary>文档中的数据传递 · 2</summary>
+
+- ← [`solve_static_tet4`](#user-content-api-zh-tet4_static)
+- ← [`solve_modal_tet4`](#user-content-api-zh-tet4_modal)
+
+</details>
+
+[源码][api-zh-src-tet4_dc_initial_geometry] · [公共导出][api-zh-export-tet4_dc_attribution] · [文档][api-zh-doc-tet4_dc]
 
 </details>
 
