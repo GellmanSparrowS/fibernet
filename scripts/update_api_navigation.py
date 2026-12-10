@@ -212,10 +212,16 @@ def overview(data, l):
     return result
 
 
+def source_reference_keys(data, l):
+    """Short Markdown labels; stable API anchors remain independent."""
+    return {node["id"]: f"api-{l}-s{i}" for i, node in enumerate(data["nodes"], 1)}
+
+
 def handoff_list(data, l):
     """Complete linear alternative: one row per existing directed dataflow edge."""
     zh = l == 'zh'
     nodes, handoffs, _, ownership = relationships(data)
+    source_keys = source_reference_keys(data, l)
     summary = f'完整数据传递表 · {len(handoffs)} 条' if zh else f'All documented handoffs · {len(handoffs)} relations'
     rows = ['<details>', f'<summary>{summary}</summary>', '',
             ('每行均为有向 dataflow 关系，由调用方完成衔接；不是自动转换或运行时调用记录。来源列链接到两端接口的源码，不能替代逐条契约。' if zh else
@@ -231,7 +237,7 @@ def handoff_list(data, l):
         source, target = edge['source'], edge['target']
         used.update((source, target))
         label = text(edge['label'], l).replace('|', r'\|').replace('\n', ' ')
-        refs = f'[{"来源" if zh else "From"}][api-{l}-src-{source}] / [{"目标" if zh else "To"}][api-{l}-src-{target}]'
+        refs = f'[{"来源" if zh else "From"}][{source_keys[source]}] / [{"目标" if zh else "To"}][{source_keys[target]}]'
         rows.append(f'| {node_link(source)} | {node_link(target)} | {label} | {refs} |')
     rows += ['', ('**记录归属（containment，非数据传递）：**' if zh else
                   '**Record ownership (containment, not dataflow):**')]
@@ -240,11 +246,12 @@ def handoff_list(data, l):
     rows += ['', ('下方按工作流程组织接口，不表示类继承。' if zh else
                   'The branches below group APIs by workflow, not by class inheritance.'), '']
     for node_id in sorted(used):
-        rows.append(f'[api-{l}-src-{node_id}]: {nodes[node_id]["sourceUrl"]}')
+        rows.append(f'[{source_keys[node_id]}]: {nodes[node_id]["sourceUrl"]}')
     return '\n'.join(rows + ['', '</details>', ''])
 
 def section(data, l):
     zh=l=='zh';s=[]
+    source_keys = source_reference_keys(data, l)
     refs = {}
     def link(kind, url, label, node_id):
         ref = refs.setdefault((kind, url), f'api-{l}-{kind}-{node_id}')
@@ -272,7 +279,7 @@ def section(data, l):
                     s += [f'- {direction} [`{other["label"]}`]({entry_href(other["id"], l)}){detail}']
                 s += ['','</details>','']
             source_label = "源码" if zh else "Source"
-            source_link = (f'[{source_label}][api-{l}-src-{n["id"]}]' if links else
+            source_link = (f'[{source_label}][{source_keys[n["id"]]}]' if links else
                            f'[{source_label}]({n["sourceUrl"]})')
             export_link = link('export', n["publicExportUrl"],
                                "公共导出" if zh else "Public export", n["id"])

@@ -426,6 +426,8 @@ class APINavigationTests(unittest.TestCase):
         self.assertEqual(len(labels), len(set(labels)))
         pattern = r'<a name="(api-(?:en|zh)-[a-z][a-z0-9_]*)"></a>'
         for language in ('en', 'zh'):
+            source_refs = {n["id"]: f"api-{language}-s{i}"
+                           for i, n in enumerate(self.data["nodes"], 1)}
             section = NAV.section(self.data, language)
             anchors = re.findall(pattern, section)
             expected = {NAV.entry_anchor(n['id'], language) for n in self.data['nodes']}
@@ -451,9 +453,9 @@ class APINavigationTests(unittest.TestCase):
                 self.assertCountEqual(actual_links, expected_links)
                 source_label = 'Source' if language == 'en' else '源码'
                 if expected_links:
-                    self.assertIn(f'[{source_label}][api-{language}-src-{node["id"]}]', entry)
+                    self.assertIn(f'[{source_label}][{source_refs[node["id"]]}]', entry)
                     self.assertEqual(section.count(
-                        f'[api-{language}-src-{node["id"]}]: {node["sourceUrl"]}'), 1)
+                        f'[{source_refs[node["id"]]}]: {node["sourceUrl"]}'), 1)
                 else:
                     self.assertIn(f'[{source_label}]({node["sourceUrl"]})', entry)
         for path, count in ((NAV.GUIDE, 2 * len(by_id)), (NAV.GUIDE_ZH, len(by_id))):
@@ -541,6 +543,8 @@ class APINavigationTests(unittest.TestCase):
     def test_linear_handoff_list_has_one_row_per_edge_and_sources(self):
         nodes, handoffs, _, ownership = NAV.relationships(self.data)
         for language in ('en', 'zh'):
+            source_refs = {n["id"]: f"api-{language}-s{i}"
+                           for i, n in enumerate(self.data["nodes"], 1)}
             block = NAV.handoff_list(self.data, language)
             rows = [line for line in block.splitlines() if line.startswith('| [`')]
             self.assertEqual(len(rows), len(handoffs))
@@ -549,8 +553,8 @@ class APINavigationTests(unittest.TestCase):
                     node_id = edge[key]
                     href = NAV.entry_href(node_id, language)
                     self.assertIn(f'[`{nodes[node_id]["namespace"]}`]({href})', row)
-                    self.assertIn(f'[api-{language}-src-{node_id}]', row)
-                    self.assertIn(f'[api-{language}-src-{node_id}]: {nodes[node_id]["sourceUrl"]}', block)
+                    self.assertIn(f'[{source_refs[node_id]}]', row)
+                    self.assertIn(f'[{source_refs[node_id]}]: {nodes[node_id]["sourceUrl"]}', block)
                 self.assertIn(edge['label'][language].replace('|', r'\|').replace('\n', ' '), row)
             self.assertEqual(len([line for line in block.splitlines() if line.startswith('- [`')]),
                              len(ownership))
