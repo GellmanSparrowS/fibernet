@@ -176,3 +176,61 @@ def test_opposing_attractive_forces_cancel_without_erasing_cohesive_energy(mode)
     assert np.all(r.minimum_surface_gap_m > 0.)
     assert np.all(r.energy_J[:,2] < 0.)
     np.testing.assert_allclose(r.sphere_cohesive_force_N,0.,atol=1e-19,rtol=0.)
+
+
+@pytest.mark.parametrize("coated_y,velocity,enters", ((.003, 0., False), (.0014, .6, True)))
+def test_native_fallback_skips_distant_coating_without_losing_repulsion(coated_y, velocity, enters):
+    graph = StructureGraph(dimension=3, tolerance=1e-12)
+    edges = []
+    for y in (0., coated_y):
+        a, b = (graph.add_node((x, y, 0.)) for x in (-.001, .001))
+        edges.append(graph.add_edge(a, b, radius=3e-6))
+    options = dict(nodal_masses_kg=dict.fromkeys(graph.nodes, 1e-7),
+                   fixed_node_ids=tuple(graph.nodes), axial_EA_N=.001,
+                   sphere_center_m=(0., .00008, .00082),
+                   sphere_velocity_m_per_s=(0., velocity, 0.),
+                   sphere_mass_kg=1e-6, sphere_radius_m=.001,
+                   contact_kappa_N_per_m2=548., work_per_length_J_per_m=0.,
+                   interaction_range_m=.0004, time_step_s=2e-6, steps=200, save_every=10,
+                   edge_work_overrides_J_per_m={edges[1]: 2e-7},
+                   record_cohesive_force=True)
+    native = sim(graph, contact_integration="reference", **options)
+    checked = sim(graph, contact_integration="checked_gauss", **options)
+    routes = dict(checked.contact_evaluation_counts)
+    assert routes["repulsive_outside_coating"] > 0
+    assert sum(routes.values()) == options["steps"] + 1
+    assert ("native:static-domain" in routes) == enters
+    assert bool(np.any(checked.sphere_cohesive_force_N)) == enters
+    assert checked.sphere_contact_force_N[0, 2] > 0.
+    for field in ("sphere_centers_m", "sphere_velocities_m_per_s", "sphere_contact_force_N",
+                  "sphere_cohesive_force_N", "minimum_coated_surface_gap_m", "energy_ledger_J"):
+        np.testing.assert_allclose(getattr(checked, field), getattr(native, field),
+                                   atol=2e-16, rtol=1e-11)
+
+
+def test_native_coating_path_remains_available_on_repulsive_refusal(monkeypatch):
+    from fibernet.sim.affine_sphere_contact import ContactRefusal
+    from fibernet.sim.affine_sphere_contact_numpy import NumpyAffineSphereContact
+
+    graph, edges, options = fixture()
+    ends = tuple(graph.add_node((x, .003, 0.)) for x in (-.00075, .00075))
+    coating = graph.add_edge(*ends, radius=3e-6)
+    options.update(work_per_length_J_per_m=0., sphere_center_m=(0., 0., .0009),
+                   steps=4, record_cohesive_force=True)
+    options["nodal_masses_kg"].update(dict.fromkeys(ends, 1e-7))
+    options["fixed_node_ids"] += ends
+    field = {edges[0]: 0., edges[1]: 0., coating: 2e-7}
+    reference = sim(graph, **options, edge_work_overrides_J_per_m=field)
+    attempts = []
+
+    def refuse(*args, **kwargs):
+        attempts.append(1)
+        raise ContactRefusal("vector repulsive work budget")
+
+    monkeypatch.setattr(NumpyAffineSphereContact, "evaluate_summary_array", refuse)
+    checked = sim(graph, **options, edge_work_overrides_J_per_m=field,
+                  contact_integration="checked_gauss")
+    assert len(attempts) == options["steps"] + 1
+    assert checked.contact_evaluation_counts == (("native:static-domain", 5),)
+    equal(checked, reference)
+    np.testing.assert_array_equal(checked.sphere_cohesive_force_N, 0.)

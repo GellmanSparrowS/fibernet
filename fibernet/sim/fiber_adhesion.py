@@ -11,7 +11,7 @@ import numpy as np
 
 from ..core.structure_graph import StructureGraph
 from ._roundoff import _SubnormalRoundoffError, _require_gradual_underflow
-from .affine_sphere_contact import _id, _number, _vector
+from .affine_sphere_contact import ContactRefusal, _id, _number, _vector
 from .affine_sphere_contact_numpy import NumpyAffineSphereContact
 from .cohesive_broadphase import BroadphaseCohesiveInterface
 from ._cohesive_junction import BilinearPointJunction, PointJunctions
@@ -281,6 +281,11 @@ def simulate_fiber_sphere_adhesion(
     coated = None if material_work is None else np.array(
         [material_work[i] > 0. for i in edge_ids], dtype=bool)
     coated_gap = None if coated is None else np.empty(steps + 1)
+    # Only bypass the guarded evaluator's native fallback outside all
+    # attractive supports. The ordinary guarded domain remains unchanged.
+    repulsive_only = None
+    if guarded is not None and not guarded.static and coated is not None and not w:
+        repulsive_only = NumpyAffineSphereContact(graph, **common)
     cohesive_force = np.zeros((steps + 1,3)) if record_cohesive_force else None
 
     def evaluate(points, step):
@@ -292,7 +297,27 @@ def simulate_fiber_sphere_adhesion(
         f0=delta*(ea*inc/(rest*span))[:,None]
         f=np.stack([np.bincount(a,weights=f0[:,k],minlength=n+1)
                     -np.bincount(b,weights=f0[:,k],minlength=n+1) for k in range(3)],axis=1)
-        if not w and material_work is None:
+        q=np.clip(np.sum((points[-1]-points[a])*delta,axis=1)/(span**2),0.,1.)
+        surface_gaps = np.linalg.norm(points[-1]-points[a]-q[:,None]*delta,axis=1)-radius-radii
+        gap = float(np.min(surface_gaps))
+        coated_distance = (None if coated is None else
+                           float(np.min(surface_gaps, where=coated, initial=np.inf)))
+        # The closest point on the finite segment bounds every other point.
+        # Keep a margin at the support boundary for binary64 geometry in SI.
+        repulsion = None
+        if repulsive_only is not None and coated_distance > ell + 1e-12:
+            try:
+                repulsion = repulsive_only.evaluate_summary_array(
+                    points[:-1], node_ids=ids, center=points[-1])
+            except ContactRefusal:
+                # The vector kernel has a narrower numerical work budget.
+                # Retain the admitted native path when it declines a step.
+                pass
+        if repulsion is not None:
+            route = "repulsive_outside_coating"
+            guarded.routes[route] = guarded.routes.get(route, 0) + 1
+            energy, sphere_force, nodal = repulsion.energy, repulsion.sphere_force, repulsion.node_forces
+        elif not w and material_work is None:
             contact = model.evaluate_summary_array(points[:-1], node_ids=ids, center=points[-1])
             energy, sphere_force, nodal = contact.energy, contact.sphere_force, contact.node_forces
         elif guarded is None:
@@ -310,11 +335,8 @@ def simulate_fiber_sphere_adhesion(
         joint_elastic = 0. if junctions is None else junctions.accept(points, f, step)
         body_elastic = 0. if body_seams is None else body_seams.accept(points,f,step)
         f[anchored]=0.
-        q=np.clip(np.sum((points[-1]-points[a])*delta,axis=1)/(span**2),0.,1.)
-        surface_gaps = np.linalg.norm(points[-1]-points[a]-q[:,None]*delta,axis=1)-radius-radii
-        gap = float(np.min(surface_gaps))
         if coated_gap is not None:
-            coated_gap[step] = np.min(surface_gaps, where=coated, initial=np.inf)
+            coated_gap[step] = coated_distance
         return f/mass[:,None], .5*ea*float(np.dot(inc,inc/rest)), energy, sphere_force, gap, joint_elastic, body_elastic
 
     steps_saved=sorted({*range(0,steps+1,save_every),steps})

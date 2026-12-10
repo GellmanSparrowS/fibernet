@@ -7624,7 +7624,7 @@
    "_sealed",
    "simulate_fiber_sphere_adhesion"
   ],
-  "sha256": "f96f5e657ce9d09c2b6d16f9b53770440d888f5d85b2974fbdacf6e7f90ee21e"
+  "sha256": "a79b2948bc43fdd14c072b0a4f46a4c64fb7ef90841eb7e4363839c35d34de84"
  },
  "tests/test_fiber_adhesion.py": {
   "purpose": "Run the contact cases with the native core's standard arithmetic environment.",
@@ -7796,9 +7796,11 @@
    "test_tangent_dry_edge_does_not_skip_an_active_coated_neighbor",
    "test_optional_cohesive_force_is_separate_readonly_and_does_not_change_default_path",
    "test_cohesive_force_stays_available_on_static_fallback",
-   "test_opposing_attractive_forces_cancel_without_erasing_cohesive_energy"
+   "test_opposing_attractive_forces_cancel_without_erasing_cohesive_energy",
+   "test_native_fallback_skips_distant_coating_without_losing_repulsion",
+   "test_native_coating_path_remains_available_on_repulsive_refusal"
   ],
-  "sha256": "0b249471a183c4fb6a22eaa213c2f3ca13ce31d881385458405b009fb4ea9c6b"
+  "sha256": "f30639ce675a5474b38fe25943025e10d90842aa326c9eb79275dd84a4d22f5a"
  },
  "tests/_fiber_adhesion_broadphase_cases.py": {
   "purpose": "Mixed-work culling is compared directly against bounded scalar contact.",
