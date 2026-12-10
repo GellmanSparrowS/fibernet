@@ -107,6 +107,12 @@ material to x- or y-aligned members. Under a mixed-axis grip motion, the
 placement with higher loss changes between 5 and 28.57 rad/s. This
 small-motion, fixed-Poisson-ratio example neglects inertia.
 
+Add `--electrical-readout` to compare the y-terminal DC resistance against
+the prescribed grip phase. At about 6.90 rad/s the two material moduli
+have the same phase, so the geometric resistance quadrature crosses zero
+while mechanical loss remains positive. This readout uses fixed-area
+chords and unchanged conductivity, not an electrical impedance.
+
 ## Installation and compatibility
 
 The material/history API uses the base NumPy and SciPy dependencies. It does
