@@ -1,3 +1,8 @@
+## [4.90.2]
+
+### Performance
+- In eligible `checked_gauss` runs, reuse the faster repulsive contact calculation while coated fibers are outside adhesive reach. The public API and contact model are unchanged.
+
 ## [4.90.1]
 
 ### Compatibility
