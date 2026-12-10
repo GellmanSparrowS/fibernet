@@ -171,6 +171,10 @@ then recontacts. The coated compliant case shows no geometric gap above
 moving downward at the end. These observations describe the finite window,
 not permanent capture.
 
+In the coated fixed-rim run, the geometric gap exceeds 0.1 µm for about
+0.43 ms before recontact. During that interval, the cohesive force peaks at
+8.4 µN and the repulsive force is negligible.
+
 ## Generated benchmark
 
 ```sh
