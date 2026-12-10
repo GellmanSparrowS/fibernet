@@ -206,8 +206,22 @@ class BroadphaseCohesiveInterface:
         first, second, radii = self._arrays(np)
         try:
             with np.errstate(over='ignore', under='ignore', divide='ignore', invalid='ignore'):
-                zeros, charges = _zero_candidates(np, interval, array[first], array[second],
-                    np.asarray(center), ref.sphere_radius, radii, self.interaction_range)
+                # Use the affine provider's outward-rounded inactive proof for
+                # dry edges; only wet edges need cohesive support and charges.
+                wet = np.asarray([self._scalar._work_for_edge(edge.edge_id) > 0.
+                                  for edge in ref.physical_edges], dtype=bool)
+                if np.all(wet):
+                    zeros, charges = _zero_candidates(np, interval, array[first], array[second],
+                        np.asarray(center), ref.sphere_radius, radii, self.interaction_range)
+                else:
+                    dry = ~wet
+                    zeros = np.zeros(len(first), dtype=bool)
+                    charges = np.zeros(len(first), dtype=np.intp)
+                    zeros[wet], charges[wet] = _zero_candidates(np, interval, array[first[wet]],
+                        array[second[wet]], np.asarray(center), ref.sphere_radius, radii[wet],
+                        self.interaction_range)
+                    zeros[dry] = interval._geometry(array[first[dry]], array[second[dry]],
+                        np.asarray(center), ref.sphere_radius, radii[dry])[0]
         except (ArithmeticError, ContactRefusal):
             # Even a vector-path refusal is decided by the original scalar path.
             result = self._scalar.evaluate(positions, center)
@@ -223,6 +237,12 @@ class BroadphaseCohesiveInterface:
                 _reserve_zero(remaining, int(charges[j]))
                 result = _zero_result(work, edge.reference_length, self.interaction_range)
                 skipped += 1
+            elif zeros[j]:
+                # The scalar dry edge would return an all-positive-zero
+                # CohesiveSegment. It consumes no cohesive Simpson charge.
+                zero = (0., 0., 0.)
+                result = CohesiveSegment(0., 0., 0., zero, zero, zero, zero, zero, zero, 0, 0.)
+                # Historical statistics count only cohesive zero-panel skips.
             else:
                 result = evaluate_cohesive_segment(points[edge.node_i], points[edge.node_j], center,
                     sphere_radius=ref.sphere_radius, fiber_radius=edge.fiber_radius,

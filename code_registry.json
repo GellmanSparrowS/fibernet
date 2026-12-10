@@ -1947,7 +1947,7 @@
   "purpose": "FiberNet Version Information",
   "status": "active",
   "symbols": [],
-  "sha256": "cbb27f2b80aa465f3092c659bf4d4e90a414a3492b3f54ce03681781ba7d762b"
+  "sha256": "3439a2c8a8b93d768afff266763932bddfecd784b87cba27e42bfdd35dcea913"
  },
  "fibernet/visualization.py": {
   "purpose": "Visualization Module for Fiber Networks",
@@ -7594,7 +7594,7 @@
    "_zero_candidates",
    "BroadphaseCohesiveInterface"
   ],
-  "sha256": "9a1c6ba8203da36a2f0a4abf6a6576c6532a9592f3a5b953f2357d37318289a4"
+  "sha256": "0177b2f6e418ef0736c81004bd09337b2a46e979cd007886a2cdcf66b9ceb727"
  },
  "fibernet/sim/cohesive_interface.py": {
   "purpose": "Experimental conservative quintic interface, SI. Native integration CLOSED.",
