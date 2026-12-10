@@ -44,14 +44,26 @@ electrical result, merge meshes, or export a reusable geometry binding.
 The thermal solve uses prescribed absolute kelvin and cellwise volumetric
 heat only. Electrical conductivity does not depend on temperature; this
 is one-way coupling, not an electrothermal feedback calculation.
-The model excludes electrode contact resistance, current-controlled
-electrodes, and transient heating. A small two-material bar verifies
+The wrapper takes prescribed voltages; it does not model electrode
+contact resistance or transient heating. A small two-material bar verifies
 integrated electrode and cap balances; it does not validate pointwise
 temperature peaks on coarse or arbitrary meshes.
 
 Set `solver="cg"` for one-way Joule transfer on up to 16,000 nodes and
 60,000 Tet4 cells. Both solves use the same mesh and cell heat must
 match exactly. The convection API continues to use the banded path.
+
+## Calculate Joule heating at a prescribed current
+
+First [solve for terminal voltages](#calculate-four-terminal-voltage-directly-from-the-drive-current)
+using the desired current and equipotential pad groups. Replay every pad's
+solved voltage in `solve_dc_thermal_tet4` on the same mesh, with the same
+pad nodes and electrical conductivity. After a shape change, solve for the
+terminal voltages again: the previous voltages need not give the same current.
+
+At fixed drive current, a rise in two-terminal resistance increases total
+Joule power (`I²R`); at fixed voltage it decreases power (`V²/R`).
+This does not determine how the peak temperature changes.
 
 ## Save voltage, temperature and Joule power
 
