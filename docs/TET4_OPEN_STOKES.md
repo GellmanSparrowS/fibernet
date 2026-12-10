@@ -347,6 +347,23 @@ is the unloaded Joule power share minus the loaded share. The same conductivity
 change is applied to both fixed geometries, with no additional solves.
 
 
+### Match solid resistance before comparing flow
+
+From a source checkout, use the same installation as the round-fiber example:
+
+```sh
+python examples/tet4_round_matched_resistance.py
+python examples/tet4_round_matched_resistance.py --refined
+```
+
+On one fused scaffold, the axial-only case sets the DC resistance target.
+For opposite 2 µm lateral grip shifts, adjust the axial shift to match that
+resistance, keeping material and electrodes fixed. At 3.5 mPa the two sheared
+pores carry different flows. Adjusting pressure and rerunning each pore to
+match the axial case's flow gives about a 0.33% pump-power difference between
+the two shear cases on both meshes. This synthetic example uses a one-way
+displacement transfer and steady Stokes flow.
+
 ## Worked example: when a narrower passage increases flow elsewhere
 
 The [three-dimensional feeder example](../examples/feeder_repartition_stokes.py)
