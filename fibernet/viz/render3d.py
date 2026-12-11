@@ -187,6 +187,9 @@ def render_deformation(
     return plotter
 
 
+_FORCE_STUDIO_BACKGROUND = object()
+
+
 def render_structure_graph_3d(
     graph,
     sim_result=None,
@@ -230,14 +233,22 @@ def render_structure_graph_3d(
         _require_known_curve_motion(graph, sim_result.deformed_positions)
 
     plotter = pv.Plotter(off_screen=off_screen, window_size=window_size)
-    studio = background is None
-    if studio:
+    force_studio = background is _FORCE_STUDIO_BACKGROUND
+    studio = background is None or force_studio
+    pale_studio = (
+        force_studio and sim_result is not None
+        and sim_result.edge_forces is not None and graph.num_edges > 0
+    )
+    dark_studio = studio and not pale_studio
+    if pale_studio:
+        plotter.set_background("#DCE9F2", top="#FAFCFF")
+    elif dark_studio:
         plotter.set_background("#09121D", top="#25394C")
     else:
         plotter.background_color = background
 
     if graph.num_edges == 0:
-        plotter.add_text("Empty graph", font_size=20, **({"color": "#D8E5EE"} if studio else {}))
+        plotter.add_text("Empty graph", font_size=20, **({"color": "#D8E5EE"} if dark_studio else {}))
         if save_path:
             plotter.screenshot(save_path)
         return plotter
@@ -326,7 +337,7 @@ def render_structure_graph_3d(
         plotter.add_mesh(node_cloud, color="#9DB9C8" if studio else "red", point_size=4,
                          render_points_as_spheres=True, opacity=0.7)
 
-    plotter.add_axes(**({"color": "#D8E5EE"} if studio else {}))
+    plotter.add_axes(**({"color": "#D8E5EE"} if dark_studio else {}))
 
     if camera_position:
         plotter.camera_position = camera_position
@@ -346,15 +357,15 @@ def render_stress_pyvista(
     *,
     save_path=None,
     window_size=(1280, 960),
-    background="white",
+    background=None,
     off_screen=True,
 ):
-    """Convenience: PyVista stress rendering on deformed 3D structure."""
+    """Render edge-force magnitudes on a pale gradient; use white for a solid fill."""
     return render_structure_graph_3d(
         graph, sim_result,
         color_by="stress",
         save_path=save_path,
         window_size=window_size,
-        background=background,
+        background=_FORCE_STUDIO_BACKGROUND if background is None else background,
         off_screen=off_screen,
     )

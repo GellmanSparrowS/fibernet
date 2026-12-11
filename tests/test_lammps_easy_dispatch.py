@@ -285,8 +285,7 @@ class RendererTests(unittest.TestCase):
         aligned={'np':np}
         helpers=('_align_result','_require_known_curve_motion')
         extract('fibernet/viz/render.py',{'_identity_order','_aligned_array',*helpers},aligned)
-        namespace={'np':np}
-        extract('fibernet/viz/render3d.py',{'_require_pyvista', 'render_structure_graph_3d'},namespace)
+        from fibernet.viz import render3d
         g=graph();g.add_node([2,0,0]);g.add_edge(40,41,n_internal=0)
         d=g.to_dict();d['edges'][1]['id']=15;g=StructureGraph.from_dict(d)
         r=SimResult(deformed_positions=np.array([[0,0,0],[1.1,0,0],[2,0,0]]),edge_forces=np.array([1.,3.]),
@@ -301,13 +300,26 @@ class RendererTests(unittest.TestCase):
             def __init__(self,points,**kwargs):segments.append(points.copy())
             def tube(self,**kwargs):return self
         import sys
-        modules={'pyvista':types.SimpleNamespace(Plotter=Plotter,Spline=Spline),
+        modules={'pyvista':types.SimpleNamespace(Plotter=Plotter,Spline=Spline,PolyData=lambda points: points),
             'matplotlib':types.SimpleNamespace(colormaps={'RdYlBu_r':lambda x:(x,0,0,1)}),
             'fibernet.viz.render':types.SimpleNamespace(**{name:aligned[name] for name in helpers})}
         with patch.dict(sys.modules,modules):
-            namespace['render_structure_graph_3d'](g,r,color_by='stress',show_nodes=False)
-        self.assertEqual(backgrounds,[('#09121D','#25394C')])
-        self.assertEqual(colors,[[255,0,0],[0,0,0]])
+            render=render3d.render_structure_graph_3d
+            render(g,r,color_by='stress',show_nodes=False)
+            before=len(colors)
+            render3d.render_stress_pyvista(g,r)
+            pale_colors=colors[before:before+2]
+            before=len(colors)
+            white=render3d.render_stress_pyvista(g,r,background='white')
+            white_colors=colors[before:before+2]
+            render(g,show_nodes=False)
+            render3d.render_stress_pyvista(g,None)
+        dark=('#09121D','#25394C')
+        self.assertEqual(backgrounds,[dark,('#DCE9F2','#FAFCFF'),dark,dark])
+        self.assertEqual(white.background_color,'white')
+        self.assertEqual(colors[:2],[[255,0,0],[0,0,0]])
+        self.assertEqual(pale_colors,colors[:2])
+        self.assertEqual(white_colors,colors[:2])
         np.testing.assert_array_equal(segments[0],[[0,0,0],[1.1,0,0]])
         np.testing.assert_array_equal(r.edge_forces,[1.,3.])
 
