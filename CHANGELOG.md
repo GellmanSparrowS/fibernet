@@ -1,3 +1,11 @@
+## [4.90.4]
+
+### Fixed
+- Keep closest-segment distances and contact witnesses consistent across length units.
+
+### Changed
+- Use a pale gradient for the dedicated 3D edge-force view. The generic 3D view and explicit white backgrounds are unchanged.
+
 ## [4.90.3]
 
 ### Performance
