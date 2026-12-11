@@ -246,3 +246,32 @@ def test_segmented_curve_resolves_both_separated_normal_contact_patches():
                                expected[:, 1], rtol=.004, atol=0.)
     assert z_forces[t == .5].item() == 0.
     np.testing.assert_allclose(result.forces_N.sum(axis=0), 0., atol=1e-13)
+
+
+@pytest.mark.parametrize("order", (8, 12))
+def test_repulsion_resolves_a_narrow_strip_between_parallel_fibers(order):
+    h = _R - 3e-8
+    half = math.sqrt((_R-h)*(_R+h))
+    length = 300 * half
+    graph = StructureGraph(dimension=3, tolerance=1e-10)
+    point = np.array([[0., 0., 0.], [length, 0., 0.],
+                      [0., 0., h], [length, 0., h]])
+    ids = [graph.add_node(p) for p in point]
+    a = graph.add_edge(ids[0], ids[1], radius=_R/2)
+    b = graph.add_edge(ids[2], ids[3], radius=_R/2)
+    model = solver(graph, [a], [b], w=0., quadrature_order=order)
+    # Integrate the difference of axial coordinates first. The overlap
+    # measure at signed offset x is length - abs(x).
+    coeff = _K/(8*_R*_R)
+    reference_e = coeff*(16*length*half**5/15 - half**6/3)
+    reference_f = 4*coeff*h*(4*length*half**3/3 - half**4/2)
+    result = model.evaluate()
+    rows = [result.node_ids.index(i) for i in ids[2:]]
+    assert result.cohesive_energy_J == 0.
+    assert result.energy_J / reference_e == pytest.approx(1., rel=2e-7)
+    assert result.forces_N[rows, 2].sum()/reference_f == pytest.approx(1., rel=2e-7)
+    rotation = np.array([[.8, 0., -.6], [0., 1., 0.], [.6, 0., .8]])
+    transformed = model.evaluate(dict(zip(ids, point@rotation.T+[.01, -.018, .02])))
+    assert transformed.energy_J / reference_e == pytest.approx(1., rel=2e-7)
+    np.testing.assert_allclose(transformed.forces_N, result.forces_N@rotation.T,
+                               rtol=2e-7, atol=2e-7*reference_f)

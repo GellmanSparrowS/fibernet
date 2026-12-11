@@ -7683,7 +7683,7 @@
    "_bounded_support_pair",
    "_support_rule"
   ],
-  "sha256": "f1652e0ffdaf6a3fa8d673ba95d6a88ca6b302dbf50dbca6ca9d3ac369f1e819"
+  "sha256": "a5c53369f51b7003264f7121a36141a1a301aacce6cd54116dc0a558650243b3"
  },
  "fibernet/examples/interlayer_fiber_adhesion_demo.py": {
   "purpose": "Matched impact-onset controls for two connected axial grids.",
@@ -7710,9 +7710,11 @@
    "_fixture",
    "_reference",
    "test_narrow_support_matches_independent_crossed_axis_integral",
-   "test_narrow_support_keeps_existing_work_limits"
+   "test_narrow_support_keeps_existing_work_limits",
+   "test_segmented_curve_resolves_both_separated_normal_contact_patches",
+   "test_repulsion_resolves_a_narrow_strip_between_parallel_fibers"
   ],
-  "sha256": "f42d7e138a804630c4316b9296a6db004ee46879388e3e739a8b515be2488bdd"
+  "sha256": "bbe95be55b9d080221599dc56b541a3b75520847b0ce869232eeac5a5a9f3b3a"
  },
  "tests/test_interlayer_fiber_contact.py": {
   "purpose": "Run the contact cases with the native core's standard arithmetic environment.",

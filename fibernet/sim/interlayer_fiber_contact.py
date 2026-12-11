@@ -62,6 +62,13 @@ def _pair(a,b,radius,reach,stiffness,work,L,order=8,
     panel_width=min(radius,reach) if work else radius
     N,M=[math.ceil(2.5*length/panel_width) for length in L]
     if N*M>MAX_PANEL_PRODUCT:
+        if not work:
+            raise ValueError("potential contact requires too many panels; shorten the segments")
+        return _bounded_support_pair(a, b, radius, reach, stiffness, work, L, order, panel_allowance, sample_allowance)
+    # Repulsion can occupy a much narrower strip than a radius-based panel.
+    # If all vertex pairs are inside, convexity certifies no support crossing
+    # and the regular polynomial rule is already exact. Otherwise split.
+    if not work and np.max(np.linalg.norm(a[:, None, :] - b[None, :, :], axis=2)) > radius:
         return _bounded_support_pair(a, b, radius, reach, stiffness, work, L, order, panel_allowance, sample_allowance)
     if N*M>panel_allowance:
         raise ValueError("graph panel-scan budget exhausted; reduce the evaluated region")
@@ -251,16 +258,14 @@ class InterlayerFiberContact:
 
 def _bounded_support_pair(a, b, radius, reach, stiffness, work, lengths,
                           order, panel_allowance, sample_allowance):
-    if not work:
-        raise ValueError("potential contact requires too many panels; shorten the segments")
-    # The fallback is selected by reference geometry/material only, never
-    # from current motion, to avoid changing rules along a load path.
+    # Cohesive fallback selection is reference-based. The repulsion-only
+    # branch also splits support, with a polynomial interior shortcut.
     u = a[1] - a[0]
     v = b[1] - b[0]
     vb = np.linalg.norm(v)
     d = v / vb
     off = a[0] - b[0]
-    outer = radius + reach
+    outer = radius + reach if work else radius
 
     def intersections(x, direction, rad):
         size = np.linalg.norm(direction)
@@ -276,7 +281,7 @@ def _bounded_support_pair(a, b, radius, reach, stiffness, work, lengths,
         return center - half, center + half
 
     split = [0., 1.]
-    for rad in (radius, outer):
+    for rad in ((radius, outer) if work else (radius,)):
         split.extend(intersections(off, u, rad))
         split.extend(intersections(off-v, u, rad))
         split.extend(intersections(np.cross(d, off), np.cross(d, u), rad))
@@ -286,9 +291,11 @@ def _bounded_support_pair(a, b, radius, reach, stiffness, work, lengths,
         split.extend((-shift/along, (vb-shift)/along))
     split = sorted({s for s in split if 0 <= s <= 1})
     bands = len(split) - 1
-    # Three possible bands per outer sample, six Gauss nodes per band.
-    # Bill the maximum work of both rules, including inactive windows.
-    samples = bands * (24 + 48) * 18
+    # Pure repulsion has one band. Its fixed-outer-position energy and
+    # nodal-force integrands have degree at most four in the inner variable.
+    inner_order = 6 if work else 3
+    band_count = 3 if work else 1
+    samples = bands * (24 + 48) * band_count * inner_order
     budget_units = math.ceil(samples / order**2)
     if bands > panel_allowance:
         raise ValueError("graph panel-scan budget exhausted; reduce the evaluated region")
@@ -298,7 +305,7 @@ def _bounded_support_pair(a, b, radius, reach, stiffness, work, lengths,
     # Roundoff-sensitive squaring avoided at the two support boundaries.
     def quadrature(level):
         nodes, weights = _support_rule(level)
-        inner, iw = _support_rule(6)
+        inner, iw = _support_rule(inner_order)
         tau = (nodes + 1)*math.pi/2
         curve = (1-np.cos(tau))/2
         jac = (math.pi/4)*np.sin(tau)
@@ -314,22 +321,28 @@ def _bounded_support_pair(a, b, radius, reach, stiffness, work, lengths,
             return np.clip(center-width,0.,1.),np.clip(center+width,0.,1.)
 
         rlo,rhi = interval(radius)
-        blo,bhi = interval(outer)
-        left = np.stack((blo,rlo,rhi),axis=1)
-        right = np.maximum(left,np.stack((rlo,rhi,bhi),axis=1))
+        if work:
+            blo,bhi = interval(outer)
+            left = np.stack((blo,rlo,rhi),axis=1)
+            right = np.maximum(left,np.stack((rlo,rhi,bhi),axis=1))
+        else:
+            left, right = rlo[:, None], rhi[:, None]
         half = (right-left)/2
         t = (left+right)[:,:,None]/2 + half[:,:,None]*inner
         ds = x[:,None,None,:]-t[:,:,:,None]*v
         norm = np.linalg.norm(ds,axis=-1)
         qdiff = (norm-radius)*(norm+radius)
         pen = np.minimum(qdiff/(2*radius),0.)
-        red = np.clip(qdiff/band_width,0.,1.)
-        blue = np.clip((outer-norm)*(outer+norm)/band_width,0.,1.)
         w = ws[:,None,None]*half[:,:,None]*iw*lengths[0]*lengths[1]
         rep = 0.5*stiffness*pen**2
-        coh = -work*blue**3*(1+3*red+6*red**2)
         fp = -stiffness*pen/radius
-        fa = -60*work*red**2*blue**2/band_width
+        if work:
+            red = np.clip(qdiff/band_width,0.,1.)
+            blue = np.clip((outer-norm)*(outer+norm)/band_width,0.,1.)
+            coh = -work*blue**3*(1+3*red+6*red**2)
+            fa = -60*work*red**2*blue**2/band_width
+        else:
+            coh = fa = 0.
         mag = float(np.sum(w*(np.abs(fp)+np.abs(fa))*norm))
         f = ds*((fp+fa)*w)[:,:,:,None]
         fs = np.array([np.einsum('i,ijka->a',1-s,f),np.einsum('i,ijka->a',s,f),
@@ -345,6 +358,6 @@ def _bounded_support_pair(a, b, radius, reach, stiffness, work, lengths,
     return float(e.sum()),f,(budget_units,bands),(float(e[0]),float(e[1]))
 
 
-@lru_cache(maxsize=3)
+@lru_cache(maxsize=4)
 def _support_rule(order):
     return np.polynomial.legendre.leggauss(order)
