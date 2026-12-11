@@ -1,3 +1,8 @@
+## [4.90.5]
+
+### Fixed
+- Evaluate narrow interlayer adhesion when the regular grid would exceed its panel limit. The existing work limits and public API are unchanged.
+
 ## [4.90.4]
 
 ### Fixed
