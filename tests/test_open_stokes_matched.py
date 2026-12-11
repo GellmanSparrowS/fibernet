@@ -3,7 +3,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from fibernet.examples.tet4_solid_to_pore_flow import _scaffold_voxels, _voxel_bundle, bundle
+from fibernet.examples.tet4_solid_to_pore_flow import _grip_case, _scaffold_voxels, _voxel_bundle, bundle
 from fibernet.sim import tet4_open_stokes as flow
 from fibernet.sim.tet4_pore_interface import prepare_conforming_pore_wall
 
@@ -40,6 +40,44 @@ def test_open_pressure_matched_solve_is_checked_and_falls_back(path, monkeypatch
                                   standalone.quadratic_velocity.source_node_ids)
     v=standalone.velocity_at_vertices_m_s
     np.testing.assert_allclose(after.velocity_at_vertices_m_s,v,rtol=0,atol=1e-6*np.max(abs(v)))
+
+
+def test_native_open_pressure_flow_scales_after_actual_solid_deformation():
+    pytest.importorskip("ngsolve")
+    solid = _voxel_bundle(_scaffold_voxels(), elastic_modulus=1e9)
+    pore = bundle()
+    drop = .0035
+
+    def measure(size, unit, from_mm):
+        s, p = (
+            replace(mesh, points=mesh.points * size * from_mm, length_unit=unit)
+            for mesh in (solid, pore)
+        )
+        wall = prepare_conforming_pore_wall(s, p)
+        _, _, fixed, imposed = _grip_case(s, 2e-6 * size)
+        _, moved = wall.solve_static_and_deform(
+            s, forces_by_id={}, fixed_dofs_by_id=fixed,
+            prescribed_displacements_m_by_id=imposed,
+        )
+        out = []
+        for mesh in (p, moved):
+            result = flow.solve_open_pressure_stokes(
+                mesh, viscosity_Pa_s=.001, pressure_drop_Pa=drop, solver="direct",
+            )
+            np.testing.assert_array_equal(result.node_ids, pore.node_ids)
+            assert result.cap_mass_relative_error < 1e-8
+            assert result.dissipation_relative_error < 1e-8
+            out.append([result.axial_flow_m3_s, *result.outward_cap_flow_m3_s,
+                        result.dissipated_power_W])
+        return np.asarray(out)
+
+    base = measure(1., "mm", 1.)
+    assert 0. < base[1, 0] < base[0, 0]
+    assert base[0, 1] < 0. < base[0, 2]
+    np.testing.assert_allclose(measure(1., "m", 1e-3), base, rtol=3e-8, atol=0.)
+    size = 1.55
+    # At fixed pressure drop, both cap flux and dissipation scale as length cubed.
+    np.testing.assert_allclose(measure(size, "mm", 1.) / base, size**3, rtol=3e-8)
 
 
 @pytest.mark.parametrize("shape,max_coarse", [((3, 3), 12), ((24, 24), 12)])
