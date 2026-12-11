@@ -175,6 +175,16 @@ In the coated fixed-rim run, the geometric gap exceeds 0.1 µm for about
 0.43 ms before recontact. During that interval, the cohesive force peaks at
 8.4 µN and the repulsive force is negligible.
 
+To include both strand rupture and junction failure, run the
+[breakable web support comparison](../examples/fiber_strand_support_comparison.py):
+
+```sh
+python -m examples.fiber_strand_support_comparison
+```
+
+Both cases use identical dry tails and the same impact, changing only whether
+the rim is fixed. Add `--time-step 1.5e-6` to check the 18 ms result.
+
 ## Generated benchmark
 
 ```sh
