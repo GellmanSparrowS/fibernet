@@ -62,7 +62,7 @@ def _pair(a,b,radius,reach,stiffness,work,L,order=8,
     panel_width=min(radius,reach) if work else radius
     N,M=[math.ceil(2.5*length/panel_width) for length in L]
     if N*M>MAX_PANEL_PRODUCT:
-        raise ValueError("potential contact requires too many panels; shorten the segments")
+        return _bounded_support_pair(a, b, radius, reach, stiffness, work, L, order, panel_allowance, sample_allowance)
     if N*M>panel_allowance:
         raise ValueError("graph panel-scan budget exhausted; reduce the evaluated region")
     def panels(n,v,l):
@@ -116,7 +116,7 @@ class InterlayerContactResult:
     cohesive_energy_J: float
     candidate_pairs: int
     sampled_pairs: int
-    quadrature_samples: int
+    quadrature_samples: int  # Includes reserved work for support-split integration.
     scanned_panels: int
     zero_sampled_energy_candidates: int
 
@@ -130,8 +130,8 @@ class InterlayerFiberContact:
     reference-length × reference-length integral; it is not a calibrated
     contact-area work of adhesion. Neither within-layer contact nor curve,
     torsion, hard impact, friction, damping or contact history is included.
-    Forces are gradients of the chosen discrete quadrature. Fixed-order
-    quadrature may not resolve grazing interactions. Neither impenetrability
+    Forces use quadrature of the energy derivative. The regular panel rule
+    may not resolve grazing interactions. Neither impenetrability
     nor separation from symmetric overlap is guaranteed.
     """
     def __init__(
@@ -247,3 +247,104 @@ class InterlayerFiberContact:
         cohesive=math.fsum(c for _,c in split)
         return InterlayerContactResult(self._node_ids,_seal(out),energy,repulsive,cohesive,
                                        int(candidate.sum()),used,samples,scanned,zero_candidates)
+
+
+def _bounded_support_pair(a, b, radius, reach, stiffness, work, lengths,
+                          order, panel_allowance, sample_allowance):
+    if not work:
+        raise ValueError("potential contact requires too many panels; shorten the segments")
+    # The fallback is selected by reference geometry/material only, never
+    # from current motion, to avoid changing rules along a load path.
+    u = a[1] - a[0]
+    v = b[1] - b[0]
+    vb = np.linalg.norm(v)
+    d = v / vb
+    off = a[0] - b[0]
+    outer = radius + reach
+
+    def intersections(x, direction, rad):
+        size = np.linalg.norm(direction)
+        if size == 0.0:
+            return ()
+        unit = direction / size
+        center = -np.dot(unit, x) / size
+        perp = np.linalg.norm(np.cross(unit, x))
+        cut = (rad - perp) * (rad + perp)
+        if cut <= 0.0:
+            return ()
+        half = math.sqrt(cut) / size
+        return center - half, center + half
+
+    split = [0., 1.]
+    for rad in (radius, outer):
+        split.extend(intersections(off, u, rad))
+        split.extend(intersections(off-v, u, rad))
+        split.extend(intersections(np.cross(d, off), np.cross(d, u), rad))
+    along = np.dot(d, u)
+    if along != 0.0:
+        shift = np.dot(d, off)
+        split.extend((-shift/along, (vb-shift)/along))
+    split = sorted({s for s in split if 0 <= s <= 1})
+    bands = len(split) - 1
+    # Three possible bands per outer sample, six Gauss nodes per band.
+    # Bill the maximum work of both rules, including inactive windows.
+    samples = bands * (24 + 48) * 18
+    budget_units = math.ceil(samples / order**2)
+    if bands > panel_allowance:
+        raise ValueError("graph panel-scan budget exhausted; reduce the evaluated region")
+    if budget_units * order**2 > min(sample_allowance, MAX_LIVE_SAMPLES):
+        raise ValueError("graph quadrature budget exhausted; reduce the evaluated region")
+    band_width = reach * (2*radius + reach)
+    # Roundoff-sensitive squaring avoided at the two support boundaries.
+    def quadrature(level):
+        nodes, weights = _support_rule(level)
+        inner, iw = _support_rule(6)
+        tau = (nodes + 1)*math.pi/2
+        curve = (1-np.cos(tau))/2
+        jac = (math.pi/4)*np.sin(tau)
+        lo, hi = np.asarray(split[:-1]), np.asarray(split[1:])
+        s = (lo[:, None]+(hi-lo)[:, None]*curve).ravel()
+        ws = ((hi-lo)[:, None]*jac*weights).ravel()
+        x = off + s[:, None]*u
+        center = x@d / vb
+        perp = np.linalg.norm(np.cross(d, x), axis=1)
+
+        def interval(rad):
+            width = np.sqrt(np.maximum(0., (rad-perp)*(rad+perp)))/vb
+            return np.clip(center-width,0.,1.),np.clip(center+width,0.,1.)
+
+        rlo,rhi = interval(radius)
+        blo,bhi = interval(outer)
+        left = np.stack((blo,rlo,rhi),axis=1)
+        right = np.maximum(left,np.stack((rlo,rhi,bhi),axis=1))
+        half = (right-left)/2
+        t = (left+right)[:,:,None]/2 + half[:,:,None]*inner
+        ds = x[:,None,None,:]-t[:,:,:,None]*v
+        norm = np.linalg.norm(ds,axis=-1)
+        qdiff = (norm-radius)*(norm+radius)
+        pen = np.minimum(qdiff/(2*radius),0.)
+        red = np.clip(qdiff/band_width,0.,1.)
+        blue = np.clip((outer-norm)*(outer+norm)/band_width,0.,1.)
+        w = ws[:,None,None]*half[:,:,None]*iw*lengths[0]*lengths[1]
+        rep = 0.5*stiffness*pen**2
+        coh = -work*blue**3*(1+3*red+6*red**2)
+        fp = -stiffness*pen/radius
+        fa = -60*work*red**2*blue**2/band_width
+        mag = float(np.sum(w*(np.abs(fp)+np.abs(fa))*norm))
+        f = ds*((fp+fa)*w)[:,:,:,None]
+        fs = np.array([np.einsum('i,ijka->a',1-s,f),np.einsum('i,ijka->a',s,f),
+                       -np.einsum('ijk,ijka->a',1-t,f),-np.einsum('ijk,ijka->a',t,f)])
+        en = np.array([np.sum(w*rep),np.sum(w*coh)])
+        return en,fs,mag
+    e0,f0,m0=quadrature(24)
+    e,f,mag=quadrature(48)
+    # Cancelled signed force does not mean either constituent is resolved.
+    if (np.max(abs(e-e0)) > 1e-6*max(float(abs(e).sum()),float(abs(e0).sum()))
+            or np.max(abs(f-f0)) > 1e-6*max(mag,m0)):
+        raise ValueError("potential contact needs finer support integration; shorten the segments")
+    return float(e.sum()),f,(budget_units,bands),(float(e[0]),float(e[1]))
+
+
+@lru_cache(maxsize=3)
+def _support_rule(order):
+    return np.polynomial.legendre.leggauss(order)
