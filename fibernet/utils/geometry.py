@@ -48,48 +48,44 @@ def segment_distance(p1: np.ndarray, p2: np.ndarray,
     
     Returns (distance, closest_point_on_seg1, closest_point_on_seg2).
     """
-    d1 = p2 - p1
-    d2 = p4 - p3
-    r = p1 - p3
-    
-    a = np.dot(d1, d1)
-    e = np.dot(d2, d2)
+    span1, span2, offset = (
+        np.asarray(v, dtype=float) - np.asarray(u, dtype=float)
+        for v, u in ((p2, p1), (p4, p3), (p1, p3))
+    )
+    scale = max(np.max(np.abs(span1)), np.max(np.abs(span2)), np.max(np.abs(offset)))
+    if scale == 0.0:
+        return 0.0, p1, p3
+    d1, d2, r = span1 / scale, span2 / scale, offset / scale
+    a, e = np.dot(d1, d1), np.dot(d2, d2)
     f = np.dot(d2, r)
-    
-    if a < 1e-12 and e < 1e-12:
-        return np.linalg.norm(r), p1, p3
-    
-    if a < 1e-12:
+
+    if a == 0.0:
         s = 0.0
-        t = np.clip(f / e, 0, 1)
+        t = min(max(f / e, 0.0), 1.0) if e else 0.0
     else:
         c = np.dot(d1, r)
-        if e < 1e-12:
-            t = 0.0
-            s = np.clip(-c / a, 0, 1)
+        if e == 0.0:
+            s, t = min(max(-c / a, 0.0), 1.0), 0.0
         else:
             b = np.dot(d1, d2)
             denom = a * e - b * b
-            
-            if abs(denom) > 1e-12:
-                s = np.clip((b * f - c * e) / denom, 0, 1)
+            if denom > 1e-8 * a * e:
+                s = min(max((b * f - c * e) / denom, 0.0), 1.0)
             else:
-                s = 0.0
-            
+                # Use the exterior products near parallelism to avoid subtracting
+                # almost identical squared lengths. This also handles 2D inputs.
+                wedge = np.outer(d1, d2) - np.outer(d2, d1)
+                denom = np.sum(wedge * wedge)
+                off = np.outer(r, d2) - np.outer(d2, r)
+                s = min(max(-np.sum(off * wedge) / denom, 0.0), 1.0) if denom else 0.0
             t = (b * s + f) / e
-            
-            if t < 0:
-                t = 0
-                s = np.clip(-c / a, 0, 1)
-            elif t > 1:
-                t = 1
-                s = np.clip((b - c) / a, 0, 1)
-    
-    cp1 = p1 + s * d1
-    cp2 = p3 + t * d2
-    dist = np.linalg.norm(cp1 - cp2)
-    
-    return dist, cp1, cp2
+            if t < 0.0:
+                t, s = 0.0, min(max(-c / a, 0.0), 1.0)
+            elif t > 1.0:
+                t, s = 1.0, min(max((b - c) / a, 0.0), 1.0)
+
+    cp1, cp2 = p1 + s * span1, p3 + t * span2
+    return scale * np.linalg.norm(r + s * d1 - t * d2), cp1, cp2
 
 
 def point_to_segment_distance(point: np.ndarray, seg_start: np.ndarray, seg_end: np.ndarray) -> float:

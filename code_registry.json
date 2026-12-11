@@ -1893,7 +1893,7 @@
    "segment_distance",
    "point_to_segment_distance"
   ],
-  "sha256": "0718fd9d8abee7550241035ae9e19feba7caf3bd83d6ed65e5675325e6dd2d44"
+  "sha256": "ba398549c1ce75da9bb22672c59bf35189f43c6dba8dc3e27785f55488feda5d"
  },
  "fibernet/utils/io.py": {
   "purpose": "File I/O utilities for fiber networks.",
