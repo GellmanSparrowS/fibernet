@@ -311,7 +311,7 @@
   "viz/plot2d.py": "0f7cf902d59feb2975f6b6e921fb2eedbeb588db6c9d33cfa06a9804df09d8b4",
   "viz/plotly_viz.py": "9cf845c5a745ed43dff906181cfdf4e9489a39cf24d18d37b0df318a659b39bb",
   "viz/render.py": "a946ff69132c73194f194922201e5767a5dbfbcddadc31a73197503e4083742f",
-  "viz/render3d.py": "44160642b4ef46c0d95c2a824a398bd36b5426de3b09a746fb6ced29b71d42ac",
+  "viz/render3d.py": "ecac42c168195bfe302f6328db173decdfa3bd53f4b7f38b1595de04dc0fdc50",
   "viz/renderer.py": "1f07093ebf1e73ecdccd43a27bb12297f302de03729a67ce92b6e2d15a9be34f",
   "viz/showcase.py": "86d861c861f49bc640873bbdd6effc6e37d098e294089ca11ea0aa0477b4962a",
   "viz/showcase_renderer.py": "de06a378026c3f3fce6b4f5d87b578225ce438166f5e7d2e1c456fce3b4d58d4",

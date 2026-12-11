@@ -187,6 +187,9 @@ def render_deformation(
     return plotter
 
 
+_FORCE_STUDIO_BACKGROUND = object()
+
+
 def render_structure_graph_3d(
     graph,
     sim_result=None,
@@ -218,7 +221,7 @@ def render_structure_graph_3d(
     show_nodes : bool
         Render node junctions as spheres.
     background : color or None
-        Use a pale gradient for force maps and a dark studio gradient otherwise.
+        By default, use the studio gradient and its neutral geometry palette.
         Pass a color such as "white" for a solid background and the legacy
         geometry palette. Simulation colormaps and their ranges are unchanged.
     """
@@ -230,13 +233,14 @@ def render_structure_graph_3d(
         _require_known_curve_motion(graph, sim_result.deformed_positions)
 
     plotter = pv.Plotter(off_screen=off_screen, window_size=window_size)
-    studio = background is None
-    has_force_map = (
-        color_by == "stress" and sim_result is not None
+    force_studio = background is _FORCE_STUDIO_BACKGROUND
+    studio = background is None or force_studio
+    pale_studio = (
+        force_studio and sim_result is not None
         and sim_result.edge_forces is not None and graph.num_edges > 0
     )
-    dark_studio = studio and not has_force_map
-    if studio and has_force_map:
+    dark_studio = studio and not pale_studio
+    if pale_studio:
         plotter.set_background("#DCE9F2", top="#FAFCFF")
     elif dark_studio:
         plotter.set_background("#09121D", top="#25394C")
@@ -362,6 +366,6 @@ def render_stress_pyvista(
         color_by="stress",
         save_path=save_path,
         window_size=window_size,
-        background=background,
+        background=_FORCE_STUDIO_BACKGROUND if background is None else background,
         off_screen=off_screen,
     )
