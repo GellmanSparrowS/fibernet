@@ -202,3 +202,47 @@ def test_narrow_support_keeps_existing_work_limits(monkeypatch,limit,phrase):
     with pytest.raises(ValueError,match=phrase):
         model.evaluate()
 
+
+
+def test_segmented_curve_resolves_both_separated_normal_contact_patches():
+    """Curve by straight subdivisions, with an independent line-measure reference."""
+    from scipy.optimize import brentq
+
+    length = .04
+    amplitude = .00065
+
+    def height(t):
+        return _R + .00021 + amplitude * np.cos(4 * np.pi * t) + .00031 * (t - .5)
+
+    def reference(lo, mid, hi):
+        entry = brentq(lambda t: height(t) - _R, lo, mid)
+        exit_ = brentq(lambda t: height(t) - _R, mid, hi)
+
+        def terms(t):
+            slope = -.00065 * 4 * np.pi * np.sin(4 * np.pi * t) + .00031
+            gap2 = max(0., _R**2 - height(t)**2)
+            # Exact integral along the straight fiber: support is safely away
+            # from either end. The curved fiber uses reference arclength.
+            measure = np.hypot(length, slope)
+            return (2 * _K / (15 * _R**2) * measure * gap2**2.5,
+                    2 * _K / (3 * _R**2) * measure * height(t) * gap2**1.5)
+
+        return [quad(lambda t: terms(t)[i], entry, exit_, epsabs=1e-18)[0] for i in (0, 1)]
+
+    expected = np.array([reference(0., .25, .5), reference(.5, .75, 1.)])
+    g = StructureGraph(dimension=3, tolerance=1e-10)
+    a, b = [g.add_node([x, 0., 0.]) for x in (0., length)]
+    lower = [g.add_edge(a, b, radius=_R / 2)]
+    t = np.linspace(0., 1., 129)
+    nodes = [g.add_node([length * s, 0., height(s)]) for s in t]
+    upper = [g.add_edge(i, j, radius=_R / 2) for i, j in zip(nodes[:-1], nodes[1:])]
+    result = solver(g, lower, upper, w=0., quadrature_order=12).evaluate()
+    rows = {node: i for i, node in enumerate(result.node_ids)}
+    z_forces = np.array([result.forces_N[rows[node], 2] for node in nodes])
+
+    assert result.cohesive_energy_J == 0.
+    assert result.energy_J == pytest.approx(expected[:, 0].sum(), rel=.004)
+    np.testing.assert_allclose([z_forces[t < .5].sum(), z_forces[t > .5].sum()],
+                               expected[:, 1], rtol=.004, atol=0.)
+    assert z_forces[t == .5].item() == 0.
+    np.testing.assert_allclose(result.forces_N.sum(axis=0), 0., atol=1e-13)
