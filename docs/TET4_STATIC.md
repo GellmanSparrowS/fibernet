@@ -139,6 +139,11 @@ in input cell order. The batch is limited to 600,000 cell results in total
 Use separate calls for different material assignments or held axes. Use the
 single-case API for prescribed motion or VTU export.
 
+For a source-checkout example that batches the mechanical loads and solves
+DC separately on each displaced mesh, install the `solid-iterative` extra
+and run `python -m examples.tet4_batched_load_resistance`. Only the nodal
+displacements and IDs are needed for the electrical handoff.
+
 ## Prescribe a measured displacement
 
 For prescribed Cartesian motion, give the desired **signed displacement in
