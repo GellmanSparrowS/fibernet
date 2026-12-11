@@ -103,6 +103,42 @@ def test_poisson_ratio_changes_geometry_only_resistance_at_fixed_stroke():
     assert slopes[1] - slopes[0] > .5
 
 
+def test_fused_solid_force_and_dc_follow_physical_size_not_coordinate_unit():
+    mesh = demo._bundle(*demo._lattice(), "stiff_half")
+    right, right_ids, holds, electrodes, length_m = demo._fixture(mesh)
+    # Keep the same dimensionless stroke and clamp only the left end laterally.
+    fixed = {node: dofs for node, dofs in holds.items() if node not in right_ids}
+
+    def measure(points, unit, metres_per_unit, size):
+        solid = replace(mesh, points=points, length_unit=unit)
+        state = solve_static_tet4(
+            solid, forces_by_id={}, fixed_dofs_by_id=fixed,
+            prescribed_displacements_m_by_id={
+                node: {"x": size * demo.STRAIN * length_m} for node in right_ids
+            },
+        )
+        np.testing.assert_array_equal(state.node_ids, mesh.node_ids)
+        moved = replace(solid, points=points + state.displacement_m / metres_per_unit)
+        resistance = []
+        for geometry in (solid, moved):
+            dc = solve_dc_tet4(
+                geometry, conductivity_S_per_m_by_material={7: 195., 19: 420.},
+                electrode_voltage_V_by_id=electrodes,
+            )
+            np.testing.assert_array_equal(dc.node_ids, mesh.node_ids)
+            current = dc.electrode_current_into_solid_A[right].sum()
+            assert current > 0
+            resistance.append(demo.VOLTAGE_V / current)
+        return np.array([state.reaction_N[right, 0].sum(), state.strain_energy_J, *resistance])
+
+    base = measure(mesh.points, "mm", 1e-3, 1.)
+    assert 0. < base[2] < base[3]
+    np.testing.assert_allclose(measure(mesh.points * 1e-3, "m", 1., 1.), base, rtol=1e-8)
+    size = 1.7
+    larger = measure(mesh.points * size, "mm", 1e-3, size)
+    np.testing.assert_allclose(larger / base, [size**2, size**3, 1/size, 1/size], rtol=1e-8)
+
+
 def test_centered_readout_converges_at_halved_strain_increment():
     points, cells = demo._lattice()
     bundle = demo._bundle(points, cells, "uniform")
