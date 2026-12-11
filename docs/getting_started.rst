@@ -16,7 +16,8 @@ axes. See the `executed visualization notebook
 
 For interactive tubes on a 3D ``StructureGraph``, use
 ``fibernet.render_structure_graph_3d(graph)`` with the optional PyVista provider.
-Pass ``background="white"`` for the legacy solid-background look.
+Force maps use a pale gradient by default; plain geometry uses the dark studio
+background. Pass ``background="white"`` for a solid white background.
 
 Installation
 ------------

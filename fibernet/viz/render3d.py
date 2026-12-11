@@ -218,7 +218,7 @@ def render_structure_graph_3d(
     show_nodes : bool
         Render node junctions as spheres.
     background : color or None
-        By default, use the studio gradient and its neutral geometry palette.
+        Use a pale gradient for force maps and a dark studio gradient otherwise.
         Pass a color such as "white" for a solid background and the legacy
         geometry palette. Simulation colormaps and their ranges are unchanged.
     """
@@ -231,13 +231,20 @@ def render_structure_graph_3d(
 
     plotter = pv.Plotter(off_screen=off_screen, window_size=window_size)
     studio = background is None
-    if studio:
+    has_force_map = (
+        color_by == "stress" and sim_result is not None
+        and sim_result.edge_forces is not None and graph.num_edges > 0
+    )
+    dark_studio = studio and not has_force_map
+    if studio and has_force_map:
+        plotter.set_background("#DCE9F2", top="#FAFCFF")
+    elif dark_studio:
         plotter.set_background("#09121D", top="#25394C")
     else:
         plotter.background_color = background
 
     if graph.num_edges == 0:
-        plotter.add_text("Empty graph", font_size=20, **({"color": "#D8E5EE"} if studio else {}))
+        plotter.add_text("Empty graph", font_size=20, **({"color": "#D8E5EE"} if dark_studio else {}))
         if save_path:
             plotter.screenshot(save_path)
         return plotter
@@ -326,7 +333,7 @@ def render_structure_graph_3d(
         plotter.add_mesh(node_cloud, color="#9DB9C8" if studio else "red", point_size=4,
                          render_points_as_spheres=True, opacity=0.7)
 
-    plotter.add_axes(**({"color": "#D8E5EE"} if studio else {}))
+    plotter.add_axes(**({"color": "#D8E5EE"} if dark_studio else {}))
 
     if camera_position:
         plotter.camera_position = camera_position
@@ -346,10 +353,10 @@ def render_stress_pyvista(
     *,
     save_path=None,
     window_size=(1280, 960),
-    background="white",
+    background=None,
     off_screen=True,
 ):
-    """Convenience: PyVista stress rendering on deformed 3D structure."""
+    """Render edge-force magnitudes on a pale gradient; use white for a solid fill."""
     return render_structure_graph_3d(
         graph, sim_result,
         color_by="stress",

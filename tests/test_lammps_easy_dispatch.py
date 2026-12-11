@@ -305,11 +305,24 @@ class RendererTests(unittest.TestCase):
             'matplotlib':types.SimpleNamespace(colormaps={'RdYlBu_r':lambda x:(x,0,0,1)}),
             'fibernet.viz.render':types.SimpleNamespace(**{name:aligned[name] for name in helpers})}
         with patch.dict(sys.modules,modules):
-            namespace['render_structure_graph_3d'](g,r,color_by='stress',show_nodes=False)
-        self.assertEqual(backgrounds,[('#09121D','#25394C')])
-        self.assertEqual(colors,[[255,0,0],[0,0,0]])
+            render=namespace['render_structure_graph_3d']
+            render(g,r,color_by='stress',show_nodes=False)
+            white=render(g,r,color_by='stress',show_nodes=False,background='white')
+            render(g,show_nodes=False)
+        self.assertEqual(backgrounds,[('#DCE9F2','#FAFCFF'),('#09121D','#25394C')])
+        self.assertEqual(white.background_color,'white')
+        self.assertEqual(colors,[[255,0,0],[0,0,0]]*2+['#8BD1E8']*2)
         np.testing.assert_array_equal(segments[0],[[0,0,0],[1.1,0,0]])
         np.testing.assert_array_equal(r.edge_forces,[1.,3.])
+
+    def test_pyvista_force_wrapper_uses_adaptive_background(self):
+        from fibernet.viz import render3d
+        with patch.object(render3d,'render_structure_graph_3d') as render:
+            render3d.render_stress_pyvista(object(),object())
+            self.assertIsNone(render.call_args.kwargs['background'])
+            render3d.render_stress_pyvista(object(),object(),background='white')
+            self.assertEqual(render.call_args.kwargs['background'],'white')
+            self.assertEqual(render.call_args.kwargs['color_by'],'stress')
 
 
 class DispatchTests(unittest.TestCase):
