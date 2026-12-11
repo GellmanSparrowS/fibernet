@@ -322,6 +322,8 @@ between the viscous and pressure–divergence terms of the matched geometry
 change. It reuses the two solved states with fixed caps and driving conditions.
 These terms are not local dissipation. Closure is measured against the larger
 state's pumping power; it does not certify a near-zero difference.
+If attribution reports `Stokes element work does not close`, omit
+`--reuse-initial-guess` and rerun with independent solves.
 With `--fields`, color `deformed-pore.vtu` by
 `geometry_pumping_power_change_W` to inspect the signed cell contributions.
 
