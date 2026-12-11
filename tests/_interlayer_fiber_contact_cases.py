@@ -275,3 +275,140 @@ def test_repulsion_resolves_a_narrow_strip_between_parallel_fibers(order):
     assert transformed.energy_J / reference_e == pytest.approx(1., rel=2e-7)
     np.testing.assert_allclose(transformed.forces_N, result.forces_N@rotation.T,
                                rtol=2e-7, atol=2e-7*reference_f)
+
+
+@pytest.mark.parametrize("work", (0.0, 0.05))
+def test_transverse_screen_skips_disjoint_parallel_fibers(monkeypatch, work):
+    graph = StructureGraph(dimension=3, tolerance=1e-10)
+    axis = np.array([1.0, 1.0, 0.0]) / np.sqrt(2.0)
+    normal = np.array([-1.0, 1.0, 0.0]) / np.sqrt(2.0)
+    first = np.array([-0.015 * axis, 0.015 * axis])
+    second = first + 0.0018 * normal
+    ids = [graph.add_node(q) for q in np.vstack((first, second))]
+    left = graph.add_edge(*ids[:2], radius=0.0005)
+    right = graph.add_edge(*ids[2:], radius=0.0005)
+    model = InterlayerFiberContact(
+        graph, group_a_edge_ids=[left], group_b_edge_ids=[right],
+        repulsion_stiffness_J_per_m4=2e6, work_per_pair_length_J_per_m2=work,
+        interaction_range_m=0.0003, quadrature_order=8,
+    )
+
+    def unexpected_pair(*args, **kwargs):
+        pytest.fail("transversely separated segments reached the pair kernel")
+
+    monkeypatch.setattr(contact, "_pair", unexpected_pair)
+    result = model.evaluate()
+    assert result.candidate_pairs == result.zero_sampled_energy_candidates == 1
+    assert result.scanned_panels == result.quadrature_samples == 0
+    assert result.energy_J == 0.0
+    assert not np.any(result.forces_N)
+
+
+def test_projection_keeps_repulsive_panel_admission():
+    graph = StructureGraph(dimension=3, tolerance=1e-10)
+    first = np.array([[-0.15, -0.15, 0], [0.15, 0.15, 0]])
+    second = first + [-0.002, 0.002, 0]
+    ids = [graph.add_node(q) for q in np.vstack((first, second))]
+    left = graph.add_edge(*ids[:2], radius=0.0005)
+    right = graph.add_edge(*ids[2:], radius=0.0005)
+    model = InterlayerFiberContact(
+        graph, group_a_edge_ids=[left], group_b_edge_ids=[right],
+        repulsion_stiffness_J_per_m4=2e6, work_per_pair_length_J_per_m2=0,
+        interaction_range_m=0.001, quadrature_order=8,
+    )
+    with pytest.raises(ValueError, match="requires too many panels"):
+        model.evaluate()
+
+
+def test_projection_preserves_rotated_network_forces_and_stable_ids(monkeypatch):
+    graph = StructureGraph(dimension=3, tolerance=1e-11)
+    groups = []
+    for layer, angle in enumerate((0.4, 0.49)):
+        grid = np.indices((5, 5)).reshape(2, -1).T * 0.006 - 0.012
+        rotate = np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
+        xy = grid @ rotate.T + layer * np.array([0.0025, -0.0008])
+        ids = np.array([graph.add_node([x, y, 0.00298 * layer]) for x, y in xy]).reshape(5, 5)
+        group = []
+        for i in range(5):
+            for j in range(5):
+                for di, dj in ((1, 0), (0, 1)):
+                    if i + di < 5 and j + dj < 5:
+                        group.append(graph.add_edge(ids[i, j], ids[i + di, j + dj], radius=0.0015))
+        groups.append(group)
+
+    record = graph.to_dict()
+    node_offset, edge_offset = 2**53 + 149, 2**54 + 91
+    record["next_node_id"] += node_offset
+    record["next_edge_id"] += edge_offset
+    for node in record["nodes"]:
+        node["id"] += node_offset
+    for edge in record["edges"]:
+        edge["id"] += edge_offset
+        edge["node_i"] += node_offset
+        edge["node_j"] += node_offset
+    graph = StructureGraph.from_dict(record)
+    model = InterlayerFiberContact(
+        graph, group_a_edge_ids=[i + edge_offset for i in groups[0]],
+        group_b_edge_ids=[i + edge_offset for i in reversed(groups[1])],
+        repulsion_stiffness_J_per_m4=2e6, work_per_pair_length_J_per_m2=0.0,
+        interaction_range_m=0.001, quadrature_order=8,
+    )
+    pose = {
+        i: np.array([0.8 * x - 0.6 * z, y, 0.6 * x + 0.8 * z]) + [0.03, -0.04, 0.06]
+        for i, (x, y, z) in reversed([(k, node.position) for k, node in graph.nodes.items()])
+    }
+    screened = model.evaluate(pose)
+    monkeypatch.setattr(
+        InterlayerFiberContact, "_projected_contact_pairs",
+        lambda self, segments, radii, reaches, ratios, candidates: (np.argwhere(candidates), 0),
+    )
+    full = model.evaluate(pose)
+    assert full.node_ids == screened.node_ids == tuple(graph.nodes)
+    assert full.energy_J == screened.energy_J and full.energy_J > 0
+    assert np.array_equal(full.forces_N.view("u8"), screened.forces_N.view("u8"))
+    assert screened.candidate_pairs == full.candidate_pairs
+    assert screened.zero_sampled_energy_candidates == full.zero_sampled_energy_candidates
+    assert screened.quadrature_samples < full.quadrature_samples
+
+
+@pytest.mark.parametrize("endpoint,current", [
+    ((0.004336508433849505, 0.004321307240667848, 0.0054050759813425945),
+     (0.0028620955663406734, 0.00285206277884078, 0.0035673501476861124)),
+    ((0.004714619889585427, 0.0054279238417241195, 0.005378030033142318),
+     (0.005893274861981783, 0.006784904802155149, 0.006722537541427897)),
+])
+def test_projection_preserves_scalar_stretch_boundary(monkeypatch, endpoint, current):
+    graph = StructureGraph(dimension=3, tolerance=1e-11)
+    radius = 0.0005
+    end = np.array(endpoint)
+    normal = np.cross(end, [0, 0, 1])
+    shift = 0.0016 * normal / np.linalg.norm(normal)
+    angle = 0.025
+    q = np.array([[np.cos(angle), -np.sin(angle), 0],
+                  [np.sin(angle), np.cos(angle), 0], [0, 0, 1]])
+    base = np.array([[0, 0, 0], end, shift, shift + q @ end])
+    ids = [graph.add_node(row) for row in base]
+    left = graph.add_edge(*ids[:2], radius=radius)
+    right = graph.add_edge(*ids[2:], radius=radius)
+    model = InterlayerFiberContact(
+        graph, group_a_edge_ids=[left], group_b_edge_ids=[right],
+        repulsion_stiffness_J_per_m4=2e6, work_per_pair_length_J_per_m2=0,
+        interaction_range_m=0.001, quadrature_order=8,
+    )
+    positions = dict(zip(ids, base))
+    positions[ids[1]] = current
+    seen = []
+    def witness(*args, **kwargs):
+        seen.append(True)
+        return 0.0, np.zeros((4, 3)), (0, 0), (0.0, 0.0)
+
+    # Some BLAS/CPU builds round these exact witnesses to the accepted side.
+    # The portable contract is deferral to the original per-pair validator if
+    # the graph-level check admits them, rather than assuming that rounding.
+    monkeypatch.setattr(contact, "_pair", witness)
+    try:
+        model.evaluate(positions)
+    except ValueError as exc:
+        assert "current/reference edge length" in str(exc)
+    else:
+        assert seen == [True]
