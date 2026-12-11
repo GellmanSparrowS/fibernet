@@ -230,8 +230,8 @@ class InterlayerFiberContact:
         used=0
         samples=0
         scanned=0
-        zero_candidates=0
-        for i,j in np.argwhere(candidate):
+        pairs,zero_candidates=self._projected_contact_pairs(seg,radii,reaches,lengths,candidate)
+        for i,j in pairs:
             k=j+n
             e,f,counts,parts=_pair(
                 seg[i],seg[k],radii[i,j],self._range,self._k,self._w,
@@ -255,6 +255,52 @@ class InterlayerFiberContact:
         return InterlayerContactResult(self._node_ids,_seal(out),energy,repulsive,cohesive,
                                        int(candidate.sum()),used,samples,scanned,zero_candidates)
 
+
+    def _projected_contact_pairs(self, segments, radii, reaches, ratios, candidates):
+        """Screen only certified separations; leave input admission to the pair kernel."""
+        pairs = np.argwhere(candidates)
+        keep = np.ones(len(pairs), dtype=bool)
+        n = self._first_count
+        # The pair kernel also checks the current/reference norm, using a
+        # scalar reduction that can round differently at the admission limits.
+        near_limit = (ratios <= 0.66 + 16 * EPS) | (ratios >= 1.25 - 16 * EPS)
+        for start in range(0, len(pairs), 4096):
+            rows = pairs[start:start + 4096]
+            i, j = rows.T
+            left, right = segments[i], segments[j + n]
+            u = left[:, 1] - left[:, 0]
+            v = right[:, 1] - right[:, 0]
+            lu = np.linalg.norm(u, axis=1)
+            lv = np.linalg.norm(v, axis=1)
+            tangent = np.where((lu >= lv)[:, None], u / lu[:, None], v / lv[:, None])
+            cross = np.cross(u, v)
+            midpoint_offset = ((right[:, 0] - left[:, 0]) +
+                               (right[:, 1] - left[:, 1])) * 0.5
+            transverse = (midpoint_offset -
+                          np.sum(midpoint_offset * tangent, axis=1)[:, None] * tangent)
+            axes = np.stack((cross, np.cross(u, cross), np.cross(v, cross), transverse), axis=1)
+            norms = np.linalg.norm(axes, axis=2, keepdims=True)
+            axes = np.divide(axes, norms, out=np.zeros_like(axes), where=norms > 1e-12)
+
+            # A gap between projected segment intervals is a lower bound on
+            # true separation. Skip only with slack for normalization and
+            # the two projection reductions (coordinates are bounded by 1 m).
+            lp = np.einsum("nij,nkj->nki", left, axes)
+            rp = np.einsum("nij,nkj->nki", right, axes)
+            gaps = np.maximum(lp.min(axis=2) - rp.max(axis=2),
+                              rp.min(axis=2) - lp.max(axis=2))
+            take = gaps.max(axis=1) <= reaches[i, j] + 128 * EPS
+            take |= near_limit[i] | near_limit[j + n]
+            if not self._w:
+                # The repulsive model refuses oversized panel counts even
+                # on a geometrically separated AABB candidate. Preserve
+                # that explicit input check without working on other pairs.
+                width = radii[i, j]
+                pi = np.ceil(np.nextafter(2.5 * self._length[i] / width, np.inf))
+                pj = np.ceil(np.nextafter(2.5 * self._length[j + n] / width, np.inf))
+                take |= (pi * pj) > MAX_PANEL_PRODUCT
+            keep[start:start + len(rows)] = take
+        return pairs[keep], int(np.count_nonzero(~keep))
 
 def _bounded_support_pair(a, b, radius, reach, stiffness, work, lengths,
                           order, panel_allowance, sample_allowance):
