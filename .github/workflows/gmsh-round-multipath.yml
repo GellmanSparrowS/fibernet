@@ -10,6 +10,7 @@ on:
       - "tests/test_tet4_round_pore_example.py"
       - "fibernet/examples/tet4_tagged_grip_iterative.py"
       - "fibernet/sim/tet4_open_stokes.py"
+      - "fibernet/utils/geometry.py"
       - "tests/test_open_stokes_matched.py"
       - "fibernet/sim/tet4_dc.py"
       - "fibernet/sim/tet4_dc_thermal.py"
