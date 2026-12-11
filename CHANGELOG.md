@@ -1,3 +1,8 @@
+## [4.90.7]
+
+### Changed
+- Skip geometrically separated fiber pairs before interlayer contact quadrature. The contact law, input limits, and public API are unchanged.
+
 ## [4.90.6]
 
 ### Fixed
