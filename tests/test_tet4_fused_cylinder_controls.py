@@ -5,8 +5,8 @@ import importlib.util
 from itertools import combinations, permutations, product
 import json
 from pathlib import Path
-import subprocess
 import sys
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -246,62 +246,31 @@ def test_cte_owns_its_boundary_and_mode_before_bundle_read(other, monkeypatch, c
 
 
 
-def test_cte_six_constraints_guard_remains_active_in_optimized_python():
-    probe = r"""
-import importlib.util
-import sys
-from types import ModuleType, SimpleNamespace
-
-import numpy as np
-
-if sys.flags.optimize != 1:
-    raise RuntimeError("not running under -O")
-
-# The test supplies a deliberately invalid solver result below. Isolate the
-# unrelated provider imports so that a cold provider startup cannot consume
-# the subprocess deadline before the actual optimized-Python guard is tested.
-def unexpected_provider(*args, **kwargs):
-    raise RuntimeError("optimized guard probe called an unrelated provider")
-
-for module_name, symbol in (
-    ("fibernet.io.tet4_meshio", "read_tet4_vtu_bundle"),
-    ("fibernet.sim.tet4_dc", "solve_dc_tet4"),
-    ("fibernet.sim.tet4_dc_thermal", "solve_dc_thermal_tet4_with_convection"),
-    ("fibernet.sim.tet4_thermoelastic", "solve_prescribed_temperature_tet4"),
-):
-    stub = ModuleType(module_name)
-    setattr(stub, symbol, unexpected_provider)
-    sys.modules[module_name] = stub
-
-spec = importlib.util.spec_from_file_location("fused_cte", sys.argv[1])
-example = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(example)
-mesh = SimpleNamespace(
-    points=np.array([[0., 0., 0.], [0., 0., 1.], [0., 1., 0.], [1., 0., 0.]]),
-    tetrahedra=np.array([[0, 1, 2, 3]]), node_ids=np.arange(4),
-    cell_ids=np.array([0]), material_ids=np.array([1]),
-)
-def invalid_native_result(*args, **kwargs):
-    return SimpleNamespace(
-        node_ids=mesh.node_ids, cell_ids=mesh.cell_ids,
-        material_ids=mesh.material_ids, fixed_mask=np.zeros((4, 3), dtype=bool),
+def test_cte_six_constraints_guard_remains_active_in_optimized_python(monkeypatch):
+    # Compile the real example with the same optimization level as python -O,
+    # using the providers already loaded by this test process. A cold child
+    # import must not determine whether the validation itself passes.
+    assert eval(compile("__debug__", "<optimization sentinel>", "eval", optimize=1)) is False
+    source = Path(SPEC.origin)
+    optimized = importlib.util.module_from_spec(SPEC)
+    exec(compile(source.read_bytes(), str(source), "exec", optimize=1), vars(optimized))
+    mesh = SimpleNamespace(
+        points=np.array([[0., 0., 0.], [0., 0., 1.], [0., 1., 0.], [1., 0., 0.]]),
+        tetrahedra=np.array([[0, 1, 2, 3]]),
+        node_ids=np.arange(4), cell_ids=np.array([0]), material_ids=np.array([1]),
     )
-example.solve_prescribed_temperature_tet4 = invalid_native_result
-try:
-    example.compare_junction_cte(mesh, {example.LEFT: [[0, 1, 2]]},
-                                 {"bulk": 1, "junction": 2}, "not-used")
-except ValueError as exc:
-    print(str(exc))
-else:
-    raise RuntimeError("six-axis acceptance guard was disabled")
-"""
-    result = subprocess.run(
-        [sys.executable, "-O", "-B", "-c", probe, str(SPEC.origin)],
-        capture_output=True, text=True, timeout=20, check=True,
-    )
-    assert result.stdout.strip() == (
-        "CTE comparison expected exactly six held Cartesian degrees of freedom"
-    )
+
+    def invalid_native_result(*args, **kwargs):
+        return SimpleNamespace(
+            node_ids=mesh.node_ids, cell_ids=mesh.cell_ids,
+            material_ids=mesh.material_ids, fixed_mask=np.zeros((4, 3), dtype=bool),
+        )
+
+    monkeypatch.setattr(optimized, "solve_prescribed_temperature_tet4", invalid_native_result)
+    with pytest.raises(ValueError, match="^CTE comparison expected exactly six held Cartesian degrees of freedom$"):
+        optimized.compare_junction_cte(
+            mesh, {optimized.LEFT: [[0, 1, 2]]}, {"bulk": 1, "junction": 2}, "not-used",
+        )
 
 
 @pytest.fixture
