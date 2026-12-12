@@ -8106,5 +8106,39 @@
    "test_moving_free_nodes_disable_stationary_prefix"
   ],
   "sha256": "3dfd20c23b2c0c739f22c698a8e5d8f93490544371855e241c7e679109ecc5a5"
+ },
+ "fibernet/sim/_contact_thermal_reference.py": {
+  "purpose": "Reference for local transient conduction across two planar half-spaces.",
+  "status": "active",
+  "symbols": [
+   "_InterfaceResponse",
+   "_scaled_flux",
+   "_constant_contact_response"
+  ],
+  "sha256": "0ba31e7366e49d520b5883ce3804df341db11ecc814eaee48285c97515f0d87f"
+ },
+ "examples/contact_temperature_reference.py": {
+  "purpose": "Compare short-time fibre contact with an illustrative polymer or glass.",
+  "status": "active",
+  "symbols": [
+   "run"
+  ],
+  "sha256": "0dc87bd14499c3fae67165cc8b9412f03629f294333c293c60172cbea3501e52"
+ },
+ "tests/test_contact_thermal_reference.py": {
+  "purpose": "test_contact_thermal_reference",
+  "status": "active",
+  "symbols": [
+   "test_perfect_contact_and_orientation",
+   "test_resistive_contact_with_independent_halfspace_convolution",
+   "test_swap_direction_continuity_and_limits",
+   "test_invalid_inputs",
+   "test_example_separates_plate_and_fibre_response",
+   "test_representable_flux_with_out_of_range_intermediates",
+   "test_unrepresentable_flux_is_rejected",
+   "test_unrepresentable_weight_and_dimensionless_time_rejected",
+   "test_subnormal_numerical_limits_are_explicit"
+  ],
+  "sha256": "1d18282152c9ca19050675d07d4ade600d6510ac64ad9335cf3a4edf585a3804"
  }
 }

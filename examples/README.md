@@ -90,6 +90,16 @@ deformation under the loads from a snapshot. The rectangular collector has
 prescribed surface charge, not a voltage or ground condition. This example is
 for fixed charges before contact; it does not model deposition or adhesion.
 
+## Comparing fibre contact temperatures
+
+```bash
+python -m examples.contact_temperature_reference
+```
+
+Compare the two surface temperatures and heat flux when a warm fibre touches
+a polymer or glass. The reference uses planar half-spaces and a prescribed
+thermal resistance. It does not infer bonding or deposition.
+
 ## Inferring mixed normal strains from a 3D network
 
 From a source checkout:
