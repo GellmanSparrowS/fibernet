@@ -1,3 +1,8 @@
+## [4.90.8]
+
+### Performance
+- Skip certified contact-free motion in the opt-in sphere–web solver. Saved states and the contact model are unchanged.
+
 ## [4.90.7]
 
 ### Changed
