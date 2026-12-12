@@ -348,7 +348,40 @@ def simulate_fiber_sphere_adhesion(
     body_energy = None if body_seams is None else np.empty((steps+1,2))
     accel,elastic,contact,f,d,joint_elastic,body_elastic=evaluate(x,0)
     j=0
-    for k in range(steps+1):
+    begin=0
+    if (guarded is not None and material_work is None and damping is None and
+            junctions is None and body_seams is None and
+            guarded.routes == {"proven-zero": 1} and not np.any(v[:-1]) and
+            not np.any(accel) and not elastic and not contact and
+            np.linalg.norm(h*v[-1]) <= maximum_drift):
+        step=h*v[-1]
+        begin=guarded._resting_prefix_steps(x[:-1],x[-1],step,steps,d)
+        if begin:
+            path=np.empty((begin+1,3))
+            path[0]=x[-1]
+            path[1:]=step
+            np.add.accumulate(path,axis=0,out=path)
+            centers[:begin]=path[:-1]
+            velocities[:begin]=v[-1]
+            contact_force[:begin]=0.
+            kinetic=.5*float(np.sum(mass[:,None]*v*v))
+            initial_total=kinetic
+            budget=MAX_RELATIVE_ENERGY_DRIFT*kinetic
+            energies[:begin]=(kinetic,0.,0.,kinetic)
+            delta=x[b]-x[a]
+            span=np.linalg.norm(delta,axis=1)
+            for k in range(begin):
+                p0=path[k]-x[a]
+                q0=np.clip(np.sum(p0*delta,axis=1)/(span**2),0.,1.)
+                gap[k]=float(np.min(np.linalg.norm(p0-q0[:,None]*delta,axis=1)-radius-radii))
+            j=int(np.searchsorted(steps_saved,begin))
+            saved[:j]=x[:-1]
+            # Count skipped states explicitly instead of attributing them
+            # to per-state quadrature; the resumed state uses evaluate.
+            guarded.routes["certified-free-flight"]=begin-1
+            x[-1]=path[-1]
+            accel,elastic,contact,f,d,joint_elastic,body_elastic=evaluate(x,begin)
+    for k in range(begin,steps+1):
         if k==steps_saved[j]:
             saved[j]=x[:-1];j+=1
         centers[k],velocities[k],contact_force[k],gap[k]=x[-1],v[-1],f,d

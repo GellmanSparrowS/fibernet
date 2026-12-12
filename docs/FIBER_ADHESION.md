@@ -35,8 +35,9 @@ Set contact_integration="checked_gauss" to try two Gauss rules for
 well-resolved adhesive contact. Difficult poses use the reference evaluator.
 Rule agreement is a numerical diagnostic, not an error bound. The default
 remains the reference, and zero adhesion always uses the existing repulsive
-path. Dense contact is checked in bounded tiles. The result counts each
-contact evaluation route.
+path. Dense contact is checked in bounded tiles. For an initially resting,
+uniformly coated web, a certified clear flight interval uses the
+`certified-free-flight` route without dropping saved states.
 
 ## Different coatings on one network
 

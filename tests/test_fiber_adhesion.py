@@ -13,6 +13,7 @@ def test_adhesion_contract_in_fresh_process(tmp_path):
     source = test_dir.parent
     cases = [
         test_dir / "_fiber_adhesion_cases.py",
+        test_dir / "_fiber_adhesion_free_flight_cases.py",
         test_dir / "_fiber_adhesion_edge_work_cases.py",
         test_dir / "_fiber_adhesion_broadphase_cases.py",
         test_dir / "_fiber_adhesion_junction_cases.py",
