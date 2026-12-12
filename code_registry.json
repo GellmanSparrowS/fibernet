@@ -7624,7 +7624,7 @@
    "_sealed",
    "simulate_fiber_sphere_adhesion"
   ],
-  "sha256": "a79b2948bc43fdd14c072b0a4f46a4c64fb7ef90841eb7e4363839c35d34de84"
+  "sha256": "1fb7b77c099997b66aef539df9f43c7dd3a0667205cddab42275e3889e3c97f1"
  },
  "tests/test_fiber_adhesion.py": {
   "purpose": "Run the contact cases with the native core's standard arithmetic environment.",
@@ -7632,7 +7632,7 @@
   "symbols": [
    "test_adhesion_contract_in_fresh_process"
   ],
-  "sha256": "b7b3a68a9c23e1801b6d6b6291bc96c4587aceb3a0cb09e657ecbf577046da75"
+  "sha256": "8bad3cdfabce8a509585eaa80ba93371beef8554694ea19278d58dc2cde054a4"
  },
  "tests/_fiber_adhesion_cases.py": {
   "purpose": "Native contact dynamics regression cases.",
@@ -7776,7 +7776,7 @@
    "_BatchContact",
    "GuardedContact"
   ],
-  "sha256": "2f2e6f99810ea433e0803fc4c94af6a7763144adf7c82f6737eea7d6689bbcd8"
+  "sha256": "5e06c784b1f98ecdfbcc32ef82183a727191cccf3620c2dc704a721ddade40c1"
  },
  "fibernet/sim/_edge_adhesion_material.py": {
   "purpose": "Per-edge work of adhesion for fiber–sphere contact.",
@@ -8096,5 +8096,15 @@
    "expand_edge_samples"
   ],
   "sha256": "a58789c9f0ef68fdf4131b34e8a21103dac785d4db45b0a565ceb90dd4b154fa"
+ },
+ "tests/_fiber_adhesion_free_flight_cases.py": {
+  "purpose": "Stationary fiber–sphere certified free-flight regression cases.",
+  "status": "active",
+  "symbols": [
+   "_settings",
+   "test_certified_stationary_prefix_preserves_native_trace",
+   "test_moving_free_nodes_disable_stationary_prefix"
+  ],
+  "sha256": "3dfd20c23b2c0c739f22c698a8e5d8f93490544371855e241c7e679109ecc5a5"
  }
 }

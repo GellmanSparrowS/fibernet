@@ -102,6 +102,33 @@ class GuardedContact:
             (L>=.0001).all() and (L<=.02).all() and
             (ell/(sphere+r)>=.03).all() and (ell/(sphere+r)<=.5).all())
         self.routes={}
+    def _resting_prefix_steps(self,xyz,center,step,max_steps,gap):
+        """Conservative prefix with no attractive or repulsive support."""
+        if not self.static or self.coated is not None or max_steps<32:
+            return 0
+        step_norm=float(np.linalg.norm(step))
+        if not 0.<step_norm or gap<=self.ell:
+            return 0
+        max_steps=min(max_steps,int(min(max_steps,(gap-self.ell)/step_norm))-1)
+        try:
+            np_,interval=_backend()
+            interval._assert_ieee_platform()
+            if not _nearest_mode(np_):
+                return 0
+            while max_steps>=32:
+                # Bound the distance traveled including repeated-binary64
+                # addition. Interval evaluation enlarges support outwards.
+                movement=float(np.nextafter(max_steps*step_norm + 2e-13*max_steps,np.inf))
+                if movement+self.sphere < .01 and np.max(abs(center))+movement<.25:
+                    zero,_=_zero_candidates(np_,interval,xyz[self.a],xyz[self.b],
+                                            center,float(np.nextafter(self.sphere+movement,np.inf)),self.r,self.ell)
+                    if zero.all():
+                        return max_steps
+                max_steps//=2
+        except (ArithmeticError,ImportError,ContactRefusal):
+            return 0
+        return 0
+
     def fallback(self,xyz,c,reason):
         self.routes['native:'+reason]=self.routes.get('native:'+reason,0)+1
         b=self.native.evaluate(dict(zip(self.ids,xyz)),c)
