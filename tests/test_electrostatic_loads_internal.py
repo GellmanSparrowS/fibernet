@@ -1,4 +1,7 @@
 import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from scipy.sparse.linalg import spsolve
 from fibernet.core.structure_graph import StructureGraph
 from fibernet.ml.beam_frame_fem import BeamFrameFEM
 from fibernet.sim._electrostatic_loads import electrostatic_loads
@@ -140,3 +143,147 @@ def test_extreme_unequal_near_pair_fails_with_work_bound_under_python_o():
                 raise RuntimeError('extreme near geometry unexpectedly accepted')
     """)
     subprocess.run([sys.executable,'-O','-c',code],check=True,timeout=12)
+
+
+def _connected_fixture(scale, rev):
+    g = StructureGraph(dimension=3, tolerance=1e-14 / scale)
+    q = {}
+    group = {}
+    ids = []
+    n = 8
+    for fiber in range(3):
+        t = np.linspace(0.0, 1.0, n + 1)
+        x = np.stack([0.00035 * t + fiber * 3e-06, 4e-05 * fiber + 3e-06 * np.sin(np.pi * t), (35 + fiber * 6) * 1e-06 - 4e-06 * t + np.sin(2 * np.pi * t) * 3e-06], axis=1)
+        nn = [g.add_node(p / scale, merge=False) for p in x]
+        ids.append(nn)
+        for j in range(n):
+            e = g.add_edge(nn[j], nn[j + 1], radius=6e-06 / scale)
+            q[e] = (-1) ** fiber * 5e-11 * np.linalg.norm(x[j + 1] - x[j])
+            group[e] = 100 + fiber
+    for a, b in zip(ids, ids[1:]):
+        g.add_edge(a[2], b[4], radius=5e-07 / scale)
+    shift = 2 ** 53 + 91
+    d = g.to_dict()
+    for node in d['nodes']:
+        node['id'] += shift
+    for edge in d['edges']:
+        edge['id'] += shift
+        edge['node_i'] += shift
+        edge['node_j'] += shift
+    d['next_node_id'] += shift
+    d['next_edge_id'] += shift
+    if rev:
+        d['nodes'].reverse()
+        d['edges'].reverse()
+    return (StructureGraph.from_dict(d), {k + shift: v for k, v in q.items()}, {k + shift: v for k, v in group.items()}, [int(nn[0]) + shift for nn in ids])
+
+def _solve_connected_snapshot(scale, unit, rev):
+    g, q, group, anchor = _connected_fixture(scale, rev)
+    st = g.to_dict()
+    a = electrostatic_loads(g, q, group, length_unit=unit, sheet=(0.0006, 0.00012, -2e-07))
+    i = {node: j for j, node in enumerate(a.node_ids)}
+    edge = [g.edges[k] for k in sorted(g.edges)]
+    elems = np.array([[i[e.node_i], i[e.node_j]] for e in edge])
+    xyz = np.array([g.nodes[k].position for k in a.node_ids]) * scale
+    radius = np.array([e.radius for e in edge]) * scale
+    sparse = coo_matrix((np.ones(len(elems)), tuple(elems.T)), shape=(len(i), len(i))).tocsr()
+    assert connected_components(sparse, directed=False, return_labels=False) == 1
+    fix = [i[n] for n in anchor]
+    f = np.pad(a.forces_N, ((0, 0), (0, 3))).ravel()
+    free = np.setdiff1d(np.arange(len(f)), (np.array(fix)[:, None] * 6 + np.arange(6)).ravel())
+
+    def at_modulus(modulus):
+        out = BeamFrameFEM(modulus, 0.29).solve_3d(elems.T, xyz, radius, forces=a.forces_N, fixed_nodes=fix, damping=0)
+        ui = out['u'].ravel()
+        K = out['K'][free, :][:, free].tocsc()
+        ref = spsolve(K, f[free])
+        assert np.max(abs(ui[free][free % 6 < 3] - ref[free % 6 < 3])) < 1e-14
+        assert np.max(abs(ui[free][free % 6 >= 3] - ref[free % 6 >= 3])) < 2e-12
+        residual = K @ ui[free] - f[free]
+        assert np.linalg.norm(residual[free % 6 < 3]) < 1e-15  # N
+        assert np.linalg.norm(residual[free % 6 >= 3]) < 1e-19  # N m
+        return ui.reshape(-1, 6)[:, :3]
+    low, high = (at_modulus(19000000.0), at_modulus(38000000.0))
+    np.testing.assert_allclose(low, 2 * high, rtol=2e-10, atol=1e-14)
+    assert g.to_dict() == st and min(a.node_ids) > 2 ** 53
+    assert np.linalg.norm(a.forces_N.sum(axis=0) + a.collector_reaction_N) < 1e-21
+    assert np.min((xyz + low)[:, 2] - 6e-06) > 1e-05
+    return (a, low)
+
+def test_connected_3d_snapshot_is_unit_and_order_invariant():
+    a, u = _solve_connected_snapshot(1.0, 'm', False)
+    b, v = _solve_connected_snapshot(1e-06, 'um', True)
+    assert a.node_ids == b.node_ids
+    np.testing.assert_allclose(a.forces_N, b.forces_N, rtol=2e-12, atol=1e-23)
+    np.testing.assert_allclose(u, v, rtol=2e-10, atol=1e-14)
+    assert abs(a.potential_J - b.potential_J) < 1e-23
+
+def test_connected_3d_snapshot_differential_work():
+    # Vary the entire connected shape, with both the fiber and collector loads enabled.
+    g, q, p, _ = _connected_fixture(1.0, False)
+    opts = {'length_unit': 'm', 'sheet': (0.0006, 0.00012, -2e-07)}
+    r = electrostatic_loads(g, q, p, **opts)
+    js = {k: i for i, k in enumerate(r.node_ids)}
+    dx = np.zeros_like(r.forces_N)
+    for i in range(len(r.node_ids)):
+        theta = 0.3 * i
+        dx[i] = [np.cos(theta), 0.7 * np.sin(theta), 0.4 * np.cos(2 * theta)]
+    work = np.sum(dx * r.forces_N)
+    assert abs(work) > 1e-15
+    diff = []
+    for step in (2e-08, 1e-08, 5e-09):
+        U = []
+        for sign in (-1, 1):
+            d = g.to_dict()
+            for node in d['nodes']:
+                node['position'] = (np.array(node['position']) + sign * step * dx[js[node['id']]]).tolist()
+            U.append(electrostatic_loads(StructureGraph.from_dict(d), q, p, **opts).potential_J)
+        slope = -(U[1] - U[0]) / (2 * step)
+        err = abs((slope - work) / work)
+        diff.append(err)
+    assert max(diff) < 2e-6
+
+
+def test_connected_snapshot_applies_charge_to_tagged_edges():
+    """Check edge→charge and node→force association against separate quadrature."""
+    from itertools import combinations
+    from numpy.polynomial.legendre import leggauss
+
+    graph, charges, parents, _ = _connected_fixture(1.0, True)
+    tagged = sorted(charges)
+    tags = (tagged[2], tagged[len(tagged) // 2], tagged[-3])
+    charge = dict(zip(tags, (3.1e-14, -5.3e-14, 7.9e-14)))
+    result = electrostatic_loads(
+        graph, charge, {key: parents[key] for key in tags}, length_unit="m"
+    )
+    assert tuple(sorted(result.node_ids)) == tuple(sorted(graph.nodes))
+    edges = [graph.edges[key] for key in tags]
+    ends = [(edge.node_i, edge.node_j) for edge in edges]
+    coordinates = [np.array([graph.nodes[key].position for key in end]) for end in ends]
+
+    abscissas, weights = leggauss(24)
+    t, weights = (abscissas + 1.0) / 2.0, weights / 2.0
+    shape = np.column_stack((1.0 - t, t))
+    positions = [shape @ segment for segment in coordinates]
+    weighted = (weights[:, None] * weights[None, :])[:, :, None]
+    coulomb = 1.0 / (4.0 * np.pi * 8.8541878128e-12)
+    expected = {key: np.zeros(3) for end in ends for key in end}
+    for i, j in combinations(range(len(tags)), 2):
+        delta = positions[i][:, None, :] - positions[j][None, :, :]
+        samples = (
+            coulomb
+            * charge[tags[i]]
+            * charge[tags[j]]
+            * weighted
+            * delta
+            / np.linalg.norm(delta, axis=-1)[:, :, None] ** 3
+        )
+        for key, force in zip(ends[i], shape.T @ samples.sum(axis=1)):
+            expected[key] += force
+        for key, force in zip(ends[j], -shape.T @ samples.sum(axis=0)):
+            expected[key] += force
+    for key, force in zip(result.node_ids, result.forces_N):
+        if key in expected:
+            np.testing.assert_allclose(force, expected[key], rtol=1e-10, atol=1e-24)
+        else:
+            assert not force.any()
