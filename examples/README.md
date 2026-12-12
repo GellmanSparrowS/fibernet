@@ -79,6 +79,17 @@ print(graph.num_nodes, graph.num_edges, result.max_displacement)
 See the [beam FEM guide](../docs/METHODS_BEAM_FEM_CONTRACT.md) for model choices
 and input units.
 
+## Fixed-charge loads on a 3D fiber network
+
+```bash
+python -m examples.fixed_charge_beam_snapshot
+```
+
+Compare attraction and repulsion between charged fibers and report the linear
+deformation under the loads from a snapshot. The rectangular collector has
+prescribed surface charge, not a voltage or ground condition. This example is
+for fixed charges before contact; it does not model deposition or adhesion.
+
 ## Inferring mixed normal strains from a 3D network
 
 From a source checkout:
