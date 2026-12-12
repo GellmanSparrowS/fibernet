@@ -6,6 +6,7 @@ import numpy as np
 from fibernet.core.structure_graph import StructureGraph
 from fibernet.units import LENGTH_FACTORS
 from ._electrostatic_pairs import interactions
+from ._electrostatic_ground import ground_load
 from ._electrostatic_collector import EPS0, sheet_load, segment_rectangle_distance
 
 @dataclass(frozen=True)
@@ -29,12 +30,16 @@ def finite(x):
     if not np.isfinite(y):raise ValueError('nonfinite scalar')
     return y
 
-def electrostatic_loads(graph, charges_C, fiber_ids, *, length_unit, sheet=None, eps_r=1.):
+def electrostatic_loads(graph, charges_C, fiber_ids, *, length_unit, sheet=None, eps_r=1., grounded_slab=None):
     """Evaluate fixed charge on distinct stable-ID fibers at one geometry.
 
     Charge is total C per straight material segment, not C/m or DC current.
     `sheet` is (half_width_m, half_length_m, surface_C_m2), centered in XY
-    at z=0. Same-parent direct terms are omitted. The graph geometry uses
+    at z=0. Alternatively, `grounded_slab` is (depth_m, slab_eps_r) for a
+    planar dielectric over an infinite grounded conductor. Its top is z=0;
+    depth zero is bare ground. The surrounding dielectric uses `eps_r`.
+    Same-parent direct terms are omitted; induced terms include every image.
+    The graph geometry uses
     `length_unit`; output uses N and J. No contact history or geometry update.
     """
     if not isinstance(graph,StructureGraph) or graph.dimension!=3:raise ValueError('requires a 3D StructureGraph')
@@ -65,6 +70,8 @@ def electrostatic_loads(graph, charges_C, fiber_ids, *, length_unit, sheet=None,
         if charges[key]:
             e.append((i,j));r.append(rad);q.append(charges[key]);fid.append(parent[key])
     e=np.asarray(e,dtype=int).reshape(-1,2);q=np.asarray(q);rad=np.asarray(r)
+    if sheet is not None and grounded_slab is not None:
+        raise ValueError('choose a prescribed sheet or grounded slab, not both')
     if sheet is not None:
         if not isinstance(sheet,(tuple,list)) or len(sheet)!=3:raise ValueError('expected rectangular prescribed charge sheet')
         w,h,s=map(finite,sheet)
@@ -78,6 +85,20 @@ def electrostatic_loads(graph, charges_C, fiber_ids, *, length_unit, sheet=None,
             if segment_rectangle_distance(*x[ab],(w,h))<radius-pad:raise ValueError('fiber overlaps the finite sheet')
         if len(e) and s:
             force,U=sheet_load(x,e,q,(w,h),s,eps_r=eps);reaction=-force.sum(0)
+    if grounded_slab is not None:
+        if not isinstance(grounded_slab,(tuple,list)) or len(grounded_slab)!=2:
+            raise ValueError('expected grounded slab depth and relative permittivity')
+        depth, slab_eps = map(finite,grounded_slab)
+        contrast=slab_eps/eps
+        if not (depth==0. or 1.e-12<=depth<=1.e3) or not 1/6<=contrast<=6:
+            raise ValueError('grounded slab thickness or dielectric contrast outside supported range')
+        if len(e):
+            pad=24*np.finfo(float).eps*np.max(np.abs(x[e]),initial=0.)
+            low=x[e,2].min(axis=1)
+            if np.any(low<1.e-12) or np.any(pad>1.e-4*rad) or np.any(low<rad-pad):
+                raise ValueError('fiber overlaps grounded slab or clearance cannot be resolved')
+            force,U=ground_load(x,e,q,depth,contrast,1/(4*np.pi*EPS0*eps))
+            reaction=-force.sum(0)
     f,u,_,_=interactions(x,e,q,rad,fid,1/(4*np.pi*EPS0*eps))
     force+=f;U+=u
     if not np.isfinite(U) or not np.isfinite(force).all():raise FloatingPointError('unrepresentable electrostatic result')

@@ -8140,5 +8140,37 @@
    "test_subnormal_numerical_limits_are_explicit"
   ],
   "sha256": "1d18282152c9ca19050675d07d4ade600d6510ac64ad9335cf3a4edf585a3804"
+ },
+ "fibernet/sim/_electrostatic_loads.py": {
+  "purpose": "Private fixed-charge Graph-to-nodal-force candidate; not contact simulation.",
+  "status": "active",
+  "symbols": [
+   "ElectrostaticLoads",
+   "integer",
+   "finite",
+   "electrostatic_loads"
+  ],
+  "sha256": "4d5271ab5faf1a91a40af92c7f81f259600eea34e9f9c57ba73814f4bb16b0c8"
+ },
+ "fibernet/sim/_electrostatic_ground.py": {
+  "purpose": "Induced static loads on finite line charges above planar layered ground.",
+  "status": "active",
+  "symbols": [
+   "_images",
+   "ground_load"
+  ],
+  "sha256": "d92b19fbcd779348fc88212031bdcea342617ed523c772f3ebc2db68f9b3cff5"
+ },
+ "tests/test_electrostatic_ground_internal.py": {
+  "purpose": "test_electrostatic_ground_internal",
+  "status": "active",
+  "symbols": [
+   "test_projected_distance_switch_preserves_closed_image_force",
+   "test_vertical_self_image_and_reflecting_lower_eps",
+   "test_graph_slab_is_distinct_and_split_is_invariant",
+   "test_thin_many_near_images_is_bounded_before_quadrature",
+   "test_near_budget_uses_same_classification_at_rounded_boundary"
+  ],
+  "sha256": "d29492359b966959470e5d79f856cf37b389ece5526e2feaef555093b2219e73"
  }
 }
