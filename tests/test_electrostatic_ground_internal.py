@@ -10,15 +10,18 @@ from fibernet.sim._electrostatic_loads import electrostatic_loads
 K = 1.0/(4*np.pi*EPS0)
 
 
-@pytest.mark.parametrize("ratio",[.3099, .3101, .9])
+@pytest.mark.parametrize("ratio",[.3099, .3101, .9, 7.999999, 8., 8.000001])
 def test_projected_distance_switch_preserves_closed_image_force(ratio):
     L,q=70e-6,2e-15
     h=ratio*L/2
     z=np.array([[0.,0.,h],[L,0.,h]])
     f,u=ground_load(z,np.array([[0,1]]),np.array([q]),0.,1.,K)
-    known=2*K*(q/L)**2*(np.hypot(1.,L/(2*h))-1.)
+    separation=2*h
+    aspect=L/separation
+    known=2*K*(q/L)**2*aspect**2/(np.hypot(1.,aspect)+1.)
+    energy=-K*(q/L)**2*(L*np.arcsinh(aspect)-L**2/(np.hypot(L,separation)+separation))
     np.testing.assert_allclose(f.sum(0),[0,0,-known],rtol=1e-10,atol=1e-26)
-    assert u<0
+    np.testing.assert_allclose(u,energy,rtol=1e-11,atol=0.)
 
 
 def test_vertical_self_image_and_reflecting_lower_eps():
