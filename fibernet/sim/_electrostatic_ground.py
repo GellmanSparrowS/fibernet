@@ -36,47 +36,48 @@ def ground_load(x, edges, q, depth_m, contrast, coefficient):
     """Apply fixed-charge image terms, including self and same-fibre images."""
     layers, strengths = _images(depth_m, contrast)
     F = np.zeros_like(x)
-    U = 0.
-    segments = x[edges]
-    lengths = np.linalg.norm(segments[:, 1]-segments[:, 0], axis=1)
+    if not len(edges):
+        return F,0.
+    segments=x[edges]
+    lengths=np.linalg.norm(segments[:,1]-segments[:,0],axis=1)
     i_all,j_all=np.triu_indices(len(edges))
-    # These images grow monotonically farther below the plane. Bound the
-    # number of expensive near integrals before doing any pair work.
     z_low=segments[:,:,2].min(axis=1)
     z_dist=z_low[i_all,None]-(-z_low[j_all,None]-2*layers)
-    max_len = np.maximum(lengths[i_all], lengths[j_all])
-    near=z_dist<=.31*max_len[:, None]
-    if np.count_nonzero(near) > 1024:
+    max_len=np.maximum(lengths[i_all],lengths[j_all])
+    # Keep the original quadrature partitions and preflight guard.
+    near=z_dist<=.31*max_len[:,None]
+    if np.count_nonzero(near)>1024:
         raise ValueError('grounded slab requires too many near-image integrals; subdivide long segments or narrow the scope')
-    N, W = _rule()
-    small_rule = _distant_rule()
-    for i,j,near_pair,gap,longest in zip(i_all,j_all,near,z_dist,max_len):
-        a = segments[i]
-        mirrored = segments[j]*_REFLECT - np.column_stack(
-            (np.zeros_like(layers), np.zeros_like(layers), 2*layers))[:,None,:]
-        # Reuse the preflight masks rather than re-derive the threshold
-        # with slightly different floating-point associations.
-        far=~near_pair
-        weights = coefficient*q[i]*q[j]*strengths*(.5 if i==j else 1.)
-        f = np.zeros((4,3))
-        for k in np.flatnonzero(~far):
-            u, ff, _ = distribution(a, mirrored[k], 1.e-12)
-            U += weights[k]*u
-            f += weights[k]*ff
-        # Lower-bounded vertical clearance controls smoothness in both local
-        # coordinates. Do not reduce the rule for intermediate or near images.
-        distant = far & (gap >= 8. * longest)
-        for selected,(Q,V) in ((far&~distant,(N,W)),(distant,small_rule)):
-            if not np.any(selected):
-                continue
-            origin=a[0]
-            delta=(Q@(a-origin))[None,:,None,:]-(Q@(mirrored[selected]-origin))[:,None,:,:]
-            d=np.linalg.norm(delta,axis=-1)
-            wg=weights[selected,None,None]*V
-            U += float(np.sum(wg/d))
-            tf=(wg/d**3)[...,None]*delta
-            f[:2] += Q.T@np.sum(tf,axis=(0,2))
-            f[2:] -= Q.T@np.sum(tf,axis=(0,1))
-        F[edges[i]]+=f[:2]
-        F[edges[j]]+=f[2:]*_REFLECT
-    return F,U
+    distant=(~near)&(z_dist>=8.*max_len[:,None])
+    qpair=coefficient*q[i_all]*q[j_all]*np.where(i_all==j_all,.5,1.)
+    f=np.zeros((len(i_all),4,3));up=np.zeros(len(i_all))
+    for p,k in zip(*np.nonzero(near)):
+        a=segments[i_all[p]]
+        b=segments[j_all[p]]*_REFLECT
+        b[:,2]-=2*layers[k]
+        u, ff, _=distribution(a,b,1e-12)
+        w=qpair[p]*strengths[k]
+        f[p]+=w*ff
+        up[p]+=w*u
+    # Batch the smooth image terms without changing either quadrature rule.
+    # Index by pair first: several images can contribute to one endpoint.
+    for mask,(Q,W) in (((~near)&(~distant),_rule()),(distant,_distant_rule())):
+        pair,image=np.nonzero(mask)
+        for start in range(0,len(pair),96):
+            sub=slice(start,start+96)
+            p,k=pair[sub],image[sub]
+            a=segments[i_all[p]]
+            b=segments[j_all[p]]*_REFLECT
+            b[:,:,2]-=2*layers[k,None]
+            anchor=a[:,0,None,:]
+            xq=Q@(a-anchor); yq=Q@(b-anchor)
+            delta=xq[:,:,None,:]-yq[:,None,:,:]
+            inv=1/np.sqrt(np.einsum("...d,...d->...",delta,delta))
+            weighted=(qpair[p]*strengths[k])[:,None,None]*W[None]*inv
+            np.add.at(up,p,weighted.sum(axis=(1,2)))
+            tf=(weighted*(inv*inv))[...,None]*delta
+            np.add.at(f[:,:2],p,Q.T@tf.sum(axis=2))
+            np.add.at(f[:,2:],p,-Q.T@tf.sum(axis=1))
+    np.add.at(F,edges[i_all].ravel(),f[:,:2].reshape(-1,3))
+    np.add.at(F,edges[j_all].ravel(),(f[:,2:]*_REFLECT).reshape(-1,3))
+    return F,float(up.sum())
