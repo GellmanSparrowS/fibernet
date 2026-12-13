@@ -61,3 +61,8 @@ def test_pull_distinguishes_absent_from_weak_formed_junction():
     np.testing.assert_allclose(weak["fracture_fJ"]["fiber_collector"], .03135e-6,
                                atol=0., rtol=2e-14)
     assert abs(weak["pull_work_error_fJ"]) < 1e-9 * .03135
+
+
+def test_pull_rejects_compliance_outside_the_example_solver_bound():
+    with pytest.raises(ValueError, match="contractive contact compliance"):
+        _pull(2. * np.eye(2), np.ones(2), 120)
