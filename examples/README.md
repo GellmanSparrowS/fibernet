@@ -126,6 +126,18 @@ Swapping their prescribed laws changes the first failure displacement, not
 necessarily the failure location. The example compares actuator work and
 fracture dissipation during a loading–unloading cycle.
 
+## Charge-conditioned fibre bonds
+
+```bash
+python -m examples.charge_conditioned_pull_off
+```
+
+Compare a warm and a cooler second fibre under matched uncharged and oppositely
+charged conditioning. The two local thermal histories set separate fibre–fibre and
+fibre–collector bond fractions; pull-off starts fully discharged. The JSON
+reports the two bond fractions, failure order, forces and energy balances.
+This is a synthetic two-patch benchmark, not a deposition or material fit.
+
 ## Load sharing across three fused patches
 
 ```bash
