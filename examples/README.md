@@ -115,6 +115,16 @@ and separate electrostatic, elastic and cohesive contributions to actuator work.
 The opening is prescribed from a non-overlapping reference, not predicted from
 a deposition, contact-detection or calibrated adhesion model.
 
+## Load sharing across three fused patches
+
+```bash
+python -m examples.tet4_fused_patch_load_sharing
+```
+
+Keep the in-plane force fixed and change the fixture moment. The intact
+elastic solid redistributes shear between equal fused patches. The output
+reports the force and moment transmitted to the lower bar at each patch.
+
 ## Contact order and residual charge
 
 ```bash
