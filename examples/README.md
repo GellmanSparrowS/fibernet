@@ -103,6 +103,18 @@ thermal resistance. The recontact option compares equal total contact time
 in finite slabs, retaining both temperature profiles during separation.
 Neither demonstration infers bonding or deposition.
 
+## Separating electrostatic and cohesive pull-off work
+
+```bash
+python -m examples.charged_pulloff_reference
+```
+
+Compare charged and uncharged crossing beams with and without a prescribed
+cohesive law. The JSON reports local opening, offset actuator force and travel,
+and separate electrostatic, elastic and cohesive contributions to actuator work.
+The opening is prescribed from a non-overlapping reference, not predicted from
+a deposition, contact-detection or calibrated adhesion model.
+
 ## Inferring mixed normal strains from a 3D network
 
 From a source checkout:
