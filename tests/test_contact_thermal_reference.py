@@ -112,3 +112,71 @@ def test_subnormal_numerical_limits_are_explicit(left_T, effusivity, time):
                                    right_temperature_K=0.,
                                    left_effusivity=effusivity,
                                    right_effusivity=effusivity)
+
+
+def test_finite_contact_two_cell_history_has_exact_flux_and_energy():
+    from examples.contact_temperature_reference import _finite_contact_history
+
+    left = (2e-6, 0.2, 2e6, 1)
+    right = (3e-6, 0.6, 2e6, 1)
+    resistance = 2e-6
+    conductance = 1 / (left[0] / (2 * left[1]) + resistance + right[0] / (2 * right[1]))
+    c_left, c_right = left[0] * left[2], right[0] * right[2]
+    stages = [(3e-6, True), (9e-6, False), (8e-6, True)]
+    history = _finite_contact_history(left, right, stages, left_K=350., right_K=300.,
+                                      resistance=resistance)
+    prior = 0.0
+    clock = 0.0
+    for row, (duration, touching) in zip(history, stages):
+        clock += duration if touching else 0.0
+        differential = 50. * np.exp(-clock * conductance * (1 / c_left + 1 / c_right))
+        flux = conductance * differential if touching else 0.0
+        transfer = (50. - differential) / (1 / c_left + 1 / c_right)
+        assert row["stage_heat_J_m2"] == pytest.approx(transfer - prior, abs=1e-10)
+        assert row["heat_flux_W_m2"] == pytest.approx(flux)
+        assert row["fibre_mean_temperature_K"] == pytest.approx(350. - transfer / c_left)
+        assert row["receiver_mean_temperature_K"] == pytest.approx(300. + transfer / c_right)
+        if touching:
+            assert row["fibre_temperature_K"] - row["receiver_temperature_K"] == pytest.approx(
+                resistance * flux,
+            )
+        prior = transfer
+
+
+def test_finite_contact_matches_early_halfspace_and_reverses_heat():
+    from examples.contact_temperature_reference import _finite_contact_history
+
+    left = (10e-6, 0.21, 2.2e6, 128)
+    right = (60e-6, 1.2, 2230 * 830., 240)
+    resistance = 1e-5
+    conditions = dict(left_K=353.15, right_K=299.15, resistance=resistance)
+    answer, = _finite_contact_history(left, right, [(5e-6, True)], **conditions)
+    reversed_answer, = _finite_contact_history(right, left, [(5e-6, True)], left_K=299.15,
+                                               right_K=353.15, resistance=resistance)
+    reference = _constant_contact_response(
+        5e-6, left_temperature_K=conditions["left_K"],
+        right_temperature_K=conditions["right_K"],
+        left_effusivity=np.sqrt(left[1] * left[2]),
+        right_effusivity=np.sqrt(right[1] * right[2]),
+        resistance_m2_K_W=resistance,
+    )
+    assert answer["heat_flux_W_m2"] == pytest.approx(reference.heat_flux_W_m2, rel=0.005)
+    assert answer["fibre_temperature_K"] == pytest.approx(reference.left_temperature_K, abs=0.2)
+    assert answer["receiver_temperature_K"] == pytest.approx(reference.right_temperature_K, abs=0.2)
+    assert answer["stage_heat_J_m2"] == pytest.approx(-reversed_answer["stage_heat_J_m2"], abs=1e-8)
+    assert answer["fibre_temperature_K"] == pytest.approx(reversed_answer["receiver_temperature_K"])
+
+
+def test_recontact_example_keeps_internal_heat_profiles():
+    from examples.contact_temperature_reference import _run_history
+
+    for histories in _run_history()["receivers"].values():
+        coupled = histories["continuous"]
+        interrupted = histories["interrupted"]
+        assert coupled[-1]["elapsed_s"] == pytest.approx(interrupted[-1]["elapsed_s"])
+        for before, after in ((coupled[0], coupled[1]), (interrupted[0], interrupted[1])):
+            assert after["heat_flux_W_m2"] == after["stage_heat_J_m2"] == 0.0
+            assert after["fibre_mean_temperature_K"] == pytest.approx(before["fibre_mean_temperature_K"])
+            assert after["receiver_mean_temperature_K"] == pytest.approx(before["receiver_mean_temperature_K"])
+            assert after["fibre_temperature_K"] > before["fibre_temperature_K"]
+        assert interrupted[-1]["cumulative_heat_J_m2"] > coupled[-1]["cumulative_heat_J_m2"]

@@ -94,11 +94,14 @@ for fixed charges before contact; it does not model deposition or adhesion.
 
 ```bash
 python -m examples.contact_temperature_reference
+python -m examples.contact_temperature_reference --recontact
 ```
 
 Compare the two surface temperatures and heat flux when a warm fibre touches
 a polymer or glass. The reference uses planar half-spaces and a prescribed
-thermal resistance. It does not infer bonding or deposition.
+thermal resistance. The recontact option compares equal total contact time
+in finite slabs, retaining both temperature profiles during separation.
+Neither demonstration infers bonding or deposition.
 
 ## Inferring mixed normal strains from a 3D network
 
