@@ -13,7 +13,6 @@ import json
 import numpy as np
 from scipy.integrate import trapezoid
 from scipy.linalg import expm
-from scipy.optimize import root
 
 from fibernet.core.structure_graph import StructureGraph
 from fibernet.ml.beam_frame_fem import BeamFrameFEM
@@ -109,21 +108,26 @@ def _condition(normal_force_nN, upper_C, steps):
 
 def _pull(compliance, fractions, steps):
     """Use the same contact locations, and state only from the thermal hold."""
-    stiffness = np.array([.55, .65]) * fractions
+    stiffness = np.array([.55, .65])
     onset_nm = np.array([6., 8.])
     failure_nm = np.array([19., 31.])
     laws = [
         BilinearPointJunction(k, 1e-9 * k * start, .5e-18 * k * start * fail)
-        if k else None
         for k, start, fail in zip(stiffness, onset_nm, failure_nm)
     ]
-    assert np.linalg.norm(compliance, np.inf) * np.max(stiffness) < .85
+    # The loading and unloading tractions are piecewise linear. Bound both
+    # elastic and softening slopes before using the fixed-point map.
+    slope = stiffness * fractions * np.maximum(1., onset_nm / (failure_nm - onset_nm))
+    if not np.linalg.norm(compliance, np.inf) * np.max(slope) < .85:
+        raise ValueError("pull-off example requires contractive contact compliance")
 
     def trial(gap, prev):
         maxima, forces, stored, spent = np.zeros((4, 2))
         for i, law in enumerate(laws):
-            if law is not None:
-                maximum, secant, energy, work = law.trial(max(gap[i], 0.) * 1e-9, prev[i] * 1e-9)
+            if fractions[i]:
+                maximum, secant, energy, work = law.trial(
+                    max(gap[i], 0.) * 1e-9, prev[i] * 1e-9, formation_fraction=fractions[i]
+                )
                 maxima[i] = maximum * 1e9
                 forces[i] = secant * gap[i]
                 stored[i] = energy * 1e15
@@ -137,14 +141,21 @@ def _pull(compliance, fractions, steps):
     drive = np.r_[np.linspace(0., 45., steps + 1),
                   np.linspace(45., 0., steps + 1)[1:], np.linspace(0., 45., steps + 1)[1:]]
     for i, d in enumerate(drive):
-        residual = lambda x: x + compliance @ trial(x, max_opening)[1] - d
-        solved = root(residual, previous, tol=1e-10)
-        np.testing.assert_allclose(residual(solved.x), 0., atol=5e-11, rtol=0.)
-        assert np.min(solved.x) >= -1e-9
-        previous = solved.x
+        gap = previous
+        for _ in range(256):
+            updated = d - compliance @ trial(gap, max_opening)[1]
+            if np.max(np.abs(updated - gap)) <= 1e-12:
+                break
+            gap = updated
+        else:
+            raise RuntimeError("pull-off equilibrium did not converge")
+        np.testing.assert_allclose(updated + compliance @ trial(updated, max_opening)[1],
+                                   d, atol=5e-11, rtol=0.)
+        assert np.min(updated) >= -1e-9
+        previous = updated
         update, force, _, end_spent = trial(previous, max_opening)
         for j, limit in enumerate(failure_nm):
-            if laws[j] is not None and max_opening[j] < limit <= update[j]:
+            if fractions[j] and max_opening[j] < limit <= update[j]:
                 first_failure.append(INTERFACES[j])
         max_opening = update
         response.append(force.copy())
