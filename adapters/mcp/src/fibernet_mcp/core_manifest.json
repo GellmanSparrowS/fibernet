@@ -223,6 +223,7 @@
   "sim/_cohesive_strand.py": "e4193f0203735df9cdc7b8a8c13c3dd105eb75ef3985cbd9306c1b47f7005bb6",
   "sim/_contact_thermal_reference.py": "0ba31e7366e49d520b5883ce3804df341db11ecc814eaee48285c97515f0d87f",
   "sim/_edge_adhesion_material.py": "02d4329726faef29e401ffca39a0ee0ccf1930178ac7a486c867a99ca22866ee",
+  "sim/_charge_relaxation.py": "e5d29323baaf45d5452e899679d8bc79874d9cecd281dd46c1b415fb9e8ca4c5",
   "sim/_electrostatic_collector.py": "2d4a0435c8e849823892b6285fead055760235ef3b4d2a7d2f4b04a37a96faaf",
   "sim/_electrostatic_ground.py": "091ba0b33d5fbb2bac9c2bceb9d5e2038c6961f72aec8cb738e2cd74c5410e1c",
   "sim/_electrostatic_line.py": "b67ef223fe3106c32298dac5724286fb0cb2152c5c302680bf43731a14b1dc16",
