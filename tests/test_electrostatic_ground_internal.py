@@ -85,3 +85,40 @@ def test_near_budget_uses_same_classification_at_rounded_boundary(monkeypatch):
     with pytest.raises(ValueError,match="too many near-image integrals"):
         ground_load(z,np.arange(2*n).reshape(n,2),np.full(n,4e-15),
                     .025095749301870786,2.,K)
+
+
+@pytest.mark.parametrize("length_um", [2., 100.])
+@pytest.mark.parametrize("thickness_um, eps_r", [(0., 1.), (150., 1.), (150., 4.6), (150., 0.7)])
+def test_net_neutral_fibers_are_not_locally_uncharged(length_um, thickness_um, eps_r):
+    h, spacing, q = 30., 60., 2e-15
+    graph = StructureGraph(dimension=3, tolerance=1e-7)
+    nodes = [graph.add_node([x, y, h], merge=False)
+             for y in (-spacing/2, spacing/2) for x in (0., length_um)]
+    first = graph.add_edge(nodes[0], nodes[1], radius=0.1)
+    second = graph.add_edge(nodes[2], nodes[3], radius=0.1)
+    edge_rows = {first: 4, second: 5}
+    kwargs = dict(length_unit="um", grounded_slab=(thickness_um*1e-6, eps_r))
+    neutral = electrostatic_loads(graph, {first: q, second: -q}, edge_rows, **kwargs)
+    zero = electrostatic_loads(graph, {first: 0., second: 0.}, edge_rows, **kwargs)
+    assert not np.any(zero.forces_N) and zero.potential_J == 0.
+    assert not np.any(zero.collector_reaction_N)
+    # Average inverse-cube kernel over all pairs of points on parallel,
+    # uniformly charged segments. A single image plane gives the
+    # self-image attraction minus the opposite-charge cross-image term.
+    L, a = length_um*1e-6, spacing*1e-6
+
+    def mean_kernel(d):
+        return 2/(d*d*(np.hypot(d,L)+d))
+
+    def ideal_ground_reaction(z):
+        return 2*K*q*q*z*(mean_kernel(z)-mean_kernel(np.hypot(z,a)))
+
+    # Reflection coefficient expanded by powers of the dielectric contrast:
+    # r - (1-r**2) * sum(r**(n-1) * exp(-2*n*t*k), n>=1).
+    r=(1-eps_r)/(1+eps_r)
+    z, t = 2*h*1e-6, thickness_um*1e-6
+    want = -r*ideal_ground_reaction(z) + (1-r*r)*sum(
+        r**(n-1)*ideal_ground_reaction(z+2*n*t) for n in range(1,161))
+    np.testing.assert_allclose(neutral.collector_reaction_N, [0.,0.,want], rtol=2e-8, atol=5e-24)
+    np.testing.assert_allclose(neutral.forces_N.sum(0), -np.asarray(neutral.collector_reaction_N), atol=5e-24)
+    assert abs(want) > 1e-14
