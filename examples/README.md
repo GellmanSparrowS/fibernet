@@ -115,6 +115,17 @@ and separate electrostatic, elastic and cohesive contributions to actuator work.
 The opening is prescribed from a non-overlapping reference, not predicted from
 a deposition, contact-detection or calibrated adhesion model.
 
+## Coupled fibre and collector bonds during pull-off
+
+```bash
+python -m examples.coupled_bond_pull_off
+```
+
+Pull a three-fibre beam network with two fibre bonds and one collector bond.
+Swapping their prescribed laws changes the first failure displacement, not
+necessarily the failure location. The example compares actuator work and
+fracture dissipation during a loading–unloading cycle.
+
 ## Load sharing across three fused patches
 
 ```bash
