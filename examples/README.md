@@ -115,6 +115,16 @@ and separate electrostatic, elastic and cohesive contributions to actuator work.
 The opening is prescribed from a non-overlapping reference, not predicted from
 a deposition, contact-detection or calibrated adhesion model.
 
+## Contact order and residual charge
+
+```bash
+python -m examples.charge_contact_order
+```
+
+Reverse two prescribed conductive intervals while keeping the same initial
+charge and final geometry. Compare residual charge, Joule heat and static
+fiber forces. Capacitance and conductance are illustrative.
+
 ## Inferring mixed normal strains from a 3D network
 
 From a source checkout:
