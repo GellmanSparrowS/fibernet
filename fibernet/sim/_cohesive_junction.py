@@ -28,11 +28,15 @@ class BilinearPointJunction:
         object.__setattr__(self, "onset_m", onset)
         object.__setattr__(self, "failure_m", end)
 
-    def trial(self, opening_m, previous_max_m):
+    def trial(self, opening_m, previous_max_m, *, formation_fraction=None):
         """Return maximum opening, secant stiffness, stored and spent energy per junction.
 
         The caller decides whether a trial step is accepted; the input state never changes.
         Junctions do not support compression/contact after complete separation.
+        An optional, fixed formed-area fraction in [0, 1] scales stiffness,
+        force and both energies together without changing the opening thresholds.
+        Pass the same fraction throughout this junction's accepted loading history;
+        this is not a law for updating formation or rebonding after damage.
         """
         opening, previous = np.asarray(opening_m, dtype=float), np.asarray(previous_max_m, dtype=float)
         if opening.shape != previous.shape or not all(np.isfinite(a).all() and (a >= 0).all()
@@ -50,6 +54,15 @@ class BilinearPointJunction:
         spent = self.fracture_work_J*progress
         if not (np.isfinite(secant).all() and np.isfinite(stored).all()):
             raise ValueError("unresolved junction stiffness or stored energy")
+        if formation_fraction is not None:
+            fraction = _number(formation_fraction, "formation_fraction", lower=0., upper=1.)
+            # Check the original real value too: conversion can round a positive
+            # fraction to zero or round a slightly out-of-range fraction to a bound.
+            if not 0 <= formation_fraction <= 1:
+                raise ValueError("formation_fraction must lie in [0, 1]")
+            if formation_fraction != 0 and self.fracture_work_J * fraction < np.finfo(float).tiny:
+                raise ValueError("formed junction work is below the SI numerical range")
+            secant, stored, spent = secant * fraction, stored * fraction, spent * fraction
         return maximum, secant, stored, spent
 
 

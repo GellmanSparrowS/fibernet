@@ -109,21 +109,22 @@ def _condition(normal_force_nN, upper_C, steps):
 
 def _pull(compliance, fractions, steps):
     """Use the same contact locations, and state only from the thermal hold."""
-    stiffness = np.array([.55, .65]) * fractions
+    stiffness = np.array([.55, .65])
     onset_nm = np.array([6., 8.])
     failure_nm = np.array([19., 31.])
     laws = [
         BilinearPointJunction(k, 1e-9 * k * start, .5e-18 * k * start * fail)
-        if k else None
         for k, start, fail in zip(stiffness, onset_nm, failure_nm)
     ]
-    assert np.linalg.norm(compliance, np.inf) * np.max(stiffness) < .85
+    assert np.linalg.norm(compliance, np.inf) * np.max(stiffness * fractions) < .85
 
     def trial(gap, prev):
         maxima, forces, stored, spent = np.zeros((4, 2))
         for i, law in enumerate(laws):
-            if law is not None:
-                maximum, secant, energy, work = law.trial(max(gap[i], 0.) * 1e-9, prev[i] * 1e-9)
+            if fractions[i]:
+                maximum, secant, energy, work = law.trial(
+                    max(gap[i], 0.) * 1e-9, prev[i] * 1e-9, formation_fraction=fractions[i]
+                )
                 maxima[i] = maximum * 1e9
                 forces[i] = secant * gap[i]
                 stored[i] = energy * 1e15
@@ -144,7 +145,7 @@ def _pull(compliance, fractions, steps):
         previous = solved.x
         update, force, _, end_spent = trial(previous, max_opening)
         for j, limit in enumerate(failure_nm):
-            if laws[j] is not None and max_opening[j] < limit <= update[j]:
+            if fractions[j] and max_opening[j] < limit <= update[j]:
                 first_failure.append(INTERFACES[j])
         max_opening = update
         response.append(force.copy())
