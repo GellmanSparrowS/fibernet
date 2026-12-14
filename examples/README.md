@@ -103,6 +103,17 @@ thermal resistance. The recontact option compares equal total contact time
 in finite slabs, retaining both temperature profiles during separation.
 Neither demonstration infers bonding or deposition.
 
+## Release and recontact of charged fibre junctions
+
+```bash
+python -m examples.charged_fiber_junction_release
+```
+
+Under the same drive and fixed charges, a weak junction breaks before the
+lower fibre touches the plate; a stronger one survives and retains stiffness
+at recontact. The benchmark starts at the onset of opening and reports
+dimensionless event times. The bond fractions are prescribed, not a PCL fit.
+
 ## Separating electrostatic and cohesive pull-off work
 
 ```bash
