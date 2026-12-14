@@ -322,3 +322,17 @@ a displacement that changes the remaining lengths gives 1/11 S, about 4.59%
 above the original. The displacement and deletion are inputs, not a prediction
 of fracture. Compare a deletion-only control against the combined case when
 interpreting a change in conductance.
+
+## Compare materials under the same grip force and moment
+
+```bash
+python examples/mechanoelectric_grip_load_distribution.py
+```
+
+Each lattice keeps the same geometry, material volumes, and electrical
+conductivity in both material layouts. Adding local transverse loads to the
+grip leaves its net force and moment unchanged. The local loads reverse the
+transverse resistance contrast in the smaller lattice but only reduce it in
+the wider one. The example uses linear beam mechanics and fixed-area DC
+conductance; it does not predict a material placement that always reverses
+the contrast.
