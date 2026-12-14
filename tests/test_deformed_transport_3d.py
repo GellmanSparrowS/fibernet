@@ -160,3 +160,103 @@ def test_complete_3d_bcc_force_to_electrical_dense_oracle():
         r={int(ident):i for i,ident in enumerate(result.edge_ids)}
         np.testing.assert_allclose(result.current_A[[r[i] for i in eids]],independent_current,rtol=5e-10,atol=3e-17)
         assert result.dissipated_power_W == pytest.approx(float(np.dot(independent_current,B@v)),rel=5e-13)
+
+
+@pytest.mark.parametrize("length_unit", ["m", "mm", "um"])
+@pytest.mark.parametrize("reverse_edges", [False, True])
+@pytest.mark.parametrize("rotate_specimen", [False, True])
+def test_deletion_bound_requires_fixed_retained_conductance(
+    length_unit, reverse_edges, rotate_specimen
+):
+    """Deleting a branch and changing the surviving lengths are separate mechanisms."""
+    from fractions import Fraction
+
+    a, b, c = (2**53 + 11, 2**53 + 15, 2**53 + 13)
+    ab, ac, cb = (2**53 + 4, 2**53 + 5, 2**53 + 7)
+    assert ab != ac and float(ab) == float(ac)
+    original_ends = {ab: (a, b), ac: (a, c), cb: (c, b)}
+    positions = {a: (0.0, 0.0, 0.0), b: (4.0, 0.0, 0.0), c: (0.0, 0.0, 3.0)}
+    rotation = (
+        np.array([[1, 8, 4], [8, 1, -4], [-4, 4, -7]]) / 9
+        if rotate_specimen
+        else np.eye(3)
+    )
+    scale = {"m": 1.0, "mm": 1e3, "um": 1e6}[length_unit]
+    reference_lengths = {ab: 4, ac: 3, cb: 5}
+    reference_g = {ab: Fraction(1, 100), ac: Fraction(1, 3), cb: Fraction(1, 10)}
+    outcomes = {}
+    for moved, deleted, expected in [
+        (False, False, Fraction(113, 1300)),
+        (False, True, Fraction(1, 13)),
+        (True, False, Fraction(111, 1100)),
+        (True, True, Fraction(1, 11)),
+    ]:
+        edges = (cb, ac) if deleted else (cb, ac, ab)
+        ends = {
+            e: original_ends[e][::-1] if reverse_edges else original_ends[e]
+            for e in edges
+        }
+        data = {
+            "dimension": 3,
+            "metadata": {"length_unit": length_unit, "coordinate_frame": "lab"},
+            "nodes": [
+                {"id": n, "position": (scale * (rotation @ positions[n])).tolist()}
+                for n in (c, b, a)
+            ],
+            "edges": [
+                {"id": e, "node_i": ends[e][0], "node_j": ends[e][1]} for e in edges
+            ],
+        }
+        graph = fn.StructureGraph.from_dict(data)
+        original = graph.to_dict()
+        translation = {
+            n: (rotation @ [4.0 if moved and n == c else 0.0, 0.0, 0.0]).tolist()
+            for n in (b, a, c)
+        }
+        derived, conductance, _ = prepare_deformed_transport_3d(
+            graph,
+            translations_m_by_id=translation,
+            reference_conductance_S={e: float(reference_g[e]) for e in edges},
+            length_unit=length_unit,
+        )
+        assert graph.to_dict() == original
+        dc = solve_linear_transport(
+            derived, conductance, {a: 0.0, b: 1.0}, length_unit=length_unit
+        )
+
+        lengths = {ab: 4, ac: 5, cb: 3} if moved else reference_lengths
+        exact_g = {
+            e: reference_g[e] * Fraction(reference_lengths[e], lengths[e])
+            for e in edges
+        }
+        voltages = {
+            a: Fraction(0),
+            b: Fraction(1),
+            c: exact_g[cb] / (exact_g[ac] + exact_g[cb]),
+        }
+        currents = {
+            e: exact_g[e] * (voltages[i] - voltages[j]) for e, (i, j) in ends.items()
+        }
+        powers = {
+            e: currents[e] * (voltages[i] - voltages[j]) for e, (i, j) in ends.items()
+        }
+        assert sum(powers.values()) == expected
+        assert len(dc.edge_ids) == len(edges) and set(dc.edge_ids) == set(edges)
+        assert len(dc.node_ids) == len(voltages) and set(dc.node_ids) == set(voltages)
+        assert list(map(tuple, dc.endpoints_by_id)) == [ends[e] for e in dc.edge_ids]
+        for actual, oracle in (
+            (dc.conductance_S, [exact_g[e] for e in dc.edge_ids]),
+            (dc.voltage_V, [voltages[n] for n in dc.node_ids]),
+            (dc.current_A, [currents[e] for e in dc.edge_ids]),
+            (dc.edge_power_W, [powers[e] for e in dc.edge_ids]),
+            ([dc.boundary_power_W, dc.dissipated_power_W], [expected, expected]),
+        ):
+            np.testing.assert_allclose(
+                actual, np.asarray(oracle, float), rtol=3e-14, atol=5e-16
+            )
+        assert abs(dc.free_node_residual_A) < 5e-16
+        assert abs(dc.global_current_balance_A) < 5e-16
+        outcomes[moved, deleted] = (
+            dc.dissipated_power_W
+        )  # conductance at a 1 V terminal difference
+    assert outcomes[False, True] < outcomes[False, False] < outcomes[True, True]
