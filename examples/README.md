@@ -126,6 +126,16 @@ and separate electrostatic, elastic and cohesive contributions to actuator work.
 The opening is prescribed from a non-overlapping reference, not predicted from
 a deposition, contact-detection or calibrated adhesion model.
 
+## Change the material of one fused region
+
+```bash
+python -m examples.tet4_fused_patch_load_sharing --center-material
+```
+
+Keep the solid geometry and applied load fixed, and vary only the elastic
+modulus of the centre patch. Compare its share of the axial load with the
+overall load–displacement work.
+
 ## Coupled fibre and collector bonds during pull-off
 
 ```bash
