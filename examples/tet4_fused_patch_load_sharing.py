@@ -12,7 +12,7 @@ from itertools import permutations, product
 import numpy as np
 
 from fibernet.io.tet4_meshio import Tet4Bundle
-from fibernet.sim.tet4 import solve_static_tet4
+from fibernet.sim.tet4 import solve_static_tet4_load_cases
 
 
 _CELL_UM = 0.8
@@ -94,36 +94,20 @@ def _cut_load(points_um, cells, fields, relative_points_m):
     return np.array(patch_forces), np.array(patch_moments)
 
 
-def _solve(mesh, target_lever_um, solver="banded", *, center_modulus_ratio=None):
-    points_um, cells, tags, faces = mesh
-    node_ids = np.arange(len(points_um), dtype=np.uint64) + np.uint64(2**53 + 701)
-    cell_ids = np.arange(len(cells), dtype=np.uint64) + np.uint64(2**53 + 130000)
-    materials = {int(tag): {"young_modulus_pa": 8e6, "poisson_ratio": 0.29}
-                 for tag in np.unique(tags)}
-    if center_modulus_ratio is not None:
-        materials[22]["young_modulus_pa"] *= center_modulus_ratio
-    model = Tet4Bundle(points_um, cells, node_ids, cell_ids, tags, materials, "um")
-    left = np.isclose(points_um[:, 0], -14 * _CELL_UM, rtol=0, atol=1e-12)
-    forces = _fixture_load(points_um, faces, target_lever_um)
-    relative_points_m = (points_um - [0, 0, _CUT_Z_UM]) * 1e-6
+def _report_load(points_um, cells, cell_ids, points_m, forces, target_lever_um,
+                 result, center_modulus_ratio):
     force = forces.sum(axis=0)
-    moment = np.cross(relative_points_m, forces).sum(axis=0)
+    moment = np.cross(points_m, forces).sum(axis=0)
     np.testing.assert_allclose(force, [_LOAD_N, 0, 0], rtol=0, atol=1e-21)
     np.testing.assert_allclose(moment, [0, _LOAD_N * target_lever_um * 1e-6, 0],
                                rtol=0, atol=1e-26)
-    result = solve_static_tet4(
-        model,
-        forces_by_id={int(node_ids[i]): forces[i].tolist() for i in np.flatnonzero(forces[:, 0])},
-        fixed_dofs_by_id={int(n): ("x", "y", "z") for n in node_ids[left]},
-        return_cell_fields=True, solver=solver,
-    )
     np.testing.assert_array_equal(result.cell_fields.cell_ids, cell_ids)
     np.testing.assert_allclose(result.strain_energy_J, 0.5 * np.sum(forces * result.displacement_m),
                                rtol=1e-8, atol=0)
     np.testing.assert_allclose(result.reaction_N.sum(axis=0), -force, rtol=0, atol=2e-13)
-    np.testing.assert_allclose(np.cross(relative_points_m, result.reaction_N).sum(axis=0),
+    np.testing.assert_allclose(np.cross(points_m, result.reaction_N).sum(axis=0),
                                -moment, rtol=0, atol=3e-19)
-    patch_forces, patch_moments = _cut_load(points_um, cells, result.cell_fields, relative_points_m)
+    patch_forces, patch_moments = _cut_load(points_um, cells, result.cell_fields, points_m)
     np.testing.assert_allclose(patch_forces.sum(axis=0), force, rtol=0, atol=2e-13)
     np.testing.assert_allclose(patch_moments.sum(axis=0), moment, rtol=0, atol=3e-19)
     report = {
@@ -135,6 +119,38 @@ def _solve(mesh, target_lever_um, solver="banded", *, center_modulus_ratio=None)
     if center_modulus_ratio is not None:
         report["applied_work_J"] = float(result.strain_energy_J)
     return report
+
+
+def _solve_cases(mesh, target_levers_um, solver="banded", *, center_modulus_ratio=None):
+    """Batch loads only when geometry, materials and restraints are unchanged."""
+    points_um, cells, tags, faces = mesh
+    node_ids = np.arange(len(points_um), dtype=np.uint64) + np.uint64(2**53 + 701)
+    cell_ids = np.arange(len(cells), dtype=np.uint64) + np.uint64(2**53 + 130000)
+    materials = {int(tag): {"young_modulus_pa": 8e6, "poisson_ratio": 0.29}
+                 for tag in np.unique(tags)}
+    if center_modulus_ratio is not None:
+        materials[22]["young_modulus_pa"] *= center_modulus_ratio
+    model = Tet4Bundle(points_um, cells, node_ids, cell_ids, tags, materials, "um")
+    left = np.isclose(points_um[:, 0], -14 * _CELL_UM, rtol=0, atol=1e-12)
+    relative_points_m = (points_um - [0, 0, _CUT_Z_UM]) * 1e-6
+    forces = [_fixture_load(points_um, faces, lever) for lever in target_levers_um]
+    cases = [
+        {int(node_ids[i]): load[i].tolist() for i in np.flatnonzero(load[:, 0])}
+        for load in forces
+    ]
+    results = solve_static_tet4_load_cases(
+        model, force_cases=cases,
+        fixed_dofs_by_id={int(n): ("x", "y", "z") for n in node_ids[left]},
+        return_cell_fields=True, solver=solver,
+    )
+    return [_report_load(points_um, cells, cell_ids, relative_points_m, load, lever,
+                         result, center_modulus_ratio)
+            for load, lever, result in zip(forces, target_levers_um, results)]
+
+
+def _solve(mesh, target_lever_um, solver="banded", *, center_modulus_ratio=None):
+    return _solve_cases(mesh, (target_lever_um,), solver=solver,
+                        center_modulus_ratio=center_modulus_ratio)[0]
 
 
 def _compare_center_material(mesh):
@@ -160,8 +176,8 @@ def main(argv=None):
     if args.center_material:
         print(json.dumps(_compare_center_material(mesh), indent=2, allow_nan=False))
         return
-    responses = {name: _solve(mesh, lever) for name, lever in
-                 (("uniform_traction", 2.4), ("zero_moment", 0.0), ("reversed_moment", -2.4))}
+    responses = dict(zip(("uniform_traction", "zero_moment", "reversed_moment"),
+                         _solve_cases(mesh, (2.4, 0.0, -2.4))))
     shares = np.array([np.asarray(case["patch_forces_N"])[:, 0] / _LOAD_N
                        for case in responses.values()])
     np.testing.assert_allclose(shares[0], shares[2, ::-1], rtol=0, atol=5e-4)
