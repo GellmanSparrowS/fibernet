@@ -308,3 +308,17 @@ when the electrical law instead conserves each member's nominal volume.
 related predetermined distortions. All cases deliberately keep the same
 mechanics within a phase; no intrinsic piezoresistivity, contact switching,
 or joint conductivity–stiffness material model is assumed.
+
+## Distinguish deletion from deformation
+
+With terminal voltages and all surviving edge conductances fixed, removing
+passive edges cannot increase the effective conductance between the terminals.
+That bound does not compare states in which deformation also changes the
+surviving conductances.
+
+In an illustrative three-node test, removing a branch at fixed lengths takes
+conductance from 113/1300 S to 1/13 S. Removing that same branch and prescribing
+a displacement that changes the remaining lengths gives 1/11 S, about 4.59%
+above the original. The displacement and deletion are inputs, not a prediction
+of fracture. Compare a deletion-only control against the combined case when
+interpreting a change in conductance.
