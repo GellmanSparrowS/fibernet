@@ -170,6 +170,7 @@ def test_nonregular_targets_reject_before_stage_or_pickle(trainer, tmp_path, mon
     sock = None
     if kind in ("symlink", "dangling"):
         destination.symlink_to(other if kind == "symlink" else tmp_path / "absent.pkl")
+        link_contents_before = destination.readlink()
     elif kind == "directory":
         destination.mkdir()
         (destination / "notes.txt").write_text("leave nested notes")
@@ -202,7 +203,15 @@ def test_nonregular_targets_reject_before_stage_or_pickle(trainer, tmp_path, mon
     finally:
         if sock is not None:
             sock.close()
-    assert destination.lstat() == info
+    # Resolving a symlink can update atime without changing the entry.
+    after = destination.lstat()
+    fields = ("st_mode", "st_ino", "st_dev", "st_nlink", "st_uid", "st_gid",
+              "st_size", "st_mtime_ns", "st_ctime_ns")
+    assert {key: getattr(after, key) for key in fields} == {
+        key: getattr(info, key) for key in fields
+    }
+    if kind in ("symlink", "dangling"):
+        assert destination.readlink() == link_contents_before
     assert snapshot(other) == other_before
     if kind == "directory":
         assert (destination / "notes.txt").read_text() == "leave nested notes"
