@@ -63,6 +63,19 @@ def test_pull_distinguishes_absent_from_weak_formed_junction():
     assert abs(weak["pull_work_error_fJ"]) < 1e-9 * .03135
 
 
-def test_pull_rejects_compliance_outside_the_example_solver_bound():
-    with pytest.raises(ValueError, match="contractive contact compliance"):
-        _pull(2. * np.eye(2), np.ones(2), 120)
+def test_pull_handles_stable_compliance_outside_the_original_iteration_bound():
+    compliance = np.array([[.052, -.146], [-.146, 1.578]])
+    fractions = np.array([1., 1.])
+    assert np.linalg.norm(compliance, np.inf) * .65 > 1.
+    coarse = _pull(compliance, fractions, 120)
+    fine = _pull(compliance, fractions, 480)
+    assert fine["failure_order"] == ["fiber_collector", "fiber_fiber"]
+    np.testing.assert_allclose(list(fine["fracture_fJ"].values()), [.03135, .0806],
+                               rtol=2e-14)
+    assert abs(fine["pull_work_error_fJ"]) < abs(coarse["pull_work_error_fJ"])
+    assert abs(fine["pull_work_error_fJ"]) < 1e-6
+
+
+def test_pull_rejects_compliance_without_a_positive_tangent_certificate():
+    with pytest.raises(ValueError, match="cannot certify positive tangent stiffness"):
+        _pull(5. * np.eye(2), np.ones(2), 120)
