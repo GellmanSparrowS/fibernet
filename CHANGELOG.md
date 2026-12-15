@@ -1,3 +1,8 @@
+## [4.91.0]
+
+- Add fixed-charge electrostatic loads for 3D fiber networks, with separate prescribed-charge and grounded collector boundaries.
+- Add an installed example that passes the loads into the existing 3D beam solver. This is a static snapshot, not a charge-transfer or adhesion model.
+
 ## [4.90.8]
 
 ### Performance
