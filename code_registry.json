@@ -1947,7 +1947,7 @@
   "purpose": "FiberNet Version Information",
   "status": "active",
   "symbols": [],
-  "sha256": "d78c14180a18b47d3c5001c133c5ae392ef25a26c3df841ce08af5daab09d58d"
+  "sha256": "772f8e6c2b6acac3eddcb814dcaa6ac01c2400c3d2f0eff5d67ed91a04986c5e"
  },
  "fibernet/visualization.py": {
   "purpose": "Visualization Module for Fiber Networks",
