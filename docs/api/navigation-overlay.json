@@ -2436,6 +2436,38 @@
       "docsPath": "docs/TET4_DC_JOULE.md",
       "availability": "source_documented_not_runtime_certified",
       "exportPath": "fibernet/sim/tet4_resistance_attribution.py"
+    },
+    {
+      "id": "fixed_charge_loads",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/electrostatics.py",
+      "sourceSymbol": "evaluate_electrostatic_loads",
+      "publicNamespace": "fibernet.sim.electrostatics.evaluate_electrostatic_loads",
+      "kind": "function",
+      "label": "Fixed-charge loads",
+      "title": {
+        "en": "Fixed-charge electrostatics",
+        "zh": "固定电荷静电载荷"
+      },
+      "description": {
+        "en": "Evaluate a 3D fixed-charge load snapshot.",
+        "zh": "计算三维固定电荷的静电载荷。"
+      },
+      "input": {
+        "en": "Straight StructureGraph edges, edge charge, parent fiber IDs, and collector boundary.",
+        "zh": "直边 StructureGraph、边总电荷、母纤维 ID 和集电板边界。"
+      },
+      "output": {
+        "en": "Nodal forces by stable ID, collector reaction, and interaction energy.",
+        "zh": "按稳定 ID 对齐的节点力、集电板反力及相互作用能。"
+      },
+      "caveat": {
+        "en": "Snapshot only; no charge transfer, contact, or deposition.",
+        "zh": "仅固定电荷快照，不求解电荷迁移、接触或沉积。"
+      },
+      "docsPath": "docs/architecture/fixed-charge-electrostatic-loads.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/electrostatics.py"
     }
   ],
   "edges": [
@@ -4024,7 +4056,36 @@
         "zh": "给振型方向指定以米为单位的实际幅值；对齐节点行，保持电导率和电极不变。"
       },
       "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "fixed_charge_loads",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "fixed_charge_loads",
+      "type": "dataflow",
+      "label": {
+        "en": "Supply straight 3D graph edges",
+        "zh": "传入三维图的直边"
+      },
+      "automatic": false
+    },
+    {
+      "source": "fixed_charge_loads",
+      "target": "fem",
+      "type": "dataflow",
+      "label": {
+        "en": "Prepare nodal forces by ID, then call the 3D beam solve",
+        "zh": "按节点 ID 准备节点力，再调用三维梁求解"
+      },
+      "automatic": false
     }
   ],
-  "sourceCommit": "22770da0f07a8258d32a09976211fa6d54bfa810"
+  "sourceCommit": "b5ea97a2d12ab362e7e9a67a86f1261130e51472"
 }

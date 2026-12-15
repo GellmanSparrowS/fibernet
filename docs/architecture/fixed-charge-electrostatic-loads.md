@@ -1,18 +1,25 @@
 # Fixed-charge electrostatic loads
 
-The internal load evaluator maps prescribed charge on straight 3-D graph edges to translational nodal loads. A caller can pass those loads into the existing 3-D beam frame solver without changing structure, material, or prescribed constraints. These are snapshot loads: reevaluate at the deformed geometry for a coupled calculation.
+Use `fibernet.sim.electrostatics.evaluate_electrostatic_loads` to compute a single static load snapshot on a 3D `StructureGraph`. The graph is not changed.
 
-- Charge is total coulombs per material edge. Stable edge IDs and explicit parent-fiber IDs identify the charged segments; direct same-parent interactions are omitted.
-- The optional finite collector is a uniformly charged insulating rectangle in XY at z = 0. Its half extents and surface charge density are in SI; graph geometry uses the explicit length unit.
-- The load result is aligned by stable node ID in newtons, with electrostatic potential energy in joules. Distinct charged edges must not interpenetrate. Subdivide curved fibers explicitly.
+```python
+from fibernet.sim.electrostatics import GroundedPlanarCollector, evaluate_electrostatic_loads
+from fibernet.sim.nodal_controls import prepare_nodal_controls
 
-This model does not move charge, resolve an electrode potential, or integrate contact, deposition, or thermal bonding.
+loads = evaluate_electrostatic_loads(
+    graph, edge_charge_C, fiber_id_by_edge, length_unit="m",
+    collector=GroundedPlanarCollector(),
+)
+controls = prepare_nodal_controls(
+    graph, fixed_node_ids=support_ids,
+    forces_by_id=dict(zip(loads.node_ids, loads.forces_N)),
+)
+```
 
-The evaluator rejects unsupported float64 scales. The 1 pm minimum modeled radii and segment lengths, and 1000 km coordinate bound, are numerical limits rather than material assumptions. Touching is distinguished from penetration using roundoff at the input scale.
-For difficult close pairs with an edge-length ratio above one million, subdivide the longer edge. The adaptive quadrature fails explicitly if its subdivision budget cannot meet the tolerance.
+Run the installed three-fiber beam example with `python -m fibernet.examples.fixed_charge_beam`. It compares a prescribed-charge plate, bare ground and ground beneath a dielectric using one connected graph and explicit supports.
 
-## Grounded collector
+* Both input maps use the same stable edge IDs. Charge is total coulombs per straight edge. To represent curved fibers, subdivide at actual graph nodes. Direct same-parent terms are omitted, but collector-induced terms are included.
+* `PrescribedChargeSheet` is a uniformly charged finite XY rectangle centered at the origin. `GroundedPlanarCollector` represents an infinite grounded conductor, optionally below a planar dielectric. Its top is at `z = 0`; zero dielectric thickness means bare ground. These are different boundary conditions, not two names for the same plate.
+* The result gives node IDs, forces in newtons and interaction energy in joules. Forces can be handed to the existing beam solver; use SI geometry for that solver when passing SI loads. The solution is a snapshot, not a charge-relaxation, contact, adhesion or deposition model.
 
-Use `grounded_slab=(thickness_m, relative_permittivity)` for a planar dielectric backed by an infinite grounded conductor. Zero thickness is bare ground. Its surface is at `z = 0`. This boundary is distinct from a prescribed surface-charge sheet. Same-fiber image terms are retained even though direct same-parent interactions are omitted.
-
-Run `python -m examples.fixed_charge_suspended_fiber` to compare bare and dielectric-covered ground on a single-mode, synthetic suspended fiber. The example traces the stable branch connected to gravity-only sag; it does not predict contact or deposition.
+The evaluator accepts up to 128 charge entries. Overlapping distinct charged fibers and unresolved near pairs are rejected. If adjacent integration segments have an extreme length ratio, subdivide the longer one. The energy omits isolated self energy and is not a capacitance model.

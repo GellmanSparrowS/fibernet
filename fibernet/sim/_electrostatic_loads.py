@@ -1,5 +1,4 @@
 """Private fixed-charge Graph-to-nodal-force candidate; not contact simulation."""
-from dataclasses import dataclass
 from numbers import Integral,Real
 from collections.abc import Mapping
 import numpy as np
@@ -9,12 +8,7 @@ from ._electrostatic_pairs import interactions
 from ._electrostatic_ground import ground_load
 from ._electrostatic_collector import EPS0, sheet_load, segment_rectangle_distance
 
-@dataclass(frozen=True)
-class ElectrostaticLoads:
-    node_ids: tuple
-    forces_N: np.ndarray
-    potential_J: float
-    collector_reaction_N: np.ndarray
+from .electrostatics import ElectrostaticLoads
 
 def integer(x):
     if isinstance(x,(bool,np.bool_)) or not isinstance(x,Integral) or int(x)<0:
