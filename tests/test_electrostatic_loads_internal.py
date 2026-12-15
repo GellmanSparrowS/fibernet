@@ -129,7 +129,13 @@ def test_extreme_unequal_near_pair_fails_with_work_bound_under_python_o():
 
     code=dedent("""
         import numpy as np
+        from fibernet.sim import _electrostatic_line
         from fibernet.sim._electrostatic_pairs import interactions
+
+        def forbidden_quadrature(*args, **kwargs):
+            raise RuntimeError('unsupported near geometry reached quadrature')
+
+        _electrostatic_line.quad_vec = forbidden_quadrature
         for L, ratio, offset in ((1.e-3,1.01e-9,-.00012),(1.,1.01e-12,-.0001)):
             x=np.array([[0.,0.,0.],[1.,0.,0.],
                         [offset,.001,0.],[offset+ratio,.001,0.]])*L
@@ -142,7 +148,8 @@ def test_extreme_unequal_near_pair_fails_with_work_bound_under_python_o():
             else:
                 raise RuntimeError('extreme near geometry unexpectedly accepted')
     """)
-    subprocess.run([sys.executable,'-O','-c',code],check=True,timeout=12)
+    # The sentinel checks the work bound; the timeout only catches a hung child.
+    subprocess.run([sys.executable,'-O','-c',code],check=True,timeout=60)
 
 
 def _connected_fixture(scale, rev):
