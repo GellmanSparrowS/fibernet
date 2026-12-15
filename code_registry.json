@@ -7835,7 +7835,7 @@
    "BilinearPointJunction",
    "PointJunctions"
   ],
-  "sha256": "dc045908301b425ae894274ed7f17a1139286031e9e4ce1dfad17a6105682744"
+  "sha256": "5c6f3dea86e2541ea5d690ef4c84ad07b85e54bbc017a5bf06d45a15e34ec5b9"
  },
  "tests/_fiber_adhesion_junction_cases.py": {
   "purpose": "Check paired-junction energy and topology via the actual sphere integrator.",
@@ -8172,5 +8172,16 @@
    "test_near_budget_uses_same_classification_at_rounded_boundary"
   ],
   "sha256": "d29492359b966959470e5d79f856cf37b389ece5526e2feaef555093b2219e73"
+ },
+ "fibernet/sim/electrostatics.py": {
+  "purpose": "Fixed-charge electrostatic loads for straight 3D fiber segments.",
+  "status": "active",
+  "symbols": [
+   "ElectrostaticLoads",
+   "PrescribedChargeSheet",
+   "GroundedPlanarCollector",
+   "evaluate_electrostatic_loads"
+  ],
+  "sha256": "3186d5c8b7024e565eade9ae7d2274eed9ba119aeb5120e00353d6d75c2bdd9f"
  }
 }
