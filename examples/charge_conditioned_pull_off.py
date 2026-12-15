@@ -115,11 +115,24 @@ def _pull(compliance, fractions, steps):
         BilinearPointJunction(k, 1e-9 * k * start, .5e-18 * k * start * fail)
         for k, start, fail in zip(stiffness, onset_nm, failure_nm)
     ]
-    # The loading and unloading tractions are piecewise linear. Bound both
-    # elastic and softening slopes before using the fixed-point map.
-    slope = stiffness * fractions * np.maximum(1., onset_nm / (failure_nm - onset_nm))
-    if not np.linalg.norm(compliance, np.inf) * np.max(slope) < .85:
-        raise ValueError("pull-off example requires contractive contact compliance")
+    # Keep the original unrelaxed step on its known contractive path.
+    # A stiffer interface can break that iteration even when the physical
+    # equilibrium is unique. In Cholesky coordinates the residual Jacobian
+    # is I + factor.T @ diag(tangent) @ factor, with symmetric bounds.
+    elastic = stiffness * fractions
+    softening = elastic * onset_nm / (failure_nm - onset_nm)
+    relaxation, iterations = 1., 256
+    if np.linalg.norm(compliance, np.inf) * np.max(np.maximum(elastic, softening)) >= .85:
+        if not np.allclose(compliance, compliance.T, rtol=1.e-9, atol=1.e-10):
+            raise ValueError("pull-off contact compliance must be symmetric")
+        compliance = .5 * (compliance + compliance.T)
+        factor = np.linalg.cholesky(compliance)
+        identity = np.eye(2)
+        lower = np.linalg.eigvalsh(identity - factor.T @ (softening[:, None] * factor))[0]
+        upper = np.linalg.eigvalsh(identity + factor.T @ (elastic[:, None] * factor))[-1]
+        if lower <= 1.e-12:
+            raise ValueError("pull-off example cannot certify positive tangent stiffness")
+        relaxation, iterations = 2. / (lower + upper), 4096
 
     def trial(gap, prev):
         maxima, forces, stored, spent = np.zeros((4, 2))
@@ -142,16 +155,18 @@ def _pull(compliance, fractions, steps):
                   np.linspace(45., 0., steps + 1)[1:], np.linspace(0., 45., steps + 1)[1:]]
     for i, d in enumerate(drive):
         gap = previous
-        for _ in range(256):
+        for _ in range(iterations):
             updated = d - compliance @ trial(gap, max_opening)[1]
-            if np.max(np.abs(updated - gap)) <= 1e-12:
+            residual = updated - gap
+            if np.max(np.abs(residual)) <= 1e-12:
                 break
-            gap = updated
+            gap = updated if relaxation == 1. else gap + relaxation * residual
         else:
             raise RuntimeError("pull-off equilibrium did not converge")
         np.testing.assert_allclose(updated + compliance @ trial(updated, max_opening)[1],
                                    d, atol=5e-11, rtol=0.)
-        assert np.min(updated) >= -1e-9
+        if np.min(updated) < -1e-9:
+            raise ValueError("pull-off example requires nonnegative equilibrium openings")
         previous = updated
         update, force, _, end_spent = trial(previous, max_opening)
         for j, limit in enumerate(failure_nm):
