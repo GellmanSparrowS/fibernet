@@ -9,7 +9,9 @@ not detect impacts, move contact points, or update the normal preload.
 import json
 
 import numpy as np
+from scipy.linalg import cho_factor, cho_solve
 from scipy.optimize import nnls
+from scipy.sparse.linalg import splu
 
 from fibernet import StructureGraph
 from fibernet.ml.beam_frame_fem import BeamFrameFEM
@@ -53,10 +55,21 @@ def _fixture():
         normal[k, [order[ids[u]], order[ids[v]]], 2] = [1., -1.]
     beam = BeamFrameFEM(25e6, .33)
 
+    # All unit contact loads use the same material, geometry and zero clamps.
+    ndofs = 6 * len(positions)
+    stiffness = beam._assemble_3d_physical_stiffness(
+        edges, positions, radii, None, np.arange(len(radii)), ndofs,
+    )
+    fixed_dofs = (6*np.asarray(fixed_rows)[:, None] + np.arange(6)).ravel()
+    free = np.setdiff1d(np.arange(ndofs), fixed_dofs)
+    factor = splu(stiffness[np.ix_(free, free)].tocsc())
+
     def displacement(force):
-        result = beam.solve_3d(edges, positions, radii, forces=force*1e-9,
-                               fixed_nodes=fixed_rows, damping=0.)
-        return result["u"][:, :3] * 1e6
+        rhs = np.zeros((len(positions), 6))
+        rhs[:, :3] = force * 1e-9
+        flat = np.zeros(ndofs)
+        flat[free] = factor.solve(rhs.ravel()[free])
+        return flat.reshape(-1, 6)[:, :3] * 1e6
 
     preload = np.zeros_like(positions)
     preload[np.asarray(row)[[0, 4, 6]], 2] = [-.75, -.35, -.60]
@@ -89,6 +102,7 @@ def _cycle(fixture, coefficient, amplitude):
     stiffness = .45
     operator = np.einsum("ijk,ljk->il", basis, response) + np.eye(len(basis))/stiffness
     lipschitz = np.linalg.eigvalsh(operator)[-1]
+    tangent_factor = cho_factor(operator)
     cap = coefficient * normal
     slip = np.zeros(len(basis))
     traction = slip.copy()
@@ -101,17 +115,25 @@ def _cycle(fixture, coefficient, amplitude):
             free = a*ua + b*ub
             load = a*fa + b*fb
             rhs = np.einsum("ijk,jk->i", basis, free) - slip
-            for _ in range(700):
-                trial = (traction - (operator @ traction - rhs)/lipschitz).reshape(-1, 2)
-                lengths = np.linalg.norm(trial, axis=1)
-                scaled = trial * np.minimum(1., cap/np.maximum(1e-100, lengths))[:, None]
-                update = scaled.ravel()
-                error = np.linalg.norm(update-traction, np.inf)
-                traction = update
-                if error < 1e-13:
-                    break
+            if coefficient == 0.0:
+                # Zero-radius force disks contain only zero.
+                traction.fill(0.)
             else:
-                raise RuntimeError("Tangential solve did not converge.")
+                unconstrained = cho_solve(tangent_factor, rhs, check_finite=False)
+                if np.all(np.linalg.norm(unconstrained.reshape(-1, 2), axis=1) <= cap):
+                    traction = unconstrained
+                else:
+                    for _ in range(700):
+                        trial = (traction - (operator @ traction - rhs)/lipschitz).reshape(-1, 2)
+                        lengths = np.linalg.norm(trial, axis=1)
+                        scaled = trial * np.minimum(1., cap/np.maximum(1e-100, lengths))[:, None]
+                        update = scaled.ravel()
+                        error = np.linalg.norm(update-traction, np.inf)
+                        traction = update
+                        if error < 1e-13:
+                            break
+                    else:
+                        raise RuntimeError("Tangential solve did not converge.")
             increment = rhs - operator @ traction
             slip += increment
             loss = float(traction @ increment)
@@ -145,4 +167,5 @@ def run_example():
 
 if __name__ == "__main__":
     print(json.dumps(run_example(), indent=2, allow_nan=False))
+
 
