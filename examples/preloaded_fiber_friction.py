@@ -97,6 +97,44 @@ def _fixture():
     )
 
 
+def _project_tractions(operator, rhs, traction, cap, lipschitz):
+    for _ in range(700):
+        trial = (traction - (operator @ traction - rhs) / lipschitz).reshape(-1, 2)
+        lengths = np.linalg.norm(trial, axis=1)
+        scaled = trial * np.minimum(1.0, cap / np.maximum(1e-100, lengths))[:, None]
+        update = scaled.ravel()
+        error = np.linalg.norm(update-traction, np.inf)
+        traction = update
+        if error < 1e-13:
+            return traction
+    return _project_scaled_tractions(operator, rhs, traction, cap)
+
+
+def _project_scaled_tractions(operator, rhs, traction, cap):
+    """Retry unequal tangential compliances with one scale per force disk."""
+    diagonal = np.repeat(np.diag(operator).reshape(-1, 2).mean(axis=1), 2)
+    scale = np.sqrt(diagonal)
+    scaled_operator = operator / scale[:, None] / scale[None, :]
+    scaled_rhs = rhs / scale
+    scaled_cap = cap * scale[::2]
+    lipschitz = np.linalg.eigvalsh(scaled_operator)[-1]
+
+    def project(trial):
+        blocks = trial.reshape(-1, 2)
+        lengths = np.linalg.norm(blocks, axis=1)
+        factors = np.minimum(1.0, scaled_cap / np.maximum(1e-100, lengths))
+        return (blocks * factors[:, None]).ravel()
+
+    x = scale * traction
+    for _ in range(700):
+        x = project(x - (scaled_operator @ x - scaled_rhs) / lipschitz)
+        # Check the block projected residual in original displacement units.
+        projected = project(x - (scaled_operator @ x - scaled_rhs))
+        if np.linalg.norm((projected - x) * scale, np.inf) <= 1e-12:
+            return x / scale
+    raise RuntimeError("Tangential solve did not converge.")
+
+
 def _cycle(fixture, coefficient, amplitude):
     normal, basis, response, (fa, fb), (ua, ub) = fixture
     stiffness = .45
@@ -123,17 +161,9 @@ def _cycle(fixture, coefficient, amplitude):
                 if np.all(np.linalg.norm(unconstrained.reshape(-1, 2), axis=1) <= cap):
                     traction = unconstrained
                 else:
-                    for _ in range(700):
-                        trial = (traction - (operator @ traction - rhs)/lipschitz).reshape(-1, 2)
-                        lengths = np.linalg.norm(trial, axis=1)
-                        scaled = trial * np.minimum(1., cap/np.maximum(1e-100, lengths))[:, None]
-                        update = scaled.ravel()
-                        error = np.linalg.norm(update-traction, np.inf)
-                        traction = update
-                        if error < 1e-13:
-                            break
-                    else:
-                        raise RuntimeError("Tangential solve did not converge.")
+                    traction = _project_tractions(
+                        operator, rhs, traction, cap, lipschitz
+                    )
             increment = rhs - operator @ traction
             slip += increment
             loss = float(traction @ increment)

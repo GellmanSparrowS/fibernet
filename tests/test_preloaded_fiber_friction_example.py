@@ -27,3 +27,43 @@ class TestPreloadedFiberFriction(unittest.TestCase):
             places=6,
         )
 
+
+
+    def test_scaled_retry_preserves_coulomb_disks_and_solution(self):
+        from unittest import mock
+
+        import numpy as np
+        from examples import preloaded_fiber_friction as example
+
+        # Two directions per contact: one sticks, one slips, one has zero cap.
+        K = np.diag([1., 1., 1200., 1200., 5., 5.])
+        K[0, 2] = K[2, 0] = 0.25
+        K[1, 3] = K[3, 1] = 0.25
+        caps = np.array([0.3, 0.2, 0.0])
+        expected = np.array([0.12, -0.16, 0.12, 0.16, 0., 0.])
+        slip = np.array([0., 0., 0.036, 0.048, 0.11, -0.02])
+        rhs = K @ expected + slip
+        with mock.patch.object(
+            example, "_project_scaled_tractions", wraps=example._project_scaled_tractions
+        ) as fallback:
+            actual = example._project_tractions(
+                K, rhs, np.zeros(6), caps, np.linalg.eigvalsh(K)[-1]
+            )
+            fallback.assert_called_once()
+        np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-11)
+        delta = rhs - K @ actual
+        self.assertAlmostEqual(
+            actual @ delta, caps @ np.linalg.norm(delta.reshape(-1, 2), axis=1), places=11
+        )
+
+        # A different orthonormal basis for each tangent plane changes no result.
+        rotation = np.zeros_like(K)
+        for i, angle in enumerate((0.3, -0.7, 1.4)):
+            c, s = np.cos(angle), np.sin(angle)
+            rotation[2*i : 2*i+2, 2*i : 2*i+2] = ((c, -s), (s, c))
+        rotated = rotation @ K @ rotation.T
+        result = example._project_tractions(
+            rotated, rotation @ rhs, np.zeros(6), caps, np.linalg.eigvalsh(rotated)[-1]
+        )
+        np.testing.assert_allclose(rotation.T @ result, expected, rtol=0, atol=1e-11)
+
