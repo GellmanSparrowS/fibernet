@@ -1,3 +1,8 @@
+## [4.91.2]
+
+- Reuse the thermal matrix for identical adjacent time intervals without changing numerical validation or results.
+- Add a source example for electrostatic contact feedback.
+
 ## [4.91.1]
 
 - Accept explicit zero-charge edges in fixed-charge snapshots without counting them toward the 128 charged-edge limit.
