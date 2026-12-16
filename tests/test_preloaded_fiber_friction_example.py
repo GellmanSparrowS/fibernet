@@ -67,3 +67,26 @@ class TestPreloadedFiberFriction(unittest.TestCase):
         )
         np.testing.assert_allclose(rotation.T @ result, expected, rtol=0, atol=1e-11)
 
+
+
+    def test_small_update_without_equilibrium_retries(self):
+        from unittest import mock
+
+        import numpy as np
+        from examples import preloaded_fiber_friction as example
+
+        # A tiny global step can leave a large sticking-disk residual.
+        for first, cap in ((1.0, 0.10), (1e8, 5.5e-10)):
+            with self.subTest(first=first), mock.patch.object(
+                example, "_project_scaled_tractions", wraps=example._project_scaled_tractions
+            ) as retry:
+                operator = np.diag([first, first, 1e12, 1e12])
+                rhs = np.array([0.05, 0.0, 0.02, 0.0])
+                traction = example._project_tractions(
+                    operator, rhs, np.zeros(4), np.array([cap, 0.0]), 1e12
+                )
+                retry.assert_called_once()
+                np.testing.assert_allclose(
+                    rhs - operator @ traction, [0.0, 0.0, 0.02, 0.0],
+                    rtol=0, atol=1e-12,
+                )

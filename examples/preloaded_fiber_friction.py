@@ -97,7 +97,18 @@ def _fixture():
     )
 
 
+def _contact_residual(operator, rhs, traction, cap, diagonal):
+    slip = rhs - operator @ traction
+    trial = (traction + slip / diagonal).reshape(-1, 2)
+    lengths = np.linalg.norm(trial, axis=1)
+    factors = np.minimum(1.0, cap / np.maximum(1e-100, lengths))
+    projected = (trial * factors[:, None]).ravel()
+    residual = ((projected - traction) * diagonal).reshape(-1, 2)
+    return np.max(np.linalg.norm(residual, axis=1))
+
+
 def _project_tractions(operator, rhs, traction, cap, lipschitz):
+    diagonal = np.repeat(np.diag(operator).reshape(-1, 2).mean(axis=1), 2)
     for _ in range(700):
         trial = (traction - (operator @ traction - rhs) / lipschitz).reshape(-1, 2)
         lengths = np.linalg.norm(trial, axis=1)
@@ -106,7 +117,9 @@ def _project_tractions(operator, rhs, traction, cap, lipschitz):
         error = np.linalg.norm(update-traction, np.inf)
         traction = update
         if error < 1e-13:
-            return traction
+            if _contact_residual(operator, rhs, traction, cap, diagonal) <= 1e-11:
+                return traction
+            break
     return _project_scaled_tractions(operator, rhs, traction, cap)
 
 
@@ -129,9 +142,9 @@ def _project_scaled_tractions(operator, rhs, traction, cap):
     for _ in range(700):
         x = project(x - (scaled_operator @ x - scaled_rhs) / lipschitz)
         # Check the block projected residual in original displacement units.
-        projected = project(x - (scaled_operator @ x - scaled_rhs))
-        if np.linalg.norm((projected - x) * scale, np.inf) <= 1e-12:
-            return x / scale
+        physical = x / scale
+        if _contact_residual(operator, rhs, physical, cap, diagonal) <= 1e-11:
+            return physical
     raise RuntimeError("Tangential solve did not converge.")
 
 
