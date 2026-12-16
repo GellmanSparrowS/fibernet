@@ -1,3 +1,8 @@
+## [4.91.1]
+
+- Accept explicit zero-charge edges in fixed-charge snapshots without counting them toward the 128 charged-edge limit.
+- Reduce the quadrature cost for well-separated fiber pairs. Near-field integration and collector loads are unchanged.
+
 ## [4.91.0]
 
 - Add fixed-charge electrostatic loads for 3D fiber networks, with separate prescribed-charge and grounded collector boundaries.
