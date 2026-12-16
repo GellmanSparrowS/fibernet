@@ -5,8 +5,8 @@ from numpy.polynomial.legendre import leggauss
 from ._electrostatic_line import closest, distribution
 
 @lru_cache
-def _rule():
-    t,w=leggauss(24)
+def _rule(order=24):
+    t,w=leggauss(order)
     N=np.column_stack(((1-t)*.5,(1+t)*.5))
     return N,(w[:,None]*w[None,:])*.25
 
@@ -44,18 +44,25 @@ def interactions(x,e,q,radii,parents,coefficient,*,batch=48,reference=False):
         # Actual radius contact is allowed inside the finite guard.
         vv,f,_=distribution(a,b,.5*rmin[k])
         z[k]=qq[k]*f;u[k]=qq[k]*vv
-    N,W=_rule()
-    far_ix=np.flatnonzero(far)
-    for p in range(0,len(far_ix),batch):
-        k=far_ix[p:p+batch]
-        anchor=seg[i[k],0,None,:]
-        ap=N@(seg[i[k]]-anchor);bp=N@(seg[j[k]]-anchor)
-        d=ap[:,:,None,:]-bp[:,None,:,:]
-        rho=np.linalg.norm(d,axis=-1)
-        fac=qq[k,None,None]*W[None,:,:]
-        u[k]=np.sum(fac/rho,axis=(1,2))
-        f=(fac/rho**3)[...,None]*d
-        z[k,:2]=N.T@f.sum(axis=2);z[k,2:]=-N.T@f.sum(axis=1)
+    # Stay conservative for the 12-point rule: the padded bounding-box
+    # distance must exceed twice the longest edge. Other far pairs retain
+    # 24 points, and close pairs retain their adaptive integral above.
+    very_far=far & (guaranteed>2.*(s+pad))
+    for order, selected in ((12, very_far), (24, far & ~very_far)):
+        far_ix=np.flatnonzero(selected)
+        if not len(far_ix):
+            continue
+        N,W=_rule(order)
+        for p in range(0,len(far_ix),batch):
+            k=far_ix[p:p+batch]
+            anchor=seg[i[k],0,None,:]
+            ap=N@(seg[i[k]]-anchor);bp=N@(seg[j[k]]-anchor)
+            d=ap[:,:,None,:]-bp[:,None,:,:]
+            rho=np.linalg.norm(d,axis=-1)
+            fac=qq[k,None,None]*W[None,:,:]
+            u[k]=np.sum(fac/rho,axis=(1,2))
+            f=(fac/rho**3)[...,None]*d
+            z[k,:2]=N.T@f.sum(axis=2);z[k,2:]=-N.T@f.sum(axis=1)
     rhs=np.zeros_like(x)
     np.add.at(rhs,np.column_stack((e[i],e[j])).ravel(),z.reshape(-1,3))
     return rhs,float(u.sum()),int(len(i)),int(np.count_nonzero(far))
