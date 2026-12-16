@@ -47,7 +47,8 @@ def electrostatic_loads(graph, charges_C, fiber_ids, *, length_unit, sheet=None,
         raise ValueError('charge and fiber ID maps must cover same known edges')
     eps=finite(eps_r)
     if not 1.e-6<=eps<=1.e6:raise ValueError('relative permittivity outside supported SI numerical range')
-    if len(charges)>128:raise ValueError('candidate supports at most 128 specified edges')
+    if sum(c != 0.0 for c in charges.values()) > 128:
+        raise ValueError('fixed-charge evaluation supports at most 128 nonzero-charge edges')
     ids=tuple(sorted(integer(k) for k in graph.nodes)); rows={k:i for i,k in enumerate(ids)}
     scale=LENGTH_FACTORS[length_unit]
     x=np.asarray([graph.nodes[k].position for k in ids],float).reshape(len(ids),3)*scale
