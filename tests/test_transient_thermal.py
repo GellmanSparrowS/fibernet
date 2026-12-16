@@ -207,3 +207,21 @@ def test_to_dict_empty_edges_and_all_fixed_nodes():
     assert data['node_acceptance_bound_J'] == [[None, None], [None, None]]
     np.testing.assert_array_equal(data['component_energy_residual_J'][1:],
                                   r.component_energy_residual_J[1:])
+
+
+@pytest.mark.parametrize("times", [np.arange(17) / 64, np.linspace(0, 0.16, 17)])
+def test_reuses_matrix_only_for_identical_adjacent_intervals(monkeypatch, times):
+    builds = []
+    original = th.diags
+
+    def count(*args, **kwargs):
+        builds.append(None)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(th, "diags", count)
+    result = run(t=times)
+    dt = np.diff(times)
+    # Each new matrix uses a heat-capacity and a conductance diagonal.
+    assert len(builds) == 2 * (1 + np.count_nonzero(dt[1:] != dt[:-1]))
+    expected = 310 - 10 / np.r_[1.0, np.cumprod(1 + dt / 4)]
+    np.testing.assert_allclose(result.temperature_K[:, 0], expected, rtol=0, atol=3e-13)

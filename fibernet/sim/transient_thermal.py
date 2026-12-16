@@ -253,18 +253,26 @@ def _solve_transient_thermal(graph, capacity_J_per_K, conductance_W_per_K,
         for k,v in {'T':T.copy(),'q':q,'reservoir':reservoir,'stored':np.zeros(n),'residual':np.full(n,np.nan),
                     'energy':np.full(nc,np.nan),'nbound':np.full(n,np.nan),'cbound':np.full(nc,np.nan)}.items():histories[k].append(v)
         initial=T.copy()
+        B=previous_dt=A_free=None
         for attempted,dt in enumerate(dts,start=1):
             dtg=_product(dt,g,'dt times conductance');dtQ=_product(dt,Q,'source step heat')
             _product(dt,q,'edge step heat')
             rhs=_product(dt,Q-outward,'driving step heat')
-            B=coo_matrix((np.tile([1.,-1.],e),(np.repeat(np.arange(e),2),conn.ravel())),shape=(e,n)).tocsr()
-            A=(diags(C)+(B.T@diags(dtg)@B)).tocsc()
-            if not np.isfinite(A.data).all():raise ArithmeticError('matrix assembly overflow')
+            # Topology is fixed within this solve. Reuse only the immediately
+            # preceding matrix when the actual binary64 interval is identical.
+            if dt != previous_dt:
+                if B is None:
+                    B=coo_matrix((np.tile([1.,-1.],e),(np.repeat(np.arange(e),2),conn.ravel())),shape=(e,n)).tocsr()
+                A=(diags(C)+(B.T@diags(dtg)@B)).tocsc()
+                if not np.isfinite(A.data).all():raise ArithmeticError('matrix assembly overflow')
+                A_free=A[free,:][:,free] if len(free) else None
+                del A
+                previous_dt=dt
             inc=np.zeros(n)
             if len(free) and np.any(rhs[free]!=0):
                 with warnings.catch_warnings():
                     warnings.simplefilter('error',MatrixRankWarning)
-                    inc[free]=spsolve(A[free,:][:,free],rhs[free])
+                    inc[free]=spsolve(A_free,rhs[free])
             if not np.isfinite(inc).all():raise ArithmeticError('nonfinite solution')
             new=T+inc
             if not np.isfinite(new).all() or np.any(new<0):raise ArithmeticError('invalid reconstructed temperature')
