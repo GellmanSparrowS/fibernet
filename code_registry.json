@@ -7676,6 +7676,7 @@
    "_density",
    "_grid",
    "_threshold",
+   "_interior_repulsion",
    "_pair",
    "InterlayerContactResult",
    "_seal",
@@ -7683,7 +7684,7 @@
    "_bounded_support_pair",
    "_support_rule"
   ],
-  "sha256": "63c6e2c9e297b845d15ca8cb7d830f73a7deaac3ea57508159557c983759714b"
+  "sha256": "f78c6d723c5a23b10b4d616f72bb986e3c93b1941de0a795bd19a6d1a1329d6b"
  },
  "fibernet/examples/interlayer_fiber_adhesion_demo.py": {
   "purpose": "Matched impact-onset controls for two connected axial grids.",
@@ -7712,9 +7713,17 @@
    "test_narrow_support_matches_independent_crossed_axis_integral",
    "test_narrow_support_keeps_existing_work_limits",
    "test_segmented_curve_resolves_both_separated_normal_contact_patches",
-   "test_repulsion_resolves_a_narrow_strip_between_parallel_fibers"
+   "test_repulsion_resolves_a_narrow_strip_between_parallel_fibers",
+   "test_transverse_screen_skips_disjoint_parallel_fibers",
+   "test_projection_keeps_repulsive_panel_admission",
+   "test_projection_preserves_rotated_network_forces_and_stable_ids",
+   "test_projection_preserves_scalar_stretch_boundary",
+   "test_mixed_contact_resolves_narrow_repulsion_through_attraction",
+   "test_mixed_core_counts_reservation_with_cohesive_panels",
+   "test_interior_core_closed_formula_matches_nonorthogonal_held_out_geometries",
+   "test_mixed_core_crossing_has_continuous_normal_force"
   ],
-  "sha256": "bbe95be55b9d080221599dc56b541a3b75520847b0ce869232eeac5a5a9f3b3a"
+  "sha256": "bb1a6acf6bcd8c54aa6bf849f864674271cfc2714d9574bff7ef859ac00d999f"
  },
  "tests/test_interlayer_fiber_contact.py": {
   "purpose": "Run the contact cases with the native core's standard arithmetic environment.",
@@ -8169,9 +8178,11 @@
    "test_vertical_self_image_and_reflecting_lower_eps",
    "test_graph_slab_is_distinct_and_split_is_invariant",
    "test_thin_many_near_images_is_bounded_before_quadrature",
-   "test_near_budget_uses_same_classification_at_rounded_boundary"
+   "test_near_budget_uses_same_classification_at_rounded_boundary",
+   "test_net_neutral_fibers_are_not_locally_uncharged",
+   "test_unequal_height_lateral_screening_through_public_api"
   ],
-  "sha256": "d29492359b966959470e5d79f856cf37b389ece5526e2feaef555093b2219e73"
+  "sha256": "3cb1332aeed499de50f63ba509f149e2e615bb3c25cd0e64a0fb338736228653"
  },
  "fibernet/sim/electrostatics.py": {
   "purpose": "Fixed-charge electrostatic loads for straight 3D fiber segments.",
