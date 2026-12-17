@@ -497,3 +497,66 @@ def test_mixed_core_crossing_has_continuous_normal_force():
         # the same local force. Compare against the common value at touching.
         trial=-(vals[how+1][0]-vals[how][0])/dy
         assert trial==pytest.approx(vals[1][1],rel=2e-4,abs=0.)
+
+
+@pytest.mark.parametrize("split_and_rotate", [False, True])
+def test_finite_skew_fibers_enter_and_leave_contact_support_twice(split_and_rotate):
+    """Sample both contact episodes of a prescribed path, not a time solver."""
+    # Dimensionless geometry; the scale maps both coordinates and cutoffs to m.
+    scale = 0.01
+    radius, reach = 0.21, 0.045
+    a_positions = [-1.0, -0.4, 0.1, 0.6, 1.0] if split_and_rotate else [-1.0, 1.0]
+    a = np.column_stack((a_positions, np.zeros((len(a_positions), 2))))
+    rotate = np.array([[0.36, -0.48, 0.8],
+                       [0.8, 0.6, 0.0],
+                       [-0.48, 0.64, 0.6]]) if split_and_rotate else np.eye(3)
+
+    def pose(t):
+        x = 0.6 + 0.8 * t
+        z = 0.08 + 50.0 * ((t - 0.25) * (t - 0.75)) ** 2
+        b = np.array([[x - 0.6, -0.8, z], [x + 0.6, 0.8, z]])
+        return scale * (np.vstack((a, b)) @ rotate.T), x, z
+
+    graph = StructureGraph(dimension=3, tolerance=1e-10)
+    node_ids = [graph.add_node(p) for p in pose(0.5)[0]]
+    a_node_ids = node_ids[:-2]
+    a_ids = [graph.add_edge(i, j, radius=scale * 0.1)
+             for i, j in zip(a_node_ids, a_node_ids[1:])]
+    b_id = graph.add_edge(*node_ids[-2:], radius=scale * 0.11)
+    contact = InterlayerFiberContact(
+        graph,
+        group_a_edge_ids=a_ids,
+        group_b_edge_ids=[b_id],
+        repulsion_stiffness_J_per_m4=_K,
+        work_per_pair_length_J_per_m2=_W,
+        interaction_range_m=scale * reach,
+        quadrature_order=12,
+    )
+    # Start/mid/end samples alone would see neither episode. The second
+    # approach passes beyond the end of A: treating both lines as infinite
+    # there would predict repulsion after the actual repulsive interval.
+    times = [0.0, 0.157, 0.20, 0.42, 0.5, 0.59, 0.72, 0.80, 1.0]
+    expected = [(False, False), (False, True), (True, True), (False, True),
+                (False, False), (False, True), (True, True), (False, True),
+                (False, False)]
+    for t, support in zip(times, expected):
+        points, x, z = pose(t)
+        # To the left of A's right endpoint the perpendicular gap is z.
+        # Beyond it the nearest point on B is its perpendicular projection,
+        # still in the interior of B, and the transverse in-plane gap is
+        # sin(theta) times the distance beyond that endpoint.
+        distance = math.hypot(z, 0.8 * max(x - 1.0, 0.0))
+        assert (distance < radius, distance < radius + reach) == support
+        if t == 0.8:
+            assert z < radius < distance
+        result = contact.evaluate(dict(zip(node_ids, points)))
+        assert (result.repulsive_energy_J > 0, result.cohesive_energy_J < 0) == support
+        if not any(support):
+            assert not result.forces_N.any()
+        np.testing.assert_allclose(result.forces_N.sum(axis=0), 0.0, atol=1e-14)
+        if t == 0.20:
+            radius_m = scale * radius
+            area_factor = radius_m**2 - (scale * z)**2
+            # The repulsive ellipse lies inside both physical fibers.
+            expected_energy = math.pi * _K * area_factor**3 / (24 * radius_m**2 * 0.8)
+            assert result.repulsive_energy_J == pytest.approx(expected_energy, rel=2e-8)
