@@ -1947,7 +1947,7 @@
   "purpose": "FiberNet Version Information",
   "status": "active",
   "symbols": [],
-  "sha256": "9262b626aa7cece6f11f2b3b4fdc0015b5895cbf0373881c66aa863ea8895e80"
+  "sha256": "5200f5f49ad16dd7bd1d18505039115d1f96b5321cda24ad2461d1835288fa4f"
  },
  "fibernet/visualization.py": {
   "purpose": "Visualization Module for Fiber Networks",
@@ -7681,10 +7681,11 @@
    "InterlayerContactResult",
    "_seal",
    "InterlayerFiberContact",
+   "_thin_support_coordinates",
    "_bounded_support_pair",
    "_support_rule"
   ],
-  "sha256": "f78c6d723c5a23b10b4d616f72bb986e3c93b1941de0a795bd19a6d1a1329d6b"
+  "sha256": "0a9f5d37dbc7f5bc6e96750c147c2b2bfde5ace7236b382946624c67759f8ce8"
  },
  "fibernet/examples/interlayer_fiber_adhesion_demo.py": {
   "purpose": "Matched impact-onset controls for two connected axial grids.",
