@@ -1,6 +1,7 @@
 """Use the original sphere timestepper to verify retained tips and fracture work."""
 import numpy as np
 from fibernet import StructureGraph
+from fibernet.sim.affine_sphere_contact import ContactRefusal, evaluate_affine_segment
 from fibernet.sim.fiber_adhesion import BilinearPointJunction,simulate_fiber_sphere_adhesion
 from fibernet.sim.fiber_strand import split_straight_spans
 
@@ -149,3 +150,67 @@ def test_strand_example_passes_optional_cohesive_force(monkeypatch,tmp_path):
     with pytest.raises(StagedStop):
         example.run(output,record_cohesive_force=True)
     assert seen==[False,True] and not output.exists()
+
+
+def _coincident_shallow_contact_graph(n,fracture):
+    b=2**54
+    g=StructureGraph.from_dict({'dimension':3,'tolerance':1e-12,
+         'nodes':[{'id':b,'position':[0.,0.,0.]}]+[{'id':b+2*i+1,'position':[.004*np.cos(t),.004*np.sin(t),0.]}
+            for i,t in enumerate(2*np.pi*np.arange(n)/n)],
+         'edges':[{'id':b+1000+i,'node_i':b,'node_j':b+2*i+1,'radius':5e-5} for i in range(n)]})
+    g,seams=split_straight_spans(g,{b+1000:.5}) if fracture else (g,())
+    return g,seams
+
+def _run_coincident_shallow_contact(n, fracture, outward, *,
+                                    route="reference", steps=1, speed=None):
+    g,seams=_coincident_shallow_contact_graph(n,fracture)
+    center=[0.,0.,.00105-.4e-9]
+    extra={} if not fracture else dict(body_seam_stencils=tuple(s.stencil for s in seams),
+         body_seam_material=BilinearPointJunction(1.5,3e-6,2e-11))
+    speed = (.002 if outward else 0.) if speed is None else speed
+    cfg=dict(nodal_masses_kg=dict.fromkeys(g.nodes,1e-7),fixed_node_ids=tuple(g.nodes),
+       axial_EA_N=.001,sphere_center_m=center,sphere_velocity_m_per_s=(0., 0., speed),
+       sphere_mass_kg=1e-6,sphere_radius_m=.001,contact_kappa_N_per_m2=2192.,
+       work_per_length_J_per_m=0.,interaction_range_m=.0004,time_step_s=1e-6,
+       steps=steps, save_every=1, contact_integration=route, **extra)
+    out = simulate_fiber_sphere_adhesion(g, **cfg)
+    expected = []
+    for trial_center in out.sphere_centers_m:
+        contributions = []
+        for e in g.edges.values():
+            a = np.asarray(g.nodes[e.node_i].position)
+            b = np.asarray(g.nodes[e.node_j].position)
+            reference = evaluate_affine_segment(
+                a, b, trial_center, sphere_radius=.001, fiber_radius=e.radius,
+                kappa=2192., reference_length=np.linalg.norm(b-a),
+            )
+            contributions.append(reference.sphere_force)
+        expected.append(np.sum(contributions, axis=0))
+    expected = np.asarray(expected)
+    np.testing.assert_allclose(out.sphere_contact_force_N, expected, atol=1e-25, rtol=1e-13)
+    assert np.all(expected[:-1, 2] > 0.) and np.all(expected[-1] == 0.)
+    impulse = 1e-6 * (.5 * (expected[0] + expected[-1]) + expected[1:-1].sum(axis=0))
+    np.testing.assert_allclose(out.sphere_velocities_m_per_s[-1],
+                               [0., 0., speed] + impulse / 1e-6, rtol=0., atol=1e-18)
+
+def test_dry_strand_seam_allows_a_bounded_shallow_contact_burst():
+    for route in ("reference", "checked_gauss"):
+        _run_coincident_shallow_contact(12, True, True, route=route)
+
+
+def test_dry_strand_reference_work_allows_exact_cumulative_limit():
+    # Twelve shallow spokes at each of the first two states, then clear.
+    # The exact work count equals 8 * (2 + 1), not above it.
+    _run_coincident_shallow_contact(12, True, True, steps=2, speed=.00025)
+
+
+def test_dry_strand_reference_work_limits_refuse_the_whole_trajectory():
+    import pytest
+
+    for count, fracture, outward, message in (
+        (12, False, True, '12 > 8'),
+        (33, True, True, '33 > 32'),
+        (12, True, False, 'cumulative fracture contact reference budget'),
+    ):
+        with pytest.raises(ContactRefusal, match=message):
+            _run_coincident_shallow_contact(count, fracture, outward)
