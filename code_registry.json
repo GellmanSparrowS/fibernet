@@ -7624,7 +7624,7 @@
    "_sealed",
    "simulate_fiber_sphere_adhesion"
   ],
-  "sha256": "1fb7b77c099997b66aef539df9f43c7dd3a0667205cddab42275e3889e3c97f1"
+  "sha256": "ce12976482494aa001c06e8476954bc75b58491309b75bea3574d1e3f957f23e"
  },
  "tests/test_fiber_adhesion.py": {
   "purpose": "Run the contact cases with the native core's standard arithmetic environment.",

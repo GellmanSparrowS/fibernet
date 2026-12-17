@@ -12,7 +12,7 @@ import numpy as np
 from ..core.structure_graph import StructureGraph
 from ._roundoff import _SubnormalRoundoffError, _require_gradual_underflow
 from .affine_sphere_contact import ContactRefusal, _id, _number, _vector
-from .affine_sphere_contact_numpy import NumpyAffineSphereContact
+from .affine_sphere_contact_numpy import DEFAULT_FALLBACK_EDGES, NumpyAffineSphereContact
 from .cohesive_broadphase import BroadphaseCohesiveInterface
 from ._cohesive_junction import BilinearPointJunction, PointJunctions
 
@@ -23,6 +23,7 @@ MAX_STEP_EDGES = 15_000_000
 MAX_SAVED_POSITION_VALUES = 6_000_000
 MAX_RELATIVE_ENERGY_DRIFT = 1e-3
 MAX_RELATIVE_CONTACT_DRIFT = .2
+MAX_SEAM_REFERENCE_EDGES_PER_STATE = 32
 
 
 @dataclass(frozen=True)
@@ -149,6 +150,9 @@ def simulate_fiber_sphere_adhesion(
     edge_work_overrides_J_per_m overrides attraction by stable edge ID.
     Missing edges use work_per_length_J_per_m; zero on an edge only
     disables attraction. The optional quadrature respects each edge coating.
+    For a dry run with strand seams, a single state may use extra reference
+    evaluations, while the sum across the trajectory is bounded. Exceeding
+    either budget refuses the run rather than dropping contact forces.
     Set record_cohesive_force=True for the signed force on the sphere due
     to the cohesive potential alone. The combined force stays available
     in sphere_contact_force_N. This is not a capture metric.
@@ -239,6 +243,13 @@ def simulate_fiber_sphere_adhesion(
             "fiber adhesion requires gradual binary64 underflow; "
             "run in a fresh Python process if another native backend changed it"
         ) from exc
+    # A strand-fracture run can encounter several shallow contacts at one node.
+    # Allow exact evaluation of the cluster while preserving the original
+    # total reference-work budget of the dry dynamics calculation.
+    seam_reference_budget = ((steps + 1) * DEFAULT_FALLBACK_EDGES
+                             if body_seams is not None and not w and material_work is None
+                             else None)
+    seam_reference_work = 0
     if material_work is not None:
         from ._edge_adhesion_material import MaterialBroadphaseContact
         model = MaterialBroadphaseContact(
@@ -248,7 +259,11 @@ def simulate_fiber_sphere_adhesion(
     elif w:
         model = BroadphaseCohesiveInterface(graph,work_per_length=w,interaction_range=ell,**common)
     else:
-        model = NumpyAffineSphereContact(graph,**common)
+        model = NumpyAffineSphereContact(
+            graph, **common,
+            max_reference_edges=(MAX_SEAM_REFERENCE_EDGES_PER_STATE
+                                 if seam_reference_budget is not None else DEFAULT_FALLBACK_EDGES),
+        )
     radii = np.asarray([float(e.radius) for e in edges])
     guarded = None
     if contact_integration == "checked_gauss" and (w > 0. or material_work is not None):
@@ -289,6 +304,7 @@ def simulate_fiber_sphere_adhesion(
     cohesive_force = np.zeros((steps + 1,3)) if record_cohesive_force else None
 
     def evaluate(points, step):
+        nonlocal seam_reference_work
         delta=points[b]-points[a]
         span=np.linalg.norm(delta,axis=1)
         if not np.isfinite(points).all() or np.any(span < .5*rest):
@@ -319,6 +335,10 @@ def simulate_fiber_sphere_adhesion(
             energy, sphere_force, nodal = repulsion.energy, repulsion.sphere_force, repulsion.node_forces
         elif not w and material_work is None:
             contact = model.evaluate_summary_array(points[:-1], node_ids=ids, center=points[-1])
+            if seam_reference_budget is not None:
+                seam_reference_work += contact.coverage.reference
+                if seam_reference_work > seam_reference_budget:
+                    raise ContactRefusal("cumulative fracture contact reference budget exceeded; no partial trajectory")
             energy, sphere_force, nodal = contact.energy, contact.sphere_force, contact.node_forces
         elif guarded is None:
             contact=model.evaluate(dict(zip(ids,points[:-1])),points[-1])
