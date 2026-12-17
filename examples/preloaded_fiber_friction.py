@@ -124,13 +124,14 @@ def _project_tractions(operator, rhs, traction, cap, lipschitz):
 
 
 def _project_scaled_tractions(operator, rhs, traction, cap):
-    """Retry unequal tangential compliances with one scale per force disk."""
+    """Retry with per-disk scaling, then bounded momentum if needed."""
     diagonal = np.repeat(np.diag(operator).reshape(-1, 2).mean(axis=1), 2)
     scale = np.sqrt(diagonal)
     scaled_operator = operator / scale[:, None] / scale[None, :]
     scaled_rhs = rhs / scale
     scaled_cap = cap * scale[::2]
-    lipschitz = np.linalg.eigvalsh(scaled_operator)[-1]
+    eigenvalues = np.linalg.eigvalsh(scaled_operator)
+    lipschitz = eigenvalues[-1]
 
     def project(trial):
         blocks = trial.reshape(-1, 2)
@@ -145,6 +146,20 @@ def _project_scaled_tractions(operator, rhs, traction, cap):
         physical = x / scale
         if _contact_residual(operator, rhs, physical, cap, diagonal) <= 1e-11:
             return physical
+
+    # Preserve the plain scaled solve before trying acceleration. Some
+    # contact configurations converge with a plain step but not momentum.
+    if 0.0 < eigenvalues[0] < lipschitz:
+        ratio = np.sqrt(eigenvalues[0] / lipschitz)
+        momentum = (1.0 - ratio) / (1.0 + ratio)
+        trial = x
+        for _ in range(700):
+            update = project(trial - (scaled_operator @ trial - scaled_rhs) / lipschitz)
+            physical = update / scale
+            if _contact_residual(operator, rhs, physical, cap, diagonal) <= 1e-11:
+                return physical
+            trial = update + momentum * (update - x)
+            x = update
     raise RuntimeError("Tangential solve did not converge.")
 
 

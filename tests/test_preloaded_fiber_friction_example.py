@@ -90,3 +90,42 @@ class TestPreloadedFiberFriction(unittest.TestCase):
                     rhs - operator @ traction, [0.0, 0.0, 0.02, 0.0],
                     rtol=0, atol=1e-12,
                 )
+
+    def test_scaled_retry_converges_for_strongly_coupled_sticking_contacts(self):
+        import numpy as np
+        from examples import preloaded_fiber_friction as example
+
+        operator = np.eye(6)
+        operator[:2, 2:4] = operator[2:4, :2] = .995 * np.eye(2)
+        caps = np.array([.4, .4, .2])
+        expected = np.array([.12, -.16, -.12, .16, .12, .16])
+        slide = np.array([0., 0., 0., 0., .036, .048])
+        rhs = operator @ expected + slide
+        result = example._project_tractions(
+            operator, rhs, np.zeros(6), caps, np.linalg.eigvalsh(operator)[-1]
+        )
+        np.testing.assert_allclose(result, expected, rtol=0, atol=3e-9)
+        step = rhs - operator @ result
+        self.assertAlmostEqual(
+            result @ step, caps @ np.linalg.norm(step.reshape(-1, 2), axis=1), places=11
+        )
+
+    def test_scaled_retry_keeps_plain_solution_near_singular_coupling(self):
+        import numpy as np
+        from examples import preloaded_fiber_friction as example
+
+        r = 16.853564965186237
+        K = np.diag([1.0, 1.0, r, r])
+        K[:2, 2:] = K[2:, :2] = .9999964748222976 * np.sqrt(r) * np.eye(2)
+        caps = np.array([.6963456688914448, .6105795050039887])
+        rhs = np.array([.17326947441324592, -.1559663461521268,
+                        .5898070768453181, -.9032781012356281])
+        traction = example._project_tractions(
+            K, rhs, np.zeros(4), caps, np.linalg.eigvalsh(K)[-1]
+        )
+        blocks = np.linalg.norm(traction.reshape(-1, 2), axis=1)
+        self.assertTrue(np.all(blocks <= caps + 1e-14))
+        step = rhs - K @ traction
+        self.assertAlmostEqual(
+            traction @ step, caps @ np.linalg.norm(step.reshape(-1, 2), axis=1), places=10
+        )
