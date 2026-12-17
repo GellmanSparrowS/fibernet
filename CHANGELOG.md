@@ -1,3 +1,8 @@
+## [4.92.1]
+
+### Fixed
+- Improve force and energy integration in very thin contact and adhesion regions at the outer cutoff for crossing fibers. The contact law and public API are unchanged.
+
 ## [4.92.0]
 
 - Compute nodal pressure loads for an explicitly closed tube liner with `fibernet.sim.tube_pressure.closed_tube_pressure`. A bare porous network is not a sealed surface.
