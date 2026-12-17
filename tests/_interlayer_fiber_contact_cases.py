@@ -560,3 +560,82 @@ def test_finite_skew_fibers_enter_and_leave_contact_support_twice(split_and_rota
             # The repulsive ellipse lies inside both physical fibers.
             expected_energy = math.pi * _K * area_factor**3 / (24 * radius_m**2 * 0.8)
             assert result.repulsive_energy_J == pytest.approx(expected_energy, rel=2e-8)
+
+
+@pytest.mark.parametrize("half_patch", [False, True])
+@pytest.mark.parametrize("cohesion", [False, True])
+def test_thin_crossing_support_preserves_resolvable_load(half_patch, cohesion):
+    """Use exact vertical input neighbors, not a rounded 3D rotation."""
+    radius = .001 + .0011
+    reach = .0004
+    cutoff = radius + reach if cohesion else radius
+    band = reach * (2 * radius + reach)
+    factor = .5 if half_patch else 1.
+    a = np.array([[-.01, 0., 0.], [0. if half_patch else .01, 0., 0.]])
+    for height in [np.nextafter(cutoff, np.inf), cutoff, np.nextafter(cutoff, 0.),
+                   cutoff - 1024 * np.spacing(cutoff)]:
+        b = np.array([[0., -.01, height], [0., .01, height]])
+        graph = StructureGraph(dimension=3, tolerance=1e-10)
+        ids = [graph.add_node(x) for x in np.vstack((a, b))]
+        i = graph.add_edge(ids[0], ids[1], radius=.001)
+        j = graph.add_edge(ids[2], ids[3], radius=.0011)
+        result = InterlayerFiberContact(
+            graph, group_a_edge_ids=[i], group_b_edge_ids=[j],
+            repulsion_stiffness_J_per_m4=_K,
+            work_per_pair_length_J_per_m2=_W if cohesion else 0.,
+            interaction_range_m=reach, quadrature_order=12,
+        ).evaluate()
+        if height >= cutoff:
+            assert result.energy_J == 0.0
+            assert not result.forces_N.any()
+            continue
+        # Orthogonal spans give a full/half disk in separation coordinates.
+        width2 = (cutoff - height) * (cutoff + height)
+        if cohesion:
+            c = width2 / band
+            energy = -_W * math.pi * band * c**4 * (2.5 - 3*c + c*c) * factor
+            normal = -2 * _W * math.pi * height * c**3 * (10 - 15*c + 6*c*c) * factor
+            assert result.repulsive_energy_J == 0.0
+        else:
+            energy = math.pi * _K * width2**3 / (24 * radius**2) * factor
+            normal = math.pi * _K * height * width2**2 / (4 * radius**2) * factor
+            assert result.cohesive_energy_J == 0.0
+        assert result.energy_J == pytest.approx(energy, rel=2e-7, abs=0.)
+        assert result.forces_N[2:, 2].sum() == pytest.approx(normal, rel=2e-7, abs=0.)
+
+
+@pytest.mark.parametrize("swap", [False, True])
+def test_thin_oblique_crossing_uses_the_encoded_cutoff_sign(swap):
+    from fractions import Fraction
+
+    radius = .001 + .0011
+    a = np.array([[-3/128, 0., -4/128], [3/128, 0., 4/128]])
+    for height, reach, supported in [
+        (.004171666666666667, .00040300000000000004, True),
+        (.004168333333333334, .00040100000000000004, False),
+    ]:
+        b = np.array([[0., -1/32, height], [0., 1/32, height]])
+        first, second = (b, a) if swap else (a, b)
+        graph = StructureGraph(dimension=3, tolerance=1e-10)
+        ids = [graph.add_node(x) for x in np.vstack((first, second))]
+        i = graph.add_edge(ids[0], ids[1], radius=.001)
+        j = graph.add_edge(ids[2], ids[3], radius=.0011)
+        result = InterlayerFiberContact(
+            graph, group_a_edge_ids=[i], group_b_edge_ids=[j],
+            repulsion_stiffness_J_per_m4=_K,
+            work_per_pair_length_J_per_m2=_W,
+            interaction_range_m=reach, quadrature_order=12,
+        ).evaluate()
+        h = Fraction(height) * 3 / 5
+        reserve = Fraction(radius + reach)**2 - h*h
+        assert (reserve > 0) == supported
+        if not supported:
+            assert result.energy_J == 0.0
+            assert not result.forces_N.any()
+            continue
+        band = reach * (2 * radius + reach)
+        c = float(reserve) / band
+        energy = -_W * math.pi * band * c**4 * (2.5 - 3*c + c*c)
+        normal = 2 * _W * math.pi * float(h) * c**3 * (10 - 15*c + 6*c*c)
+        assert result.energy_J == pytest.approx(energy, rel=2e-7, abs=0.)
+        assert np.linalg.norm(result.forces_N[2:].sum(axis=0)) == pytest.approx(normal, rel=2e-7, abs=0.)

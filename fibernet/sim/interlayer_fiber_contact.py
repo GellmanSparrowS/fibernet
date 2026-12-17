@@ -3,6 +3,7 @@
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
+from fractions import Fraction
 import math
 from numbers import Integral
 
@@ -89,6 +90,11 @@ def _pair(a,b,radius,reach,stiffness,work,L,order=8,
     separation=np.maximum(a.min(axis=0)-b.max(axis=0),b.min(axis=0)-a.max(axis=0))
     if np.any(separation>bound):
         return 0.,np.zeros((4,3)),(0,0),(0.,0.)
+    if work:
+        plane = _thin_support_coordinates(a, b, radius + reach)
+        if plane is not None:
+            return _bounded_support_pair(a, b, radius, reach, stiffness, work, L,
+                                         order, panel_allowance, sample_allowance, plane=plane)
     panel_width=min(radius,reach) if work else radius
     N,M=[math.ceil(2.5*length/panel_width) for length in L]
     if N*M>MAX_PANEL_PRODUCT:
@@ -362,8 +368,40 @@ class InterlayerFiberContact:
             keep[start:start + len(rows)] = take
         return pairs[keep], int(np.count_nonzero(~keep))
 
+def _thin_support_coordinates(a, b, outer):
+    u = a[1] - a[0]
+    v = b[1] - b[0]
+    d = v / np.linalg.norm(v)
+    off = a[0] - b[0]
+    projected_u = np.cross(d, u)
+    length_u = np.linalg.norm(u)
+    slope = np.linalg.norm(projected_u)
+    if slope < 0.25 * length_u:
+        return None
+    normal = projected_u / slope
+    height = abs(normal @ off)
+    # Factor the cutoff gap before interval construction if the band is
+    # thin enough that reconstructing a norm introduces quantized depths.
+    if abs(outer - height) > 1e-8 * outer:
+        return None
+    # Resolve the very small subtraction using the actual encoded endpoints,
+    # not a rounded norm of their difference. This is confined to thin bands.
+    p0, p1, q0, q1 = [tuple(Fraction(float(x)) for x in point)
+                       for point in (*a, *b)]
+    aa = tuple(y - x for x, y in zip(p0, p1))
+    bb = tuple(y - x for x, y in zip(q0, q1))
+    ab = tuple(x - y for x, y in zip(p0, q0))
+    cross = tuple(aa[(i+1)%3]*bb[(i+2)%3] - aa[(i+2)%3]*bb[(i+1)%3]
+                  for i in range(3))
+    area2 = sum(q*q for q in cross)
+    height2 = sum(x*y for x, y in zip(ab, cross))**2 / area2
+    center_s = -(np.cross(d, off) @ projected_u) / slope**2
+    return height2, center_s, slope, length_u, np.cross(normal, u / length_u)
+
+
+
 def _bounded_support_pair(a, b, radius, reach, stiffness, work, lengths,
-                          order, panel_allowance, sample_allowance):
+                          order, panel_allowance, sample_allowance, *, plane=None):
     # Cohesive fallback selection is reference-based. The repulsion-only
     # branch also splits support, with a polynomial interior shortcut.
     u = a[1] - a[0]
@@ -386,11 +424,37 @@ def _bounded_support_pair(a, b, radius, reach, stiffness, work, lengths,
         half = math.sqrt(cut) / size
         return center - half, center + half
 
+    projected_u = np.cross(d, u)
+    projected_off = np.cross(d, off)
+    cutoffs = (radius, outer) if work else (radius,)
+    if plane is None:
+        plane = _thin_support_coordinates(a, b, outer)
+    centered = plane is not None
+    if centered:
+        height2, center_s, slope, length_u, perpendicular_u = plane
+        reserves = {rad: float(Fraction(float(rad))**2 - height2) for rad in cutoffs}
+
+    def roots(center, cut, speed):
+        if cut <= 0:
+            return ()
+        half = math.sqrt(cut) / speed
+        lo, hi = center - half, center + half
+        if lo == hi and 0. <= center <= 1.:
+            raise ValueError("contact support is below the resolved segment parameter range")
+        return lo, hi
+
     split = [0., 1.]
-    for rad in ((radius, outer) if work else (radius,)):
-        split.extend(intersections(off, u, rad))
-        split.extend(intersections(off-v, u, rad))
-        split.extend(intersections(np.cross(d, off), np.cross(d, u), rad))
+    for rad in cutoffs:
+        if centered:
+            cut = reserves[rad]
+            for endpoint in (off, off - v):
+                split.extend(roots(-endpoint @ u / length_u**2,
+                                   cut - (endpoint @ perpendicular_u)**2, length_u))
+            split.extend(roots(center_s, cut, slope))
+        else:
+            split.extend(intersections(off, u, rad))
+            split.extend(intersections(off-v, u, rad))
+            split.extend(intersections(projected_off, projected_u, rad))
     along = np.dot(d, u)
     if along != 0.0:
         shift = np.dot(d, off)
@@ -420,9 +484,15 @@ def _bounded_support_pair(a, b, radius, reach, stiffness, work, lengths,
         ws = ((hi-lo)[:, None]*jac*weights).ravel()
         x = off + s[:, None]*u
         center = x@d / vb
-        perp = np.linalg.norm(np.cross(d, x), axis=1)
+        if centered:
+            cross_distance2 = (slope * (s - center_s))**2
+        else:
+            perp = np.linalg.norm(np.cross(d, x), axis=1)
 
         def interval(rad):
+            if centered:
+                width = np.sqrt(np.maximum(0., reserves[rad] - cross_distance2)) / vb
+                return np.clip(-width, -center, 1-center), np.clip(width, -center, 1-center)
             width = np.sqrt(np.maximum(0., (rad-perp)*(rad+perp)))/vb
             return np.clip(center-width,0.,1.),np.clip(center+width,0.,1.)
 
@@ -435,16 +505,20 @@ def _bounded_support_pair(a, b, radius, reach, stiffness, work, lengths,
             left, right = rlo[:, None], rhi[:, None]
         half = (right-left)/2
         t = (left+right)[:,:,None]/2 + half[:,:,None]*inner
+        if centered:
+            planar2 = (t * vb)**2 + cross_distance2[:,None,None]
+            t = t + center[:,None,None]
         ds = x[:,None,None,:]-t[:,:,:,None]*v
         norm = np.linalg.norm(ds,axis=-1)
-        qdiff = (norm-radius)*(norm+radius)
+        qdiff = planar2-reserves[radius] if centered else (norm-radius)*(norm+radius)
         pen = np.minimum(qdiff/(2*radius),0.)
         w = ws[:,None,None]*half[:,:,None]*iw*lengths[0]*lengths[1]
         rep = 0.5*stiffness*pen**2
         fp = -stiffness*pen/radius
         if work:
             red = np.clip(qdiff/band_width,0.,1.)
-            blue = np.clip((outer-norm)*(outer+norm)/band_width,0.,1.)
+            outer_gap2 = reserves[outer]-planar2 if centered else (outer-norm)*(outer+norm)
+            blue = np.clip(outer_gap2/band_width,0.,1.)
             coh = -work*blue**3*(1+3*red+6*red**2)
             fa = -60*work*red**2*blue**2/band_width
         else:
