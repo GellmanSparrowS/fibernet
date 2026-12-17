@@ -13,8 +13,9 @@ import json
 import numpy as np
 
 from fibernet.core.structure_graph import StructureGraph
-from fibernet.ml.beam_frame_fem import BeamFrameFEM
-from fibernet.sim._electrostatic_loads import electrostatic_loads
+from fibernet.sim.electrostatics import PrescribedChargeSheet, evaluate_electrostatic_loads
+from fibernet.sim.fem import BeamFrameFEM
+from fibernet.sim.nodal_controls import prepare_nodal_controls
 
 
 def run_example():
@@ -37,30 +38,32 @@ def run_example():
     for a, b in zip(fibers, fibers[1:]):
         graph.add_edge(a[2], b[4], radius=0.5e-6)
 
-    sheet = (0.0006, 0.00012, -2e-7)  # SI: two half-widths, then C/m²
-    same = electrostatic_loads(graph, charges, owners, length_unit="m")
+    sheet = PrescribedChargeSheet(0.0006, 0.00012, -2e-7)
+    same = evaluate_electrostatic_loads(graph, charges, owners, length_unit="m")
     alternate = {e: -q if owners[e] == 1 else q for e, q in charges.items()}
-    opposite = electrostatic_loads(graph, alternate, owners, length_unit="m")
-    loaded = electrostatic_loads(graph, charges, owners, length_unit="m", sheet=sheet)
-    neutral = electrostatic_loads(
-        graph, dict.fromkeys(charges, 0.0), owners, length_unit="m", sheet=sheet
+    opposite = evaluate_electrostatic_loads(graph, alternate, owners, length_unit="m")
+    loaded = evaluate_electrostatic_loads(graph, charges, owners, length_unit="m", collector=sheet)
+    neutral = evaluate_electrostatic_loads(
+        graph, dict.fromkeys(charges, 0.0), owners, length_unit="m", collector=sheet
     )
 
-    # Keep stable graph IDs separate from the integer row indices of the beam solver.
-    row = {node: j for j, node in enumerate(loaded.node_ids)}
-    edges = list(graph.edges.values())
-    elem = np.asarray([[row[e.node_i], row[e.node_j]] for e in edges])
-    xyz = np.asarray([graph.nodes[n].position for n in loaded.node_ids])
-    radii = np.asarray([e.radius for e in edges])
-    clamps = [row[fiber[0]] for fiber in fibers]
-    out = BeamFrameFEM(25e6, 0.29).solve_3d(
-        elem.T, xyz, radii, forces=loaded.forces_N, fixed_nodes=clamps, damping=0
+    controls = prepare_nodal_controls(
+        graph,
+        fixed_node_ids=[fiber[0] for fiber in fibers],
+        forces_by_id=dict(zip(loaded.node_ids, loaded.forces_N)),
     )
-    disp = out["u"][:, :3]
+    mesh = BeamFrameFEM.graph_to_fem_input(graph, dim=3)
+    out = BeamFrameFEM(25e6, 0.29).solve_3d(
+        mesh["edge_index"], mesh["node_pos"], mesh["radii"],
+        damping=0, **controls.fem_kwargs(graph),
+    )
+    # Electrostatic statistics still use the evaluator's own node-ID order.
+    row = {node: j for j, node in enumerate(loaded.node_ids)}
     family = [row[n] for n in fibers[0]]
+    disp = out["u"][:, :3]
     return {
-        "nodes": len(xyz),
-        "edges": len(edges),
+        "nodes": graph.num_nodes,
+        "edges": graph.num_edges,
         "mechanical_components": len(graph.connected_components()),
         "same_sign_outer_y_N": float(same.forces_N[family, 1].sum()),
         "opposite_middle_outer_y_N": float(opposite.forces_N[family, 1].sum()),
@@ -71,7 +74,7 @@ def run_example():
         "neutral_force_norm_N": float(np.linalg.norm(neutral.forces_N)),
         "loaded_potential_J": loaded.potential_J,
         "max_linear_displacement_m": float(np.linalg.norm(disp, axis=1).max()),
-        "min_linear_height_m": float((xyz + disp)[:, 2].min()),
+        "min_linear_height_m": float((mesh["node_pos"] + disp)[:, 2].min()),
     }
 
 
