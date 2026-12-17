@@ -44,6 +44,36 @@ def _threshold(a,b,r,s):
     # normalization and endpoint affine rounding by a large multiple of ulp.
     return r+s+64*EPS*max(r+s,float(np.max(abs(a))),float(np.max(abs(b))),1e-10)
 
+def _interior_repulsion(a,b,radius,stiffness,lengths,margin):
+    """Closed integral when the entire repulsive ellipse is within the segments."""
+    u,v=a[1]-a[0],b[1]-b[0]
+    cross=np.cross(u,v)
+    area=np.linalg.norm(cross)
+    lu,lv=np.linalg.norm(u),np.linalg.norm(v)
+    if area<=.25*lu*lv:
+        return None
+    normal=cross/area
+    ds,dt=np.cross(v,normal)/area,np.cross(u,normal)/area
+    w=a[0]-b[0]
+    sc,tc=-w@ds,-w@dt
+    h=w@normal
+    if abs(h)>=radius-margin:
+        return None
+    width2=(radius-abs(h))*(radius+abs(h))
+    pad=8*margin/min(lu,lv)
+    extent=(radius+margin-abs(h))*(radius+margin+abs(h))
+    rs,rt=np.sqrt(extent)*np.linalg.norm(ds),np.sqrt(extent)*np.linalg.norm(dt)
+    if not (rs+pad<sc<1-rs-pad and rt+pad<tc<1-rt-pad):
+        return None
+    scale=math.pi*stiffness*lengths[0]*lengths[1]*width2**2/(4*radius**2*area)
+    force=scale*h*normal
+    s_term=scale*width2/6*ds
+    t_term=scale*width2/6*dt
+    energy=scale*width2/6
+    return energy,np.stack(((1-sc)*force-s_term,sc*force+s_term,
+                            -(1-tc)*force+t_term,-tc*force-t_term))
+
+
 def _pair(a,b,radius,reach,stiffness,work,L,order=8,
           panel_allowance=MAX_PANEL_PRODUCT,sample_allowance=MAX_LIVE_SAMPLES):
     a,b=np.asarray(a,dtype=np.float64),np.asarray(b,dtype=np.float64)
@@ -98,15 +128,45 @@ def _pair(a,b,radius,reach,stiffness,work,L,order=8,
         raise ValueError("potential contact quadrature exceeds its sample budget")
     if ix.size*order**2>sample_allowance:
         raise ValueError("graph quadrature budget exhausted; reduce the evaluated region")
+    # Attraction reaching Gauss points does not certify that the narrower
+    # repulsive core was sampled. Resolve that term separately when a core
+    # crossing is possible; keep the original attractive potential rule.
+    core_bound=_threshold(a,b,radius,0.)
+    outside_core=np.min(lower)>core_bound**2*(1+16*EPS)
+    if not outside_core and work:
+        cross=np.cross(a[1]-a[0],b[1]-b[0])
+        norm=np.linalg.norm(cross)
+        if norm>1e-12:
+            normal=cross/norm
+            lp,rp=a@normal,b@normal
+            gap=max(lp.min()-rp.max(),rp.min()-lp.max())
+            outside_core=gap>core_bound+128*EPS
+    split_repulsion=(work and not outside_core and
+        np.max(np.linalg.norm(a[:,None,:]-b[None,:,:],axis=2))>2*radius-core_bound)
+    rep_e,rep_f,rep_counts=0.,np.zeros((4,3)),(0,0)
+    if split_repulsion:
+        panel_left=panel_allowance-N*M
+        sample_left=sample_allowance-ix.size*order**2
+        closed=_interior_repulsion(a,b,radius,stiffness,L,8*(core_bound-radius))
+        if closed is None:
+            rep_e,rep_f,rep_counts,_=_bounded_support_pair(
+                a,b,radius,reach,stiffness,0.,L,order,panel_left,sample_left)
+        else:
+            if panel_left<1:
+                raise ValueError("graph panel-scan budget exhausted; reduce the evaluated region")
+            if sample_left<order**2 or (ix.size+1)*order**2>MAX_LIVE_SAMPLES:
+                raise ValueError("graph quadrature budget exhausted; reduce the evaluated region")
+            rep_e,rep_f=closed
+            rep_counts=(1,1)
     dv=pa[ix,:,None,:]-pb[jx,None,:,:]
     dist2=np.einsum('nijk,nijk->nij',dv,dv)
-    energy,dq,repulsive,cohesive=_density(dist2,radius,reach,stiffness,work)
+    energy,dq,repulsive,cohesive=_density(dist2,radius,reach,0. if split_repulsion else stiffness,work)
     weights=wa[None,:,None]*wb[None,None,:]
     df=-2.*(dq*weights)[:,:,:,None]*dv
     fs=np.stack([np.einsum('ni,nijz->z',1-s[ix],df),np.einsum('ni,nijz->z',s[ix],df),
                  -np.einsum('nj,nijz->z',1-t[jx],df),-np.einsum('nj,nijz->z',t[jx],df)])
-    split=(float(np.sum(repulsive*weights)),float(np.sum(cohesive*weights)))
-    return float(np.sum(energy*weights)),fs,(int(ix.size),N*M),split
+    split=(rep_e+float(np.sum(repulsive*weights)),float(np.sum(cohesive*weights)))
+    return rep_e+float(np.sum(energy*weights)),fs+rep_f,(int(ix.size)+rep_counts[0],N*M+rep_counts[1]),split
 
 
 MAX_EDGES=2048

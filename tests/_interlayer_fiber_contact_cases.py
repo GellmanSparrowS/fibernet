@@ -412,3 +412,88 @@ def test_projection_preserves_scalar_stretch_boundary(monkeypatch, endpoint, cur
         assert "current/reference edge length" in str(exc)
     else:
         assert seen == [True]
+
+
+@pytest.mark.parametrize("order", (8, 12))
+def test_mixed_contact_resolves_narrow_repulsion_through_attraction(order):
+    length, radius, reach, stiffness = 20e-6, 4e-6, 4e-6, 1e12
+    h = radius - 3e-9
+    # The supported disk in material-coordinate space lies fully inside the
+    # two orthogonal segments, so the normal force is 2*pi*h times the
+    # pair-potential density at the minimum squared distance.
+    penetration = (radius-h)*(radius+h)/(2*radius)
+    density = 0.5 * stiffness * penetration**2
+    work = 0.9 * density
+    expected = 2*np.pi*h*(density-work)
+    expected_repulsive_energy = np.pi/3 * (radius-h)*(radius+h)*density
+    graph = StructureGraph(dimension=3, tolerance=1e-13)
+    pts = [[-length/2, 0., 0.], [length/2, 0., 0.],
+           [0., -length/2, h], [0., length/2, h]]
+    ids = [graph.add_node(p, merge=False) for p in pts]
+    a = graph.add_edge(*ids[:2], radius=radius/2)
+    b = graph.add_edge(*ids[2:], radius=radius/2)
+    model = InterlayerFiberContact(
+        graph, group_a_edge_ids=[a], group_b_edge_ids=[b],
+        repulsion_stiffness_J_per_m4=stiffness, work_per_pair_length_J_per_m2=work,
+        interaction_range_m=reach, quadrature_order=order,
+    )
+    result = model.evaluate()
+    measured = sum(result.forces_N[result.node_ids.index(key), 2] for key in ids[2:])
+    assert result.repulsive_energy_J == pytest.approx(expected_repulsive_energy, rel=1e-7, abs=0.)
+    assert measured == pytest.approx(expected, rel=2e-5, abs=0.)
+
+
+@pytest.mark.parametrize("order", (8, 12))
+def test_mixed_core_counts_reservation_with_cohesive_panels(order):
+    r, reach, length, k, w = 4e-6, 4e-6, 20e-6, 1e12, 4e-6
+    h = r-3e-9
+    a = np.array([[-length/2,0.,0.],[length/2,0.,0.]])
+    b = np.array([[0.,-length/2,h],[0.,length/2,h]])
+    args = (a,b,r,reach,k,w,(length,length),order)
+    before = contact._pair(*args)
+    panels, samples = before[2][1], before[2][0]*order**2
+    assert contact._pair(*args,panel_allowance=panels,sample_allowance=samples)[2] == before[2]
+    with pytest.raises(ValueError,match="panel-scan budget"):
+        contact._pair(*args,panel_allowance=panels-1,sample_allowance=samples)
+    with pytest.raises(ValueError,match="quadrature budget"):
+        contact._pair(*args,panel_allowance=panels,sample_allowance=samples-1)
+
+
+def test_interior_core_closed_formula_matches_nonorthogonal_held_out_geometries():
+    r, h, k, length = 4e-6, 3.92e-6, 1e12, 40e-6
+    rotation = np.array([[.8, 0., -.6], [0., 1., 0.], [.6, 0., .8]])
+    for phi in (.41,.7,1.1,1.51,2.01):
+        t = np.array([np.cos(phi),np.sin(phi),0.])
+        a = np.array([[-.62*length,0.,0.],[.38*length,0.,0.]])
+        b = np.array([-.48*length*t,.52*length*t])+[0.,0.,h]
+        for offset in (0.,.023):
+            X,Y = a@rotation.T+offset,b@rotation.T+offset
+            result = contact._interior_repulsion(X,Y,r,k,(length,length),1e-12)
+            assert result is not None
+            e,f,_,_=contact._bounded_support_pair(X,Y,r,r,k,0.,(length,length),8,400000,250000)
+            np.testing.assert_allclose(result[0],e,rtol=5e-9,atol=0.)
+            np.testing.assert_allclose(result[1],f,rtol=5e-9,atol=1e-17)
+            p=np.vstack((X,Y))
+            net_torque=np.cross(p-p.mean(axis=0),result[1]).sum(0)
+            np.testing.assert_allclose(net_torque,0.,atol=1e-20)
+    ordinary = np.array([[0.,0.,0.],[length,0.,0.]])
+    near_parallel=ordinary + [0.,0.,h]
+    assert contact._interior_repulsion(ordinary,near_parallel,r,k,(length,length),1e-12) is None
+    clipped=np.array([[0.,-length/2,h],[0.,length/2,h]])
+    assert contact._interior_repulsion(ordinary,clipped,r,k,(length,length),1e-12) is None
+
+
+def test_mixed_core_crossing_has_continuous_normal_force():
+    r, reach, length,k,w = 4e-6,4e-6,20e-6,1e12,4e-6
+    a=np.array([[-length/2,0.,0.],[length/2,0.,0.]])
+    def pair(h):
+        b=np.array([[0.,-length/2,h],[0.,length/2,h]])
+        e,f,_,_=contact._pair(a,b,r,reach,k,w,(length,length),12)
+        return e,f[2:,2].sum()
+    dy=3e-11
+    vals=[pair(h) for h in (r-dy,r,r+dy)]
+    for how in (0,1):
+        # Two one-sided differences across the branch boundary approximate
+        # the same local force. Compare against the common value at touching.
+        trial=-(vals[how+1][0]-vals[how][0])/dy
+        assert trial==pytest.approx(vals[1][1],rel=2e-4,abs=0.)
