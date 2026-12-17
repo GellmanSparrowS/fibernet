@@ -8194,5 +8194,32 @@
    "evaluate_electrostatic_loads"
   ],
   "sha256": "3186d5c8b7024e565eade9ae7d2274eed9ba119aeb5120e00353d6d75c2bdd9f"
+ },
+ "fibernet/sim/tube_pressure.py": {
+  "purpose": "Pressure loads for an explicitly defined closed tube liner.",
+  "status": "active",
+  "symbols": [
+   "PressureLoad",
+   "_positions",
+   "_sealed",
+   "_faces",
+   "closed_tube_pressure"
+  ],
+  "sha256": "f14d829ed562d76753a6f24e955d2fb0f3d4d9f1a316c59d239df794f39b9e9e"
+ },
+ "tests/test_tube_pressure.py": {
+  "purpose": "Synthetic geometry and load handoff for an explicitly closed liner.",
+  "status": "active",
+  "symbols": [
+   "_rings",
+   "test_regular_cylinder_volume_and_end_cap_push",
+   "test_polygonal_frusta_use_actual_station_radii",
+   "test_virtual_work_and_increment_on_twisted_tube",
+   "test_rotation_and_row_permutation_ignore_unloaded_rows",
+   "test_uniform_geometric_scaling_preserves_the_si_load_contract",
+   "test_refuses_bad_input",
+   "test_pressure_load_passes_to_existing_beam_solver_without_new_state"
+  ],
+  "sha256": "618d8ba5b4547a2fb178ee13239631c009c63e75888a72ad7de8fffe250482e1"
  }
 }

@@ -297,6 +297,7 @@
   "sim/thermoelastic.py": "e30d954b0ad20d31431197c467b590ce7a2a4f309a0ebdafe43e3f6386c4fcdb",
   "sim/thermoelastic_3d.py": "f4843e582adc508777dd4c71e3b635e2fbce521b9562ceed716d9fbd2a2104a4",
   "sim/transient_thermal.py": "a895a142a99da4125efb1c76185d2d6baf811f1c1dd358cfd6780ec9566e12fa",
+  "sim/tube_pressure.py": "f14d829ed562d76753a6f24e955d2fb0f3d4d9f1a316c59d239df794f39b9e9e",
   "trimesh_integration.py": "b7de5f11270b599c07cf51e79ae234e9b1c9bc00509e8397739e9bf36ee08d02",
   "units.py": "5d7facb9af710e6af8f380f553b70ba0c5fc3bbf34844845e492ffeb1501b963",
   "utils/__init__.py": "400da359031c05684cae18696b0a9528da7b9905a98d87a03b23356584d79512",
