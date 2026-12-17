@@ -236,7 +236,7 @@
   "sim/_fem_archive.py": "ba459562e65589a90ba7f808a2bc3a1feb554ec6c13105b00644da62dfef3165",
   "sim/_fiber_dissipation.py": "7b4b17f16c38f66f4a0f8030d71db6afa9a44e983119299a195bae1260596803",
   "sim/_frame_linear_common.py": "aeb7139ce887f34b0f0e080f1aa5db20c1794c28a486e8fc6a6ace3a152f1a61",
-  "sim/_guarded_sphere_contact.py": "5e06c784b1f98ecdfbcc32ef82183a727191cccf3620c2dc704a721ddade40c1",
+  "sim/_guarded_sphere_contact.py": "0915a5435fcdbce934eb10282ef0346ece02ef83fe0de50f9ae886c17a7eac07",
   "sim/_isolated_taichi_broker.py": "cbf1a372bd3c3d9eb073a2a3340f9ff1ff654b2a49604b11c458e3f569fcb17d",
   "sim/_isolated_taichi_io.py": "76f27544f01d8ff28e8cd41449ffb1765afde6059165e97c9fde8fa740a876fc",
   "sim/_isolated_taichi_worker.py": "2f624d51cf839dbc5fc6a54e142af659737c686205de14442bc5529337144ca8",

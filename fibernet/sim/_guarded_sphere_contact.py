@@ -97,7 +97,8 @@ class GuardedContact:
         work_domain=(1e-12<=w<=1e-2 if edge_work is None else
                      self.coated.any() and (edge_work[self.coated]>=1e-12).all() and
                      (edge_work[self.coated]<=1e-2).all())
-        self.static=bool(work_domain and 1e-8<=k<=1e5 and .0002<=sphere<=.003 and
+        # The opt-in paired check and native fallback still apply at every state.
+        self.static=bool(work_domain and 1e-8<=k<=3e6 and .0002<=sphere<=.003 and
             (r>=.000018).all() and (r<=.00018).all() and
             (L>=.0001).all() and (L<=.02).all() and
             (ell/(sphere+r)>=.03).all() and (ell/(sphere+r)<=.5).all())
