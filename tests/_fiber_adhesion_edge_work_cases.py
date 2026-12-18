@@ -234,3 +234,47 @@ def test_native_coating_path_remains_available_on_repulsive_refusal(monkeypatch)
     assert checked.contact_evaluation_counts == (("native:static-domain", 5),)
     equal(checked, reference)
     np.testing.assert_array_equal(checked.sphere_cohesive_force_N, 0.)
+
+
+@pytest.mark.parametrize(
+    ("gap", "stiffness", "route"),
+    (
+        (-3e-5, 3e6, "guarded-gauss"),
+        (-2e-10, 3e6, "guarded-gauss"),
+        (2e-10, 3e6, "guarded-gauss"),
+        (.0004 - 2e-10, 3e6, "guarded-gauss"),
+        (-.00048, 3e6, "native:geometry"),
+        (-3e-5, np.nextafter(3e6, np.inf), "native:static-domain"),
+    ),
+)
+def test_stiff_coated_contact_preserves_force_and_fallback(gap, stiffness, route):
+    g, edges, opts = fixture()
+    opts.update(
+        sphere_center_m=(.00041, 0., .00105 + gap),
+        sphere_velocity_m_per_s=(0., 0., 0.),
+        sphere_mass_kg=1e-3,
+        contact_kappa_N_per_m2=stiffness,
+        time_step_s=1e-9, steps=2, save_every=1,
+        edge_work_overrides_J_per_m={edges[0]: 0.},
+        record_cohesive_force=True,
+    )
+    native = sim(g, **opts)
+    checked = sim(g, contact_integration="checked_gauss", **opts)
+    assert dict(checked.contact_evaluation_counts)[route] >= 1
+    assert np.linalg.norm(native.sphere_contact_force_N[0]) > 0
+    if gap > .5 * opts["interaction_range_m"]:
+        # The general absolute tolerance would let a zero signal pass here.
+        # Verify the resolved vertical component independently of near symmetry.
+        z = native.sphere_cohesive_force_N[0, 2]
+        assert z < 0
+        np.testing.assert_allclose(checked.sphere_cohesive_force_N[0, 2], z,
+                                   rtol=1e-6, atol=0)
+    for name, floor in (
+        ("sphere_contact_force_N", 1e-14), ("sphere_cohesive_force_N", 1e-15),
+        ("sphere_centers_m", 1e-16), ("energy_ledger_J", 1e-19),
+    ):
+        actual, reference = getattr(checked, name), getattr(native, name)
+        if route.startswith("native:"):
+            np.testing.assert_array_equal(actual, reference)
+        else:
+            np.testing.assert_allclose(actual, reference, rtol=2e-9, atol=floor)
