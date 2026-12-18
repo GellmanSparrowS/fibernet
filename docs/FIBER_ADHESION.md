@@ -136,6 +136,9 @@ python -m fibernet.examples.fiber_strand_web --output strand-long --coating unif
 The reference remains the default. The summary records the evaluation routes.
 A sphere still in contact at the last frame is not necessarily captured.
 
+From the source checkout, `python -m examples.grazing_contact_timestep`
+compares impulse over matched coarse and fine runs for a brief grazing contact.
+
 ### Same coating budget, different placement
 
 Compare `uniform-low`, `spiral-matched` and `radial-matched` with the same
