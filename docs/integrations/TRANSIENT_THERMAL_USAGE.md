@@ -72,3 +72,11 @@ to `prepare_saved_temperature` for a separately requested mechanics solve.
 Unavailable interval diagnostics become JSON null while their availability mask
 is retained. No interpolation, unit conversion or mechanical solve happens as
 a side effect of the thermal solve or serialization.
+
+### Short contact windows
+
+Run `python -m examples.thermal_contact_windows` from a source checkout to compare
+piecewise replay of known contact intervals with endpoint sampling and whole-step
+conductance averaging. Carry the temperature state across intervals and check
+signed heat per interface, not just total energy. The example prescribes contact
+timing rather than detecting it.
