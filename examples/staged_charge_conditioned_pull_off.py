@@ -7,8 +7,13 @@ fixture, linear quasi-static response and electrostatic loads frozen at
 the reference geometry. The displacement ramp and thermal parameters
 are prescribed; contact activation and normal forces are solved. The
 pull-off is a separate, fully discharged and unloaded comparison.
+
+Call run_recontact_example() for a lift-and-reapply comparison. Its
+reset and retain cases bracket assumed survival in this fixture, not
+a material law for healing or a coupled adhesion simulation.
 """
 import json
+from fractions import Fraction
 
 import numpy as np
 from scipy.integrate import solve_ivp
@@ -48,21 +53,26 @@ def _reactions(compliance, free_gap, active):
 
 def _condition_ramp(compliance, gaps, speed, receiving_C):
     """Continue temperatures and doses across solved contact activations."""
+    return _condition_history(compliance, lambda t: gaps - speed * t,
+                              _stages(compliance, gaps, speed), receiving_C)
+
+
+def _condition_history(compliance, free_gap_at, stages, receiving_C):
     capacity = np.array([.6, .14, .14, .16, .6, .36])  # nJ/K
     state = np.array([95., 89., 89., receiving_C - 2, receiving_C, 26.,
                       0., 0., 0., 0.])
     # Six temperatures, two cumulative bath transfers, two formation doses.
     heat0 = capacity @ state[:6]
     timeline = []
-    for start, end, active in _stages(compliance, gaps, speed):
+    for start, end, active in stages:
         if end == start:
             continue
         touching = np.isin(np.arange(2), active)
         for t in (start, end):
-            _reactions(compliance, gaps - speed * t, active)
+            _reactions(compliance, free_gap_at(t), active)
 
         def rhs(t, x):
-            load = _reactions(compliance, gaps - speed * t, active)
+            load = _reactions(compliance, free_gap_at(t), active)
             area = np.sqrt(load / [4., 9.])
             gp, gf = touching * (np.array([.22, .12]) + np.array([.4, .25]) * area)
             d = np.zeros(10)
@@ -115,6 +125,99 @@ def run_example():
             **_pull(compliance, fraction, 1280),
         }
     return out
+
+
+
+def _retained_formation(stages, retention):
+    """Compare assumed survival after unloading, without changing temperatures."""
+    fraction = np.zeros(len(INTERFACES))
+    previous = set()
+    for stage in stages:
+        touching = set(stage["contacts"])
+        for i, interface in enumerate(INTERFACES):
+            if interface in previous and interface not in touching:
+                fraction[i] *= retention
+            if interface in touching:
+                dose = stage["formation_dose"][interface]
+                fraction[i] += (1. - fraction[i]) * -np.expm1(-2. * dose)
+        previous = touching
+    return fraction
+
+
+def _piecewise_stops(compliance, times, gaps):
+    """Certify positive-load intervals for the two-stop affine fixture.
+
+    A lone zero-reaction instant is not a release interval. A stop at zero
+    reaction throughout an interval is inactive under this example's convention.
+    """
+    def exact(xs):
+        return tuple(Fraction(float(x)) for x in xs)
+
+    (a, b), (c, d) = (exact(row) for row in compliance)
+    det = a * d - b * c
+    if min(a, d, det) <= 0:
+        raise ValueError("two-stop compliance must have positive principal minors")
+
+    def signs(x, y):
+        # Rows contain active reactions and inactive gaps in stop order.
+        return ((x, y), (-x / a, y - c * x / a),
+                (x - b * y / d, -y / d),
+                ((b * y - d * x) / det, (c * x - a * y) / det))
+
+    knots = exact(times)
+    if any(v <= u for u, v in zip(knots, knots[1:])):
+        raise ValueError("contact path times must increase strictly")
+    out = []
+    for start, end, p, q in zip(knots, knots[1:], gaps, gaps[1:]):
+        pieces = []
+        for active, left, right in zip(((), (0,), (1,), (0, 1)),
+                                       signs(*exact(p)), signs(*exact(q))):
+            lo, hi = Fraction(0), Fraction(1)
+            for k, (u, v) in enumerate(zip(left, right)):
+                if (u < 0 and v <= 0) or (v < 0 and u <= 0) or (u == v == 0 and k in active):
+                    break
+                if u < 0:
+                    lo = max(lo, u / (u - v))
+                if v < 0:
+                    hi = min(hi, u / (u - v))
+            else:
+                if lo < hi:
+                    pieces.append((lo, hi, active))
+        previous = Fraction(0)
+        for lo, hi, active in sorted(pieces):
+            if lo != previous:
+                raise ValueError("contact intervals do not partition the drive segment")
+            left = float(start + lo * (end - start))
+            right = float(start + hi * (end - start))
+            if left >= right:
+                raise ValueError("contact interval is below floating-point time resolution")
+            out.append((left, right, active))
+            previous = hi
+        if previous != 1:
+            raise ValueError("contact intervals do not cover the drive segment")
+    return out
+
+
+def run_recontact_example():
+    """Compare assumed survival in a separate discharged pull after recontact."""
+    compliance, _ = _fixture(12)
+    times = np.array([0., .26, .52, .76, .89])
+    gaps = np.array([[.18, .20], [-.16, -.14], [.07, -.16],
+                     [-.16, -.14], [-.0408333333333333, -.0208333333333333]])
+    # End before releasing the second simultaneous contact episode.
+    def free_gap_at(t):
+        return np.array([np.interp(t, times, gaps[:, i]) for i in range(gaps.shape[1])])
+
+    stages = _piecewise_stops(compliance, times, gaps)
+    _, timeline, heat_defect = _condition_history(compliance, free_gap_at, stages, 95.)
+    versions = {}
+    for name, retention in (("reset", 0.), ("retain", 1.)):
+        fraction = _retained_formation(timeline, retention)
+        versions[name] = {
+            "formed_fraction": dict(zip(INTERFACES, fraction.tolist())),
+            **_pull(compliance, fraction, 1280),
+        }
+    return {"stages": timeline, "thermal_balance_error_nJ": heat_defect, **versions}
 
 
 if __name__ == "__main__":
