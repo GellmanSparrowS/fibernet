@@ -23,20 +23,23 @@ _REACH_M = .0004
 
 
 def _fixture():
-    graph = StructureGraph(dimension=3, tolerance=1e-12)
+    nodes = []
     rings = []
     for k, radius in enumerate((.00055, .00115, .00220)):
         ring = []
         for j in range(8):
             a = j * math.pi / 4
-            ring.append(graph.add_node(
-                (radius * math.cos(a), radius * math.sin(a),
-                 (3 - k) * 4e-5 * math.sin(2 * a + .21 * k)),
-                node_id=2**53 + 33 + k * 8 + j,
-            ))
+            nid = 2**53 + 33 + k * 8 + j
+            nodes.append({"id": nid, "position": (
+                radius * math.cos(a), radius * math.sin(a),
+                (3 - k) * 4e-5 * math.sin(2 * a + .21 * k),
+            )})
+            ring.append(nid)
+        rings.append(ring)
+    graph = StructureGraph.from_dict({"dimension": 3, "tolerance": 1e-12, "nodes": nodes})
+    for ring in rings:
         ids = [graph.add_edge(ring[j], ring[(j + 1) % 8], radius=_FIBER_RADIUS_M)
                for j in range(8)]
-        rings.append(ring)
     for inner, outer in zip(rings, rings[1:]):
         for j in range(8):
             graph.add_edge(inner[j], outer[j], radius=_FIBER_RADIUS_M)

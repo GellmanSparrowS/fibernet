@@ -6,6 +6,18 @@ import subprocess
 import sys
 
 
+def test_grazing_fixture_preserves_stable_node_ids():
+    from examples.grazing_contact_timestep import _fixture
+
+    graph, fixed, target = _fixture()
+    start = 2**53 + 33
+    assert set(graph.nodes) == set(range(start, start + 24))
+    assert fixed == tuple(range(start + 16, start + 24))
+    edge = graph.edges[target]
+    assert (edge.node_i, edge.node_j) == fixed[:2]
+    assert all("node_id" not in node.metadata for node in graph.nodes.values())
+
+
 def test_grazing_contact_timestep_on_connected_graph(tmp_path):
     # Run the public example in a clean process: unrelated native test
     # backends can change the parent's floating-point underflow mode.
