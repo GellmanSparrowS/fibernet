@@ -179,6 +179,10 @@ Reverse two prescribed conductive intervals while keeping the same initial
 charge and final geometry. Compare residual charge, Joule heat and static
 fiber forces. Capacitance and conductance are illustrative.
 
+Run `python -m examples.charge_contact_overlap` to replay overlapping plate
+and fiber contacts from prescribed poses. The example uses an illustrative
+contact switch and reports the fixed-charge force at the final pose.
+
 ## Inferring mixed normal strains from a 3D network
 
 From a source checkout:
