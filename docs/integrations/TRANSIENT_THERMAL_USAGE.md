@@ -23,6 +23,11 @@ The method is backward Euler, solving increments and checking the fields reconst
 
 Boundary reactions are legitimate heat inputs, not errors. The t=0 edge field and instantaneous boundary reaction are available, while interval residuals are not. For this model g(ΔT)^2 has units W K; it is not edge heat-generation power and is not returned as such.
 
+For small components, a lost increment can be recovered only if the declared
+backward Euler equations prove it is exactly zero. The ordinary residual and
+energy checks still apply. Results that use this recovery record
+`lost_increment_certificate` in provenance. Nonzero lost increments still fail.
+
 ## Failure contract
 
 Invalid input raises `ValueError` before simulation. Numerical failures raise `ThermalSolveError`. Its `partial_result` is a detached, read-only-array prefix containing only accepted frames, with `completed=false`; `attempted_step` and `attempted_time_s` identify the rejected attempt. If initial heat rates cannot be represented, `partial_result=None` and attempted_step=0. No failed trial is appended. Input graph and maps are never mutated.
