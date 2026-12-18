@@ -156,6 +156,7 @@ def _mapping(values, ids, name, positive=False):
     return a
 
 
+from ._thermal_zero_increment import certify_lost_increments
 from ._thermal_step import _product, thermal_fields, evaluate_thermal_step
 
 
@@ -237,13 +238,22 @@ def _solve_transient_thermal(graph, capacity_J_per_K, conductance_W_per_K,
          'time_accuracy_verified':False,'relative_algebraic_term':1e-10,'relative_representation_cap':1e-6,
          'representation_budget':'capacity plus endpoint reconstruction conduction; component cut edges only; explicit field evaluation',
          'metadata':metadata},sort_keys=True)
+    certified_zero_increments = 0
     def result(completed=False):
         if not histories['T']:return None
         h=histories;nt=len(h['T'])
+        provenance_json = provenance
+        if certified_zero_increments:
+            info = json.loads(provenance)
+            info['lost_increment_certificate'] = {
+                'method': 'bounded-exact-zero-1',
+                'accepted_increments': certified_zero_increments,
+            }
+            provenance_json = json.dumps(info, sort_keys=True)
         return TransientThermalResult(_ro(ids,np.int64),_ro(eids,np.int64),_ro(ends,np.int64).reshape(-1,2),_ro(xyz),
             _ro(labels,np.int64),_ro(C),_ro(g),_ro(Q),_ro([ids[i] for i in fix],np.int64),_ro(T[fix]),
             _ro(times[:nt]),_ro(h['T']),_ro(h['q']),_ro(h['reservoir']),_ro(h['stored']),_ro(h['residual']),
-            _ro(h['energy']),_ro(h['nbound']),_ro(h['cbound']),_ro([False]+[True]*(nt-1),bool),completed,digest,provenance)
+            _ro(h['energy']),_ro(h['nbound']),_ro(h['cbound']),_ro([False]+[True]*(nt-1),bool),completed,digest,provenance_json)
     def fields(temp):
         return thermal_fields(temp, conn=conn, g=g, incident=incident, fix=fix, Q=Q)
     is_free=np.ones(n,dtype=bool);is_free[fix]=False
@@ -276,6 +286,17 @@ def _solve_transient_thermal(graph, capacity_J_per_K, conductance_W_per_K,
             if not np.isfinite(inc).all():raise ArithmeticError('nonfinite solution')
             new=T+inc
             if not np.isfinite(new).all() or np.any(new<0):raise ArithmeticError('invalid reconstructed temperature')
+            lost = (inc != 0.) & (new == T)
+            certified = 0
+            if np.any(lost) and certify_lost_increments(
+                lost, T=T, C=C, Q=Q, dt=dt, g=g, labels=labels, members=members,
+                component_edges=component_edges, is_free=is_free,
+            ):
+                # Only a proved mathematical zero may be cleared. All ordinary
+                # reconstructed-temperature and residual checks remain in force.
+                inc[lost] = 0.
+                new = T + inc
+                certified = int(np.count_nonzero(lost))
             evaluated = evaluate_thermal_step(T=T, new=new, inc=inc, initial=initial,
                 dt=dt, Q=Q, C=C, g=g, conn=conn, fix=fix, free=free,
                 incident=incident, members=members, component_edges=component_edges)
@@ -284,6 +305,7 @@ def _solve_transient_thermal(graph, capacity_J_per_K, conductance_W_per_K,
             for key in histories:
                 histories[key].append(evaluated[key])
             T,q,outward=new,evaluated['q'],evaluated['outward']
+            certified_zero_increments += certified
         return result(True)
     except (ArithmeticError,RuntimeError,MatrixRankWarning,ValueError) as exc:
         raise ThermalSolveError(str(exc),result(False),attempted,float(times[attempted])) from exc
