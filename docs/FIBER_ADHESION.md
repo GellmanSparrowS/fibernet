@@ -213,3 +213,11 @@ positive gap followed by recontact is not escape.
 Run the example in a fresh Python process if another native backend has
 enabled flush-to-zero arithmetic. The solver does not change thread
 arithmetic settings.
+
+### One-way thermal replay of an impact
+
+Run `python -m examples.impact_thermal_replay` from the source checkout to pass
+a simulated three-dimensional impact trajectory to the transient thermal solver.
+The two synthetic cases use the same total conductance at each sampled pose but
+distribute it differently. They compare signed heat transfer and the sampled
+local temperature peak without feeding heat back into the mechanical solve.
