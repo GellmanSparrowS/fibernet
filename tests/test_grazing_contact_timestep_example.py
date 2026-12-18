@@ -1,10 +1,22 @@
+import json
 import math
+import os
+from pathlib import Path
+import subprocess
+import sys
 
-from examples.grazing_contact_timestep import run_example
 
-
-def test_grazing_contact_timestep_on_connected_graph():
-    data = run_example()
+def test_grazing_contact_timestep_on_connected_graph(tmp_path):
+    # Run the public example in a clean process: unrelated native test
+    # backends can change the parent's floating-point underflow mode.
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1])
+    result = subprocess.run(
+        [sys.executable, "-B", "-m", "examples.grazing_contact_timestep"],
+        cwd=tmp_path, env=env, capture_output=True, text=True, timeout=45,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    data = json.loads(result.stdout)
     assert (data["node_count"], data["edge_count"]) == (24, 48)
     assert [(c["work_per_length_J_per_m"], c["near_miss"]) for c in data["cases"]] == [
         (work, miss) for work in (0., 1e-6, 3e-6) for miss in (False, True)
