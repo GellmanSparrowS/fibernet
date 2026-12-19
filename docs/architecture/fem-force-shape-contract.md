@@ -1,6 +1,6 @@
 # Linear FEM force-array shape contract
 
-`BeamFrameFEM.solve_2d` and `solve_3d` accept translational nodal loads only.
+`forces` in `BeamFrameFEM.solve_2d` and `solve_3d` contains only translational loads.
 For `N = node_pos.shape[0]`:
 
 | Method | Exact `forces` shape | Columns |
@@ -26,19 +26,20 @@ do not imply support for rotational entries in `forces`.
 
 Callers must supply the exact translational array. If extra columns genuinely
 contain unused metadata, separate that metadata explicitly in the caller. If
-they represent intended moments, do not silently slice them off: this API does
-not implement that loading. This change does not introduce a moment API or
-convert moments into equivalent force couples.
+they represent applied couples in a linear 3D solve, pass a separate `moments`
+array with shape `(N, 3)` and columns `Mx, My, Mz` in global coordinates and
+force × length units. Both arrays use the same node order. To apply a force
+`F` that acts at an offset `r` from a node, supply both `F` and `r × F`
+at that node. The 2D, nonlinear, and higher-level shortcuts are unchanged.
 
 ## Compatibility and scope
 
 - Shape validation runs after the existing CPU Torch tensor `.numpy()`
   conversion and after replacing `None` with zeros. Supported NumPy numeric
   arrays, including read-only/noncontiguous arrays, retain their existing path.
-- There is no new dtype, finite-value, masked-array, device, gradient, or
-  array-like coercion policy. Torch tensors must still satisfy the existing
-  `.numpy()` conversion requirements; GPU or gradient-enabled tensor support
-  is not added here.
+- The force validation is unchanged. The separate 3D moment array requires
+  finite real, non-boolean values and does not accept masked arrays. Torch
+  inputs must satisfy the existing CPU `.numpy()` conversion requirements.
 - Stiffness assembly, regularization/damping, displacement solutions, physical
   reactions (`K @ u - f`), stress recovery, output fields, and sparse-ID result
   adaptation are unchanged for valid shapes.

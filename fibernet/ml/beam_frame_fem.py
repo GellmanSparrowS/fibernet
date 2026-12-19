@@ -245,7 +245,7 @@ class BeamFrameFEM:
             raise ValueError(
                 f"forces must have shape {expected_shape}: one row per node "
                 f"and {dim} translational force components; got {actual_shape}. "
-                "Applied nodal moments/rotational columns are not supported. "
+                "Rotational columns for applied moments are not supported in forces. "
                 "Use forces=None for zero loads."
             )
 
@@ -996,18 +996,25 @@ class BeamFrameFEM:
     def solve_3d(self, edge_index, node_pos, radii,
                  forces=None, fixed_nodes=None,
                  prescribed_disp=None,
-                 damping=1e-6, deduplicate=False, *, edge_materials=None):
+                 damping=1e-6, deduplicate=False, *, edge_materials=None,
+                 moments=None):
         """Solve 3D beam frame with corrected stress computation.
 
         edge_forces retains [axial_N, shear_V_y, shear_V_z] for compatibility.
         Only axial_N is recovered; both shear columns are uncomputed zero
         placeholders, not measured zero shear. beam_resultant_contract marks
-        these components unavailable. No unit system is inferred.
+        these components unavailable. Applied moments do not add per-edge
+        moments or torsional stress to this result. No unit system is inferred.
 
         edge_index: (2, M) input connectivity with two endpoint rows per
         beam. Tetrahedral and other volume-element meshes are not supported.
         forces: None (zero loads), or an exact (n_nodes, 3) array [Fx, Fy, Fz].
-        Applied nodal moments are unsupported; extra columns raise ValueError.
+        moments: None (zero moments), or an exact (n_nodes, 3) array
+        [Mx, My, Mz] about the corresponding node in the global, right-handed frame.
+        Moment units are force times length (N·m for SI geometry and forces).
+        Keep moments separate; extra columns in forces still raise ValueError.
+        Fixed nodes clamp all six degrees of freedom. Reactions use rows
+        [Fx, Fy, Fz, Mx, My, Mz] with the same units as the applied loads.
         prescribed_disp maps node rows to a prefix of (ux, uy, uz, rx, ry, rz).
         Omitted components are not prescribed by this entry. More than six
         components for one node raise ValueError before stiffness assembly.
@@ -1015,6 +1022,9 @@ class BeamFrameFEM:
         contract. Derived per-edge G also controls torsional stiffness.
         beam_energy includes axial, bending and torsional strain energy from
         the physical stiffness, without numerical regularization energy.
+        damping is diagonal numerical regularization, not physical damping.
+        For an independently stable frame, use damping=0 for unregularized
+        work and reaction comparisons.
         """
         torch = sys.modules.get("torch")
         if torch is not None and isinstance(edge_index, torch.Tensor):
@@ -1025,6 +1035,8 @@ class BeamFrameFEM:
             radii = radii.numpy()
         if torch is not None and isinstance(forces, torch.Tensor):
             forces = forces.numpy()
+        if torch is not None and isinstance(moments, torch.Tensor):
+            moments = moments.numpy()
         
         shape = getattr(edge_index, 'shape', ())
         if len(shape) != 2 or shape[0] != 2:
@@ -1041,6 +1053,24 @@ class BeamFrameFEM:
             forces = np.zeros((node_pos.shape[0], 3))
 
         self._validate_force_shape(forces, node_pos.shape[0], 3)
+        if moments is not None:
+            if np.ma.isMaskedArray(moments):
+                raise ValueError('3-D FEM moments must not be masked')
+            components = np.asarray(moments, dtype=object)
+            if components.shape != (node_pos.shape[0], 3):
+                raise ValueError('3-D FEM moments require shape (n_nodes, 3)')
+            if any(not (type(v) in (int, float) or (
+                isinstance(v, np.generic) and v.dtype.kind in 'iuf'
+            )) for v in components.flat):
+                raise ValueError('3-D FEM moments must contain real, non-boolean components')
+            try:
+                with np.errstate(over='ignore', under='ignore', invalid='ignore'):
+                    moments = components.astype(float)
+            except (OverflowError, ValueError) as exc:
+                raise ValueError('3-D FEM moments must be representable in float64') from exc
+            if not np.isfinite(moments).all() or np.any((moments == 0.0) & (components != 0)):
+                raise ValueError('3-D FEM moments must be finite and representable in float64')
+
         
         self._validate_nodes(node_pos.shape[0], fixed_nodes, prescribed_disp)
 
@@ -1066,6 +1096,8 @@ class BeamFrameFEM:
         f_global[0::6] = forces[:, 0]
         f_global[1::6] = forces[:, 1]
         f_global[2::6] = forces[:, 2]
+        if moments is not None:
+            f_global.reshape(n_nodes, 6)[:, 3:] = moments
         
         fixed_dofs = set()
         prescribed_dof_values = {}
