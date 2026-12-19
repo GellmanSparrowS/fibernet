@@ -3,8 +3,9 @@
 Run from the source checkout: python -m examples.grazing_contact_timestep
 The connected fixture and material values are synthetic. The geometric
 reference follows a prescribed straight path against the initial fibers;
-the solver instead advances the free sphere. This checks temporal sampling,
-not hard collision handling or a capture criterion.
+the solver instead advances the free sphere. A bounded replay of the native
+drift frames witnesses hidden events or reports unresolved cases. It does
+not change the solver, predict an impact time, or decide capture.
 """
 
 import json
@@ -48,6 +49,100 @@ def _fixture():
     return graph, tuple(rings[-1]), ids[0]
 
 
+_DRIFT_EPS_M = 4e-13
+
+
+def _swept_box_distance(first, last):
+    low = np.minimum(first.min(axis=-2), last.min(axis=-2))
+    high = np.maximum(first.max(axis=-2), last.max(axis=-2))
+    return np.linalg.norm(np.maximum(np.maximum(low, -high), 0.), axis=-1)
+
+
+def _drift_gap_probe(first, last, cutoff, budget=384):
+    """Classify a finite moving segment relative to a fixed sphere centre.
+
+    Both endpoint poses must be outside support. Positions interpolate
+    linearly during the native drift. Returns a measured in-support sample,
+    exclusion, or uncertainty; a witnessed sample is not first-touch time.
+    """
+    margin = _DRIFT_EPS_M  # numerical margin, not an added physical range
+    if _swept_box_distance(first, last) > cutoff + margin:
+        return "clear", None
+    diff = last - first
+    speed = float(np.max(np.linalg.norm(diff, axis=1)))
+
+    def gap_at(t):
+        a, b = first + t * diff
+        edge = b - a
+        norm_sq = float(edge @ edge)
+        # A zero-length interpolated edge has a point distance.
+        s = float(np.clip(-(a @ edge) / norm_sq, 0., 1.)) if norm_sq else 0.
+        return float(np.linalg.norm(a + s * edge) - cutoff)
+
+    g0, g1 = gap_at(0.), gap_at(1.)
+    if min(g0, g1) < -margin:
+        return "visible", None
+    if min(g0, g1) <= margin:
+        return "unresolved", None
+    if .5 * (g0 + g1 - speed) > margin:
+        return "clear", None
+
+    # A verified sample at a material point's closest-approach time is
+    # a witness, but failure to find one does not certify exclusion.
+    origin = first.mean(axis=0)
+    delta = diff.mean(axis=0)
+    speed_sq = float(delta @ delta)
+    if speed_sq:
+        t = float(np.clip(-(origin @ delta) / speed_sq, 0., 1.))
+        g = gap_at(t)
+        if g < -margin:
+            return "witness", (t, g)
+
+    deferred = [(0., 1.)]
+    unresolved = False
+    for _ in range(budget):
+        if not deferred:
+            break
+        lo, hi = deferred.pop()
+        t = .5 * (lo + hi)
+        g = gap_at(t)
+        if g < -margin:
+            return "witness", (t, g)
+        travel = speed * (hi - lo) / 2
+        if g - travel > margin:
+            continue
+        if travel <= margin or hi - lo <= 2.**-18:
+            unresolved = True
+        else:
+            deferred.extend(((t, hi), (lo, t)))
+    return ("unresolved" if unresolved or deferred else "clear"), None
+
+
+def _drift_events(graph, result, cutoff):
+    """Replay consecutive native drift frames without modifying the simulation."""
+    row = {node: i for i, node in enumerate(result.node_ids)}
+    edge_ids = tuple(graph.edges)
+    edges = np.asarray([(row[e.node_i], row[e.node_j]) for e in graph.edges.values()])
+    if not np.array_equal(result.saved_steps, np.arange(len(result.sphere_centers_m))):
+        raise ValueError("drift replay requires every simulation frame")
+    xyz = result.fiber_positions_m - result.sphere_centers_m[:, None, :]
+    witnessed, unresolved = [], []
+    for step, (p0, p1) in enumerate(zip(xyz[:-1], xyz[1:])):
+        first, last = p0[edges], p1[edges]
+        box_distance = _swept_box_distance(first, last)
+        for i in np.flatnonzero(box_distance <= cutoff + _DRIFT_EPS_M):
+            mode, sample = _drift_gap_probe(first[i], last[i], cutoff)
+            if mode == "witness":
+                fraction, gap = sample
+                witnessed.append({"edge_id": str(edge_ids[i]), "step": step,
+                                   "witness_time_s": (step + fraction) * result.time_step_s,
+                                   "witness_gap_m": gap})
+            elif mode == "unresolved":
+                unresolved.append({"edge_id": str(edge_ids[i]), "step": step})
+    return witnessed, unresolved
+
+
+
 def _case(graph, fixed, edge_id, work, outside):
     edge = graph.edges[edge_id]
     a, b = (np.asarray(graph.nodes[i].position) for i in (edge.node_i, edge.node_j))
@@ -81,10 +176,13 @@ def _case(graph, fixed, edge_id, work, outside):
         )
         force = result.sphere_cohesive_force_N if work else result.sphere_contact_force_N
         signed = force @ normal
+        witnessed, unresolved = _drift_events(graph, result, cutoff)
         runs.append({
             "steps": steps,
             "peak_force_N": float(np.max(np.linalg.norm(force, axis=1))),
             "normal_impulse_N_s": float(.5 * dt * np.sum(signed[:-1] + signed[1:])),
+            "sampled_outside_witnesses": witnessed,
+            "unresolved_drifts": unresolved,
         })
     return {"near_miss": outside, "work_per_length_J_per_m": work,
             "force_component": "cohesive" if work else "contact",
