@@ -49,6 +49,16 @@ def ground_load(x, edges, q, depth_m, contrast, coefficient):
     if np.count_nonzero(near)>1024:
         raise ValueError('grounded slab requires too many near-image integrals; subdivide long segments or narrow the scope')
     distant=(~near)&(z_dist>=8.*max_len[:,None])
+    # A small vertical separation does not imply a close image pair.
+    lo,hi=segments[:,:,:2].min(axis=1),segments[:,:,:2].max(axis=1)
+    lateral=np.maximum(np.maximum(lo[i_all]-hi[j_all],lo[j_all]-hi[i_all]),0.)
+    pad=24*np.finfo(float).eps*np.max(np.abs(segments),initial=0.)
+    lateral_bound=np.linalg.norm(lateral,axis=1)-pad
+    min_len=np.minimum(lengths[i_all],lengths[j_all])
+    # Leave extreme segment ratios to the existing adaptive checks.
+    lateral_far=(lateral_bound>np.maximum(2.*(max_len+pad),1.e-12))
+    lateral_far &= min_len-pad>1.e-5*(max_len+pad)
+    near &= ~lateral_far[:,None]
     qpair=coefficient*q[i_all]*q[j_all]*np.where(i_all==j_all,.5,1.)
     f=np.zeros((len(i_all),4,3));up=np.zeros(len(i_all))
     for p,k in zip(*np.nonzero(near)):
@@ -81,3 +91,4 @@ def ground_load(x, edges, q, depth_m, contrast, coefficient):
     np.add.at(F,edges[i_all].ravel(),f[:,:2].reshape(-1,3))
     np.add.at(F,edges[j_all].ravel(),(f[:,2:]*_REFLECT).reshape(-1,3))
     return F,float(up.sum())
+

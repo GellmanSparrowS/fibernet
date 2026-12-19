@@ -170,3 +170,45 @@ def test_unequal_height_lateral_screening_through_public_api():
                     samples.append(measured)
         results.append(samples[1] / samples[0])
     assert results[0] < 1 < results[2] < results[1]
+
+@pytest.mark.parametrize("shift",[0.,64.])
+@pytest.mark.parametrize("fraction",[0.,1.9999,2.0001])
+def test_lateral_image_routing_keeps_signed_endpoint_loads(monkeypatch, shift, fraction):
+    from fibernet.sim import _electrostatic_ground as ground
+
+    length=50e-6
+    x=np.array([[0.,0.,.07],[1.,0.,.07],[0.,fraction,.08],
+                [.6,fraction+.45,.12]])*length
+    x[:,:2]+=shift
+    edges=np.array([[0,1],[2,3]])
+    q=np.array([4e-15,-6e-15])
+    def adaptive(rule, a, b):
+        image=b*np.array([1.,1.,-1.])
+        return rule(a,image,1e-12)
+    integrate=ground.distribution
+    expected=np.zeros_like(x)
+    work=0.
+    unsigned=0.
+    for i,j in ((0,0),(0,1),(1,1)):
+        u,f,_=adaptive(integrate,x[edges[i]],x[edges[j]])
+        weight=-K*q[i]*q[j]*(.5 if i==j else 1.)
+        expected[edges[i]]+=weight*f[:2]
+        expected[edges[j]]+=weight*f[2:]*np.array([1.,1.,-1.])
+        work+=weight*u
+        unsigned+=np.sum(np.abs(weight*f))
+    calls=[]
+    def record(a,b,limit):
+        calls.append(1)
+        return integrate(a,b,limit)
+    monkeypatch.setattr(ground,"distribution",record)
+    result,energy=ground_load(x,edges,q,0.,1.,K)
+    assert len(calls)==(2 if fraction>2. else 3)
+    np.testing.assert_allclose(result,expected,rtol=0.,atol=1e-10*unsigned)
+    np.testing.assert_allclose(energy,work,rtol=1e-10,atol=1e-30)
+
+
+def test_lateral_routing_preserves_the_near_length_ratio_guard():
+    x=np.array([[0.,0.,2e-6],[.002,0.,2e-6],[0.,.005,3e-6],[1e-9,.005,3e-6]])
+    with pytest.raises(ValueError,match="lengths differ by more than"):
+        ground_load(x,np.array([[0,1],[2,3]]),np.array([2e-15,-2e-15]),0.,1.,K)
+
