@@ -247,9 +247,10 @@ should be recomputed with an explicitly constructed beam mesh.
 `BeamFrameFEM.solve_2d` accepts `forces` with exactly `(N, 2)` columns
 `Fx, Fy`; `solve_3d` requires `(N, 3)` columns `Fx, Fy, Fz`. Rows follow
 `node_pos` array order, not numerical stable node IDs. `None` means zero load.
-Applied nodal moments are not supported; extra rotational columns are rejected.
-Rotational displacement DOFs and recovered reaction couples do not add a nodal
-moment loading API. See the [force-shape contract](architecture/fem-force-shape-contract.md).
+For linear `solve_3d`, supply applied couples separately as `moments` with
+shape `(N, 3)`, in force × length units (N·m for SI). Extra rotational
+columns are still rejected in `forces`. The 2D and nonlinear load interfaces
+are unchanged. See the [force-shape contract](architecture/fem-force-shape-contract.md).
 
 By default, this beam backend uses solver-wide `E` and `nu`, with `G=E/[2(1+nu)]`,
 and per-edge radii. The public FEM shortcut defaults to `E=1e9`, `nu=0.3`

@@ -998,7 +998,7 @@
    "_beam_resultant_contract",
    "BeamFrameFEM"
   ],
-  "sha256": "1e6c20164b658b90c413e1ce2af545ffd7214ea25e29cd777a5033702cf084b6"
+  "sha256": "a69fe5c39b6bc00a488224a3248a7f95bc9be3cc67295b07afd897cf7bcbce84"
  },
  "fibernet/ml/beam_frame_fem_sparse.py": {
   "purpose": "Sparse Beam Frame FEM for large-scale fiber networks",
