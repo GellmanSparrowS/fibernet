@@ -39,13 +39,18 @@ def test_grazing_contact_timestep_on_connected_graph(tmp_path):
         coarse, medium, fine = case["runs"]
         assert (coarse["steps"], medium["steps"], fine["steps"]) == (1, 16, 64)
         assert coarse["peak_force_N"] == coarse["normal_impulse_N_s"] == 0.
+        assert not any(row["unresolved_drifts"] for row in case["runs"])
+        assert not medium["sampled_outside_witnesses"] and not fine["sampled_outside_witnesses"]
         if case["near_miss"]:
-            assert not entries
+            assert not entries and not coarse["sampled_outside_witnesses"]
             assert all(r["peak_force_N"] == r["normal_impulse_N_s"] == 0.
                        for r in case["runs"])
             continue
         assert len(entries) == 1 and entries[0]["edge_id"] == data["target_edge_id"]
         assert .00014 < entries[0]["entry_time_s"] < .00016
+        witness, = coarse["sampled_outside_witnesses"]
+        assert witness["edge_id"] == data["target_edge_id"] and witness["step"] == 0
+        assert .0004 < witness["witness_time_s"] < .0006 and witness["witness_gap_m"] < 0.
         assert 0. < fine["peak_force_N"]
         assert math.isclose(medium["normal_impulse_N_s"], fine["normal_impulse_N_s"],
                             rel_tol=.002)
@@ -56,3 +61,23 @@ def test_grazing_contact_timestep_on_connected_graph(tmp_path):
             assert fine["normal_impulse_N_s"] > 0.
     assert len(fine_attraction) == 2
     assert math.isclose(fine_attraction[1] / fine_attraction[0], 3., rel_tol=.001)
+
+
+
+def test_affine_drift_probe_distinguishes_tangency_and_witness():
+    import numpy as np
+
+    from examples.grazing_contact_timestep import _drift_gap_probe
+
+    radius = 1e-3
+    # A rigid edge translates laterally; its exact closest approach is at t=0.4.
+    first = np.array([[-2., -.8, 1.], [2., -.8, 1.]]) * radius
+    last = first + np.array([0., 2., 0.])*radius
+    assert _drift_gap_probe(first, last, radius)[0] == "unresolved"
+    offset = np.array([0., 0., 2e-7])
+    assert _drift_gap_probe(first+offset, last+offset, radius)[0] == "clear"
+    status, (time, gap) = _drift_gap_probe(first-offset, last-offset, radius)
+    assert status == "witness"
+    assert math.isclose(time, .4, rel_tol=0., abs_tol=1e-12)
+    assert math.isclose(gap, -2e-7, rel_tol=0., abs_tol=1e-15)
+
