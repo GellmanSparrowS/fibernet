@@ -67,7 +67,7 @@ def _advance(model, steps, implicit, split):
     initial = np.array([2.e-15, -2.e-15])
     capacitance_inverse = np.eye(2)*1.e15
     empty = np.zeros((2, 2))
-    edge = np.unique(np.r_[np.linspace(0., 1., steps+1), .7, *([touch] if split else [])])
+    edge = np.unique(np.concatenate((np.linspace(0., 1., steps+1), [.7, touch] if split else [.7])))
     rows = np.array([[-1./compliance[0, 0], 0.], -np.linalg.inv(compliance)[0]])
     times = [0.]
     state = [np.ones(2)]
