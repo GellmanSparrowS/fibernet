@@ -1,3 +1,12 @@
+## [4.92.4]
+
+### Added
+- Apply nodal moments in 3D beam solves through row inputs or stable node IDs.
+- Add a synthetic electrostatic charge leakage example with analytical charge and heat checks.
+
+### Fixed
+- Recheck weak normal reactions on the original contact set in the electrostatic examples without relaxing balance tolerances.
+
 ## [4.92.3]
 
 ### Improved
