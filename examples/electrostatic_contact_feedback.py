@@ -99,23 +99,43 @@ def _normal_reactions(compliance, free_gap):
     reactions, _ = nnls(
         factor.T / matrix_scale, target / target_scale, maxiter=5 * free_gap.size
     )
-    with np.errstate(over="ignore", invalid="ignore"):
-        reactions *= target_scale / matrix_scale
-        gap = free_gap + compliance @ reactions
+    def balanced(candidate):
         # Measure round-off row by row. A well-scaled contact elsewhere
         # must not hide penetration at a weak, independent stop.
-        eps = 256 * np.finfo(float).eps
-        tol = eps * np.abs(free_gap) + (eps * np.abs(compliance)) @ reactions
-    if (
-        not np.isfinite(reactions).all()
-        or not np.isfinite(gap).all()
-        or not np.isfinite(tol).all()
-        or np.any(reactions < 0.0)
-        or np.any(gap < -tol)
-        or np.any((reactions > 0.0) & (np.abs(gap) > tol))
-    ):
-        raise RuntimeError("The normal-contact balance did not close")
-    return reactions
+        with np.errstate(over="ignore", invalid="ignore"):
+            gap = free_gap + compliance @ candidate
+            eps = 256 * np.finfo(float).eps
+            tol = eps * np.abs(free_gap) + (eps * np.abs(compliance)) @ candidate
+        return (
+            np.isfinite(candidate).all()
+            and np.isfinite(gap).all()
+            and np.isfinite(tol).all()
+            and np.all(candidate >= 0.0)
+            and np.all(gap >= -tol)
+            and np.all((candidate == 0.0) | (np.abs(gap) <= tol))
+        )
+
+    with np.errstate(over="ignore", invalid="ignore"):
+        reactions *= target_scale / matrix_scale
+    if balanced(reactions):
+        return reactions
+
+    # NNLS residuals are found in transformed coordinates. If the positive
+    # support is right, solve once on those physical rows before rejecting.
+    if np.isfinite(reactions).all() and np.all(reactions >= 0.0):
+        active = np.flatnonzero(reactions > 0.0)
+        if active.size:
+            polished = np.zeros_like(reactions)
+            try:
+                with np.errstate(over="ignore", invalid="ignore"):
+                    polished[active] = np.linalg.solve(
+                        compliance[np.ix_(active, active)], -free_gap[active]
+                    )
+            except np.linalg.LinAlgError as exc:
+                raise RuntimeError("The normal-contact balance did not close") from exc
+            if np.all(polished[active] > 0.0) and balanced(polished):
+                return polished
+    raise RuntimeError("The normal-contact balance did not close")
 
 
 def _solve_case(subdivisions, middle_clearance_um, polarity, charge_scale=1.0):
