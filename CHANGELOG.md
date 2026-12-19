@@ -1,3 +1,8 @@
+## [4.92.3]
+
+### Improved
+- Speed up grounded-collector electrostatics for laterally separated fiber segments. Nearby interactions keep their existing integration and accuracy checks.
+
 ## [4.92.2]
 
 ### Fixed

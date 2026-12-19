@@ -1947,7 +1947,7 @@
   "purpose": "FiberNet Version Information",
   "status": "active",
   "symbols": [],
-  "sha256": "dd391c075ec6bc738f1ab8cb5ff4749bf16daac5d3f3ec0fd9cef268f974bf91"
+  "sha256": "66e0c9c2b9b470a370425a3738e42c2e4bd76879bc2b85b08276b5d1c2056354"
  },
  "fibernet/visualization.py": {
   "purpose": "Visualization Module for Fiber Networks",
@@ -8169,7 +8169,7 @@
    "_images",
    "ground_load"
   ],
-  "sha256": "d92b19fbcd779348fc88212031bdcea342617ed523c772f3ebc2db68f9b3cff5"
+  "sha256": "5a2727c079b8e43c1bee2eb88fef16fe86b7ebcfb95c983d6cb31461669a05c1"
  },
  "tests/test_electrostatic_ground_internal.py": {
   "purpose": "test_electrostatic_ground_internal",
