@@ -9,11 +9,11 @@ static contact example, not an adhesion or deposition model.
 """
 
 import argparse
-import itertools
 import json
 
 import numpy as np
-from scipy.linalg import cho_factor, cho_solve, solve
+from scipy.linalg import cho_factor, cho_solve, cholesky, solve_triangular
+from scipy.optimize import nnls
 
 from fibernet.core.structure_graph import StructureGraph
 from fibernet.ml.beam_frame_fem import BeamFrameFEM
@@ -79,6 +79,45 @@ def _fixture(n, polarity):
     return g, coords, np.array(elems).T, np.array(rads), ch, fib, ids, fixed, free, zidx
 
 
+
+def _normal_reactions(compliance, free_gap):
+    """Solve fixed, independent normal stops with a positive-definite compliance."""
+    if not np.isfinite(free_gap).all() or not np.isfinite(compliance).all():
+        raise RuntimeError("The normal-contact inputs are not finite")
+    if not np.any(free_gap < 0.0):
+        return np.zeros_like(free_gap)
+    # The dual minimizes 0.5 * r.T @ compliance @ r + free_gap.T @ r, r >= 0.
+    # Factor once and solve as NNLS. Both gap and reaction remain in SI.
+    factor = cholesky(compliance, lower=True)
+    target = solve_triangular(factor, -free_gap, lower=True)
+    # NNLS has machine-scale stopping rules. Scale the unknown to avoid treating
+    # ordinary small SI reactions as a zero-gradient solution.
+    target_scale = np.max(np.abs(target))
+    matrix_scale = np.max(np.abs(factor))
+    if not np.isfinite(target_scale) or target_scale == 0.0:
+        raise RuntimeError("The normal-contact target is outside the supported scale")
+    reactions, _ = nnls(
+        factor.T / matrix_scale, target / target_scale, maxiter=5 * free_gap.size
+    )
+    with np.errstate(over="ignore", invalid="ignore"):
+        reactions *= target_scale / matrix_scale
+        gap = free_gap + compliance @ reactions
+        # Measure round-off row by row. A well-scaled contact elsewhere
+        # must not hide penetration at a weak, independent stop.
+        eps = 256 * np.finfo(float).eps
+        tol = eps * np.abs(free_gap) + (eps * np.abs(compliance)) @ reactions
+    if (
+        not np.isfinite(reactions).all()
+        or not np.isfinite(gap).all()
+        or not np.isfinite(tol).all()
+        or np.any(reactions < 0.0)
+        or np.any(gap < -tol)
+        or np.any((reactions > 0.0) & (np.abs(gap) > tol))
+    ):
+        raise RuntimeError("The normal-contact balance did not close")
+    return reactions
+
+
 def _solve_case(subdivisions, middle_clearance_um, polarity, charge_scale=1.0):
     graph, coords, edges, radii, charges, parent, node_ids, fixed, free, stops = (
         _fixture(subdivisions, polarity)
@@ -120,27 +159,14 @@ def _solve_case(subdivisions, middle_clearance_um, polarity, charge_scale=1.0):
         return force.ravel()[free]
 
     def contact(force):
-        # Enumerate the eight active sets of this three-stop fixture.
         unrestrained = cho_solve(factor, force)
         free_gap = clearance + selector @ unrestrained
-        feasible = []
-        for pattern in itertools.product((False, True), repeat=3):
-            active = np.flatnonzero(pattern)
-            reactions = np.zeros(3)
-            if active.size:
-                reactions[active] = solve(
-                    compliance[np.ix_(active, active)],
-                    -free_gap[active],
-                    assume_a="pos",
-                )
-            gap = free_gap + compliance @ reactions
-            if np.min(gap) >= -1e-12 and np.min(reactions) >= -1e-15:
-                feasible.append(
-                    (unrestrained + compliance_columns @ reactions, reactions, gap)
-                )
-        if len(feasible) != 1:
-            raise RuntimeError("The point-contact state is ambiguous at this clearance")
-        return feasible[0]
+        reactions = _normal_reactions(compliance, free_gap)
+        return (
+            unrestrained + compliance_columns @ reactions,
+            reactions,
+            free_gap + compliance @ reactions,
+        )
 
     u = np.zeros(free.size)
     frozen = contact(loads(u))
