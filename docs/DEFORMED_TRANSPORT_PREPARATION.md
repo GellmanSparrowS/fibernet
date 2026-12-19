@@ -226,6 +226,13 @@ rule gives 0.5306%, 0.0598% and 0.0649%. Thus both assumptions give a stronger
 axial response in this example, while the assumed area evolution changes its
 magnitude substantially.
 
+For a fiber that bends without stretching, the endpoint chord can shorten
+while its conducting centerline length stays constant. If your mechanics
+model supplies deformed arclengths, compute conductances from those lengths
+and pass them by stable edge ID to `solve_linear_transport` instead. Choose
+area and conductivity separately; power balance does not validate the
+assumed geometry.
+
 The sample parameters are illustrative. This is one-way, small-deformation
 beam mechanics with straight rods and fixed electrical topology, not a solid
 model of the welded joints. The area laws are imposed hypotheses, not

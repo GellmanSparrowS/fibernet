@@ -260,3 +260,60 @@ def test_deletion_bound_requires_fixed_retained_conductance(
             dc.dissipated_power_W
         )  # conductance at a 1 V terminal difference
     assert outcomes[False, True] < outcomes[False, False] < outcomes[True, True]
+
+
+
+@pytest.mark.parametrize("unit", ["m", "mm", "um"])
+@pytest.mark.parametrize("spans", [1, 8])
+def test_3d_prescribed_bending_keeps_arc_length_distinct_from_chord(unit, spans):
+    """A current-balanced solve can still use the wrong length model."""
+    scale = {"m": 1., "mm": 1e-3, "um": 1e-6}[unit]
+    length_m, radius_m = .01, 50e-6
+    angle = math.pi/2
+    node_ids = [[2**53 + i*(spans+1) + j for j in range(spans+1)] for i in range(3)]
+    nodes, edges, ref, pins, translations = [], [], {}, {}, {}
+
+    def add_edge(a, b, conductivity, reference_length):
+        key = 2**54 + 3*len(edges)
+        edges.append(dict(id=key, node_i=a, node_j=b, radius=radius_m/scale))
+        ref[key] = conductivity*math.pi*radius_m**2/reference_length
+
+    for i, rail in enumerate(node_ids):
+        for j, node in enumerate(rail):
+            s = length_m*j/spans
+            phase = angle*j/spans
+            nodes.append(dict(id=node, position=[s/scale, 0., i*.001/scale]))
+            translations[node] = [length_m*math.sin(phase)/angle-s,
+                                  2*length_m*math.sin(phase/2)**2/angle, 0.]
+        pins.update({rail[0]: 1., rail[-1]: 0.})
+        for a, b in zip(rail[:-1], rail[1:]):
+            add_edge(a, b, 2.**i, length_m/spans)
+    rail_edges = len(edges)
+    for left, right in zip(node_ids[:-1], node_ids[1:]):
+        for a, b in zip(left, right):
+            add_edge(a, b, 1., .001)
+
+    graph = fn.StructureGraph.from_dict(dict(dimension=3, nodes=nodes, edges=edges))
+    before = graph.to_dict()
+    shaped, chord_g, metadata = prepare_deformed_transport_3d(
+        graph, translations_m_by_id=translations, reference_conductance_S=ref, length_unit=unit,
+    )
+    assert graph.to_dict() == before
+    assert tuple(shaped.nodes) == tuple(graph.nodes) and tuple(shaped.edges) == tuple(graph.edges)
+
+    # Prescribed circular bending preserves the centerline length of each span;
+    # explicit arc conductances therefore equal their reference values.
+    arc = solve_linear_transport(shaped, ref, pins, length_unit=unit)
+    chord = solve_linear_transport(shaped, chord_g, pins, length_unit=unit,
+                                   model_metadata=metadata)
+    expected_S = 7*math.pi*radius_m**2/length_m
+    half_span_angle = angle/(2*spans)
+    factor = half_span_angle/math.sin(half_span_angle)
+    for state, multiplier in ((arc, 1.), (chord, factor)):
+        assert state.dissipated_power_W == pytest.approx(expected_S*multiplier, rel=2e-11)
+        assert state.boundary_power_W == pytest.approx(state.dissipated_power_W, rel=2e-11)
+        # Corresponding rail stations are equipotential; cross-ties carry no current.
+        tie_ids = {edge["id"] for edge in edges[rail_edges:]}
+        tie_rows = [i for i, eid in enumerate(state.edge_ids) if eid in tie_ids]
+        assert len(tie_rows) == len(tie_ids)
+        np.testing.assert_allclose(state.current_A[tie_rows], 0., rtol=0., atol=1e-15)

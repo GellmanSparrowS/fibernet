@@ -440,3 +440,21 @@ def test_boundary_power_uses_stable_gauge_shift(offset):
     assert r.boundary_power_W == pytest.approx(.65, rel=1e-12)
     assert r.boundary_power_W == pytest.approx(r.dissipated_power_W, rel=1e-12)
     assert 'reference-shifted' in r.provenance['boundary_power_convention']
+
+
+
+def test_balanced_bridge_can_carry_current_after_other_edges_change():
+    s, a, b, t = (2**53+i for i in (1, 0, 2, 3))
+    graph = network([(s, a), (a, t), (s, b), (b, t), (a, b)])
+    # Vary the two opposite arm conductances together, and the bridge separately.
+    for w, h, expected_g, va, vb in (
+        (1., 1., 1., 1/2, 1/2),
+        (1., 4., 1., 1/2, 1/2),
+        (4., 1., 13/7, 5/7, 2/7),
+        (4., 4., 28/13, 8/13, 5/13),
+    ):
+        state = solve(graph, {0: w, 1: 1., 2: 1., 3: w, 4: h}, {s: 1., t: 0.})
+        v = dict(zip(state.node_ids.tolist(), state.voltage_V))
+        bridge_i = dict(zip(state.edge_ids.tolist(), state.current_A))[4]
+        np.testing.assert_allclose([state.dissipated_power_W, v[a], v[b], bridge_i],
+                                   [expected_g, va, vb, h*(va-vb)], rtol=2e-12, atol=1e-14)
