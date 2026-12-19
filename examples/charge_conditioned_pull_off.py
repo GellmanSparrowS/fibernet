@@ -22,7 +22,7 @@ from fibernet.sim._electrostatic_loads import electrostatic_loads
 INTERFACES = ("fiber_collector", "fiber_fiber")
 
 
-def _fixture(segments):
+def _fixture(segments, *, charge_scale=(1., 1.)):
     """Return two contact-port compliances and a common fixed-geometry load."""
     radius, length = 2.2e-6, 20e-6
     nominal = np.linspace(0., length, segments + 1)
@@ -39,7 +39,7 @@ def _fixture(segments):
         patches.append([ids[int(np.searchsorted(grid, site))] for site in sites])
         for a, b, span in zip(ids[:-1], ids[1:], np.diff(grid)):
             edge_id = graph.add_edge(a, b, radius=radius)
-            charges[edge_id] = (-1.)**owner * 2e-10 * span
+            charges[edge_id] = (-1.)**owner * 2e-10 * span * charge_scale[owner]
             families[edge_id] = owner
     field = electrostatic_loads(
         graph, charges, families, length_unit="m", grounded_slab=(0., 1.)
