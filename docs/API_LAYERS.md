@@ -42,7 +42,7 @@ Examples of concrete boundaries checked by regression tests:
 | Straight beam-frame FEM | `fibernet.sim.fem.BeamFrameFEM` |
 | Tetrahedral continuum mechanics | `fibernet.sim.tet4` |
 | Axial spring dynamics | `fibernet.sim.TaichiEngine` |
-| Stable-ID forces and supports | `fibernet.sim.nodal_controls.prepare_nodal_controls` |
+| Stable-ID supports, forces, and 3D nodal moments | `fibernet.sim.nodal_controls.prepare_nodal_controls` |
 | Stable-ID prescribed displacement | `fibernet.sim.nodal_controls.prepare_taichi_schedule_by_id` |
 
 The existing `fibernet.ml.BeamFrameFEM` and

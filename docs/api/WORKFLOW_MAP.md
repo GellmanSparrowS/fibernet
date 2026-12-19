@@ -125,7 +125,7 @@ The branches below group APIs by workflow, not by class inheritance.
 [api-en-s65]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/sim/fracture/__init__.py#L251
 [api-en-s39]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/gen/manufacturing.py#L291
 [api-en-s40]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/gen/manufacturing.py#L400
-[api-en-s13]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/sim/nodal_controls.py#L74
+[api-en-s13]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/sim/nodal_controls.py#L87
 [api-en-s35]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/ml/curve_inverse.py#L248
 [api-en-s31]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/ml/dataset.py#L230
 [api-en-s49]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/viz/render.py#L424
@@ -134,7 +134,7 @@ The branches below group APIs by workflow, not by class inheritance.
 [api-en-s42]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/gen/manufacturing_bridge.py#L296
 [api-en-s44]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/gen/manufacturing_trails.py#L282
 [api-en-s25]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/analysis/graph_features.py#L98
-[api-en-s19]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/ml/beam_frame_fem.py#L47
+[api-en-s19]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/ml/beam_frame_fem.py#L49
 [api-en-s68]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/sim/_cohesive_junction.py#L10
 [api-en-s70]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/sim/interlayer_fiber_contact.py#L267
 [api-en-s69]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/sim/interlayer_fiber_contact.py#L199
@@ -157,7 +157,7 @@ The branches below group APIs by workflow, not by class inheritance.
 [api-en-s2]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/gen/pattern.py#L1888
 [api-en-s3]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/gen/pattern.py#L2331
 [api-en-s32]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/ml/physical_dataset.py#L208
-[api-en-s14]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/sim/nodal_controls.py#L27
+[api-en-s14]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/sim/nodal_controls.py#L28
 [api-en-s29]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/analysis/tensile_recruitment.py#L184
 [api-en-s20]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/sim/reduced_beam.py#L195
 [api-en-s5]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/gen/pattern.py#L1102
@@ -512,10 +512,10 @@ Convert a supplied length between named units.
 <details>
 <summary><code>prepare_nodal_controls</code> — Supports and nodal loads</summary>
 
-Translate stable-ID supports and forces into existing solver row controls.
+Translate stable-ID supports, forces and optional 3D nodal moments into solver row controls.
 
 - **Namespace:** `fibernet.sim.prepare_nodal_controls`
-- **Input:** Graph, fixed_node_ids, forces_by_id and dimension.
+- **Input:** Graph, fixed_node_ids, forces_by_id, dimension and optional moments_by_id (3D FEM only).
 - **Output:** PreparedNodalControls.
 
 > Reprepare after graph changes or reload; no unit conversion or model equivalence.
@@ -537,7 +537,7 @@ Translate stable-ID supports and forces into existing solver row controls.
 <details>
 <summary><code>PreparedNodalControls</code> — Checked control handoff</summary>
 
-Retain graph binding and expose Taichi/FEM row-ordered keyword arguments.
+Retain graph binding and expose Taichi/FEM row-ordered keyword arguments. Only 3D FEM accepts moments.
 
 - **Namespace:** `fibernet.sim.PreparedNodalControls`
 - **Input:** Factory output from prepare_nodal_controls.
@@ -2307,7 +2307,7 @@ Branches represent workflows, not inheritance. Relationship links target entries
 [api-zh-s65]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/sim/fracture/__init__.py#L251
 [api-zh-s39]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/gen/manufacturing.py#L291
 [api-zh-s40]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/gen/manufacturing.py#L400
-[api-zh-s13]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/sim/nodal_controls.py#L74
+[api-zh-s13]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/sim/nodal_controls.py#L87
 [api-zh-s35]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/ml/curve_inverse.py#L248
 [api-zh-s31]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/ml/dataset.py#L230
 [api-zh-s49]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/viz/render.py#L424
@@ -2316,7 +2316,7 @@ Branches represent workflows, not inheritance. Relationship links target entries
 [api-zh-s42]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/gen/manufacturing_bridge.py#L296
 [api-zh-s44]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/gen/manufacturing_trails.py#L282
 [api-zh-s25]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/analysis/graph_features.py#L98
-[api-zh-s19]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/ml/beam_frame_fem.py#L47
+[api-zh-s19]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/ml/beam_frame_fem.py#L49
 [api-zh-s68]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/sim/_cohesive_junction.py#L10
 [api-zh-s70]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/sim/interlayer_fiber_contact.py#L267
 [api-zh-s69]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/sim/interlayer_fiber_contact.py#L199
@@ -2339,7 +2339,7 @@ Branches represent workflows, not inheritance. Relationship links target entries
 [api-zh-s2]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/gen/pattern.py#L1888
 [api-zh-s3]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/gen/pattern.py#L2331
 [api-zh-s32]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/ml/physical_dataset.py#L208
-[api-zh-s14]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/sim/nodal_controls.py#L27
+[api-zh-s14]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/sim/nodal_controls.py#L28
 [api-zh-s29]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/analysis/tensile_recruitment.py#L184
 [api-zh-s20]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/sim/reduced_beam.py#L195
 [api-zh-s5]: https://github.com/GellmanSparrowS/fibernet/blob/e16515ba789fa0931b41fb1530ab92906e7847ab/fibernet/gen/pattern.py#L1102
@@ -2694,10 +2694,10 @@ graph = fn.pattern_2d(
 <details>
 <summary><code>prepare_nodal_controls</code> — 支座与节点载荷</summary>
 
-将稳定 ID 的支座与节点力映射为已有求解器的行控制参数。
+将稳定 ID 的支座、节点力和可选的三维节点力矩映射为求解器的行控制参数。
 
 - **命名空间:** `fibernet.sim.prepare_nodal_controls`
-- **输入:** 图、fixed_node_ids、forces_by_id 和维度。
+- **输入:** 图、fixed_node_ids、forces_by_id、维度和可选 moments_by_id（仅三维 FEM）。
 - **输出:** PreparedNodalControls。
 
 > 图修改或重新读取后须重新准备；不换算单位，也不保证不同模型等价。
@@ -2719,7 +2719,7 @@ graph = fn.pattern_2d(
 <details>
 <summary><code>PreparedNodalControls</code> — 经过校验的控制交接</summary>
 
-保留图绑定，并提供 Taichi、FEM 的行序关键字参数。
+保留图绑定，并提供 Taichi、FEM 的行序关键字参数。仅三维 FEM 接受节点力矩。
 
 - **命名空间:** `fibernet.sim.PreparedNodalControls`
 - **输入:** prepare_nodal_controls 的返回值。

@@ -466,12 +466,12 @@
         "zh": "支座与节点载荷"
       },
       "description": {
-        "en": "Translate stable-ID supports and forces into existing solver row controls.",
-        "zh": "将稳定 ID 的支座与节点力映射为已有求解器的行控制参数。"
+        "en": "Translate stable-ID supports, forces and optional 3D nodal moments into solver row controls.",
+        "zh": "将稳定 ID 的支座、节点力和可选的三维节点力矩映射为求解器的行控制参数。"
       },
       "input": {
-        "en": "Graph, fixed_node_ids, forces_by_id and dimension.",
-        "zh": "图、fixed_node_ids、forces_by_id 和维度。"
+        "en": "Graph, fixed_node_ids, forces_by_id, dimension and optional moments_by_id (3D FEM only).",
+        "zh": "图、fixed_node_ids、forces_by_id、维度和可选 moments_by_id（仅三维 FEM）。"
       },
       "output": {
         "en": "PreparedNodalControls.",
@@ -498,8 +498,8 @@
         "zh": "经过校验的控制交接"
       },
       "description": {
-        "en": "Retain graph binding and expose Taichi/FEM row-ordered keyword arguments.",
-        "zh": "保留图绑定，并提供 Taichi、FEM 的行序关键字参数。"
+        "en": "Retain graph binding and expose Taichi/FEM row-ordered keyword arguments. Only 3D FEM accepts moments.",
+        "zh": "保留图绑定，并提供 Taichi、FEM 的行序关键字参数。仅三维 FEM 接受节点力矩。"
       },
       "input": {
         "en": "Factory output from prepare_nodal_controls.",

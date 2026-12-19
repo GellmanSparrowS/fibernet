@@ -16,6 +16,8 @@ from typing import Dict, List, Tuple, Optional
 import sys
 import warnings
 
+from fibernet.core._nodal_moments import _validated_moment_components
+
 
 def _beam_resultant_contract(dimension, status='available'):
     """Return fresh component metadata for the known beam producer layout.
@@ -1054,22 +1056,7 @@ class BeamFrameFEM:
 
         self._validate_force_shape(forces, node_pos.shape[0], 3)
         if moments is not None:
-            if np.ma.isMaskedArray(moments):
-                raise ValueError('3-D FEM moments must not be masked')
-            components = np.asarray(moments, dtype=object)
-            if components.shape != (node_pos.shape[0], 3):
-                raise ValueError('3-D FEM moments require shape (n_nodes, 3)')
-            if any(not (type(v) in (int, float) or (
-                isinstance(v, np.generic) and v.dtype.kind in 'iuf'
-            )) for v in components.flat):
-                raise ValueError('3-D FEM moments must contain real, non-boolean components')
-            try:
-                with np.errstate(over='ignore', under='ignore', invalid='ignore'):
-                    moments = components.astype(float)
-            except (OverflowError, ValueError) as exc:
-                raise ValueError('3-D FEM moments must be representable in float64') from exc
-            if not np.isfinite(moments).all() or np.any((moments == 0.0) & (components != 0)):
-                raise ValueError('3-D FEM moments must be finite and representable in float64')
+            moments = _validated_moment_components(moments, (node_pos.shape[0], 3))
 
         
         self._validate_nodes(node_pos.shape[0], fixed_nodes, prescribed_disp)

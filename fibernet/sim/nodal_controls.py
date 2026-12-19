@@ -1,12 +1,13 @@
 """Explicit stable-ID control preparation for existing row-based solvers.
 
-No solver is constructed. Force components retain caller units; this is not a
+No solver is constructed. Forces and moments retain caller units; this is not a
 universal boundary-condition, material, time-history, or unit-conversion API.
 """
 from dataclasses import dataclass
 import hashlib
 import json
 from collections.abc import Mapping
+from typing import Optional
 
 import numpy as np
 
@@ -37,6 +38,7 @@ class PreparedNodalControls:
     forces: tuple
     dimension: int
     graph_signature: str
+    moments: Optional[tuple] = None
 
     def _check(self, graph):
         if _signature(graph) != self.graph_signature:
@@ -45,35 +47,47 @@ class PreparedNodalControls:
     def taichi_kwargs(self, graph):
         """Ordinary TaichiEngine.dynamics row controls; requires 3 components."""
         self._check(graph)
+        if self.moments is not None:
+            raise ValueError('ordinary Taichi dynamics does not accept applied nodal moments')
         if self.dimension != 3:
             raise ValueError('ordinary Taichi dynamics requires dimension=3 controls')
         return {'fixed_nodes': list(self.fixed_rows),
                 'external_force': np.array(self.forces, dtype=float).reshape(-1, 3)}
 
     def fem_kwargs(self, graph):
-        """BeamFrameFEM.solve_2d/solve_3d translational force row controls.
+        """BeamFrameFEM row controls; moments are available only to solve_3d.
 
         FEM fixed_nodes clamps rotations as well as translations. Taichi has no
         corresponding rotational DOFs. This helper does not equate those models.
         """
         self._check(graph)
-        return {'fixed_nodes': list(self.fixed_rows),
-                'forces': np.array(self.forces, dtype=float).reshape(-1, self.dimension)}
+        controls = {'fixed_nodes': list(self.fixed_rows),
+                    'forces': np.array(self.forces, dtype=float).reshape(-1, self.dimension)}
+        if self.moments is not None:
+            if self.dimension != 3:
+                raise ValueError('applied nodal moments require dimension=3 controls')
+            controls['moments'] = np.array(self.moments, dtype=float).reshape(-1, 3)
+        return controls
 
     def to_dict(self):
         """JSON-ready provenance sidecar, not an executable deserialization API."""
-        return {'schema': 'fibernet.nodal_controls/1',
+        payload = {'schema': 'fibernet.nodal_controls/1',
                 'node_ids': list(self.node_ids), 'edge_ids': list(self.edge_ids),
                 'fixed_rows': list(self.fixed_rows),
                 'fixed_node_ids': [self.node_ids[i] for i in self.fixed_rows],
                 'forces': [list(row) for row in self.forces],
                 'dimension': self.dimension, 'graph_signature': self.graph_signature,
                 'units': 'caller-supplied; no conversion'}
+        if self.moments is not None:
+            payload['schema'] = 'fibernet.nodal_controls/2'
+            payload['moments'] = [list(row) for row in self.moments]
+        return payload
 
 
 def prepare_nodal_controls(graph, *, fixed_node_ids=None, forces_by_id=None,
-                           dimension=3, fixed_nodes=None, external_force=None):
-    """Prepare stable-ID supports and sparse forces in existing adapter row order.
+                           dimension=3, fixed_nodes=None, external_force=None,
+                           moments_by_id=None):
+    """Prepare stable-ID supports, forces and optional 3-D nodal moments.
 
     IDs must be nonnegative integers (Python and NumPy integers may be mixed),
     never strings, floats or bools. Missing force IDs mean zero force. Unknown IDs,
@@ -83,7 +97,10 @@ def prepare_nodal_controls(graph, *, fixed_node_ids=None, forces_by_id=None,
 
     dimension is the number of translational force components, explicitly 2 or 3.
     Use 3 for ordinary Taichi and 2/3 for the corresponding raw FEM solve.
-    The graph must be finite and JSON-serializable for exact mutation detection.
+    moments_by_id is only for BeamFrameFEM.solve_3d. Values are global right-hand
+    (Mx, My, Mz) in force × length units (N·m in SI); missing IDs mean zero.
+    Taichi does not support moments. The graph must be finite and JSON-serializable
+    for exact mutation detection.
     """
     from fibernet.core.structure_graph import StructureGraph
     from .accelerated import (_graph_to_arrays, _strict_state_ids,
@@ -96,6 +113,9 @@ def prepare_nodal_controls(graph, *, fixed_node_ids=None, forces_by_id=None,
         raise ValueError('choose fixed_node_ids or fixed_nodes, not both')
     if forces_by_id is not None and external_force is not None:
         raise ValueError('choose forces_by_id or external_force, not both')
+    if moments_by_id is not None and dimension != 3:
+        raise ValueError('moments_by_id requires dimension=3 controls')
+
     def force_array(value, name, shape):
         out = _finite_real_array(value, name, shape)
         if any(isinstance(x, (bool, np.bool_)) for x in np.asarray(value, dtype=object).flat):
@@ -128,9 +148,26 @@ def prepare_nodal_controls(graph, *, fixed_node_ids=None, forces_by_id=None,
             forces[rows[nid]] = force_array(forces_by_id[nid], f'force for node {nid}', (dimension,))
     elif external_force is not None:
         forces = force_array(external_force, 'external_force', (len(node_ids), dimension))
+    moments = None
+    if moments_by_id is not None:
+        from fibernet.core._nodal_moments import _validated_moment_components
+
+        if not isinstance(moments_by_id, Mapping):
+            raise ValueError('moments_by_id must be an ID-to-vector mapping')
+        ids = _strict_state_ids(list(moments_by_id), 'moments_by_id keys', nonnegative=True)
+        unknown = [nid for nid in ids if nid not in rows]
+        if unknown:
+            raise ValueError(f'unknown moments_by_id keys: {unknown}')
+        arranged = np.zeros((len(node_ids), 3))
+        for nid in ids:
+            try:
+                arranged[rows[nid]] = _validated_moment_components(moments_by_id[nid], (3,))
+            except ValueError as exc:
+                raise ValueError(f'invalid moment for node {nid}: {exc}') from exc
+        moments = tuple(tuple(row) for row in arranged.tolist())
     return PreparedNodalControls(tuple(node_ids), tuple(edge_ids), tuple(fixed),
                                  tuple(tuple(row) for row in forces.tolist()),
-                                 int(dimension), _signature(graph))
+                                 int(dimension), _signature(graph), moments)
 
 
 @dataclass(frozen=True)

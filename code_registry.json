@@ -190,6 +190,14 @@
   "symbols": [],
   "sha256": "59d684a9f4589f43b36b1e6458a0f3abba444924344b48babcd806f3bf805bc8"
  },
+ "fibernet/core/_nodal_moments.py": {
+  "purpose": "Private validation shared by nodal moment input adapters.",
+  "status": "active",
+  "symbols": [
+   "_validated_moment_components"
+  ],
+  "sha256": "d827eb7f9a59ce47d4f424aba60e3eaae2350f428dac1a87ed044b81dd916452"
+ },
  "fibernet/core/copy_utils.py": {
   "purpose": "Copy utilities for FiberNet core classes.",
   "status": "active",
@@ -998,7 +1006,7 @@
    "_beam_resultant_contract",
    "BeamFrameFEM"
   ],
-  "sha256": "a69fe5c39b6bc00a488224a3248a7f95bc9be3cc67295b07afd897cf7bcbce84"
+  "sha256": "d099e7206faa7b17e5bb7d63900f4294e5b9d92b70d865379f23a775e0ab9ee3"
  },
  "fibernet/ml/beam_frame_fem_sparse.py": {
   "purpose": "Sparse Beam Frame FEM for large-scale fiber networks",
@@ -6129,7 +6137,7 @@
    "_schedule_sequence",
    "prepare_taichi_schedule_by_id"
   ],
-  "sha256": "05b6b161e573b7d22131de5f026d68cfe4fac02f7efe41e4f27c93fffc13fe1b"
+  "sha256": "17a1f4513600e4730f1acecf6ce3610a725d65e69e5a822fe9d22333ffe673a3"
  },
  "tests/test_taichi_schedule_by_id.py": {
   "purpose": "Stable-ID adapter for the existing row-keyed schedule, without Taichi.",
