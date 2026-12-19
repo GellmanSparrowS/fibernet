@@ -47,6 +47,25 @@ Taichi fixes translation and has no matching frame rotations. The adapter does
 not claim model equivalence. Curved edge geometry/material records remain on the
 graph without mutation, but this raw frame example does not model curved beams.
 
+For a straight 3D beam frame, use `moments_by_id` with the same controls:
+
+```python
+prepared = prepare_nodal_controls(
+    graph, fixed_node_ids=[101],
+    moments_by_id={44: [0.0, 0.0, 0.001]},
+)
+fem = BeamFrameFEM(E=1e7, nu=0.3)
+inputs = fem.graph_to_fem_input(graph, dim=3)
+raw = fem.solve_3d(inputs['edge_index'], inputs['node_pos'], inputs['radii'],
+                   **prepared.fem_kwargs(graph), damping=0)
+```
+
+The three components are global right-hand moments `(Mx, My, Mz)` in force
+times length (N·m in SI). Missing IDs contribute zero. Use them only with
+`solve_3d`; the 2D and Taichi paths do not accept moments through this adapter.
+Provenance is `fibernet.nodal_controls/2` with row-aligned `moments` when the
+mapping is supplied, including an empty mapping. Omitting it preserves `/1`.
+
 Use result.metadata['node_ids'] and ['edge_ids'] to align results, not the current
 iteration order of a reloaded graph. Serialization can sort IDs. Reprepare on a
 reloaded or changed graph. `prepared.to_dict()` is a provenance sidecar, not a
@@ -73,5 +92,5 @@ restart checkpoint or an executable deserialization interface.
 For prescribed displacement in ordinary Taichi dynamics, use the separate
 [stable-ID schedule adapter](TAICHI_API_DISPATCH.md#physical-inputs-and-identities).
 
-The force/support adapter does not add partial-DOF restraints, applied moments,
-histories, LAMMPS controls, unit conversion, cancellation, or restart.
+The adapter does not add partial-DOF restraints, histories, LAMMPS controls,
+unit conversion, cancellation, or restart.
