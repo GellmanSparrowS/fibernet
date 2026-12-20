@@ -108,6 +108,63 @@ def test_public_orb_web_has_one_shared_continuous_spiral():
     assert len(radial_nodes & {k for edge in spiral for k in edge})==97
 
 
+@pytest.mark.parametrize("route", ("reference", "checked_gauss"))
+@pytest.mark.parametrize("height, region", ((.00094, "compression"), (.00118, "adhesion"),
+                                             (.0016, "outside")))
+def test_fixed_fiber_contact_is_invariant_to_collinear_edge_split(route, height, region):
+    # This controls contact integration only. Free subdivision nodes would
+    # change the dynamics and are intentionally not part of this comparison.
+    first = 2**54
+    a, b, branch, mid = (first + i for i in (0, 3, 7, 11))
+    p = (-.00072, 0., 0.)
+    q = (.00064, 0., 0.)
+    nodes = [
+        {"id": a, "position": p},
+        {"id": b, "position": q},
+        {"id": branch, "position": (.0009, .00062, .00012)},
+    ]
+    split = {"id": mid, "position": (.63*p[0] + .37*q[0], 0., 0.)}
+    edge = {"id": first + 21, "node_i": a, "node_j": b, "radius": .00005}
+    side = {"id": first + 42, "node_i": b, "node_j": branch, "radius": .000075}
+
+    def run(subdivide):
+        pieces = [dict(edge, node_j=mid), dict(edge, id=first+55, node_i=mid)]
+        graph = StructureGraph.from_dict({
+            "dimension": 3,
+            "tolerance": 1e-12,
+            "nodes": nodes + [split] if subdivide else nodes,
+            "edges": [side] + (pieces if subdivide else [edge]),
+        })
+        return simulate_fiber_sphere_adhesion(
+            graph, nodal_masses_kg=dict.fromkeys(graph.nodes, 1e-7),
+            fixed_node_ids=tuple(graph.nodes), axial_EA_N=.001,
+            sphere_center_m=(.00011, .00015, height), sphere_velocity_m_per_s=(0., 0., 0.),
+            sphere_mass_kg=1e-6, sphere_radius_m=.001, contact_kappa_N_per_m2=137.,
+            work_per_length_J_per_m=1e-7, interaction_range_m=.0004,
+            time_step_s=1e-8, steps=1, save_every=1, contact_integration=route,
+            record_cohesive_force=True,
+        )
+
+    whole, split_result = run(False), run(True)
+    for name, atol in (("sphere_contact_force_N", 4e-17), ("sphere_cohesive_force_N", 4e-17),
+                       ("minimum_surface_gap_m", 2e-15)):
+        np.testing.assert_allclose(getattr(whole, name)[0], getattr(split_result, name)[0],
+                                   rtol=2e-9, atol=atol)
+    np.testing.assert_allclose(whole.energy_J[0, 2], split_result.energy_J[0, 2],
+                               rtol=2e-9, atol=2e-21)
+    gap = whole.minimum_surface_gap_m[0]
+    total_z = whole.sphere_contact_force_N[0, 2]
+    cohesive_z = whole.sphere_cohesive_force_N[0, 2]
+    if region == "compression":
+        assert gap < 0 and total_z > 0 > cohesive_z
+    elif region == "adhesion":
+        assert 0 < gap < .0004 and total_z < 0
+        assert total_z == pytest.approx(cohesive_z, abs=4e-17, rel=2e-9)
+    else:
+        assert gap > .0004 and total_z == cohesive_z == whole.energy_J[0, 2] == 0
+
+
+
 def test_stiff_contact_cannot_return_numerically_created_energy():
     g=StructureGraph(dimension=3,tolerance=1e-12)
     a=g.add_node((-.00075,0.,0.))
