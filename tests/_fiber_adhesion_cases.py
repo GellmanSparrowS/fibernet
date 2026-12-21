@@ -623,3 +623,22 @@ def test_web_anchor_cli_keeps_topology_and_separates_controls(monkeypatch, tmp_p
         with np.load(out / f"{name}.npz", allow_pickle=False) as data:
             np.testing.assert_array_equal(data["fixed_node_ids"], fixed)
             assert data["sphere_cohesive_force_N"].shape == sample.sphere_contact_force_N.shape
+
+
+@pytest.mark.parametrize(("gap_um", "expected"), (
+    ([-1., .6, .7, .8, .05, .02], [False]),
+    ([-1., .6, .7, .8, .05, 0., -.02], [True]),
+    ([-1., .6, .7, .8, .05, .6, .7, .8, -.02], [False, True]),
+    ([-1., .6, .7, .8], [False]),
+))
+def test_web_reports_compression_not_merely_a_smaller_positive_gap(gap_um, expected):
+    from types import SimpleNamespace
+
+    from fibernet.examples.fiber_adhesion_web import summarize
+
+    gap = np.asarray(gap_um) * 1e-6
+    result = SimpleNamespace(minimum_surface_gap_m=gap, energy_J=np.zeros((len(gap), 4)),
+                             sphere_velocities_m_per_s=np.zeros((len(gap), 3)))
+    report = summarize(result, 2e-6)
+    assert [interval["recontact"] for interval in report["above_gap_intervals"]] == expected
+    assert report["first_compression_s"] == 0.
