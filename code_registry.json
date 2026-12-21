@@ -7562,7 +7562,7 @@
    "run",
    "main"
   ],
-  "sha256": "44d024f7c1b527f994e000d6786b1fa1f09c5c8ad7dad79dd22bfb6f22e6831e"
+  "sha256": "2ad31142f6dd40cbcdfdc6b24597cb60df9604e54c7f21c721cc9a313d532332"
  },
  "fibernet/sim/affine_sphere_contact.py": {
   "purpose": "Optional conservative affine-segment / sphere soft contact, SI units.",
@@ -7651,6 +7651,7 @@
    "test_dry_step_keeps_contact_forces_in_nodes_insertion_order",
    "test_invalid_request_fails_before_motion",
    "test_public_orb_web_has_one_shared_continuous_spiral",
+   "test_fixed_fiber_contact_is_invariant_to_collinear_edge_split",
    "test_stiff_contact_cannot_return_numerically_created_energy",
    "test_cli_only_publishes_after_both_cases_pass",
    "test_resolved_timestep_rejects_complete_contact_tunneling",
@@ -7673,9 +7674,10 @@
    "test_web_coating_material_budget_and_continuous_spiral",
    "test_web_coating_cli_output_contract",
    "test_conservation_ledger_keeps_group_order_and_original_fields",
-   "test_web_anchor_cli_keeps_topology_and_separates_controls"
+   "test_web_anchor_cli_keeps_topology_and_separates_controls",
+   "test_web_reports_compression_not_merely_a_smaller_positive_gap"
   ],
-  "sha256": "89edbc1cfcce0b793a9ec78187bc24f3ce1fec3e3bc2189d237d4c50380f2df5"
+  "sha256": "66462f1ee3023539d1501ab44514b21b7ed0a721c961c8ede1ac6b6fdd14eda0"
  },
  "fibernet/sim/interlayer_fiber_contact.py": {
   "purpose": "Interlayer fiber contact by a smooth reference-length pair potential.",
