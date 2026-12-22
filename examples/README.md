@@ -27,6 +27,21 @@ The electrical example reports resistance at five grip displacements on a
 example compares two elastic moduli in the same scaffold at matched grip forces.
 Both print JSON.
 
+## Research workflows
+
+Run these synthetic examples from the source checkout.
+
+| Research task | Executable example | Notebook |
+| --- | --- | --- |
+| Nonlinear tensile material response and redistribution | [Periodic axial hyperelasticity](periodic_axial_hyperelastic.py) | [Material redistribution](../tutorials/FiberNet_axial_material_redistribution.ipynb) |
+| Choose measurements and distinguish material laws | [Measurement design](periodic_axial_measurement_design.py) · [Gent versus Neo-Hookean](periodic_axial_material_selection.py) | [Parameter observability](../tutorials/FiberNet_periodic_material_measurement.ipynb) |
+| Compare boundary conditions in the same 3D network | [Periodic versus affine](periodic_frame_boundary_comparison.py) | [Boundary sensitivity](../tutorials/FiberNet_periodic_boundary_sensitivity.ipynb) |
+| Couple mechanical strain, electrical resistance and temperature | [Force–electric–thermal feedback](force_electrothermal_feedback.py) | [Steady feedback](../tutorials/FiberNet_force_electrothermal_feedback.ipynb) |
+| Compare beam and fused solid representations | [Beam versus fused solid](beam_vs_fused_solid.py) | |
+| Trace periodic fibers subject to manufacturing constraints | [Lifted paths](periodic_manufacturing_lift.py) · [Zero winding](periodic_zero_winding.py) · [Turn constraints](periodic_transition_routing.py) | |
+
+The examples describe their model assumptions and optional dependencies.
+
 ## Choose a 3D simulation
 
 | What you want to calculate | Start here | What you get |
