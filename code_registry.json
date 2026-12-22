@@ -8246,13 +8246,16 @@
   "sha256": "7af2bdb6d494ccc49b95239a27f4dd0a4e9d05fa75909208edc0152e21a0d440"
  },
  "fibernet/sim/homogenization.py": {
-  "purpose": "Reference periodic-cell homogenization of axial and welded fiber networks.",
+  "purpose": "Periodic-cell effective stiffness of axial and welded beams, including welded uniform-temperature thermoelasticity.",
   "status": "active",
   "symbols": [
    "PeriodicTrussHomogenization",
-   "homogenize_periodic_truss"
+   "homogenize_periodic_truss",
+   "PeriodicFrameHomogenization",
+   "PeriodicFrameThermoelastic",
+   "homogenize_periodic_frame"
   ],
-  "sha256": "b28c8601210f9cb5ab08b37a67eeb501e68afcb88c5766e0c87c325f83da731c"
+  "sha256": "1e58ffb357e766366481860c98cdd52ea5436afb5fe49ad39f46cac2d450ee4f"
  },
  "tests/test_periodic_truss_homogenization.py": {
   "purpose": "test_periodic_truss_homogenization",
@@ -8296,10 +8299,13 @@
   "sha256": "1bb2d14529142e7830b8ec96653e999654b0801fbd494a3ca8c4a6cd641ec672"
  },
  "fibernet/sim/_periodic_frame.py": {
-  "purpose": "Sparse bounded periodic 3D welded-beam stiffness and kinematic rank.",
+  "purpose": "Sparse bounded periodic 3D welded-beam stiffness, kinematic rank and uniform-temperature thermoelasticity.",
   "status": "active",
   "symbols": [
    "PeriodicFrameHomogenization",
+   "PeriodicFrameThermoelastic",
+   "_factor_residual",
+   "_internal_thermal_component",
    "_id",
    "_finite_real",
    "_cross",
@@ -8309,19 +8315,21 @@
    "_readonly",
    "homogenize_periodic_frame"
   ],
-  "sha256": "a0a82495d9090be6a776f92a9c351f2b5a92cc7a47ba644b3be03e923dbcfc25"
+  "sha256": "999da6089a7f24d2a72e62cbc0a33366a3e40334a3f785b7621275c7013e6e1f"
  },
  "tests/test_periodic_frame_homogenization.py": {
-  "purpose": "Synthetic periodic welded-beam analytical and numerical tests.",
+  "purpose": "Synthetic periodic welded-beam elastic and thermoelastic analytical and numerical tests.",
   "status": "active",
   "symbols": [
    "graph",
    "rings",
    "coupled",
    "dense_oracle",
-   "TestFrameHomogenization"
+   "TestFrameHomogenization",
+   "dense_thermal_oracle",
+   "TestFrameThermoelastic"
   ],
-  "sha256": "d8256dcb3e742f62a61df343c906d87cade76d413a17d01e294da8ea0c3325b9"
+  "sha256": "3506efb0e4e3b2d81fcda7e1f201eec93694751d8b79d5a696efe4831b46da6a"
  },
  "tests/test_tet4_homogeneous_tensor.py": {
   "purpose": "Synthetic micro-to-macro tensor transfer and elasticity patch tests.",

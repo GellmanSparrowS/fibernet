@@ -5,7 +5,7 @@ from scipy.linalg import lstsq
 from scipy.spatial.transform import Rotation
 from fibernet.core.structure_graph import StructureGraph
 from fibernet.core.material import Material
-from fibernet.sim.homogenization import homogenize_periodic_frame
+from fibernet.sim.homogenization import PeriodicFrameThermoelastic, homogenize_periodic_frame
 from fibernet.sim.fem import BeamFrameFEM
 
 E=1e9;NU=.3;RADIUS=.01
@@ -130,4 +130,112 @@ class TestFrameHomogenization(unittest.TestCase):
         for cell,sh,extra in [([1,1,0],{},{}),(np.diag([-1,1,1]),{},{}),([1,1,1],{BASE+1000:(1.,0,0)},{}),([1,1,1],{True:(1,0,0)},{}),([1,1,1],{},dict(beam_model='unknown')),([1,1,1],{},dict(material_override={BASE+1001:Material()}))]:
             with self.subTest(cell=cell,sh=sh,extra=extra),self.assertRaises((TypeError,ValueError)):
                 homogenize_periodic_frame(g,cell,sh,length_unit='m',**extra)
+
+def dense_thermal_oracle(g, shifts, materials, alpha, root_dofs):
+    """Independent full-element matrix, thermal eigen-displacement and Schur projection."""
+    ids=sorted(g.nodes); rows={key:i for i,key in enumerate(ids)}
+    K=np.zeros((6*len(ids),6*len(ids)));F=np.zeros((6*len(ids),7));H=np.zeros((7,7))
+    terms=[]
+    for eid,edge in g.edges.items():
+        d=np.asarray(g.nodes[edge.node_j].position)-np.asarray(g.nodes[edge.node_i].position)+np.asarray(shifts.get(eid,(0,0,0)))
+        m=materials[eid]
+        ke=BeamFrameFEM(m.youngs_modulus,m.poissons_ratio)._assemble_3d_physical_stiffness(
+            np.array([[0],[1]]),np.array([[0,0,0],d]),[edge.radius],None,[0],12).toarray()
+        q=np.zeros((12,7));q[6:9,:6]=np.einsum('aij,j->ia',VOIGT,d);q[6:9,6]=-alpha[eid]*d
+        ix=np.r_[6*rows[edge.node_i]+np.arange(6),6*rows[edge.node_j]+np.arange(6)]
+        K[np.ix_(ix,ix)]+=ke;F[ix]+=ke@q;H+=q.T@ke@q
+        terms.append((ix,ke,q))
+    free=np.arange(root_dofs,K.shape[0]);v=np.zeros((K.shape[0],7))
+    v[free]=np.linalg.solve(K[np.ix_(free,free)],-F[free])
+    out=H+F.T@v
+    def energy(z):
+        return sum(.5*(v[ix]@z+q@z)@ke@(v[ix]@z+q@z) for ix,ke,q in terms)
+    return out,energy
+
+
+class TestFrameThermoelastic(unittest.TestCase):
+    def test_uniform_and_heterogeneous_periodic_expansion(self):
+        g,sh,materials=coupled()
+        keys=sorted(g.edges);alpha={k:float(x) for k,x in zip(keys,np.linspace(-1e-5,4e-5,len(keys)))}
+        kw=dict(length_unit='m',material_override=materials)
+        baseline=homogenize_periodic_frame(g,[1,1,1],sh,**kw)
+        uniform=homogenize_periodic_frame(g,[1,1,1],sh,thermal_expansion_per_K_by_edge_id=dict.fromkeys(keys,2e-5),**kw)
+        self.assertIsInstance(uniform,PeriodicFrameThermoelastic)
+        np.testing.assert_array_equal(uniform.stress_free_expansion_per_K,[2e-5]*3+[0.]*3)
+        self.assertEqual(uniform.stress_free_internal_energy_density_J_per_m3_per_K2,0.)
+        result=homogenize_periodic_frame(g,[1,1,1],sh,thermal_expansion_per_K_by_edge_id=alpha,**kw)
+        for name,value in vars(baseline).items():
+            # Conditioning estimates can vary with the underlying norm estimator;
+            # physical fields must remain unchanged.
+            if name not in ('scaled_normal_condition_estimate','principal_mode_roundoff_indicator_Pa'):
+                np.testing.assert_array_equal(getattr(result.mechanical,name),value)
+        H,stored=dense_thermal_oracle(g,sh,materials,alpha,3)
+        a=np.linalg.solve(H[:6,:6],-H[:6,6])
+        np.testing.assert_allclose(result.constrained_stress_Pa_per_K,H[:6,6],rtol=1e-9,atol=1e-12)
+        np.testing.assert_allclose(result.stress_free_expansion_per_K,a,rtol=1e-8,atol=1e-12)
+        np.testing.assert_allclose(result.constrained_energy_density_J_per_m3_per_K2,stored(np.r_[np.zeros(6),1.]),rtol=1e-10)
+        np.testing.assert_allclose(result.stress_free_internal_energy_density_J_per_m3_per_K2,stored(np.r_[a,1.]),rtol=1e-9)
+        self.assertGreater(result.stress_free_internal_energy_density_J_per_m3_per_K2,0.)
+        for field in (result.stress_free_expansion_per_K,result.constrained_stress_Pa_per_K):
+            with self.assertRaises(ValueError):field.setflags(write=True)
+        delta={k:2e-5+1e-7*value for k,value in alpha.items()}
+        centered={k:v-2e-5 for k,v in delta.items()}
+        p=homogenize_periodic_frame(g,[1,1,1],sh,thermal_expansion_per_K_by_edge_id=delta,**kw)
+        q=homogenize_periodic_frame(g,[1,1,1],sh,thermal_expansion_per_K_by_edge_id=centered,**kw)
+        self.assertGreater(p.stress_free_internal_energy_density_J_per_m3_per_K2,0.)
+        np.testing.assert_allclose(p.stress_free_internal_energy_density_J_per_m3_per_K2,q.stress_free_internal_energy_density_J_per_m3_per_K2,rtol=1e-10)
+
+    def test_rank_one_thermal_series(self):
+        g,sh=rings(4,(0,));m=Material(youngs_modulus=E,poissons_ratio=NU)
+        alpha={k:float(x)*1e-5 for k,x in zip(sorted(g.edges),[1,2,3,4])}
+        r=homogenize_periodic_frame(g,[1,1,1],sh,length_unit='m',material_override=m,thermal_expansion_per_K_by_edge_id=alpha)
+        self.assertEqual(r.mechanical.kinematic_stiffness_rank,1)
+        self.assertIsNone(r.stress_free_expansion_per_K)
+        self.assertIsNone(r.stress_free_internal_energy_density_J_per_m3_per_K2)
+        c=E*np.pi*RADIUS**2
+        np.testing.assert_allclose(r.constrained_stress_Pa_per_K,[-c*2.5e-5,0,0,0,0,0],atol=1e-9)
+        np.testing.assert_allclose(r.constrained_energy_density_J_per_m3_per_K2,.5*c*(2.5e-5)**2,rtol=1e-10)
+        for invalid in ({next(iter(alpha)):1e-5},dict.fromkeys(alpha,float('nan')),dict.fromkeys(alpha,True)):
+            with self.assertRaises((ValueError,TypeError)):
+                homogenize_periodic_frame(g,[1,1,1],sh,length_unit='m',material_override=m,thermal_expansion_per_K_by_edge_id=invalid)
+
+    def test_contractible_mismatch_and_mixed_domain(self):
+        points=np.array([[0.,0,0],[.27,0.,0.],[.13,.21,0.]])
+        edges=[(0,1),(1,2),(2,0)]
+        vals=[1e-5,3e-5,8e-5];g=graph(points,edges)
+        m=Material(youngs_modulus=4e6,poissons_ratio=.25)
+        ma=dict.fromkeys(g.edges,m);alpha=dict(zip(sorted(g.edges),vals))
+        r=homogenize_periodic_frame(g,[1,1,1],{},length_unit='m',material_override=ma,thermal_expansion_per_K_by_edge_id=alpha)
+        _,stored=dense_thermal_oracle(g,{},ma,alpha,6)
+        expected=stored(np.r_[np.zeros(6),1.])
+        self.assertGreater(expected,0.)
+        np.testing.assert_allclose(r.nonwinding_internal_energy_density_J_per_m3_per_K2,expected,rtol=1e-10)
+        np.testing.assert_array_equal(r.constrained_stress_Pa_per_K,np.zeros(6))
+        self.assertEqual(r.mechanical.kinematic_stiffness_rank,0)
+        self.assertIsNone(r.stress_free_expansion_per_K)
+        # Reuse the same physical triangle across a periodic seam.
+        lift=np.array([[0,0,0],[1,0,0],[0,0,0]])
+        g2=graph(points-lift,edges);sh={eid:tuple(lift[j]-lift[i]) for eid,(i,j) in zip(sorted(g2.edges),edges)}
+        rr=homogenize_periodic_frame(g2,[1,1,1],sh,length_unit='m',material_override=ma,thermal_expansion_per_K_by_edge_id=alpha)
+        np.testing.assert_allclose(rr.nonwinding_internal_energy_density_J_per_m3_per_K2,expected,rtol=1e-10)
+        g3=graph(points,edges[:-1]);a3={k:v for k,v in zip(sorted(g3.edges),vals)}
+        tree=homogenize_periodic_frame(g3,[1,1,1],{},length_unit='m',material_override=m,thermal_expansion_per_K_by_edge_id=a3)
+        self.assertEqual(tree.nonwinding_internal_energy_density_J_per_m3_per_K2,0.)
+        # Add the closed fragment to a full-rank winding frame. No stress
+        # contribution from the fragment, but its energy is additive.
+        winding,im,wm=coupled();wids=sorted(winding.nodes);idx={k:i for i,k in enumerate(wids)}
+        wp=[np.asarray(winding.nodes[k].position) for k in wids]
+        we=[(idx[e.node_i],idx[e.node_j]) for _,e in sorted(winding.edges.items())]
+        ids=sorted(winding.edges);wa=dict.fromkeys(ids,2e-5)
+        base=homogenize_periodic_frame(winding,[1,1,1],im,length_unit='m',material_override=wm,thermal_expansion_per_K_by_edge_id=wa)
+        n=len(wp);mixed=graph(wp+list(points+[.1,.25,.36]),we+[(n+i,n+j) for i,j in edges])
+        mm=dict(wm);am=dict(wa)
+        for eid,val in zip(sorted(mixed.edges)[len(we):],vals):mm[eid]=m;am[eid]=val
+        R=homogenize_periodic_frame(mixed,[1,1,1],im,length_unit='m',material_override=mm,thermal_expansion_per_K_by_edge_id=am)
+        np.testing.assert_array_equal(R.mechanical.stiffness,base.mechanical.stiffness)
+        np.testing.assert_array_equal(R.constrained_stress_Pa_per_K,base.constrained_stress_Pa_per_K)
+        np.testing.assert_array_equal(R.stress_free_expansion_per_K,base.stress_free_expansion_per_K)
+        np.testing.assert_allclose(R.stress_free_internal_energy_density_J_per_m3_per_K2,expected,rtol=1e-10)
+        np.testing.assert_allclose(R.constrained_energy_density_J_per_m3_per_K2,base.constrained_energy_density_J_per_m3_per_K2+expected,rtol=1e-10)
+
 if __name__=='__main__':unittest.main()

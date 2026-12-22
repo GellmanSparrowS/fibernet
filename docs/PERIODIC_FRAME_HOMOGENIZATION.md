@@ -32,3 +32,32 @@ Results use engineering strains (xx, yy, zz, yz, xz, xy) and Pa. `stiffness` is 
 The exact kinematic rank predicts genuinely load-bearing strain directions for positive fully welded beams, separately from numerical resolution. For each connected component with physical winding span W, zero energy is equivalent to the symmetric macrostrain restricting to zero as a bilinear form on W. A component with winding dimension k contributes k(k+1)/2 independent constraints; disconnected components combine by the rank of the union, not by simply adding their ranks. This follows because zero beam strain requires one rigid infinitesimal rotation per component and cycle compatibility; a symmetric strain can match a skew rigid rotation on W exactly when its W-to-W block vanishes. The theorem does not apply to hinged trusses, damaged joints or geometric stiffness.
 
 The bounded implementation accepts 2500 edges/nodes, initial straight circular sections, isotropic material and the declared slenderness/conditioning domain. Explicitly subdivide curved members with an appropriate geometry model before use. This method is linear beam homogenization, not finite-strain, fracture, contact, or statistical RVE convergence.
+
+
+## Uniform-temperature thermoelasticity
+
+Supply a complete signed axial thermal expansion mapping, in 1/K, to use the
+same cell with a prescribed uniform temperature increment:
+
+```python
+thermal = homogenize_periodic_frame(
+    g, [1, 1, 1], image_shift, length_unit="m",
+    material_override=Material(youngs_modulus=1e9, poissons_ratio=0.3),
+    thermal_expansion_per_K_by_edge_id={eid: 20e-6 for eid in g.edges},
+)
+print(thermal.stress_free_expansion_per_K)
+```
+
+For engineering strain **e**, the relaxed elastic energy density is
+`0.5 e.T C e + e.T s ΔT + Q ΔT²`. The result supplies the elastic tensor
+`mechanical.stiffness`, constrained stress coefficient `s` (Pa/K), and
+constrained elastic energy coefficient `Q` (J/m³/K²). A resolved, full-rank
+cell also gives the stress-free expansion vector in the same Voigt order and
+its residual internal mechanical energy coefficient. Heterogeneous thermal
+expansion can store elastic energy even at zero macroscopic stress.
+
+Contractible closed components contribute internal mismatch energy but no
+relaxed effective stress or stiffness. Rank-deficient cells report constrained
+coefficients; stress-free fields are `None` rather than an arbitrary
+pseudoinverse solution. This computes prescribed-temperature mechanical
+response, not conduction, heat capacity, or thermal feedback.
