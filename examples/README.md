@@ -33,10 +33,11 @@ Run these synthetic examples from the source checkout.
 
 | Research task | Executable example | Notebook |
 | --- | --- | --- |
-| Nonlinear tensile material response and redistribution | [Periodic axial hyperelasticity](periodic_axial_hyperelastic.py) | [Material redistribution](../tutorials/FiberNet_axial_material_redistribution.ipynb) |
-| Choose measurements and distinguish material laws | [Measurement design](periodic_axial_measurement_design.py) · [Gent versus Neo-Hookean](periodic_axial_material_selection.py) | [Parameter observability](../tutorials/FiberNet_periodic_material_measurement.ipynb) |
-| Compare boundary conditions in the same 3D network | [Periodic versus affine](periodic_frame_boundary_comparison.py) | [Boundary sensitivity](../tutorials/FiberNet_periodic_boundary_sensitivity.ipynb) |
+| Nonlinear tensile material response and redistribution | [Periodic axial hyperelasticity](periodic_axial_hyperelastic.py) · [Spatial welded recruitment](geometrically_exact_welded_recruitment.py) | [Material redistribution](../tutorials/FiberNet_axial_material_redistribution.ipynb) |
+| Choose measurements and distinguish material laws | [Measurement design](periodic_axial_measurement_design.py) · [Gent versus Neo-Hookean](periodic_axial_material_selection.py) · [Held-out transfer](periodic_axial_material_transfer.py) | [Parameter observability](../tutorials/FiberNet_periodic_material_measurement.ipynb) |
+| Compare boundary conditions in the same 3D network | [Periodic versus affine](periodic_frame_boundary_comparison.py) · [Two-scale coupon](periodic_frame_two_scale_coupon.py) | [Boundary sensitivity](../tutorials/FiberNet_periodic_boundary_sensitivity.ipynb) |
 | Couple mechanical strain, electrical resistance and temperature | [Force–electric–thermal feedback](force_electrothermal_feedback.py) | [Steady feedback](../tutorials/FiberNet_force_electrothermal_feedback.ipynb) |
+| Resolve pore-wall sampling and flow | [Rectangular duct](rectangular_duct_flow.py) | |
 | Compare beam and fused solid representations | [Beam versus fused solid](beam_vs_fused_solid.py) | |
 | Trace periodic fibers subject to manufacturing constraints | [Lifted paths](periodic_manufacturing_lift.py) · [Zero winding](periodic_zero_winding.py) · [Turn constraints](periodic_transition_routing.py) | |
 
