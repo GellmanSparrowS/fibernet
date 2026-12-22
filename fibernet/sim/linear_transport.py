@@ -24,6 +24,7 @@ from scipy.sparse.linalg import MatrixRankWarning, spsolve
 from ._transport_graph import transport_graph_snapshot
 from ._roundoff import upper_sum, upper_product, evaluation_ulp
 from ._roundoff import _require_gradual_for_subnormal, _SubnormalRoundoffError
+from ._transport_roundoff import _ScalarFallback, _vector_roundoff_budget
 
 class FloatingComponentError(ValueError):
     """At least one conducting component has no prescribed voltage."""
@@ -155,6 +156,34 @@ class LinearTransportResult:
             'boundary_power_W': self.boundary_power_W,
             'provenance': _metadata(self.provenance),
         }
+
+
+def _scalar_roundoff_budget(conn, g, v, dv, q, rtol, current_atol_A):
+    """Original scalar arithmetic, including exceptional input handling."""
+    n, e = len(v), len(g)
+    edge_evaluation = [upper_sum([upper_product(float(g[j]), evaluation_ulp(dv[j])),
+                                 evaluation_ulp(q[j])]) if g[j] else 0.0 for j in range(e)]
+    node_limits = np.zeros(n)
+    solve_allowance = np.zeros(n)
+    evaluation_allowance = np.zeros(n)
+    u = np.finfo(float).eps / 2
+    incident_rows = [[] for _ in range(n)]
+    for j, (a, b) in enumerate(conn):
+        incident_rows[a].append(j); incident_rows[b].append(j)
+    for i, incident in enumerate(incident_rows):
+        local_scale = upper_sum(upper_product(float(g[j]), upper_sum([abs(float(v[a])), abs(float(v[b]))]))
+                                for j in incident for a, b in [conn[j]])
+        solve_allowance[i] = upper_product(32*np.finfo(float).eps, local_scale)
+        ku = upper_product(len(incident), u)
+        if ku >= 1:
+            raise ArithmeticError('nodal accumulation budget is not representable')
+        gamma = math.nextafter(ku/math.nextafter(1-ku, -math.inf), math.inf) if ku else 0.0
+        current_scale = upper_sum(abs(float(q[j])) for j in incident)
+        evaluation_allowance[i] = upper_sum([upper_sum(edge_evaluation[j] for j in incident),
+            upper_product(gamma, current_scale)])
+        node_limits[i] = upper_sum([current_atol_A, upper_product(rtol, current_scale),
+                                   solve_allowance[i], evaluation_allowance[i]])
+    return node_limits, solve_allowance, evaluation_allowance
 
 
 def solve_linear_transport(graph, conductance_S, dirichlet_voltage_V, *,
@@ -317,28 +346,12 @@ def solve_linear_transport(graph, conductance_S, dirichlet_voltage_V, *,
     # absolute voltages. This is an engineering margin, not a forward error
     # bound. Account separately for evaluation on the returned float fields.
     try:
-        edge_evaluation = [upper_sum([upper_product(float(g[j]), evaluation_ulp(dv[j])),
-                                     evaluation_ulp(q[j])]) if g[j] else 0.0 for j in range(e)]
-        node_limits = np.zeros(n)
-        solve_allowance = np.zeros(n)
-        evaluation_allowance = np.zeros(n)
-        u = np.finfo(float).eps / 2
-        incident_rows = [[] for _ in range(n)]
-        for j, (a, b) in enumerate(conn):
-            incident_rows[a].append(j); incident_rows[b].append(j)
-        for i, incident in enumerate(incident_rows):
-            local_scale = upper_sum(upper_product(float(g[j]), upper_sum([abs(float(v[a])), abs(float(v[b]))]))
-                                    for j in incident for a, b in [conn[j]])
-            solve_allowance[i] = upper_product(32*np.finfo(float).eps, local_scale)
-            ku = upper_product(len(incident), u)
-            if ku >= 1:
-                raise ArithmeticError('nodal accumulation budget is not representable')
-            gamma = math.nextafter(ku/math.nextafter(1-ku, -math.inf), math.inf) if ku else 0.0
-            current_scale = upper_sum(abs(float(q[j])) for j in incident)
-            evaluation_allowance[i] = upper_sum([upper_sum(edge_evaluation[j] for j in incident),
-                upper_product(gamma, current_scale)])
-            node_limits[i] = upper_sum([current_atol_A, upper_product(rtol, current_scale),
-                                       solve_allowance[i], evaluation_allowance[i]])
+        try:
+            node_limits, solve_allowance, evaluation_allowance = _vector_roundoff_budget(
+                conn, g, v, dv, q, rtol, current_atol_A)
+        except _ScalarFallback:
+            node_limits, solve_allowance, evaluation_allowance = _scalar_roundoff_budget(
+                conn, g, v, dv, q, rtol, current_atol_A)
     except _SubnormalRoundoffError as exc:
         raise TransportSolveError(str(exc)) from exc
     except ArithmeticError as exc:
