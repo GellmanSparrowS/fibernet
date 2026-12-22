@@ -3,7 +3,9 @@ import unittest
 
 import numpy as np
 
-from examples.curved_fiber_clearance import _case, _classify, run_example
+from examples.curved_fiber_clearance import (
+    _case, _classify, _first_entry, _first_entry_example, run_example,
+)
 
 
 def _bernstein(x):
@@ -46,6 +48,47 @@ class CurvedFiberClearanceTest(unittest.TestCase):
                     self.assertAlmostEqual(
                         gap / scale, _distance_at(moved / scale, u, t) - .25, delta=3e-15
                     )
+
+    def test_first_entry_is_not_the_later_witness(self):
+        result = _first_entry_example()
+        self.assertEqual(result["status"], "bracketed")
+        lo, hi = result["first_entry_bracket"]
+        self.assertLess(lo, .5 - math.sqrt(.05))
+        self.assertGreater(hi, .5 - math.sqrt(.05))
+        self.assertLessEqual(hi - lo, 2e-5)
+        self.assertGreater(result["any_hit_time"], .5)
+
+    def test_first_entry_for_moving_bowed_fiber(self):
+        # x=u-.5+.13t, y=(t-.5)^2-.04+.6x², z=.024.
+        # Distance is minimized at x=0 because its squared derivative
+        # with respect to x² is positive throughout this trajectory.
+        x = np.arange(4)[:, None] / 3 - .5
+        t = np.arange(4)[None, :] / 3
+        u2 = (np.arange(4) * np.maximum(0, np.arange(4) - 1))[:, None] / 6
+        t2 = u2.T
+        net = np.empty((4, 4, 3))
+        net[:, :, 0] = x + .13*t
+        net[:, :, 1] = .21 - t + t2 + .6*(u2 - x - .25 + .26*x*t + .13**2*t2)
+        net[:, :, 2] = .024
+        root = .5 - math.sqrt(.04 + math.sqrt(.04**2 - .024**2))
+        rotation = np.array([[1, 8, 4], [8, 1, -4], [-4, 4, -7]]) / 9
+        for scale in (1e-9, 1., 1e9):
+            with self.subTest(scale=scale):
+                status, bracket = _first_entry((net @ rotation)*scale, .04*scale)
+                self.assertEqual(status, "bracketed")
+                self.assertLess(bracket[0], root)
+                self.assertGreater(bracket[1], root)
+                self.assertLessEqual(bracket[1] - bracket[0], 2e-5)
+        self.assertAlmostEqual(_distance_at(net, .5-.13*root, root), .04, delta=2e-15)
+
+    def test_first_entry_distinguishes_initial_inside_and_no_evidence(self):
+        inside = _case((0.,)*4, (0.,)*4)
+        tangent = _case((0.,)*4, (.5, 1/6, 1/6, .5))
+        strict = _case((1.,)*4, (0.,)*4)
+        self.assertEqual(_first_entry(inside, .25), ("initial_inside", None))
+        self.assertEqual(_first_entry(tangent, .25, budget=64), ("unresolved", None))
+        self.assertEqual(_first_entry(strict, .25), ("clear", None))
+        self.assertEqual(_first_entry(strict, .25, budget=0), ("unresolved", None))
 
     def test_scaling_does_not_depend_on_global_underflow_setting(self):
         net = np.zeros((4, 4, 3))
