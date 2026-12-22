@@ -28,7 +28,7 @@ def frame(v):
     return R,angles
 
 def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=None,
-          material_override=None, subdivisions=4, load_steps=40, reference_tolerance_m=None):
+          material_override=None, subdivisions=4, load_steps=40, reference_tolerance_m=None, _periodic=None):
     """Static equilibrium of isotropic welded beam frames."""
     if not isinstance(g,StructureGraph) or g.dimension != 3:
         raise ValueError("expected a three-dimensional StructureGraph")
@@ -41,6 +41,9 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
         raise ValueError("frame exceeds pilot size")
     if reference_tolerance_m is not None and (not isinstance(reference_tolerance_m, Real) or isinstance(reference_tolerance_m, (bool,np.bool_)) or not np.isfinite(reference_tolerance_m) or reference_tolerance_m<=0):
         raise ValueError("reference_tolerance_m must be a positive finite SI distance")
+    if _periodic is not None and (forces_by_id is not None or moments_by_id is not None or
+                                  reference_tolerance_m is not None or fixed_node_ids != (min(g.nodes),)):
+        raise ValueError("periodic pilot prescribes only macro F and its translation gauge")
     # Bound source sampling before constructing any spline or native system.
     # Reserve the minimum subdivision budget for every edge; later adaptive
     # refinement can consume only the remaining budget.
@@ -48,6 +51,7 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
     for eid,edge in sorted(g.edges.items()):
         try: count=0 if edge.internal_points is None else len(edge.internal_points)
         except TypeError as exc:raise ValueError("invalid curve interior") from exc
+        if count and _periodic is not None:raise ValueError('periodic pilot supports straight reference beams only')
         if count and reference_tolerance_m is None:
             raise ValueError("curved edge requires explicit reference_tolerance_m for cubic-spline interpretation")
         intervals[eid]=count+1
@@ -56,6 +60,11 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
         raise ValueError("frame exceeds pilot size before curved reference subdivision")
     extra_segments=256-minimum_segments
     scale=LENGTH_FACTORS[length_unit]
+    if _periodic is not None:
+        from ._native_periodic_boundary import Boundary, prepare
+        cell,H,lifts=prepare(g,_periodic,scale)
+    else:
+        lifts={k:np.zeros(3) for k in g.edges}
     ctrl=prepare_nodal_controls(g,fixed_node_ids=fixed_node_ids,forces_by_id=forces_by_id,
                                moments_by_id=moments_by_id)
     ids=ctrl.node_ids; fix={ids[i] for i in ctrl.fixed_rows}
@@ -107,6 +116,7 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
     members=[];curves={};geometry_metrics={}
     for eid,edge in sorted(g.edges.items()):
         p,q=[locations[i] for i in (edge.node_i,edge.node_j)]
+        q=q+lifts[eid]
         interior=np.asarray(edge.internal_points,float) if edge.internal_points is not None else np.empty((0,3))
         if intervals[eid]>1 and interior.shape!=(intervals[eid]-1,3):
             raise ValueError("invalid curve interior")
@@ -157,9 +167,13 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
     subdiv=subdivisions
     sc=ex.SystemContainer(); m=sc.AddSystem(); U=ex.OutputVariableType
     reps={k:[] for k in ids}; records=[]; joints=[]; charts={}; native_chains={}
-    for eid,edge in g.edges.items():
+    images={}
+    for eid,edge in sorted(g.edges.items()) if _periodic is not None else g.edges.items():
         a,b=edge.node_i,edge.node_j
         p,q=[xyz[i] for i in (a,b)]
+        jump=lifts[eid]/length_ref
+        q=q+jump
+        if np.linalg.norm(q)>1e6:raise ValueError('lifted geometry outside normalized scale')
         L=float(np.linalg.norm(q-p)); radius=float(edge.radius)*scale
         E,G,density=material(eid,edge)
         if eid in curves:
@@ -181,6 +195,7 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
                 charts[n]=angles.copy()
                 mark=m.AddMarker(MarkerNodeRigid(nodeNumber=n))
                 reps[gid].append((n,mark,R)); local.append(n)
+            images[local[0]]=np.zeros(3);images[local[1]]=jump
             inner=[m.AddNode(NodeRigidBodyRxyz(referenceCoordinates=np.r_[p+(q-p)*(j/subdiv),angles]))
                    for j in range(1,subdiv)]
             for n in inner: charts[n]=angles.copy()
@@ -204,13 +219,13 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
             o=m.AddObject(ObjectBeamGeometricallyExact(nodeNumbers=[k,j],length=float(ell),sectionData=sec))
             records.append(o)
     support={}
-    for gid in sorted(fix):
+    for gid in sorted(fix) if _periodic is None else ():
         ground=m.AddObject(ObjectGround(referencePosition=xyz[gid]))
         n0,_,R0=reps[gid][0]
         ground_marker=m.AddMarker(MarkerBodyRigid(bodyNumber=ground))
         anchor=m.AddMarker(MarkerNodeRigid(nodeNumber=n0,localHT=ex.HT(rotation=R0.T,translation=[0,0,0])))
         support[gid]=m.AddObject(ObjectJointGeneric(markerNumbers=[ground_marker,anchor]))
-    for gid,group in reps.items():
+    for gid,group in reps.items() if _periodic is None else ():
         n0,a,R0=group[0]
         for n,b,R in group[1:]:
             ma=m.AddMarker(MarkerNodeRigid(nodeNumber=n0,localHT=ex.HT(rotation=R0.T,translation=[0,0,0])))
@@ -220,6 +235,7 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
             m.AddLoad(LoadForceVector(markerNumber=a,loadVector=normalized_f[gid].tolist(),bodyFixed=False))
         if np.any(mom[gid]):
             m.AddLoad(LoadTorqueVector(markerNumber=a,loadVector=normalized_m[gid].tolist(),bodyFixed=False))
+    boundary=Boundary(m,ex,U,reps,images,H,cell,length_ref,force_ref) if _periodic is not None else None
     chart_log=[]; previous_relative_quaternions=None
     # Principal SE(3) logarithm of each element must stay on a resolved branch.
     # Track canonical relative rotations at accepted steps, not just individual Euler charts.
@@ -247,6 +263,7 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
         cells=np.floor((angles+np.pi/2)/np.pi)
         if chart_log and np.any(cells!=chart_log[-1][1]):raise ValueError("Euler singular interval crossed")
         chart_log.append((float(t),cells,float(margin.min())))
+        if boundary is not None:boundary.observe(t)
         return True
     m.SetPostStepUserFunction(observe)
     m.Assemble()
@@ -268,11 +285,39 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
     times=np.asarray([v[0] for v in chart_log])
     if not (len(times)>=load_steps+1 and times[0]==0 and np.isclose(times[-1],1) and np.all(np.diff(times)>0)):
         raise ValueError("incomplete accepted static path")
-    pos={}; displacement={}; max_joint=0.; max_rotation=0.
+    if boundary is not None:
+        physical_energy=energy()*energy_ref
+        if not np.isfinite(physical_energy) or physical_energy<0:raise ValueError("invalid native energy")
+        pose={};station={}
+        for gid, group in reps.items():
+            n,_,R=group[0]
+            q=np.asarray(m.GetNodeOutput(n,U.Position))*length_ref-(np.eye(3)+H)@(images[n]*length_ref)
+            Q=np.asarray(m.GetNodeOutput(n,U.RotationMatrix)).reshape(3,3)@R.T
+            if not np.isfinite([*q,*Q.ravel()]).all() or np.linalg.norm(Q.T@Q-np.eye(3))>1e-10 or abs(np.linalg.det(Q)-1)>1e-10:
+                raise ValueError("invalid periodic nodal pose")
+            pose[gid]=(q,Q)
+        for eid,chain in native_chains.items():
+            x=np.array([m.GetNodeOutput(n,U.Position) for n in chain])*length_ref
+            Q=np.array([m.GetNodeOutput(n,U.RotationMatrix).reshape(3,3) for n in chain])
+            _,arc=current_segment_lengths(m,chain,U,length_ref)
+            if not np.isfinite(x).all() or not np.isfinite(Q).all() or np.any(
+                np.linalg.norm(np.swapaxes(Q,1,2)@Q-np.eye(3),axis=(1,2))>1e-10
+            ) or np.any(abs(np.linalg.det(Q)-1)>1e-10):
+                raise ValueError("invalid periodic station pose")
+            station[eid]=(x,Q,initial_arc_lengths[eid],arc)
+        return dict(**boundary.result(physical_energy),strain_energy_J=physical_energy,
+                    geometry_origin_m=origin,deformed_cell_m=(np.eye(3)+H)@cell,
+                    node_pose_by_id=pose,edge_station_pose_by_id=station,
+                    accepted_steps=len(times)-1,accepted_chart_margin=min(x[-1] for x in chart_log))
+    pos={}; displacement={}; node_rotation={}; max_joint=0.; max_rotation=0.
     for gid,group in reps.items():
         n,_,R=group[0]; pos[gid]=m.GetNodeOutput(n,U.Position)
         displacement[gid]=m.GetNodeOutput(n,U.Coordinates)[:3]
         Q=m.GetNodeOutput(n,U.RotationMatrix).reshape(3,3)@R.T
+        if (not np.isfinite(Q).all() or np.linalg.norm(Q.T@Q-np.eye(3))>1e-10
+                or abs(np.linalg.det(Q)-1)>1e-10):
+            raise ValueError("invalid proper nodal rotation")
+        node_rotation[gid]=Q
         for z,_,Rj in group:
             max_joint=max(max_joint,float(np.linalg.norm(m.GetNodeOutput(z,U.Position)-pos[gid])))
             max_rotation=max(max_rotation,float(np.linalg.norm(m.GetNodeOutput(z,U.RotationMatrix).reshape(3,3)@Rj.T-Q)))
@@ -307,7 +352,7 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
         positions=np.asarray([m.GetNodeOutput(n,U.Position)*length_ref for n in chain])
         if not np.isfinite(positions).all():raise ValueError("nonfinite native centerline")
         edge_geometry[eid]=(positions,initial_arc_lengths[eid],current_lengths,*geometry_metrics[eid])
-    return dict(edge_geometry=edge_geometry,geometry_origin_m=origin,node_ids=ids,displacements_m=u,reactions=reactions,strain_energy_J=physical_energy,
+    return dict(edge_geometry=edge_geometry,geometry_origin_m=origin,node_ids=ids,displacements_m=u,node_rotation_matrices=np.array([node_rotation[k] for k in ids]),reactions=reactions,strain_energy_J=physical_energy,
                 joint_gap_m=max_joint*length_ref,joint_rotation_error=max_rotation,
                 stability_checked=False,translation_resolution_m=translation_floor_m,
                 translation_above_roundoff_floor=bool(np.linalg.norm(u)>10*translation_floor_m),

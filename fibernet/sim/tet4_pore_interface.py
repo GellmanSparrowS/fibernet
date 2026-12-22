@@ -170,6 +170,25 @@ class PoreWallMotion:
         )
         return result, self.deform(result.displacement_m, node_ids=result.node_ids)
 
+    def weak_open_stokes_wall_forces(self, pore, field, *, viscosity_Pa_s):
+        """Transfer the discrete gradient-form Stokes wall reaction to solid IDs.
+
+        Use the current matching pore mesh and its OpenStokesQuadraticVelocity
+        (include_quadratic_velocity=True). Maps the SI P2/P1 weak momentum
+        residual to P1 solid nodal forces in newtons; force acts on the solid.
+        The pressure reference and viscosity must match the flow calculation.
+        This is a consistent discrete virtual-work load, not pointwise Cauchy
+        surface traction or a time-dependent coupled solver.
+        """
+        from ._tet4_stokes_wall_load import weak_wall_forces
+        if not isinstance(pore,Tet4Bundle) or pore.length_unit!=self._reference.length_unit:
+            raise ValueError("current pore must match the prepared mesh length unit")
+        current=_mesh(pore)
+        values=weak_wall_forces(self._reference,current,field,viscosity_Pa_s,
+                               self._pore_rows,self._free)
+        return {int(self._solid_ids[row]):tuple(map(float,value))
+                for row,value in zip(self._solid_rows,values)}
+
     def deform(self, displacement_m, *, node_ids):
         """Return a detached pore mesh after applying one displacement field.
 

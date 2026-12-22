@@ -34,6 +34,30 @@ The exact kinematic rank predicts genuinely load-bearing strain directions for p
 The bounded implementation accepts 2500 edges/nodes, initial straight circular sections, isotropic material and the declared slenderness/conditioning domain. Explicitly subdivide curved members with an appropriate geometry model before use. This method is linear beam homogenization, not finite-strain, fracture, contact, or statistical RVE convergence.
 
 
+## Recover the periodic microfield
+
+For a single connected cell with at least two independent winding directions,
+the same stiffness solve returns its linearized node response:
+
+```python
+strain = np.array([0.001, -0.0003, -0.0003, 0, 0, 0])
+if r.translation_fluctuation_m is not None:
+    fluctuation_m = {
+        node_id: value for node_id, value in
+        zip(r.node_ids, r.translation_fluctuation_m @ strain)
+    }
+    rotations_rad = r.rotation_response_rad @ strain
+```
+
+The displacement in this mapping is the periodic fluctuation, not the affine
+part. Add the macroscopic strain tensor times a node position in metres to
+recover its total linearized displacement; use the explicit lifted chord
+for edges that cross a periodic boundary. The smallest-ID node has zero
+fluctuation. The rotations use the same ID order and are infinitesimal axial
+vectors. Disconnected or rank-zero/one winding cells return no microfield,
+because their relative rigid motions are undetermined. For thermoelastic
+results use `thermal.mechanical`; the response columns are mechanical only.
+
 ## Uniform-temperature thermoelasticity
 
 Supply a complete signed axial thermal expansion mapping, in 1/K, to use the

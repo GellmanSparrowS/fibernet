@@ -117,6 +117,7 @@ class TestCurved(unittest.TestCase):
         rt=solve_geometrically_exact_frame_3d(gr,length_unit="mm",reference_tolerance_m=1e-6,forces_by_id={k:Q@v for k,v in f.items()},moments_by_id={k:Q@v for k,v in m.items()},**kw)
         rows=[rt.node_ids.index(k) for k in r1.node_ids]
         np.testing.assert_allclose(rt.displacements_m[rows],r1.displacements_m@Q.T,rtol=1e-6,atol=1e-10)
+        np.testing.assert_allclose(rt.node_rotation_matrices[rows],Q@r1.node_rotation_matrices@Q.T,rtol=1e-7,atol=1e-8)
         np.testing.assert_allclose(rt.strain_energy_J,r1.strain_energy_J,rtol=1e-6)
         np.testing.assert_allclose(r1.strain_energy_J,r2.strain_energy_J,rtol=1e-4)
         for eid,z in r1.edge_geometry.items():
@@ -127,5 +128,31 @@ class TestCurved(unittest.TestCase):
             np.testing.assert_allclose(t.deformed_segment_arc_lengths_m[::-1],z.deformed_segment_arc_lengths_m,rtol=1e-9)
         self.assertEqual(snapshot,json.dumps(g.to_dict(),sort_keys=True))
         print("curved graph:",len(r1.edge_geometry),sum(len(z.initial_segment_arc_lengths_m) for z in r1.edge_geometry.values()),sum(len(z.initial_segment_arc_lengths_m) for z in r2.edge_geometry.values()),r1.strain_energy_J,r2.strain_energy_J,rt.strain_energy_J,flush=True)
+
+@unittest.skipUnless(importlib.util.find_spec("exudyn") is not None,"optional native Exudyn")
+class NodeRotationTests(unittest.TestCase):
+    def test_pure_bending_and_objectivity(self):
+        L=.01;r=3e-5;E=1e9;theta=.75;I=np.pi*r**4/4
+        base=2**54+100
+        points=np.array([[0.,0.,0.],[L,0.,0.]])
+        R=Rotation.from_rotvec([.32,-.41,.17]).as_matrix()
+        expected=Rotation.from_rotvec([0,0,theta]).as_matrix()
+        def run(rot,reverse=False):
+            q=(points@rot.T)
+            nodes=[dict(id=base+i,position=x.tolist())for i,x in enumerate(q)]
+            edges=[dict(id=base+20,node_i=base+int(reverse),node_j=base+int(not reverse),radius=r)]
+            if reverse:nodes.reverse()
+            g=StructureGraph.from_dict(dict(dimension=3,nodes=nodes,edges=edges))
+            result=solve_geometrically_exact_frame_3d(g,length_unit="m",fixed_node_ids=[base],moments_by_id={base+1:(rot@np.array([0.,0.,E*I*theta/L])).tolist()},material_override=Material(youngs_modulus=E),subdivisions=6,load_steps=24)
+            return result
+        a=run(np.eye(3));b=run(R,True)
+        for result,rot in [(a,np.eye(3)),(b,R)]:
+            self.assertEqual(result.node_rotation_matrices.shape,(2,3,3))
+            idx=result.node_ids.index(base+1);j=result.node_ids.index(base)
+            np.testing.assert_allclose(result.node_rotation_matrices[j],np.eye(3),atol=2e-9)
+            np.testing.assert_allclose(result.node_rotation_matrices[idx],rot@expected@rot.T,atol=2e-6)
+            np.testing.assert_allclose(np.linalg.det(result.node_rotation_matrices),1.,atol=1e-12)
+            with self.assertRaises(ValueError):result.node_rotation_matrices.setflags(write=True)
+
 
 if __name__=="__main__":unittest.main()

@@ -56,6 +56,10 @@ The method guards accepted rotational charts and element screw-log branches and
 reports equilibrium, weld constraints and a translation resolution diagnostic.
 Rows of displacements and reaction arrays follow result.node_ids; reaction
 forces and moments act on the structure in N and N·m, respectively.
+The read-only result.node_rotation_matrices follow the same node IDs.
+Each proper 3×3 matrix maps a reference vector in world axes to its current
+world orientation; it is not an absolute element frame, an unwrapped angle
+or a rotation history.
 It does not determine stability, buckling branches, fracture, contact,
 material nonlinearity or dynamic response. Near-floor displacements have no
 validated relative accuracy. The reported resolution is not an error bound

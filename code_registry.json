@@ -5998,7 +5998,7 @@
    "_halve_engineering_shear",
    "_tet4_cell_strain_energy"
   ],
-  "sha256": "4d194a5001ead75429ae49a7d17ca98bb1c82dfe9958f416dfd3f23613344133"
+  "sha256": "ac88b80852699e965fff88c411a219e69c4c742d5f1c497f31d7c3a91cb09d88"
  },
  "tests/test_tet4_load_cases.py": {
   "purpose": "Verify per-case physics, validation and result ownership for ordered Tet4 load cases.",
@@ -7335,7 +7335,7 @@
    "PoreWallMotion",
    "prepare_conforming_pore_wall"
   ],
-  "sha256": "61dc7a46f5a63ea67049be87a35e98acb0dcc2c8a44643ef0a8ce5f99d6af683"
+  "sha256": "99a5713383e2b14ed911615f60891897fe8de2e6ff5fbc7545a463fa8998db8c"
  },
  "tests/test_tet4_pore_interface.py": {
   "purpose": "test_tet4_pore_interface",
@@ -8250,12 +8250,9 @@
   "status": "active",
   "symbols": [
    "PeriodicTrussHomogenization",
-   "homogenize_periodic_truss",
-   "PeriodicFrameHomogenization",
-   "PeriodicFrameThermoelastic",
-   "homogenize_periodic_frame"
+   "homogenize_periodic_truss"
   ],
-  "sha256": "1e58ffb357e766366481860c98cdd52ea5436afb5fe49ad39f46cac2d450ee4f"
+  "sha256": "8019a3aeb586b3cbbc8dad7a725d6c14edb6481a2446c8367881d008b641baa7"
  },
  "tests/test_periodic_truss_homogenization.py": {
   "purpose": "test_periodic_truss_homogenization",
@@ -8276,9 +8273,10 @@
   "symbols": [
    "GeometricallyExactEdgeGeometry",
    "GeometricallyExactFrameResult",
+   "_load_native_solver",
    "solve_geometrically_exact_frame_3d"
   ],
-  "sha256": "864a94f4c93f0856b602c7f78b444f3ca10bcdd61ca9caaaab04d10d87815f61"
+  "sha256": "225e392ae8f12c74398b0209a39ef97b3ba6b4e99473576006c81882dc6da3c3"
  },
  "fibernet/sim/_native_geometrically_exact.py": {
   "purpose": "Native Exudyn implementation for bounded straight or smooth-reference welded frames.",
@@ -8287,7 +8285,7 @@
    "frame",
    "solve"
   ],
-  "sha256": "5d49968c2a6e25fdb396d3ea7ab71d2e538ea36f79d494a296d2709106ceafd9"
+  "sha256": "21bc2baa87fd185dc33d9edc31cc72a5a4cae986f16bddc4fdd57da6e5de14bd"
  },
  "tests/test_geometrically_exact_frame.py": {
   "purpose": "Synthetic static geometric-nonlinearity and stable-ID backend checks.",
@@ -8315,7 +8313,7 @@
    "_readonly",
    "homogenize_periodic_frame"
   ],
-  "sha256": "999da6089a7f24d2a72e62cbc0a33366a3e40334a3f785b7621275c7013e6e1f"
+  "sha256": "ca3349b2ecafb9faee03ab918c0a1cb4bf2deb362ede1774a75b5fff880d1f54"
  },
  "tests/test_periodic_frame_homogenization.py": {
   "purpose": "Synthetic periodic welded-beam elastic and thermoelastic analytical and numerical tests.",
@@ -8371,8 +8369,207 @@
   "status": "active",
   "symbols": [
    "TestCurveReference",
-   "TestCurved"
+   "TestCurved",
+   "NodeRotationTests"
   ],
-  "sha256": "a5e533aa5556886b35a3f8ecc575075d231331157374e2102d2c4aee19faa7b8"
+  "sha256": "e3582e70a41d73cfaf3267d47503a4f047ff40a3a7651d548faf541e53cc97cd"
+ },
+ "fibernet/analysis/_frame_pair_downdate.py": {
+  "purpose": "Private linear SPD downdate kernel for already validated structural owners.",
+  "status": "active",
+  "symbols": [
+   "PairCriticality",
+   "_readonly",
+   "screen_pair_compliance"
+  ],
+  "sha256": "9434b8be89d5a1cf3b40500470bfae76fd4c583f855224f263e7c50a3d2c8a63"
+ },
+ "fibernet/analysis/frame_criticality.py": {
+  "purpose": "Experimental graph analysis for streamed, linear-elastic pair criticality.",
+  "status": "active",
+  "symbols": [
+   "FramePairCompliance",
+   "analyze_frame_pair_compliance"
+  ],
+  "sha256": "cc4e647adb0f635b874be4412aba37f22de39dc4fb6af7d637454d39553927d9"
+ },
+ "fibernet/sim/voxel_pore.py": {
+  "purpose": "Experimental full-periodic voxel Stokes permeability in three dimensions.",
+  "status": "active",
+  "symbols": [
+   "_winding",
+   "_integer_winding_rank",
+   "_System",
+   "_evaluate_one_component",
+   "_evaluate_components",
+   "PeriodicVoxelPermeability",
+   "solve_periodic_voxel_permeability"
+  ],
+  "sha256": "878aef90eb560ac26ab67b6e15b4b9375609ad4ae279c08ebdf59f337bc2b7ae"
+ },
+ "tests/test_frame_pair_compliance_candidate.py": {
+  "purpose": "Synthetic 3-D welded frame compliance and mechanics-status controls.",
+  "status": "active",
+  "symbols": [
+   "sample",
+   "direct",
+   "FramePairComplianceTests"
+  ],
+  "sha256": "53aebff81755183dec38bc6af98cd6c1e806d61dc45f90c54e0fc619d132c85c"
+ },
+ "tests/test_voxel_pore_permeability.py": {
+  "purpose": "test_voxel_pore_permeability",
+  "status": "active",
+  "symbols": [
+   "VoxelPoreTests"
+  ],
+  "sha256": "5cf07d35712bddc5b9ab3c09d72317f50ecc2ceb03b4612d0a1668abd3aeca48"
+ },
+ "examples/tet4_rigid_port_condensation.py": {
+  "purpose": "Reduce elastic Tet4 response to two rigid ports using public static solves.",
+  "status": "active",
+  "symbols": [
+   "make_example",
+   "_prescribed",
+   "_wrench",
+   "_offsets",
+   "port_probe",
+   "condense",
+   "main"
+  ],
+  "sha256": "622aafacd93d6947762c8ede793b516fd22cb6ec02d07d3adf3c35d1b169b2e3"
+ },
+ "tests/test_tet4_rigid_port_condensation_example.py": {
+  "purpose": "Synthetic rigid-port response using public Tet4 displacement probes.",
+  "status": "active",
+  "symbols": [
+   "Tet4RigidPortExampleTest"
+  ],
+  "sha256": "c8ed33a9cd965661b1bbc11c67fcb07131108e23171d37a6d620edfd0eaada18"
+ },
+ "examples/viscoelastic_welded_frame_frequency.py": {
+  "purpose": "Prescribed harmonic motion of a welded 3-D Euler–Bernoulli frame.",
+  "status": "active",
+  "symbols": [
+   "HarmonicFrame",
+   "solve",
+   "main"
+  ],
+  "sha256": "eb0d2103442ca87726e74cdba71a17742429c1a5c12609cbb26d27ee60d90652"
+ },
+ "tests/test_viscoelastic_welded_frame_frequency_example.py": {
+  "purpose": "Checks for the optional source example, not a public API contract.",
+  "status": "active",
+  "symbols": [
+   "build",
+   "FrequencyExampleTests"
+  ],
+  "sha256": "5146f3aa7484993779d31771262c8ae523fed84eae192bf476f691c4596aef32"
+ },
+ "fibernet/sim/_periodic_pore_raster.py": {
+  "purpose": "Candidate geometry adapter for orthogonal periodic voxel pores.",
+  "status": "active",
+  "symbols": [
+   "rasterize_periodic_fiber_pore"
+  ],
+  "sha256": "8bc2089bd338cc1507c397a2b0f47bc2f32f10d585e25ecaf18710d086e1c54b"
+ },
+ "tests/test_periodic_micro_response.py": {
+  "purpose": "Microfluctuation recovery from an existing periodic welded-frame solve.",
+  "status": "active",
+  "symbols": [
+   "direct",
+   "MicroResponse"
+  ],
+  "sha256": "01bc1b0142eb8a3dbe1156b6e5a0f2dd47028de4e1d12143b14445f8140d9e66"
+ },
+ "tests/test_periodic_pore_raster.py": {
+  "purpose": "test_periodic_pore_raster",
+  "status": "active",
+  "symbols": [
+   "make",
+   "brute",
+   "Test"
+  ],
+  "sha256": "341ca09749f7d72bded30012322704e111110de0602834d7c0bf605b262d3a1a"
+ },
+ "examples/geometrically_exact_sphere_plane_friction.py": {
+  "purpose": "Use public GE beam poses to verify a sphere against a fixed rigid plane.",
+  "status": "active",
+  "symbols": [
+   "_surface_increment",
+   "_verify_slide",
+   "run"
+  ],
+  "sha256": "3b0d2ef1837aa07794eb575fc72d834c7e34981917032d06b1d6abee0264f6a6"
+ },
+ "tests/test_geometrically_exact_sphere_plane_friction_example.py": {
+  "purpose": "Small synthetic check for the source-only, fixed boundary example.",
+  "status": "active",
+  "symbols": [
+   "_load_example",
+   "TestSpherePlaneFrictionExample"
+  ],
+  "sha256": "0a8c0fa1f6ede0358f8ab215096b34ba877f7859fde72274924273b0e51713e0"
+ },
+ "tests/test_tet4_prescribed_batch.py": {
+  "purpose": "Shared prescribed Tet4 cases keep validated masks and full reactions.",
+  "status": "active",
+  "symbols": [
+   "_fixture",
+   "Tet4PrescribedBatchTest"
+  ],
+  "sha256": "01bc1b9b8e45832204d1c3e4ee1b08371a5ca1fdd394a67c2e49825348a12b25"
+ },
+ "fibernet/sim/_native_periodic_boundary.py": {
+  "purpose": "Private pilot periodic boundary for the existing GE assembly owner.",
+  "status": "active",
+  "symbols": [
+   "_real_matrix",
+   "prepare",
+   "Boundary"
+  ],
+  "sha256": "1e905d8d24f6f6543dcf9b2c9ebc5167ff908af7dab76b7e92a275c088b5cacc"
+ },
+ "fibernet/sim/_periodic_ge_response.py": {
+  "purpose": "Finite-deformation response of a bounded welded periodic frame.",
+  "status": "active",
+  "symbols": [
+   "PeriodicFrameStationGeometry",
+   "PeriodicFrameResponse",
+   "_freeze",
+   "solve_periodic_frame_response"
+  ],
+  "sha256": "135e6b7335507e65c8ca10add5251958a1763963be2d0c8cebc7f6eca910d24b"
+ },
+ "tests/test_periodic_ge_frame_response.py": {
+  "purpose": "Synthetic analytical and finite-geometry checks of the qualified API.",
+  "status": "active",
+  "symbols": [
+   "loops",
+   "run",
+   "OptionalBackend",
+   "NativePeriodicResponse"
+  ],
+  "sha256": "6764785449b84f0c0e9883053a2446b3e6a96288fe13cca753e303f8a3fe59ce"
+ },
+ "fibernet/sim/_tet4_stokes_wall_load.py": {
+  "purpose": "Consistent P1 wall loads from affine-tetrahedron P2/P1 Stokes fields.",
+  "status": "active",
+  "symbols": [
+   "_mesh_rows",
+   "weak_wall_forces"
+  ],
+  "sha256": "45e8e51015072f8327393ba987c418a1759562b03fc072a1ad4c418a7137d1ce"
+ },
+ "tests/test_tet4_pore_wall_load.py": {
+  "purpose": "Consistent discrete pressure/viscous force transfer to a conforming solid.",
+  "status": "active",
+  "symbols": [
+   "fixture",
+   "pressure_field",
+   "WallForces"
+  ],
+  "sha256": "28485d00d1570de02797a030468640a8f864458d14d48255b7deb86136eba16c"
  }
 }

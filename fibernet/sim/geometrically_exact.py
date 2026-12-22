@@ -1,5 +1,9 @@
 # SPDX-License-Identifier: MIT
 """Optional geometrically exact static 3D beam frames."""
+from __future__ import annotations
+
+from typing import Optional
+
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -20,7 +24,13 @@ class GeometricallyExactEdgeGeometry:
 
 @dataclass(frozen=True)
 class GeometricallyExactFrameResult:
-    """Stable-ID aligned static equilibrium with SI results."""
+    """Stable-ID aligned static equilibrium with SI results.
+
+    node_rotation_matrices, when returned by the solver, are proper rotations
+    of reference world vectors into their current world orientation, one per
+    node ID. They are not absolute element frames or rotation histories and
+    do not encode the number of complete turns.
+    """
 
     node_ids: tuple[int, ...]
     displacements_m: np.ndarray
@@ -37,6 +47,20 @@ class GeometricallyExactFrameResult:
     stability_checked: bool
     edge_geometry: dict[int, GeometricallyExactEdgeGeometry] = field(default_factory=dict)
     geometry_origin_m: np.ndarray = field(default_factory=lambda: np.zeros(3))
+    node_rotation_matrices: Optional[np.ndarray] = None
+
+
+def _load_native_solver():
+    try:
+        import exudyn
+    except ModuleNotFoundError as exc:
+        if exc.name != "exudyn":
+            raise
+        raise ImportError("Install FiberNet's optional exudyn extra on Python >=3.10.") from exc
+    if getattr(exudyn, "__version__", None) != "1.14.6":
+        raise ImportError("The geometrically exact frame backend requires Exudyn 1.14.6.")
+    from ._native_geometrically_exact import solve
+    return solve
 
 
 def solve_geometrically_exact_frame_3d(
@@ -74,15 +98,7 @@ def solve_geometrically_exact_frame_3d(
     The translation floor is a numerical resolution diagnostic, not an error
     bound. Reactions act on the structure at fixed supports.
     """
-    try:
-        import exudyn
-    except ModuleNotFoundError as exc:
-        if exc.name != "exudyn":
-            raise
-        raise ImportError("Install FiberNet's optional exudyn extra on Python >=3.10.") from exc
-    if getattr(exudyn, "__version__", None) != "1.14.6":
-        raise ImportError("The geometrically exact frame backend requires Exudyn 1.14.6.")
-    from ._native_geometrically_exact import solve
+    solve = _load_native_solver()
 
     result = solve(
         graph, length_unit=length_unit, fixed_node_ids=fixed_node_ids,
@@ -108,4 +124,5 @@ def solve_geometrically_exact_frame_3d(
         result["force_residual_N"], result["moment_residual_Nm"],
         result["accepted_chart_margin"], result["translation_resolution_m"],
         result["translation_above_roundoff_floor"], result["stability_checked"], geometry, origin,
+        frozen_array(result["node_rotation_matrices"]),
     )

@@ -816,7 +816,8 @@ def _prescribed_element_response(mesh, u):
     return internal.ravel(), math.fsum(terms)
 
 
-def _prescribed_solve(mesh, k, force, fixed, values, plan, *, iterative_factor=None, recovery=None):
+def _prescribed_solve(mesh, k, force, fixed, values, plan, *, prepared=None,
+                      iterative_factor=None, recovery=None):
     u = values.copy()
     free = plan.free
     eps = np.finfo(np.float64).eps
@@ -824,21 +825,24 @@ def _prescribed_solve(mesh, k, force, fixed, values, plan, *, iterative_factor=N
     backward = 0.
     if len(free):
         kf = k[free, :].tocsr()
-        reduced = kf[:, free]
         coupling = _checked_action(kf, values)
         rhs = force[free] - coupling
         _check_normal_or_zero(rhs, 'prescribed effective free force')
-        kscale = float(np.max(np.abs(reduced.data), initial=0.))
-        if not np.isfinite(kscale) or kscale <= 0.:
-            raise ValueError('underconstrained Tet4 system: free stiffness has zero scale')
-        _check_normal_or_zero(kscale, 'free stiffness scale')
-        factor = _factor_band if iterative_factor is None else iterative_factor
-        # The normalized free block replaces the unscaled copy. Keep the
-        # sparse factor or AMG hierarchy only for the solve that uses it.
-        scaled = reduced / kscale
-        del reduced
-        solve = factor(scaled, tolerance, plan)
-        del scaled
+        if prepared is None:
+            reduced = kf[:, free]
+            kscale = float(np.max(np.abs(reduced.data), initial=0.))
+            if not np.isfinite(kscale) or kscale <= 0.:
+                raise ValueError('underconstrained Tet4 system: free stiffness has zero scale')
+            _check_normal_or_zero(kscale, 'free stiffness scale')
+            factor = _factor_band if iterative_factor is None else iterative_factor
+            scaled = reduced / kscale
+            del reduced
+            solve = factor(scaled, tolerance, plan)
+            del scaled
+        else:
+            # Only batch setup with the same owned stiffness and held axes
+            # supplies this preparation; each RHS retains the normal checks.
+            kscale, _, _, _, _, solve = prepared
         scale = float(np.max(np.abs(rhs), initial=0.))
         if scale:
             fhat = rhs / scale
@@ -1076,7 +1080,8 @@ def _solve_assembled_static(mesh, force, fixed, prescribed, return_cell_fields, 
                 internal = k @ u
             else:
                 u, internal, energy, half_work, backward, relative = _prescribed_solve(
-                    mesh, k, force.ravel(), fixed.ravel(), prescribed, plan, **iteration_options)
+                    mesh, k, force.ravel(), fixed.ravel(), prescribed, plan,
+                    prepared=prepared, **iteration_options)
                 free = plan.free
             if not np.isfinite(internal).all():
                 raise ValueError('internal nodal forces are outside supported numerical range')
@@ -1115,13 +1120,22 @@ def _solve_assembled_static(mesh, force, fixed, prescribed, return_cell_fields, 
 def solve_static_tet4_load_cases(bundle: Tet4Bundle, *, force_cases: Union[list, tuple],
                                 fixed_dofs_by_id: Mapping,
                                 solver: str = 'banded',
-                                return_cell_fields: bool = False) -> tuple[Tet4StaticResult, ...]:
-    """Solve 1–8 ordered nodal force cases on one unchanged Tet4 system.
+                                return_cell_fields: bool = False,
+                                prescribed_displacement_cases_m_by_id: Union[list, tuple, None] = None,
+                                ) -> tuple[Tet4StaticResult, ...]:
+    """Solve ordered load cases on one unchanged elastic Tet4 system.
 
-    Each case is a stable-node-ID mapping of Cartesian (Fx, Fy, Fz) in N.
-    All cases share geometry, elastic materials, and zero-displacement held
-    axes. Geometry follows the bundle's length unit; elastic moduli are in Pa.
-    Unlisted loads are zero, and unlisted axes are free.
+    Without prescribed motion, supply 1–8 force cases as before. Each case
+    is a stable-node-ID mapping of Cartesian (Fx, Fy, Fz) in N; unlisted
+    loads are zero. Geometry follows the bundle length unit; moduli are Pa.
+
+    With the banded solver, optionally supply 1–48 prescribed displacement
+    maps in metres, in the same order and with the same length as force_cases.
+    Each map follows solve_static_tet4; use an empty force map for a pure
+    motion case. The union of prescribed axes and shared zero-fixed axes
+    must be identical in all cases, including held axes prescribed as zero.
+    Empty displacement maps do not raise the force-only limit of eight.
+    Geometry and material do not vary with the case.
 
     Return a tuple of detached results in case order. Validate every force
     mapping before assembly, and return no partial results on failure.
@@ -1132,18 +1146,29 @@ def solve_static_tet4_load_cases(bundle: Tet4Bundle, *, force_cases: Union[list,
     With return_cell_fields=True, also return detached element strain,
     tensile-positive Cauchy stress (Pa) and volume (m³) per case. Across all
     cases a combined limit of 600,000 cell results applies to this option.
-    Prescribed motion and file export are not supported here.
+    No file export, AMG prescribed batches, or persistent factor cache.
     """
     if not isinstance(return_cell_fields, bool):
         raise TypeError('return_cell_fields must be a bool')
     if not isinstance(solver, str) or solver not in ('banded','amg-cg'):
         raise ValueError('Tet4 static solver must be banded or amg-cg')
-    if type(force_cases) not in (tuple, list):
-        raise ValueError('force_cases must be an ordered list or tuple of 1 to 8 mappings')
-    cases = tuple(force_cases[:9])
-    if not 1 <= len(cases) <= 8:
-        raise ValueError('force_cases must be an ordered list or tuple of 1 to 8 mappings')
+    use_motion = prescribed_displacement_cases_m_by_id is not None
+    maximum = 48 if use_motion else 8
+    if type(force_cases) not in (tuple, list) or not 1 <= len(force_cases) <= maximum:
+        raise ValueError(f'force_cases must be an ordered list or tuple of 1 to {maximum} mappings')
+    cases = tuple(force_cases)
     iterative = solver == 'amg-cg'
+    if use_motion:
+        if iterative:
+            raise ValueError('Tet4 prescribed displacement batches require the banded solver')
+        if (type(prescribed_displacement_cases_m_by_id) not in (tuple, list)
+                or len(prescribed_displacement_cases_m_by_id) != len(cases)):
+            raise ValueError('prescribed displacement cases must match force_cases in count')
+        motions = tuple(prescribed_displacement_cases_m_by_id)
+        if any(not isinstance(case, Mapping) for case in motions):
+            raise ValueError('each prescribed displacement case must be a stable-node-ID mapping')
+    else:
+        motions = (None,) * len(cases)
     if iterative:
         mesh, parent = _owned_amg_mesh(bundle)
     else:
@@ -1151,7 +1176,18 @@ def solve_static_tet4_load_cases(bundle: Tet4Bundle, *, force_cases: Union[list,
     if return_cell_fields and len(cases) * len(mesh.cell_ids) > 600_000:
         raise ValueError('Tet4 load cases are limited to 600,000 combined cell results')
     rows = {int(key): row for row, key in enumerate(mesh.node_ids)}
-    fixed = _fixed_axes(rows, fixed_dofs_by_id)
+    if use_motion:
+        constraints = [_constraint_axes(rows, fixed_dofs_by_id, motion) for motion in motions]
+        fixed = constraints[0][0]
+        if any(not np.array_equal(mask, fixed) for mask, _ in constraints[1:]):
+            raise ValueError('Tet4 prescribed displacement cases must hold identical Cartesian axes')
+        if len(cases) > 8 and np.array_equal(
+                fixed, _fixed_axes(rows, fixed_dofs_by_id, require_support=False)):
+            raise ValueError('force_cases must contain 1 to 8 mappings without prescribed axes')
+        values = [value for _, value in constraints]
+    else:
+        fixed = _fixed_axes(rows, fixed_dofs_by_id)
+        values = motions
     forces = []
     for mapping in cases:
         force = _nodal_forces(rows, mapping)
@@ -1170,10 +1206,10 @@ def solve_static_tet4_load_cases(bundle: Tet4Bundle, *, force_cases: Union[list,
     except (FloatingPointError, OverflowError, np.linalg.LinAlgError) as exc:
         raise ValueError('Tet4 numerical solve could not be safely evaluated') from exc
     shared_fields = return_cell_fields and len(forces) > 1
-    results = tuple(_solve_assembled_static(mesh, force, fixed, None,
+    results = tuple(_solve_assembled_static(mesh, force, fixed, prescribed,
                                             return_cell_fields and not shared_fields, plan, k,
                                             prepared=prepared, detach_shared=True)
-                    for force in forces)
+                    for force, prescribed in zip(forces, values))
     if not shared_fields:
         return results
     try:

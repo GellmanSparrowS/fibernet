@@ -38,6 +38,9 @@ class PeriodicFrameHomogenization:
     ignored_nonwinding_components: int
     beam_model: str
     kinematic_stiffness_rank: int
+    node_ids: tuple[int, ...] = ()
+    translation_fluctuation_m: Optional[np.ndarray] = None
+    rotation_response_rad: Optional[np.ndarray] = None
 
 @dataclass(frozen=True)
 class PeriodicFrameThermoelastic:
@@ -75,7 +78,7 @@ def _factor_residual(B0):
     cond=float(onenormest(inv))*float(abs(K).sum(axis=0).max())
     if not np.isfinite(cond) or cond>1e10:
         raise ValueError("ill-conditioned scaled normal equations")
-    return A,lu,cond
+    return A,lu,cond,norm
 
 
 def _internal_thermal_component(items, alpha):
@@ -95,7 +98,7 @@ def _internal_thermal_component(items, alpha):
         tt.append(L@np.r_[d*((a0-alpha[k])/scale),0.,0.,0.])
     B=coo_matrix((vv,(ir,jc)),shape=(6*len(items),6*len(ids))).tocsc()
     G=np.vstack(GG); t=np.concatenate(tt)
-    A,lu,cond=_factor_residual(B[:,6:])
+    A,lu,cond,_=_factor_residual(B[:,6:])
     rt=t+A@lu.solve(-np.asarray(A.T@t))
     # Physically check all nodal forces/moments, even at gauge, plus zero
     # homogenized mechanical stress on all strain directions.
@@ -178,6 +181,20 @@ def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material
     statistical RVE convergence, or a certified weak-direction error bound.
     kinematic_stiffness_rank is exact for positive, fully welded linear beam
     energies; it need not equal the count of numerically resolved modes.
+
+    For a single connected component with at least two independent winding
+    directions, the result also exposes relaxed microfluctuation and rotation
+    responses to each of the six engineering strain columns. Arrays have shape
+    (n_nodes, 3, 6) in stable node-ID order. The smallest-ID node has zero
+    translational fluctuation (translation gauge); total displacement is
+    macrostrain @ reference_position_m + fluctuation. Across a periodic edge,
+    use the lifted reference chord (p_j - p_i + cell @ shift) and the
+    difference of the two periodic fluctuations. The total affine displacement
+    depends on the chosen image; the fluctuations do not. Rotations are small,
+    axial-vector rotations in radians, not finite orientation matrices.
+    Other components have unconstrained rigid motions, so the fields are
+    None and node_ids is empty rather than implying a unique changed geometry.
+    With thermal expansion, these columns describe mechanical strain only.
 
     A complete thermal_expansion_per_K_by_edge_id map opts into uniform
     prescribed temperature and returns typed thermoelastic coefficients.
@@ -273,11 +290,12 @@ def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material
         if not np.isclose(G,E/(2*(1+nu)),rtol=1e-10,atol=0):
             raise ValueError("inconsistent isotropic shear modulus")
         prepared.append((i,j,d,circular_properties(radius,float(E),float(nu)),key))
-    comp={}; roots={}; gauge=set(); ignored=0; strain_pivots={}
+    comp={}; roots={}; gauge=set(); ignored=0; strain_pivots={}; component_count=0
     # Exact integer winding from a spanning-tree lift. Rank-one components
     # retain one free common rigid rotation; pin one nonzero axis component.
     for root in ids:
         if root in comp:continue
+        component_count+=1
         lift={root:(0,0,0)}; todo=[root]; wind=[]
         while todo:
             u=todo.pop()
@@ -345,7 +363,7 @@ def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material
     G=np.vstack(blocks)
     keep=np.array([i for i in range(B.shape[1]) if i not in gauge],dtype=int)
     B0=B[:,keep]
-    A,lu,cond=_factor_residual(B0)
+    A,lu,cond,normalization=_factor_residual(B0)
     try:
         W=lu.solve(-np.asarray(A.T@G))
     except RuntimeError as exc:raise ValueError("unresolved periodic frame equilibrium") from exc
@@ -378,9 +396,27 @@ def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material
         hm=max(hm,float(np.max(abs(err/scale))))
     if not np.isfinite([ef,em,hm,indicator]).all() or max(ef,em,hm)>1e-8:
         raise ValueError("periodic equilibrium or resolved energy consistency not resolved")
+    response_ids=()
+    translation=None
+    rotation=None
+    if component_count==1 and comp[ids[0]]>=2:
+        # Unscale exactly the equilibrium solution already used for the
+        # effective stiffness; no additional solve or parallel model.
+        response=np.zeros((6*len(ids),6))
+        response[keep]=W/normalization[:,None]
+        response=response.reshape(len(ids),6,6)
+        if not np.isfinite(response).all():
+            raise ValueError("nonfinite periodic microfluctuation")
+        response_ids=tuple(ids)
+        translation=_readonly(response[:,:3,:])
+        angles=response[:,3:,:]/h
+        if not np.isfinite(angles).all():
+            raise ValueError("nonfinite periodic microrotation")
+        rotation=_readonly(angles)
     mechanical=PeriodicFrameHomogenization(
         _readonly(C),_readonly(Aff),_readonly(S),_ORDER,"Pa",volume,
-        ef,em,hm,cond,float(indicator),int(np.count_nonzero(resolved)),ignored,beam_model,exact_rank)
+        ef,em,hm,cond,float(indicator),int(np.count_nonzero(resolved)),ignored,beam_model,exact_rank,
+        response_ids,translation,rotation)
     if not thermal:
         return mechanical
     # Mechanical columns and their solve above are unmodified. Reuse the

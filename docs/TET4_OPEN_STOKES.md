@@ -541,3 +541,26 @@ scaling is 0.31% on the 2,268-cell pore grid and 0.35% with `--refined`
 (18,144 pore cells; choose a new output directory). The loaded and unloaded
 caps match within each grid. The residual describes redistribution on the
 cap, not interior flow paths or mesh convergence.
+
+## Consistent load transfer to a conforming solid
+
+```python
+flow = solve_open_pressure_stokes(
+    current_pore, viscosity_Pa_s=1.0, pressure_drop_Pa=50.0,
+    include_quadratic_velocity=True,
+)
+loads = wall.weak_open_stokes_wall_forces(
+    current_pore, flow.quadratic_velocity, viscosity_Pa_s=1.0,
+)
+motion = solve_static_tet4(solid, forces_by_id=loads, fixed_dofs_by_id=supports)
+current_pore = wall.deform(motion.displacement_m, node_ids=motion.node_ids)
+```
+
+Here `wall` is prepared by `prepare_conforming_pore_wall`. The returned
+loads (N) are keyed by stable solid node IDs. They use the gradient-form
+Stokes discrete weak momentum residual against the solid-compatible
+linear test functions; match the pressure reference and viscosity to the
+flow. This is a virtual-work transfer, not extrapolated surface Cauchy
+stress. The outer box and admissible pore cell geometry remain fixed
+under the existing wall-motion contract. Repeat the steady solves with
+appropriate convergence and mesh checks for a static feedback study.

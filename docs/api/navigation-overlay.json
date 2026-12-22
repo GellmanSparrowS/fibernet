@@ -698,8 +698,8 @@
         "zh": "三维图、SI 载荷、按 ID 约束、各向同性材料。"
       },
       "output": {
-        "en": "Displacement, reaction, energy and edge arclengths.",
-        "zh": "位移、反力、能量及边弧长。"
+        "en": "Displacement, reaction, energy and edge arclengths. Relative nodal rotation matrices.",
+        "zh": "位移、反力、能量及边弧长。 相对节点旋转矩阵。"
       },
       "caveat": {
         "en": "Optional Exudyn. Fully welded circular elastic beams; no stability or contact solver.",
@@ -730,8 +730,8 @@
         "zh": "三维图、晶胞、周期平移、弹性材料及可选轴向热膨胀。"
       },
       "output": {
-        "en": "Effective stiffness, kinematic rank and energy consistency.",
-        "zh": "等效刚度、运动学秩及能量一致性。"
+        "en": "Effective stiffness, kinematic rank, energy consistency, and unique gauge-fixed microfields when available.",
+        "zh": "等效刚度、运动学秩、能量一致性及适用时的规范化微观场。"
       },
       "caveat": {
         "en": "Linear welded beams; statistical RVE convergence is separate.",
@@ -1878,16 +1878,16 @@
         "zh": "在同一个弹性系统上依次求解一到八组力载荷。"
       },
       "input": {
-        "en": "One Tet4Bundle, shared zero-displacement restraints and one node-to-force map in N per case.",
-        "zh": "一个 Tet4Bundle、所有工况共用的零位移约束，以及每组工况各自的节点力映射（N）。"
+        "en": "One mesh and fixed support; force cases or aligned prescribed-motion cases with a common held mask.",
+        "zh": "同一网格与固定支撑；载荷工况或共用约束掩膜的对应规定位移工况。"
       },
       "output": {
         "en": "Ordered Tet4StaticResult tuple, optionally with cell strain and stress for each case.",
         "zh": "按工况顺序返回 Tet4StaticResult，可逐组返回单元应变和应力。"
       },
       "caveat": {
-        "en": "Geometry, elastic materials, and restraints must stay fixed. Prescribed motion is not supported.",
-        "zh": "几何、弹性材料和约束必须不变；不支持规定位移边界。"
+        "en": "Banded prescribed-motion batch; unchanged pure-force limit. Individual physical residual checks retained.",
+        "zh": "带状规定位移批处理；纯力上限不变。保留逐工况物理残差检查。"
       },
       "docsPath": "docs/TET4_STATIC.md",
       "availability": "source_documented_not_runtime_certified",
@@ -1978,12 +1978,12 @@
         "zh": "参考实体、孔隙的 Tet4Bundle，网格长度单位一致且界面几何吻合。"
       },
       "output": {
-        "en": "PoreWallMotion tied to the reference solid. If displacement is already solved, call its deform(displacement_m, node_ids=...) with metre-valued rows and their matching stable node IDs.",
-        "zh": "绑定参考实体的 PoreWallMotion。若已算出位移，用 deform(displacement_m, node_ids=...)，传入以米为单位的位移及逐行对应的稳定节点 ID。"
+        "en": "Prepared matching wall; deform the pore with SI solid displacements or transfer discrete P2/P1 Stokes weak wall loads to solid stable IDs.",
+        "zh": "共形壁面；由SI实体位移变形孔隙，或将P2/P1 Stokes离散弱壁载荷传给实体稳定ID。"
       },
       "caveat": {
-        "en": "The interface match does not certify global non-overlap.",
-        "zh": "界面匹配不等于全域无重叠认证。"
+        "en": "Fixed outer box and admissible current pore geometry; weak reaction transfer, not pointwise Cauchy traction or a coupled time solver.",
+        "zh": "外边界固定及当前孔隙几何合格；传递弱反力，不是点态Cauchy牵引或耦合时间求解器。"
       },
       "docsPath": "docs/TET4_OPEN_STOKES.md",
       "availability": "source_documented_not_runtime_certified",
@@ -2532,6 +2532,134 @@
       "docsPath": "docs/architecture/fixed-charge-electrostatic-loads.md",
       "availability": "source_documented_not_runtime_certified",
       "exportPath": "fibernet/sim/electrostatics.py"
+    },
+    {
+      "id": "frame_pair_compliance",
+      "group": "analysis",
+      "registryKey": "fibernet/analysis/frame_criticality.py",
+      "sourceSymbol": "analyze_frame_pair_compliance",
+      "publicNamespace": "fibernet.analysis.frame_criticality.analyze_frame_pair_compliance",
+      "kind": "function",
+      "label": "analyze_frame_pair_compliance",
+      "title": {
+        "en": "Two-member removal analysis",
+        "zh": "双杆移除分析"
+      },
+      "description": {
+        "en": "Screen interacting prescribed deletions on a fixed 3D welded frame.",
+        "zh": "筛查固定三维焊接梁网络的双杆移除交互。"
+      },
+      "input": {
+        "en": "3D StructureGraph, explicit units, clamped IDs, SI forces and moments.",
+        "zh": "三维结构图、明确单位、夹持ID、SI力与力矩。"
+      },
+      "output": {
+        "en": "FramePairCompliance: SI work matrices, highest resolved pair and unresolved diagnostics.",
+        "zh": "SI功矩阵、已数值分辨的最高柔顺组合及未解诊断。"
+      },
+      "caveat": {
+        "en": "Linear fixed geometry; not crack propagation or interval certification.",
+        "zh": "线性固定几何；不是裂纹传播或区间认证。"
+      },
+      "docsPath": "docs/FRAME_PAIR_COMPLIANCE.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/analysis/frame_criticality.py"
+    },
+    {
+      "id": "periodic_voxel_permeability",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/voxel_pore.py",
+      "sourceSymbol": "solve_periodic_voxel_permeability",
+      "publicNamespace": "fibernet.sim.voxel_pore.solve_periodic_voxel_permeability",
+      "kind": "function",
+      "label": "solve_periodic_voxel_permeability",
+      "title": {
+        "en": "Three-axis periodic voxel flow",
+        "zh": "三轴周期体素流"
+      },
+      "description": {
+        "en": "Compute the whole-cell permeability tensor of a stationary periodic pore.",
+        "zh": "求固定周期孔隙的整胞渗透率张量。"
+      },
+      "input": {
+        "en": "Boolean fluid grid, orthogonal cell lengths and explicit unit.",
+        "zh": "流体布尔体素、正交晶胞长度及明确单位。"
+      },
+      "output": {
+        "en": "PeriodicVoxelPermeability, tensor in square metres and component diagnostics.",
+        "zh": "渗透率张量（平方米）及分量诊断。"
+      },
+      "caveat": {
+        "en": "Staircase wall; verify geometry resolution separately; no FSI.",
+        "zh": "阶梯壁面；须另验几何分辨率；无流固反馈。"
+      },
+      "docsPath": "docs/VOXEL_PORE_PERMEABILITY.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/voxel_pore.py"
+    },
+    {
+      "id": "periodic_fiber_pore_raster",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/_periodic_pore_raster.py",
+      "sourceSymbol": "rasterize_periodic_fiber_pore",
+      "publicNamespace": "fibernet.sim.voxel_pore.rasterize_periodic_fiber_pore",
+      "kind": "function",
+      "label": "rasterize_periodic_fiber_pore",
+      "title": {
+        "en": "Periodic fiber pore mask",
+        "zh": "周期纤维孔隙掩膜"
+      },
+      "description": {
+        "en": "Rasterize the complement of explicit periodic straight circular fiber capsules.",
+        "zh": "对明确周期像的直线圆截面纤维胶囊取补集并栅格化。"
+      },
+      "input": {
+        "en": "3D graph, orthogonal periods, explicit image shifts, units and resolution.",
+        "zh": "三维图、正交周期、明确周期像、单位及分辨率。"
+      },
+      "output": {
+        "en": "Immutable boolean fluid mask.",
+        "zh": "不可变流体布尔掩膜。"
+      },
+      "caveat": {
+        "en": "Center samples, not a fitted pore wall or exact pore volume.",
+        "zh": "中心采样，不是贴体孔壁或精确孔体积。"
+      },
+      "docsPath": "docs/VOXEL_PORE_PERMEABILITY.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/voxel_pore.py"
+    },
+    {
+      "id": "periodic_ge_frame_response",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/_periodic_ge_response.py",
+      "sourceSymbol": "solve_periodic_frame_response",
+      "publicNamespace": "fibernet.sim.homogenization.solve_periodic_frame_response",
+      "kind": "function",
+      "label": "solve_periodic_frame_response",
+      "title": {
+        "en": "Finite-deformation periodic beam response",
+        "zh": "周期梁有限变形响应"
+      },
+      "description": {
+        "en": "Solve periodic welded elastic frame equilibrium at a prescribed finite deformation gradient.",
+        "zh": "给定有限变形梯度，求周期焊接弹性梁的平衡。"
+      },
+      "input": {
+        "en": "3D graph, right-handed cell, explicit edge image shifts, F, units, elastic materials and loading increments.",
+        "zh": "三维图、右手晶胞、明确周期像、F、单位、弹性材料及载荷步。"
+      },
+      "output": {
+        "en": "First Piola stress (Pa), total strain energy (J), lifted native station geometry and equilibrium diagnostics.",
+        "zh": "第一Piola应力（Pa）、总应变能（J）、已提升的原生梁位姿及平衡诊断。"
+      },
+      "caveat": {
+        "en": "Optional Exudyn; bounded near-identity strain branch; single connected straight-reference welded frame, rank ≥2. Not a stability or contact certificate.",
+        "zh": "可选Exudyn；近单位变形分支；单连通直参考焊接梁，绕行秩≥2。非稳定性或接触认证。"
+      },
+      "docsPath": "docs/PERIODIC_FRAME_RESPONSE.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/homogenization.py"
     }
   ],
   "edges": [
@@ -4205,6 +4333,102 @@
       "label": {
         "en": "Resolved SPD 3D stiffness via Material; engineering Voigt order. Mesh separately.",
         "zh": "数值可分辨、正定的三维刚度经 Material 按工程 Voigt 顺序传参；另行划分网格。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "analysis",
+      "target": "frame_pair_compliance",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "periodic_voxel_permeability",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "frame_pair_compliance",
+      "type": "dataflow",
+      "label": {
+        "en": "Use straight 3D members and stable graph IDs; provide clamps and load cases.",
+        "zh": "使用直三维杆与稳定图ID；另给夹持和工况。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "periodic_fiber_pore_raster",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "periodic_fiber_pore_raster",
+      "type": "dataflow",
+      "label": {
+        "en": "Use primary-cell coordinates and explicit edge images.",
+        "zh": "使用主晶胞坐标及明确周期像。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "periodic_fiber_pore_raster",
+      "target": "periodic_voxel_permeability",
+      "type": "dataflow",
+      "label": {
+        "en": "Pass the fluid mask with the same periods and units.",
+        "zh": "传入流体掩膜及相同周期和单位。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "periodic_ge_frame_response",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "periodic_ge_frame_response",
+      "type": "dataflow",
+      "label": {
+        "en": "Pass stable graph IDs, cell and explicit edge images; choose F.",
+        "zh": "传稳定图ID、晶胞和明确边周期像；选择F。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_open_single",
+      "target": "tet4_pore_wall",
+      "type": "dataflow",
+      "label": {
+        "en": "Return the current matching pore P2/P1 solution and viscosity to weak_open_stokes_wall_forces.",
+        "zh": "将当前共形孔隙P2/P1解及黏度传入weak_open_stokes_wall_forces。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_pore_wall",
+      "target": "tet4_static",
+      "type": "dataflow",
+      "label": {
+        "en": "Use the returned discrete fluid loads (N) with the reference solid support conditions.",
+        "zh": "使用返回的离散流体载荷（N）及参考实体支撑条件。"
       },
       "automatic": false
     }
