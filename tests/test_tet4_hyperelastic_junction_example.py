@@ -39,3 +39,21 @@ class HyperelasticJunctionExample(unittest.TestCase):
             cases.append(junction)
         self.assertGreater(cases[1]["Rx"]/cases[0]["Rx"],1.05)
         self.assertGreater(cases[1]["U"]/cases[0]["U"],1.02)
+
+
+    @unittest.skipUnless(importlib.util.find_spec("ngsolve"),"optional NGSolve provider")
+    def test_matched_inventory_and_material_nonlinearity(self):
+        linear, linear_error = virtual_work(None, n=2, steps=4, placement="center", linear=True)
+        nh, nh_error = virtual_work(None, n=2, steps=4, placement="center")
+        center, center_error = virtual_work(.32, n=2, steps=4, placement="center")
+        outer, outer_error = virtual_work(.32, n=2, steps=4, placement="outer")
+        for case, error in ((linear,linear_error),(nh,nh_error),(center,center_error),(outer,outer_error)):
+            np.testing.assert_allclose(case["material_volumes_m3"],np.array([1.,4.])*L**3,rtol=5e-15)
+            self.assertLess(abs(error),3e-7)
+            self.assertLess(case["max_free_N"],1e-9)
+        self.assertLess(nh["Rx"],linear["Rx"])
+        self.assertGreater(center["Rx"],nh["Rx"])
+        self.assertGreater(outer["Rx"],center["Rx"])
+        self.assertGreater(outer["center_energy_fraction"],center["center_energy_fraction"])
+        tiny = [run(2,4,.32,amp=1e-4,shear=0.,placement=location) for location in ("center","outer")]
+        np.testing.assert_allclose(tiny[0]["Rx"],tiny[1]["Rx"],rtol=1e-6)

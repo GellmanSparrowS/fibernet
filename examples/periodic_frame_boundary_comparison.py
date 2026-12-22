@@ -1,6 +1,6 @@
 """Compare periodic and affine end constraints on the same cut 3D beam network.
 
-Run with python -m examples.periodic_frame_boundary_comparison [--study].
+Run with python -m examples.periodic_frame_boundary_comparison [--study | --ensemble].
 Small-strain welded Euler–Bernoulli rods. Affine (kinematic uniform) boundary
 conditions set all cut-node translations to the macroscopic strain field
 and their microrotations to zero. Periodic pairs instead share translations
@@ -11,10 +11,14 @@ is included: a small axial gap need not imply a small shear gap.
 --rotation-study also checks affine translations with independent free cut-node
 rotations and periodic pairs with zero cut-node rotations. The former is a
 boundary control, not canonical KUBC.
+--ensemble compares paired boundary effects against all between-seed differences
+at one size (4 mm, 12 seeds by default). The topology and checkerboard phases
+are fixed. Seeds change only the nodal jitter; radii adjust to keep each rod's
+nominal material volume. Pairwise differences share samples and are descriptive.
 No statistical RVE convergence or traction-boundary comparison is claimed.
 """
 import argparse
-from itertools import product
+from itertools import combinations, product
 from fibernet.core.material import Material
 from fibernet.core.structure_graph import StructureGraph
 import json,time
@@ -146,11 +150,11 @@ def compare(n=2, seed=6331, *, six_modes=False, rotation_study=False):
    pair_rotations=(6*np.unique(remap[fixed])[:,None]+np.arange(3,6)).ravel()-3
    pz=T[:,np.setdiff1d(np.arange(T.shape[1]),pair_rotations)]
    extra=(af,pz)
-  report["six_modes"]=_six_mode_report(K,T,ta,X,V,h,extra)
+  report["six_modes"]=_six_mode_report(K,T,ta,X,V,h,fixed,extra)
  return report
 
 
-def _six_mode_report(K,tp,ta,X,V,h,extra=()):
+def _six_mode_report(K,tp,ta,X,V,h,fixed,extra=()):
  # Columns ordered xx, yy, zz, yz, xz, xy; shear strain gamma=2*epsilon_ij.
  order=('xx','yy','zz','yz','xz','xy')
  if tuple(h.voigt_order)!=order:
@@ -183,10 +187,22 @@ def _six_mode_report(K,tp,ta,X,V,h,extra=()):
   independent=float(wm@rf/V)
   np.testing.assert_allclose(independent,mixed@A@mixed,rtol=1e-8,atol=0.)
   np.testing.assert_allclose(independent,mixed_target@rf/V,rtol=1e-8,atol=0.)
+  # Independent face-virial check: only the actual cut-face reactions enter.
+  # Cut-node rotation work vanishes for both primary boundary conditions.
+  face_force=rf.reshape(-1,6)[fixed,:3]
+  face_stress=face_force.T@X[fixed]/V
+  face_response=np.einsum("kij,ij->k",basis,face_stress)
+  face_power=float(face_response@mixed)
+  np.testing.assert_allclose(face_power,independent,rtol=1e-8,atol=0.)
+  np.testing.assert_allclose(face_response,A@mixed,rtol=1e-7,atol=2e-8)
+  lam_min=float(np.linalg.eigvalsh(A)[0])
+  if lam_min<=0.:
+   raise ValueError("energy tensor is not positive definite")
   C.append(A)
   receipt.append(dict(factor_s=fact,seconds=time.monotonic()-start,reduced_dofs=T.shape[1],
        LU_nnz=lu.L.nnz+lu.U.nnz, energy_condition=np.linalg.cond(A),
-       mixed_energy_density_J_m3=.5*independent))
+       mixed_energy_density_J_m3=.5*independent, minimum_tensor_eigenvalue_Pa=lam_min,
+       mixed_face_hill_mandel_relative_error=abs(face_power/independent-1.)))
  p,a=C[:2]
  np.testing.assert_allclose(p,h.stiffness,rtol=5e-8,atol=2e-7)
  from scipy.linalg import eigh
@@ -222,12 +238,61 @@ def _six_mode_report(K,tp,ta,X,V,h,extra=()):
  return result
 
 
+def compare_ensemble(n=4, seed=412700, count=12):
+    """Compare boundary-condition gaps and geometric spread at one fixed size.
+
+    All gaps use the same denominator: strain energy in the ensemble mean
+    periodic tensor. The spectral metric is the largest absolute directional
+    energy change; the second metric is the RMS of the six generalized
+    eigenvalues. Neither is a direction-averaged error, nor a confidence bound.
+    """
+    if type(n) is not int or n not in (2,3,4):
+        raise ValueError("n must be 2, 3 or 4")
+    if type(count) is not int or not 2<=count<=12:
+        raise ValueError("count must be 2 to 12")
+    if type(seed) is not int or not 0<=seed<=2**32-count:
+        raise ValueError("the consecutive seeds must fit in uint32")
+    samples=[compare(n,k,six_modes=True) for k in range(seed,seed+count)]
+    p,a=(np.asarray([s["six_modes"][key] for s in samples])
+         for key in ("PBC_Pa","KUBC_Pa"))
+    baseline=p.mean(axis=0)
+    from scipy.linalg import eigh
+
+    def summarize(differences):
+        eigen=np.asarray([eigh(d,baseline,eigvals_only=True) for d in differences])
+        stats=np.column_stack((np.max(abs(eigen),axis=1),
+                               np.sqrt(np.mean(eigen**2,axis=1))))
+        return {name:dict(min=float(col.min()),median=float(np.median(col)),max=float(col.max()))
+                for name,col in zip(("max_abs_directional","rms_eigenvalue"),stats.T)}
+
+    pairs=list(combinations(range(count),2))
+    return dict(
+        n=n, seeds=[s["seed"] for s in samples], pair_count=len(pairs),
+        reference_periodic_mean_Pa=baseline.tolist(),
+        phase_volume_fractions=(np.array(samples[0]["phase_volume_mm3"])/n**3).tolist(),
+        paired_boundary=summarize(a-p),
+        between_seed_periodic=summarize([p[i]-p[j] for i,j in pairs]),
+        between_seed_affine=summarize([a[i]-a[j] for i,j in pairs]),
+        scope=("Fixed topology and checkerboard phases; random nodal jitter and "
+               "volume-preserving radius adjustment. Pairwise differences are "
+               "descriptive, not independent observations or RVE convergence."),
+        samples=samples)
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--study",action="store_true")
+    group=parser.add_mutually_exclusive_group()
+    group.add_argument("--study",action="store_true")
+    group.add_argument("--ensemble",action="store_true",
+                       help="compare paired boundary effects and geometric variability (4 mm, 12 seeds)")
     parser.add_argument("--six-modes",action="store_true",help="compare the full engineering-Voigt tensors")
     parser.add_argument("--rotation-study",action="store_true")
     args=parser.parse_args()
+    if args.ensemble:
+        if args.rotation_study:
+            parser.error("--rotation-study cannot be combined with --ensemble")
+        print(json.dumps(compare_ensemble(),sort_keys=True))
+        return
     design=[(n,base+n) for n in (2,3,4) for base in (6329,7329)] if args.study else [(2,6331)]
     for n,seed in design:
         print(json.dumps(compare(n,seed,six_modes=args.six_modes,rotation_study=args.rotation_study),sort_keys=True))

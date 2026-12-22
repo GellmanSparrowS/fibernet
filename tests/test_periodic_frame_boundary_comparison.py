@@ -1,6 +1,8 @@
+from itertools import combinations
+
 import numpy as np
 import pytest
-from examples.periodic_frame_boundary_comparison import compare
+from examples.periodic_frame_boundary_comparison import compare, compare_ensemble
 
 
 def test_exact_cut_and_boundary_work():
@@ -60,3 +62,43 @@ def test_rotation_controls_and_incomparable_sets():
     for tensor,receipt in zip((af,np.asarray(controls["periodic_zero_Pa"])),controls["solver_receipts"]):
         np.testing.assert_allclose(.5*np.asarray(strain)@tensor@strain,
             receipt["mixed_energy_density_J_m3"],rtol=1.e-8,atol=0.)
+
+
+
+def test_fixed_size_ensemble_uses_one_energy_metric():
+    result=compare_ensemble(2,412700,3)
+    assert result["seeds"]==[412700,412701,412702]
+    assert result["pair_count"]==3
+    p,a=(np.asarray([s["six_modes"][key] for s in result["samples"]])
+         for key in ("PBC_Pa","KUBC_Pa"))
+    mean=p.mean(axis=0)
+    np.testing.assert_array_equal(result["reference_periodic_mean_Pa"],mean)
+    vals,vecs=np.linalg.eigh(mean)
+    inverse_root=(vecs/np.sqrt(vals))@vecs.T
+    pairs=list(combinations(range(3),2))
+    for key,diffs in (("paired_boundary",a-p),
+                      ("between_seed_periodic",[p[i]-p[j] for i,j in pairs]),
+                      ("between_seed_affine",[a[i]-a[j] for i,j in pairs])):
+        scaled=inverse_root@np.asarray(diffs)@inverse_root
+        for metric,values in (("max_abs_directional",np.linalg.norm(scaled,ord=2,axis=(1,2))),
+                              ("rms_eigenvalue",np.linalg.norm(scaled,axis=(1,2))/np.sqrt(6))):
+            summary=result[key][metric]
+            np.testing.assert_allclose([summary["min"],summary["median"],summary["max"]],
+                                       [min(values),np.median(values),max(values)],rtol=1.e-10)
+    assert result["paired_boundary"]["max_abs_directional"]["min"] > max(
+        result[k]["max_abs_directional"]["max"] for k in
+        ("between_seed_periodic","between_seed_affine"))
+    for s in result["samples"]:
+        np.testing.assert_allclose(s["cut_phase_volume_mm3"],s["phase_volume_mm3"],rtol=1e-12)
+        np.testing.assert_allclose(result["phase_volume_fractions"],
+                                   np.array(s["phase_volume_mm3"])/s["n"]**3,rtol=1e-12)
+        for receipt in s["six_modes"]["solver_receipts"]:
+            assert receipt["mixed_face_hill_mandel_relative_error"]<1e-8
+            assert receipt["minimum_tensor_eigenvalue_Pa"]>0.
+
+
+@pytest.mark.parametrize("n,seed,count",[(1,0,3),(True,0,3),(2,-1,3),
+    (2,True,3),(2,2**32-1,2),(2,0,1),(2,0,13),(2,0,True)])
+def test_invalid_ensemble_admission(n,seed,count):
+    with pytest.raises(ValueError):
+        compare_ensemble(n,seed,count)
