@@ -2,10 +2,10 @@ name: Geometrically exact frame
 
 on:
   pull_request:
-    paths: ['.github/workflows/verify-geometrically-exact.yml', 'pyproject.toml', 'fibernet/sim/geometrically_exact.py', 'fibernet/sim/_native_geometrically_exact.py', 'fibernet/sim/_geometric_reference.py', 'fibernet/examples/curved_frame_transport.py', 'fibernet/sim/nodal_controls.py', 'fibernet/units.py', 'docs/GEOMETRICALLY_EXACT_FRAME.md', 'fibernet/core/**', 'tests/test_geometrically_exact_frame.py', 'tests/test_geometrically_exact_curved_frame.py', 'fibernet/sim/_native_periodic_boundary.py', 'fibernet/sim/_periodic_ge_response.py', 'fibernet/sim/_periodic_ge_tangent.py', 'tests/test_periodic_ge_frame_response.py', 'tests/test_periodic_ge_tangent.py']
+    paths: ['.github/workflows/verify-geometrically-exact.yml', 'pyproject.toml', 'fibernet/sim/geometrically_exact.py', 'fibernet/sim/_native_geometrically_exact.py', 'fibernet/sim/_geometric_reference.py', 'fibernet/examples/curved_frame_transport.py', 'fibernet/sim/nodal_controls.py', 'fibernet/units.py', 'docs/GEOMETRICALLY_EXACT_FRAME.md', 'fibernet/core/**', 'tests/test_geometrically_exact_frame.py', 'tests/test_geometrically_exact_curved_frame.py', 'fibernet/sim/_native_periodic_boundary.py', 'fibernet/sim/_periodic_ge_response.py', 'fibernet/sim/_periodic_ge_tangent.py', 'tests/test_periodic_ge_frame_response.py', 'tests/test_periodic_ge_tangent.py', 'tests/test_periodic_ge_electrical.py', 'fibernet/sim/linear_transport.py']
   push:
     branches: [main]
-    paths: ['.github/workflows/verify-geometrically-exact.yml', 'pyproject.toml', 'fibernet/sim/geometrically_exact.py', 'fibernet/sim/_native_geometrically_exact.py', 'fibernet/sim/_geometric_reference.py', 'fibernet/examples/curved_frame_transport.py', 'fibernet/sim/nodal_controls.py', 'fibernet/units.py', 'docs/GEOMETRICALLY_EXACT_FRAME.md', 'fibernet/core/**', 'tests/test_geometrically_exact_frame.py', 'tests/test_geometrically_exact_curved_frame.py', 'fibernet/sim/_native_periodic_boundary.py', 'fibernet/sim/_periodic_ge_response.py', 'fibernet/sim/_periodic_ge_tangent.py', 'tests/test_periodic_ge_frame_response.py', 'tests/test_periodic_ge_tangent.py']
+    paths: ['.github/workflows/verify-geometrically-exact.yml', 'pyproject.toml', 'fibernet/sim/geometrically_exact.py', 'fibernet/sim/_native_geometrically_exact.py', 'fibernet/sim/_geometric_reference.py', 'fibernet/examples/curved_frame_transport.py', 'fibernet/sim/nodal_controls.py', 'fibernet/units.py', 'docs/GEOMETRICALLY_EXACT_FRAME.md', 'fibernet/core/**', 'tests/test_geometrically_exact_frame.py', 'tests/test_geometrically_exact_curved_frame.py', 'fibernet/sim/_native_periodic_boundary.py', 'fibernet/sim/_periodic_ge_response.py', 'fibernet/sim/_periodic_ge_tangent.py', 'tests/test_periodic_ge_frame_response.py', 'tests/test_periodic_ge_tangent.py', 'tests/test_periodic_ge_electrical.py', 'fibernet/sim/linear_transport.py']
 
 permissions:
   contents: read
@@ -43,7 +43,7 @@ jobs:
           subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:",
                           str(wheel.resolve()) + "[periodic-tangent]"], check=True)
           with tempfile.TemporaryDirectory() as root:
-              for filename in ("test_geometrically_exact_frame.py", "test_geometrically_exact_curved_frame.py", "test_periodic_ge_frame_response.py", "test_periodic_ge_tangent.py"):
+              for filename in ("test_geometrically_exact_frame.py", "test_geometrically_exact_curved_frame.py", "test_periodic_ge_frame_response.py", "test_periodic_ge_tangent.py", "test_periodic_ge_electrical.py"):
                   shutil.copyfile(Path("tests") / filename, Path(root) / filename)
               subprocess.run([sys.executable, "-I", "-c",
                   "import exudyn, jax, jaxlib; assert exudyn.__version__ == '1.14.6'; assert jax.__version__ == jaxlib.__version__ == '0.4.35'; assert jax.devices('cpu')"],

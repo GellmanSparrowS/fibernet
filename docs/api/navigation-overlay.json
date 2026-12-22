@@ -2692,6 +2692,38 @@
       "docsPath": "docs/TET4_HYPERELASTIC.md",
       "availability": "source_documented_not_runtime_certified",
       "exportPath": "fibernet/sim/tet4_hyperelastic.py"
+    },
+    {
+      "id": "periodic_linear_transport",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/linear_transport.py",
+      "sourceSymbol": "solve_periodic_linear_transport",
+      "publicNamespace": "fibernet.sim.linear_transport.solve_periodic_linear_transport",
+      "kind": "function",
+      "label": "solve_periodic_linear_transport",
+      "title": {
+        "en": "Periodic electrical transport",
+        "zh": "周期电传输"
+      },
+      "description": {
+        "en": "Resolve periodic resistor currents for a lattice voltage drop.",
+        "zh": "求解周期晶格电压差下的电阻网络电流。"
+      },
+      "input": {
+        "en": "3D graph, cell, integer edge image shifts, supplied edge conductance in S, length unit.",
+        "zh": "三维图、晶胞、整数边周期像、S 单位边电导、长度单位。"
+      },
+      "output": {
+        "en": "Lattice conductance (S), spatial conductivity (S/m), winding rank and edge current response.",
+        "zh": "晶格电导（S）、空间电导率（S/m）、绕行秩与边电流响应。"
+      },
+      "caveat": {
+        "en": "Bounded dense reference; unresolved directions reject. Geometry and material conductance are caller-managed.",
+        "zh": "有界稠密计算；拒绝未分辨方向。几何及材料电导由调用者管理。"
+      },
+      "docsPath": "docs/PERIODIC_LINEAR_TRANSPORT.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/linear_transport.py"
     }
   ],
   "edges": [
@@ -4490,6 +4522,35 @@
       "label": {
         "en": "Caller may apply detached SI nodal displacements with matching stable solid IDs to deform the pore within its admissible envelope.",
         "zh": "调用方可传入匹配实体稳定ID的SI位移，在孔隙几何包络内更新形状。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "periodic_linear_transport",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "periodic_linear_transport",
+      "type": "dataflow",
+      "label": {
+        "en": "Periodic topology and stable edge IDs",
+        "zh": "周期拓扑及稳定边 ID"
+      },
+      "automatic": false
+    },
+    {
+      "source": "periodic_ge_frame_response",
+      "target": "periodic_linear_transport",
+      "type": "dataflow",
+      "label": {
+        "en": "Pass deformed cell and independently computed arc-based edge conductance.",
+        "zh": "传入变形晶胞及独立根据弧长计算的边电导。"
       },
       "automatic": false
     }

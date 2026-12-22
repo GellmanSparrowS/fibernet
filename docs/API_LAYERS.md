@@ -270,6 +270,7 @@ spring/stretch only. Neither is a general backend router.
 | Entry point | Explicit physical inputs and controls | Return |
 |---|---|---|
 | `fibernet.sim.linear_transport.solve_linear_transport` | Edge `conductance_S`, node `dirichlet_voltage_V`, declared `length_unit` | `LinearTransportResult` |
+| [`fibernet.sim.linear_transport.solve_periodic_linear_transport`](PERIODIC_LINEAR_TRANSPORT.md) | 3D graph, lattice cell, integer edge image shifts, conductance in S, declared length unit | `PeriodicLinearTransport` (lattice conductance and spatial conductivity) |
 | `fibernet.sim.transient_thermal.solve_transient_thermal` | Node `capacity_J_per_K`, edge `conductance_W_per_K`, `initial_temperature_K`, `times_s`, optional `source_W` and `fixed_temperature_K`, declared `length_unit` | `TransientThermalResult` |
 | `fibernet.sim.joule_heating.assemble_joule_heating` | Already solved electrical result, explicit `endpoint_weights`, optional external source, declared `length_unit` | `JouleHeatingLoad` |
 | `fibernet.sim.joule_heating.run_joule_heating` | Same electrical-to-thermal load mapping plus explicit thermal inputs and time grid | `JouleHeatingRun` containing the load and thermal result |

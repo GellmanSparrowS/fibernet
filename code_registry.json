@@ -4969,9 +4969,13 @@
    "_metadata",
    "_readonly",
    "LinearTransportResult",
-   "solve_linear_transport"
+   "solve_linear_transport",
+   "PeriodicLinearTransport",
+   "_periodic_freeze",
+   "_periodic_winding_rank",
+   "solve_periodic_linear_transport"
   ],
-  "sha256": "8377747ad2ab93c2614bebf97fdc6bee92cc7802f7d9bb28305b531685ebd615"
+  "sha256": "17cd770fd27c501358ee4088d6e65ba43fbb27c1e8b869380feab24d0804b57d"
  },
  "fibernet/sim/transient_thermal.py": {
   "purpose": "Explicit lumped thermal network; constant inputs and backward Euler only.",
@@ -8641,5 +8645,21 @@
    "NativeHyperelastic"
   ],
   "sha256": "b087f47951a484b668b937fca461957916a96da823cc4a8aec938b3d052d2c3b"
+ },
+ "tests/test_periodic_linear_transport.py": {
+  "purpose": "Analytical tests for periodic resistor-graph work and gauge.",
+  "status": "active",
+  "sha256": "81039212f9c7eb009793a7793af62bc85e22b5c40f45a374515a3c80cfe3428b",
+  "symbols": [
+   "PeriodicTransport"
+  ]
+ },
+ "tests/test_periodic_ge_electrical.py": {
+  "purpose": "Native finite-F arc geometry to a periodic resistor graph (synthetic).",
+  "status": "active",
+  "sha256": "e7011db7e546f4b636ea84f435dd84fe37649a7ab4f2f78bf662801b91700967",
+  "symbols": [
+   "NativePeriodicElectric"
+  ]
  }
 }
