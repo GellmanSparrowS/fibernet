@@ -8232,5 +8232,36 @@
    "test_pressure_load_passes_to_existing_beam_solver_without_new_state"
   ],
   "sha256": "618d8ba5b4547a2fb178ee13239631c009c63e75888a72ad7de8fffe250482e1"
+ },
+ "fibernet/sim/_periodic_truss.py": {
+  "purpose": "Dense reference cell calculation for linear, axial-only periodic trusses.",
+  "status": "active",
+  "symbols": [
+   "_exact_geometric_rank",
+   "periodic_truss_stiffness"
+  ],
+  "sha256": "7af2bdb6d494ccc49b95239a27f4dd0a4e9d05fa75909208edc0152e21a0d440"
+ },
+ "fibernet/sim/homogenization.py": {
+  "purpose": "Reference periodic-cell homogenization of axial fiber networks.",
+  "status": "active",
+  "symbols": [
+   "PeriodicTrussHomogenization",
+   "homogenize_periodic_truss"
+  ],
+  "sha256": "5f3c97b27996a9a437da9231a93ca002698424d00bbd38c481c1253178c3856d"
+ },
+ "tests/test_periodic_truss_homogenization.py": {
+  "purpose": "test_periodic_truss_homogenization",
+  "status": "active",
+  "symbols": [
+   "periodic_truss_stiffness",
+   "_check_periodic_series_hill_mandel",
+   "_check_periodic_engineering_shear_and_axis_loops",
+   "_complex_fixture",
+   "_check_complex_cell",
+   "TestPeriodicTruss"
+  ],
+  "sha256": "419f9639e2d38010a5810ffbb6bff2e634ea88843514f33368dac6a46e2fe6cc"
  }
 }

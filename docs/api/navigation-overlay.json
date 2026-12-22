@@ -2468,6 +2468,38 @@
       "docsPath": "docs/architecture/fixed-charge-electrostatic-loads.md",
       "availability": "source_documented_not_runtime_certified",
       "exportPath": "fibernet/sim/electrostatics.py"
+    },
+    {
+      "id": "periodic_truss_homogenization",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/homogenization.py",
+      "sourceSymbol": "homogenize_periodic_truss",
+      "publicNamespace": "fibernet.sim.homogenization.homogenize_periodic_truss",
+      "kind": "function",
+      "label": "Periodic truss homogenization",
+      "title": {
+        "en": "Periodic effective stiffness",
+        "zh": "周期单胞等效刚度"
+      },
+      "description": {
+        "en": "Minimize axial cell energy over periodic microscopic translations.",
+        "zh": "通过周期微观位移最小化轴向应变能。"
+      },
+      "input": {
+        "en": "StructureGraph, orthogonal box, EA in N by edge ID, explicit integer image shifts and length_unit.",
+        "zh": "StructureGraph、正交单胞、按边 ID 给出的 EA（N）、显式整数周期偏移与 length_unit。"
+      },
+      "output": {
+        "en": "Relaxed and affine stiffness, stress operator, rank and numerical consistency diagnostics.",
+        "zh": "松弛与仿射刚度、应力算子、秩及数值一致性指标。"
+      },
+      "caveat": {
+        "en": "Bounded linear axial reference; N/m in 2D, Pa in 3D. No beam bending, finite-strain or statistical RVE calculation.",
+        "zh": "有界线性轴向基准；二维 N/m、三维 Pa。不计算梁弯曲、有限应变或统计 RVE。"
+      },
+      "docsPath": "docs/PERIODIC_TRUSS_HOMOGENIZATION.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/homogenization.py"
     }
   ],
   "edges": [
@@ -4083,6 +4115,25 @@
       "label": {
         "en": "Prepare nodal forces by ID, then call the 3D beam solve",
         "zh": "按节点 ID 准备节点力，再调用三维梁求解"
+      },
+      "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "periodic_truss_homogenization",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "periodic_truss_homogenization",
+      "type": "dataflow",
+      "label": {
+        "en": "straight edges and stable image shifts",
+        "zh": "直边及稳定 ID 周期偏移"
       },
       "automatic": false
     }
