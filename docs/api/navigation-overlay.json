@@ -262,6 +262,38 @@
       "exportPath": "fibernet/__init__.py"
     },
     {
+      "id": "periodic_tile",
+      "group": "geometry",
+      "registryKey": "fibernet/core/tiling.py",
+      "sourceSymbol": "tile_periodic_3d",
+      "publicNamespace": "fibernet.core.tiling.tile_periodic_3d",
+      "kind": "function",
+      "label": "tile_periodic_3d",
+      "title": {
+        "en": "Periodic supercell",
+        "zh": "周期超胞"
+      },
+      "description": {
+        "en": "Replicate an explicit periodic graph.",
+        "zh": "复制显式周期图。"
+      },
+      "input": {
+        "en": "Graph, lattice, shifts, repeats.",
+        "zh": "图、晶格、镜像、重复数。"
+      },
+      "output": {
+        "en": "Supercell and ID maps.",
+        "zh": "超胞及 ID 映射。"
+      },
+      "caveat": {
+        "en": "Straight edges only; no welding.",
+        "zh": "限直边，不焊接。"
+      },
+      "docsPath": "fibernet/core/tiling.py",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/core/tiling.py"
+    },
+    {
       "id": "custom_cells",
       "group": "geometry",
       "registryKey": "fibernet/gen/custom_cells.py",
@@ -4085,7 +4117,36 @@
         "zh": "按节点 ID 准备节点力，再调用三维梁求解"
       },
       "automatic": false
+    },
+    {
+      "source": "geometry",
+      "target": "periodic_tile",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "periodic_tile",
+      "type": "dataflow",
+      "label": {
+        "en": "Graph + shifts",
+        "zh": "图与镜像"
+      },
+      "automatic": false
+    },
+    {
+      "source": "periodic_tile",
+      "target": "graph",
+      "type": "dataflow",
+      "label": {
+        "en": "Supercell + lifts",
+        "zh": "超胞与提升"
+      },
+      "automatic": false
     }
   ],
-  "sourceCommit": "e16515ba789fa0931b41fb1530ab92906e7847ab"
+  "sourceCommit": "26ede4af48c9081125ab583b064871e3d1c043c0"
 }

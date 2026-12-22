@@ -30,6 +30,13 @@ StructureGraph(dim=2, nodes=..., edges=...)
 from __future__ import annotations
 
 import copy
+import math
+from dataclasses import dataclass
+from itertools import product
+from fractions import Fraction
+from numbers import Integral, Real
+from types import MappingProxyType
+from collections.abc import Mapping
 from collections import deque
 from typing import Optional, Sequence, Tuple, Union
 
@@ -572,3 +579,155 @@ def fit_unit_to_box(
     result = g_translate(scaled, offset)
     result.box_size = tb
     return result
+
+
+@dataclass(frozen=True)
+class PeriodicSupercell:
+    """Replicated graph and its explicit lattice, lifts, and stable-ID maps.
+
+    The graph is a detached mutable StructureGraph; the cell and maps are
+    read-only snapshots. The copy-map keys are (integer cell triple, source ID).
+    """
+    graph: StructureGraph
+    cell: np.ndarray
+    image_shift: Mapping[int, Tuple[int, int, int]]
+    node_id_by_copy: Mapping[Tuple[Tuple[int, int, int], int], int]
+    edge_id_by_copy: Mapping[Tuple[Tuple[int, int, int], int], int]
+
+
+def tile_periodic_3d(graph, cell, image_shift, repeats) -> PeriodicSupercell:
+    """Replicate a straight-edge 3D periodic graph without geometric welding.
+
+    Supply three positive orthogonal lengths or a right-handed 3×3 lattice
+    with column vectors in the graph's units.
+    Integer image shifts lift stored edge ends, and omitted shifts mean zero.
+    For an edge in copy c, divmod(c + shift, repeats) supplies the output end's
+    image shift and its wrapped copy exactly. Parallel/reversed edges and
+    coincident but distinct nodes remain distinct. Counts must be positive.
+    Copy zero preserves IDs; other IDs use the source allocator and deterministic
+    sorted order. Source properties and metadata are copied as opaque data, not
+    recomputed or ID-remapped. In particular boundary flags retain their source
+    meaning; box_size is cleared because the explicit lattice is authoritative.
+    Curved internal points are not supported. Bounded to 250,000 total graph
+    entries, signed-int64 IDs/allocators and int32-magnitude image shifts.
+    """
+    if not isinstance(graph, StructureGraph) or graph.dimension != 3 or not graph.num_nodes:
+        raise ValueError("expected a nonempty 3D StructureGraph")
+    if np.ma.isMaskedArray(repeats) or isinstance(repeats, np.timedelta64):
+        raise ValueError("unmasked positive repeat counts required")
+    try:
+        dims = normalize_grid(repeats, 3)
+    except (OverflowError, TypeError) as exc:
+        raise ValueError("positive repeat counts required") from exc
+    count = math.prod(dims)
+    if min(dims) < 1 or count * (graph.num_nodes + graph.num_edges) > 250_000:
+        raise ValueError("positive repeats within the 250,000-entry limit required")
+    if np.ma.isMaskedArray(cell) or (
+        isinstance(cell, (list, tuple)) and any(np.ma.isMaskedArray(row) for row in cell)
+    ):
+        raise ValueError("unmasked real 3×3 lattice or positive orthogonal lengths required")
+    try:
+        raw = np.asarray(cell, dtype=object)
+        if raw.shape not in ((3,), (3, 3)) or any(
+            not isinstance(v, Real) or isinstance(v, (bool, np.bool_)) for v in raw.flat
+        ):
+            raise ValueError
+        lattice = np.asarray(raw, dtype=float)
+        if any(int(v)!=int(w) if isinstance(v,Integral) else v!=w
+               for v,w in zip(raw.flat,lattice.flat)):
+            raise ValueError("lattice entries must be exactly representable")
+        if lattice.shape == (3,):
+            if np.any(lattice <= 0.):
+                raise ValueError
+            lattice = np.diag(lattice)
+    except (ValueError, TypeError, OverflowError) as exc:
+        raise ValueError("unmasked real 3×3 lattice or positive orthogonal lengths required") from exc
+    maximum = np.max(abs(lattice))
+    if not np.isfinite(lattice).all() or maximum <= 0.:
+        raise ValueError("finite nonzero lattice required")
+    normal = lattice / maximum
+    if np.linalg.det(normal) <= 0. or np.linalg.cond(normal) > 1e4:
+        raise ValueError("unresolved or left-handed lattice")
+    if not isinstance(image_shift, Mapping):
+        raise ValueError("image_shift must map known stable edge IDs to integer triples")
+    shifts = {}
+    shift_limit = 2**31 - 1
+    for i, (key, value) in enumerate(image_shift.items()):
+        if (i >= graph.num_edges or not isinstance(key, Integral)
+                or isinstance(key, (bool, np.bool_, np.timedelta64)) or key not in graph.edges or key in shifts):
+            raise ValueError("unknown, duplicate or invalid image-shift edge ID")
+        if (np.ma.isMaskedArray(value) or not isinstance(value, (list, tuple, np.ndarray))
+                or (isinstance(value, np.ndarray) and value.ndim != 1) or len(value) != 3
+                or any(not isinstance(v, Integral) or isinstance(v, (bool, np.bool_, np.timedelta64))
+                       or abs(int(v)) > shift_limit for v in value)):
+            raise ValueError("image shifts must be bounded integer triples")
+        shifts[int(key)] = tuple(map(int, value))
+    source = graph.to_dict()
+    ns, es = source["nodes"], source["edges"]
+    if any(e["internal_points"] for e in es):
+        raise ValueError("periodic tiling requires straight edges")
+    nn, ne = source["next_node_id"], source["next_edge_id"]
+    if max(nn + (count-1)*len(ns), ne + (count-1)*len(es)) >= 2**63:
+        raise ValueError("supercell stable ID allocator exceeds signed-int64 range")
+    copies = tuple(product(*(range(n) for n in dims)))
+    cell_map = {c: i for i, c in enumerate(copies)}
+    nd = {(c, v["id"]): v["id"] if ci == 0 else nn+(ci-1)*len(ns)+i
+          for c, ci in cell_map.items() for i, v in enumerate(ns)}
+    ed = {(c, v["id"]): v["id"] if ci == 0 else ne+(ci-1)*len(es)+i
+          for c, ci in cell_map.items() for i, v in enumerate(es)}
+    zero = (0, 0, 0)
+    ref_nodes = {v["id"]: np.asarray(v["position"], dtype=float) for v in ns}
+    if not all(np.isfinite(x).all() for x in ref_nodes.values()):
+        raise ValueError("nonfinite reference positions")
+    try:
+        with np.errstate(over="raise", invalid="raise"):
+            expanded = lattice * np.asarray(dims, dtype=float)
+            # Form each offset from exact binary64 lattice entries and integer
+            # copy coordinates. A cancellation inside a skew lattice must not
+            # erase a nonzero intended translation before we validate positions.
+            exact_lattice=tuple(tuple(Fraction(float(x)) for x in row) for row in lattice)
+            offset={}
+            for c in copies:
+                exact=[sum((v*k for v,k in zip(row,c)),Fraction()) for row in exact_lattice]
+                value=np.asarray([float(v) for v in exact])
+                if any(v and w==0. for v,w in zip(exact,value)):
+                    raise ValueError("periodic copy offset lost during representation")
+                offset[c]=value
+            xyz={}
+            for (c,old),new in nd.items():
+                ref=ref_nodes[old];intended=offset[c];position=ref+intended
+                actual=position-ref
+                # Validate even isolated nodes; lifted chord checks alone
+                # cannot see a common translation erased on both endpoints.
+                if (np.any((intended!=0)&(actual==0)) or
+                    np.any(np.abs(actual-intended)>1e-8*np.abs(intended))):
+                    raise ValueError("periodic copy translation is unresolved")
+                xyz[new]=position
+            nodes = [dict(v, id=nd[c, v["id"]], position=xyz[nd[c, v["id"]]].tolist())
+                     for c in copies for v in ns]
+            edges = []
+            out_shifts = {}
+            ref_vectors = {v["id"]: ref_nodes[v["node_j"]]-ref_nodes[v["node_i"]]+lattice@shifts.get(v["id"], zero)
+                           for v in es}
+            for c in copies:
+                for v in es:
+                    old = v["id"]
+                    shift = shifts.get(old, zero)
+                    q, dst = zip(*(divmod(c[i]+shift[i], dims[i]) for i in range(3)))
+                    a, b = nd[c, v["node_i"]], nd[dst, v["node_j"]]
+                    k = ed[c, old]
+                    out_shifts[k] = q
+                    actual = xyz[b]-xyz[a]+expanded@q
+                    expected = ref_vectors[old]
+                    scale = np.max(abs(expected))
+                    if scale == 0. or np.max(abs(actual-expected)) > 1e-8 * scale:
+                        raise ValueError("lifted edge geometry is zero or unresolved in the supercell")
+                    edges.append(dict(v, id=k, node_i=a, node_j=b))
+    except (FloatingPointError,OverflowError) as exc:
+        raise ValueError("supercell coordinates are not representable") from exc
+    detached = StructureGraph.from_dict(dict(source, nodes=nodes, edges=edges, box_size=None,
+                                             next_node_id=nn+(count-1)*len(ns),
+                                             next_edge_id=ne+(count-1)*len(es)))
+    locked_cell = np.frombuffer(expanded.tobytes(), dtype=float).reshape(3, 3)
+    return PeriodicSupercell(detached, locked_cell, MappingProxyType(out_shifts),
+                             MappingProxyType(nd), MappingProxyType(ed))
