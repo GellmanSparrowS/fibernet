@@ -14,8 +14,12 @@ from functools import lru_cache
 import numpy as np
 from scipy.optimize import least_squares
 
-import periodic_axial_measurement_design as design
-from periodic_axial_hyperelastic import Material, Network, StructureGraph, frame, free_lateral_batch
+if __package__:
+    from . import periodic_axial_measurement_design as design
+    from .periodic_axial_hyperelastic import Material, Network, StructureGraph, frame, free_lateral_batch
+else:
+    import periodic_axial_measurement_design as design
+    from periodic_axial_hyperelastic import Material, Network, StructureGraph, frame, free_lateral_batch
 
 
 TRUTH = (*design.TRUTH[:2], 1/np.exp(design.TRUTH[2]))

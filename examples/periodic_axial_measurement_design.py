@@ -17,7 +17,10 @@ from functools import lru_cache
 import numpy as np
 from scipy.optimize import least_squares
 
-from periodic_axial_hyperelastic import Material, Network, StructureGraph, frame, free_lateral_batch
+if __package__:
+    from .periodic_axial_hyperelastic import Material, Network, StructureGraph, frame, free_lateral_batch
+else:
+    from periodic_axial_hyperelastic import Material, Network, StructureGraph, frame, free_lateral_batch
 
 
 AXIAL = np.diag([1., .38, .28])  # diagonal prescribed F, not a free-lateral macro test
