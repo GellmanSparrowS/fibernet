@@ -722,12 +722,12 @@
         "zh": "周期焊接梁均匀化"
       },
       "description": {
-        "en": "Small-strain elasticity with relaxed microtranslations and rotations.",
-        "zh": "松弛微观平移与转动的等效弹性。"
+        "en": "Small-strain elasticity and optional uniform-temperature response.",
+        "zh": "小应变弹性及可选均匀温升响应。"
       },
       "input": {
-        "en": "3D graph, cell, periodic shifts, elastic materials.",
-        "zh": "三维图、晶胞、周期平移、弹性材料。"
+        "en": "3D graph, cell, periodic shifts, elastic materials, optional axial CTE.",
+        "zh": "三维图、晶胞、周期平移、弹性材料及可选轴向热膨胀。"
       },
       "output": {
         "en": "Effective stiffness, kinematic rank and energy consistency.",
@@ -4209,5 +4209,5 @@
       "automatic": false
     }
   ],
-  "sourceCommit": "b8d72e157bea6ef44204acbd3d25f0ce2ac5777b"
+  "sourceCommit": "309e8f32e6d949600da41cfaaddcefa54c187e26"
 }
