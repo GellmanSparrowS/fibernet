@@ -9,7 +9,8 @@ pip install "fibernet[exudyn]"
 ```
 
 `solve_geometrically_exact_frame_3d` computes static equilibrium of welded
-straight circular beams with finite translations and rotations. Node controls
+circular beams with finite translations and rotations; smooth reference curves
+are opt-in. Node controls
 use stable IDs, force in N and moment in N·m; graph geometry uses the declared
 length unit.
 
@@ -40,8 +41,18 @@ Material values. The input graph is unchanged.
 This experimental backend uses Exudyn 1.14.6 via its public Python API. It
 admits 1–64 edges and at most 256 subdivisions, explicit fully clamped
 supports, isotropic elastic circular sections and world-fixed dead loads.
-Stored curved interior points must first be represented by explicit graph
-nodes and straight sections. The method guards accepted rotational charts and
+For curved edges, pass a positive `reference_tolerance_m` to interpret the
+stored intermediate points as a chord-parameterized cubic spline. Hard corners
+require explicit graph nodes and separate edges. Reference tolerance is an
+interpolation estimate, not a contact or mesh-convergence guarantee.
+
+`result.edge_geometry[edge_id]` exposes centerline stations relative to
+`result.geometry_origin_m`, and initial and deformed continuous segment arc
+lengths in meters. For an ideal resistor with fixed conductivity and area,
+use these arc lengths rather than the endpoint chord. Run
+`python -m fibernet.examples.curved_frame_transport` for a complete example.
+
+The method guards accepted rotational charts and element screw-log branches and
 reports equilibrium, weld constraints and a translation resolution diagnostic.
 Rows of displacements and reaction arrays follow result.node_ids; reaction
 forces and moments act on the structure in N and N·m, respectively.

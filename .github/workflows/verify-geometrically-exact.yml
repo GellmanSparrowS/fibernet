@@ -2,10 +2,10 @@ name: Geometrically exact frame
 
 on:
   pull_request:
-    paths: ['.github/workflows/verify-geometrically-exact.yml', 'pyproject.toml', 'fibernet/sim/geometrically_exact.py', 'fibernet/sim/_native_geometrically_exact.py', 'fibernet/sim/nodal_controls.py', 'fibernet/units.py', 'docs/GEOMETRICALLY_EXACT_FRAME.md', 'fibernet/core/**', 'tests/test_geometrically_exact_frame.py']
+    paths: ['.github/workflows/verify-geometrically-exact.yml', 'pyproject.toml', 'fibernet/sim/geometrically_exact.py', 'fibernet/sim/_native_geometrically_exact.py', 'fibernet/sim/_geometric_reference.py', 'fibernet/examples/curved_frame_transport.py', 'fibernet/sim/nodal_controls.py', 'fibernet/units.py', 'docs/GEOMETRICALLY_EXACT_FRAME.md', 'fibernet/core/**', 'tests/test_geometrically_exact_frame.py', 'tests/test_geometrically_exact_curved_frame.py']
   push:
     branches: [main]
-    paths: ['.github/workflows/verify-geometrically-exact.yml', 'pyproject.toml', 'fibernet/sim/geometrically_exact.py', 'fibernet/sim/_native_geometrically_exact.py', 'fibernet/sim/nodal_controls.py', 'fibernet/units.py', 'docs/GEOMETRICALLY_EXACT_FRAME.md', 'fibernet/core/**', 'tests/test_geometrically_exact_frame.py']
+    paths: ['.github/workflows/verify-geometrically-exact.yml', 'pyproject.toml', 'fibernet/sim/geometrically_exact.py', 'fibernet/sim/_native_geometrically_exact.py', 'fibernet/sim/_geometric_reference.py', 'fibernet/examples/curved_frame_transport.py', 'fibernet/sim/nodal_controls.py', 'fibernet/units.py', 'docs/GEOMETRICALLY_EXACT_FRAME.md', 'fibernet/core/**', 'tests/test_geometrically_exact_frame.py', 'tests/test_geometrically_exact_curved_frame.py']
 
 permissions:
   contents: read
@@ -43,11 +43,13 @@ jobs:
           subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:",
                           str(wheel.resolve()) + "[exudyn]"], check=True)
           with tempfile.TemporaryDirectory() as root:
-              shutil.copyfile("tests/test_geometrically_exact_frame.py",
-                              Path(root) / "test_geometrically_exact_frame.py")
+              for filename in ("test_geometrically_exact_frame.py", "test_geometrically_exact_curved_frame.py"):
+                  shutil.copyfile(Path("tests") / filename, Path(root) / filename)
               subprocess.run([sys.executable, "-I", "-c",
                   "import exudyn; assert exudyn.__version__ == '1.14.6'"],
                   cwd=root, check=True)
               subprocess.run([sys.executable, "-I", "-O", "-m", "unittest",
-                              "discover", "-v", "-p", "test_geometrically_exact_frame.py"],
+                              "discover", "-v", "-p", "test_geometrically_exact*frame.py"],
+                             cwd=root, check=True)
+              subprocess.run([sys.executable, "-I", "-m", "fibernet.examples.curved_frame_transport"],
                              cwd=root, check=True)

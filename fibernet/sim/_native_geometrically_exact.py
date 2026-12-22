@@ -11,6 +11,7 @@ from fibernet.core.structure_graph import StructureGraph
 from fibernet.core.material import Material
 from fibernet.sim.nodal_controls import prepare_nodal_controls
 from fibernet.units import LENGTH_FACTORS
+from ._geometric_reference import select_reference_bounded, current_segment_lengths
 
 def frame(v):
     x=v/np.linalg.norm(v)
@@ -27,8 +28,8 @@ def frame(v):
     return R,angles
 
 def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=None,
-          material_override=None, subdivisions=4, load_steps=40):
-    """Internal staged API candidate: static isotropic straight welded frames."""
+          material_override=None, subdivisions=4, load_steps=40, reference_tolerance_m=None):
+    """Static equilibrium of isotropic welded beam frames."""
     if not isinstance(g,StructureGraph) or g.dimension != 3:
         raise ValueError("expected a three-dimensional StructureGraph")
     if not isinstance(length_unit,str) or length_unit not in LENGTH_FACTORS:
@@ -38,6 +39,22 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
         raise ValueError("unsupported subdivisions or load steps")
     if not 1<=len(g.edges)<=64 or len(g.edges)*subdivisions>256:
         raise ValueError("frame exceeds pilot size")
+    if reference_tolerance_m is not None and (not isinstance(reference_tolerance_m, Real) or isinstance(reference_tolerance_m, (bool,np.bool_)) or not np.isfinite(reference_tolerance_m) or reference_tolerance_m<=0):
+        raise ValueError("reference_tolerance_m must be a positive finite SI distance")
+    # Bound source sampling before constructing any spline or native system.
+    # Reserve the minimum subdivision budget for every edge; later adaptive
+    # refinement can consume only the remaining budget.
+    intervals={}
+    for eid,edge in sorted(g.edges.items()):
+        try: count=0 if edge.internal_points is None else len(edge.internal_points)
+        except TypeError as exc:raise ValueError("invalid curve interior") from exc
+        if count and reference_tolerance_m is None:
+            raise ValueError("curved edge requires explicit reference_tolerance_m for cubic-spline interpretation")
+        intervals[eid]=count+1
+    minimum_segments=sum(intervals.values())*subdivisions
+    if minimum_segments>256:
+        raise ValueError("frame exceeds pilot size before curved reference subdivision")
+    extra_segments=256-minimum_segments
     scale=LENGTH_FACTORS[length_unit]
     ctrl=prepare_nodal_controls(g,fixed_node_ids=fixed_node_ids,forces_by_id=forces_by_id,
                                moments_by_id=moments_by_id)
@@ -77,20 +94,44 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
             raise ValueError("unsupported material")
         if not np.isclose(G,E/(2*(1+nu)),rtol=1e-10,atol=0):raise ValueError("inconsistent isotropic modulus")
         return E,G,rho
-    locations={k:np.asarray(g.nodes[k].position,float)*scale for k in ids}
-    if not all(np.isfinite(x).all() for x in locations.values()):raise ValueError("nonfinite node")
+    raw_locations={k:np.asarray(g.nodes[k].position,float) for k in ids}
+    if not all(np.isfinite(x).all() for x in raw_locations.values()):raise ValueError("nonfinite node")
+    raw_origin=raw_locations[ids[0]].copy()
+    origin=raw_origin*scale
+    locations={k:(x-raw_origin)*scale for k,x in raw_locations.items()}
+    if not np.isfinite(origin).all() or not all(np.isfinite(x).all() for x in locations.values()):raise ValueError("unrepresentable local SI coordinates")
+    # Work on represented coordinates relative to a shared origin before
+    # interpolating; do not round intermediate curve stations into world coordinates.
     # Scale lengths and forces before creating the native system.
     # Use the median bending force scale EI/L² for this slender-frame pilot.
-    members=[]
-    for eid,edge in g.edges.items():
-        if edge.internal_points is not None and np.size(edge.internal_points):
-            raise ValueError("explicitly subdivide curved edges before native frame assembly")
+    members=[];curves={};geometry_metrics={}
+    for eid,edge in sorted(g.edges.items()):
         p,q=[locations[i] for i in (edge.node_i,edge.node_j)]
-        L=float(np.linalg.norm(q-p)); radius=float(edge.radius)*scale
+        interior=np.asarray(edge.internal_points,float) if edge.internal_points is not None else np.empty((0,3))
+        if intervals[eid]>1 and interior.shape!=(intervals[eid]-1,3):
+            raise ValueError("invalid curve interior")
+        if interior.size:
+            if reference_tolerance_m is None:
+                raise ValueError("curved edge requires explicit reference_tolerance_m for cubic-spline interpretation")
+            if interior.ndim!=2 or interior.shape[1]!=3:raise ValueError("invalid curve interior")
+            max_sub=min(16,subdivisions+extra_segments//intervals[eid])
+            ref,chosen,_=select_reference_bounded(np.vstack((p,(interior-raw_origin)*scale,q)),subdivisions,reference_tolerance_m,max_sub=max_sub)
+            extra_segments-=(chosen-subdivisions)*intervals[eid]
+            native_reference=ref["local_positions"]+p
+            native_reference[0]=p; native_reference[-1]=q
+            curves[eid]=(native_reference,ref["frames"],ref["angles"],ref["lengths"])
+            geometry_metrics[eid]=(ref["interpolation_bound_m"],ref["max_relative_arclength_error"])
+            L=float(np.sum(ref["lengths"]))
+        else:
+            L=float(np.linalg.norm(q-p))
+            geometry_metrics[eid]=(0.,0.)
+        radius=float(edge.radius)*scale
         E,G,density=material(eid,edge)
         if not 1e-10<=L<=1e3 or not 1e-12<=radius<=L/10:
             raise ValueError("invalid slender circular section")
         members.append((L,E*np.pi*radius**4/(4*L**2)))
+    if sum(len(curves[eid][3]) if eid in curves else subdivisions for eid in g.edges)>256:
+        raise ValueError("frame exceeds pilot size after curved reference subdivision")
     length_ref=float(np.median([v[0] for v in members]))
     force_ref=float(np.median([v[1] for v in members]))
     energy_ref=force_ref*length_ref
@@ -101,28 +142,51 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
     if not all(np.isfinite(v).all() and np.max(abs(v))<=1e4
                for v in (*normalized_f.values(),*normalized_m.values())):
         raise ValueError("load outside normalized force or moment scale")
-    origin=locations[ids[0]].copy()
-    xyz={k:(v-origin)/length_ref for k,v in locations.items()}
+    xyz={k:v/length_ref for k,v in locations.items()}
     if not all(np.isfinite(v).all() and np.linalg.norm(v)<=1e6 for v in xyz.values()):
         raise ValueError("geometry outside normalized scale")
-    translation_floor_m=128*np.finfo(float).eps*max(length_ref,max(float(np.max(abs(v))) for v in locations.values()))
+    translation_floor_m=128*np.finfo(float).eps*max(length_ref,max(float(np.max(abs(v)))*scale for v in raw_locations.values()))
+    # Coordinates are normalized for native assembly. A long component can
+    # still lose fine edge geometry even after the common world origin is removed.
+    for eid,(raw,_,_,_) in curves.items():
+        local_floor=64*np.finfo(float).eps*max(length_ref,float(np.max(abs(raw))))
+        estimate,arc_error=geometry_metrics[eid]
+        if estimate+local_floor>reference_tolerance_m:
+            raise ValueError("requested curved reference tolerance is unresolved at native coordinate scale")
+        geometry_metrics[eid]=(estimate+local_floor,arc_error)
     subdiv=subdivisions
     sc=ex.SystemContainer(); m=sc.AddSystem(); U=ex.OutputVariableType
-    reps={k:[] for k in ids}; records=[]; joints=[]; charts={}
+    reps={k:[] for k in ids}; records=[]; joints=[]; charts={}; native_chains={}
     for eid,edge in g.edges.items():
-        if edge.internal_points is not None and np.size(edge.internal_points):
-            raise ValueError("explicitly subdivide curved edges before native frame assembly")
         a,b=edge.node_i,edge.node_j
         p,q=[xyz[i] for i in (a,b)]
         L=float(np.linalg.norm(q-p)); radius=float(edge.radius)*scale
         E,G,density=material(eid,edge)
-        if not np.isfinite(L) or L<=0:raise ValueError("invalid normalized edge")
-        R,angles=frame(q-p); local=[]
-        for gid,x in ((a,p),(b,q)):
-            n=m.AddNode(NodeRigidBodyRxyz(referenceCoordinates=np.r_[x,angles]))
-            charts[n]=angles.copy()
-            mark=m.AddMarker(MarkerNodeRigid(nodeNumber=n))
-            reps[gid].append((n,mark,R)); local.append(n)
+        if eid in curves:
+            raw,frames,angles_matrix,lengths=curves[eid]
+            points=raw/length_ref; lengths=lengths/length_ref
+            chain=[]
+            for j,(x,R,angles) in enumerate(zip(points,frames,angles_matrix)):
+                n=m.AddNode(NodeRigidBodyRxyz(referenceCoordinates=np.r_[x,angles]))
+                charts[n]=angles.copy();chain.append(n)
+                if j in (0,len(points)-1):
+                    gid=a if j==0 else b
+                    mark=m.AddMarker(MarkerNodeRigid(nodeNumber=n))
+                    reps[gid].append((n,mark,R))
+        else:
+            if not np.isfinite(L) or L<=0:raise ValueError("invalid normalized edge")
+            R,angles=frame(q-p); local=[]
+            for gid,x in ((a,p),(b,q)):
+                n=m.AddNode(NodeRigidBodyRxyz(referenceCoordinates=np.r_[x,angles]))
+                charts[n]=angles.copy()
+                mark=m.AddMarker(MarkerNodeRigid(nodeNumber=n))
+                reps[gid].append((n,mark,R)); local.append(n)
+            inner=[m.AddNode(NodeRigidBodyRxyz(referenceCoordinates=np.r_[p+(q-p)*(j/subdiv),angles]))
+                   for j in range(1,subdiv)]
+            for n in inner: charts[n]=angles.copy()
+            chain=[local[0],*inner,local[1]]
+            lengths=np.full(subdiv,L/subdiv)
+        native_chains[eid]=chain
         A=np.pi*radius**2; I=np.pi*radius**4/4
         sec=ex.BeamSection()
         # Static only. The dimensionless inertia corresponds to a consistent
@@ -136,12 +200,8 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
             raise ValueError("normalized stiffness outside supported range")
         if not np.isfinite(sec.massPerLength) or sec.massPerLength<=0 or not (np.isfinite(sec.inertia).all() and np.all(np.diag(sec.inertia)>0)):
             raise ValueError("invalid normalized inertia")
-        inner=[m.AddNode(NodeRigidBodyRxyz(referenceCoordinates=np.r_[p+(q-p)*(j/subdiv),angles]))
-               for j in range(1,subdiv)]
-        for n in inner: charts[n]=angles.copy()
-        chain=[local[0],*inner,local[1]]
-        for k,j in zip(chain[:-1],chain[1:]):
-            o=m.AddObject(ObjectBeamGeometricallyExact(nodeNumbers=[k,j],length=L/subdiv,sectionData=sec))
+        for k,j,ell in zip(chain[:-1],chain[1:],lengths):
+            o=m.AddObject(ObjectBeamGeometricallyExact(nodeNumbers=[k,j],length=float(ell),sectionData=sec))
             records.append(o)
     support={}
     for gid in sorted(fix):
@@ -160,31 +220,54 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
             m.AddLoad(LoadForceVector(markerNumber=a,loadVector=normalized_f[gid].tolist(),bodyFixed=False))
         if np.any(mom[gid]):
             m.AddLoad(LoadTorqueVector(markerNumber=a,loadVector=normalized_m[gid].tolist(),bodyFixed=False))
-    chart_log=[]
+    chart_log=[]; previous_relative_quaternions=None
+    # Principal SE(3) logarithm of each element must stay on a resolved branch.
+    # Track canonical relative rotations at accepted steps, not just individual Euler charts.
+    chart_rows={n:i for i,n in enumerate(charts)}
+    pair_rows=np.array([(chart_rows[a],chart_rows[b]) for chain in native_chains.values()
+                        for a,b in zip(chain[:-1],chain[1:])],dtype=int)
+    def relative_quaternions(matrices):
+        relative=np.swapaxes(matrices[pair_rows[:,0]],1,2)@matrices[pair_rows[:,1]]
+        rotations=Rotation.from_matrix(relative).as_quat()
+        if np.any(np.abs(rotations[:,3])<np.sin(5e-7)):
+            raise ValueError("element rotation is near the SE(3) logarithm ambiguity")
+        return rotations*np.where(rotations[:,3:]<0.,-1.,1.)
+
     def observe(m,t):
+        nonlocal previous_relative_quaternions
         angles=np.array([v[1]+m.GetNodeOutput(n,U.Coordinates)[4] for n,v in charts.items()])
         matrices=np.array([m.GetNodeOutput(n,U.RotationMatrix).reshape(3,3) for n in charts])
         if not np.allclose(abs(np.sin(angles)),abs(matrices[:,0,2]),atol=5e-12,rtol=0):raise ValueError("rotation convention mismatch")
         margin=np.sqrt(np.maximum(0.,1.-abs(np.sin(angles))))
         if np.any(margin<.1):raise ValueError("accepted static step too close to Euler singularity")
+        rotations=relative_quaternions(matrices)
+        if previous_relative_quaternions is not None and np.any(np.sum(previous_relative_quaternions*rotations,axis=1)<=0):
+            raise ValueError("accepted element rotation crosses its principal logarithm branch or jumps too far")
+        previous_relative_quaternions=rotations
         cells=np.floor((angles+np.pi/2)/np.pi)
         if chart_log and np.any(cells!=chart_log[-1][1]):raise ValueError("Euler singular interval crossed")
         chart_log.append((float(t),cells,float(margin.min())))
         return True
     m.SetPostStepUserFunction(observe)
     m.Assemble()
+    previous_relative_quaternions=relative_quaternions(np.array([m.GetNodeOutput(n,U.RotationMatrix).reshape(3,3) for n in charts]))
     for group in reps.values():
         for n,_,R in group:
             if not np.allclose(m.GetNodeOutput(n,U.RotationMatrix).reshape(3,3),R,atol=1e-13,rtol=0):raise ValueError("reference rotation mismatch")
     def energy():
         return sum(float(np.asarray(m.GetObjectOutputBody(o,U.PotentialEnergy,[0,0,0])).reshape(-1)[0]) for o in records)
+    # Native arc length is not necessarily the spline arclength parameter.
+    initial_arc_lengths={eid:current_segment_lengths(m,chain,U,length_ref)[1] for eid,chain in native_chains.items()}
     en0=energy()
     if not np.isfinite(en0) or abs(en0)>1e-12:raise ValueError("nonzero native reference energy")
     s=ex.SimulationSettings();s.solution.file.write=False;s.staticSolver.numberOfLoadSteps=load_steps
     s.staticSolver.verboseMode=0
+    s.linearSolver.solverType=ex.LinearSolverType.EigenSparse
     s.staticSolver.newton.relativeTolerance=1e-10;s.staticSolver.newton.absoluteTolerance=1e-13
     if not ex.SolveStatic(m,s):raise ValueError("native static solve did not converge")
-    if len(chart_log)!=load_steps+1 or not np.isclose(chart_log[-1][0],1.):raise ValueError("incomplete accepted static path")
+    times=np.asarray([v[0] for v in chart_log])
+    if not (len(times)>=load_steps+1 and times[0]==0 and np.isclose(times[-1],1) and np.all(np.diff(times)>0)):
+        raise ValueError("incomplete accepted static path")
     pos={}; displacement={}; max_joint=0.; max_rotation=0.
     for gid,group in reps.items():
         n,_,R=group[0]; pos[gid]=m.GetNodeOutput(n,U.Position)
@@ -218,7 +301,13 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
     physical_energy=energy()*force_ref*length_ref
     if not np.isfinite(physical_energy) or physical_energy<0 or not np.isfinite(u).all() or not np.isfinite(reactions).all():
         raise ValueError("nonfinite or invalid native result")
-    return dict(node_ids=ids,displacements_m=u,reactions=reactions,strain_energy_J=physical_energy,
+    edge_geometry={}
+    for eid,chain in native_chains.items():
+        _,current_lengths=current_segment_lengths(m,chain,U,length_ref)
+        positions=np.asarray([m.GetNodeOutput(n,U.Position)*length_ref for n in chain])
+        if not np.isfinite(positions).all():raise ValueError("nonfinite native centerline")
+        edge_geometry[eid]=(positions,initial_arc_lengths[eid],current_lengths,*geometry_metrics[eid])
+    return dict(edge_geometry=edge_geometry,geometry_origin_m=origin,node_ids=ids,displacements_m=u,reactions=reactions,strain_energy_J=physical_energy,
                 joint_gap_m=max_joint*length_ref,joint_rotation_error=max_rotation,
                 stability_checked=False,translation_resolution_m=translation_floor_m,
                 translation_above_roundoff_floor=bool(np.linalg.norm(u)>10*translation_floor_m),

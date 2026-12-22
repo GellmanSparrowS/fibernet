@@ -8268,22 +8268,23 @@
   "sha256": "419f9639e2d38010a5810ffbb6bff2e634ea88843514f33368dac6a46e2fe6cc"
  },
  "fibernet/sim/geometrically_exact.py": {
-  "purpose": "Optional static equilibrium of geometrically exact three-dimensional welded fiber frames.",
+  "purpose": "Optional static equilibrium and continuous edge geometry of geometrically exact 3D welded frames.",
   "status": "active",
   "symbols": [
+   "GeometricallyExactEdgeGeometry",
    "GeometricallyExactFrameResult",
    "solve_geometrically_exact_frame_3d"
   ],
-  "sha256": "3db17e77037151df4c2f2b88d4dd63caf90aea4d9dc4095352edc4518bd2c22e"
+  "sha256": "864a94f4c93f0856b602c7f78b444f3ca10bcdd61ca9caaaab04d10d87815f61"
  },
  "fibernet/sim/_native_geometrically_exact.py": {
-  "purpose": "Native Exudyn implementation for bounded welded fiber frames.",
+  "purpose": "Native Exudyn implementation for bounded straight or smooth-reference welded frames.",
   "status": "active",
   "symbols": [
    "frame",
    "solve"
   ],
-  "sha256": "a86a75fdc6cd14c26f8ff7288f6a9473051e6064d9c62116dcfb9576fccd4411"
+  "sha256": "5d49968c2a6e25fdb396d3ea7ab71d2e538ea36f79d494a296d2709106ceafd9"
  },
  "tests/test_geometrically_exact_frame.py": {
   "purpose": "Synthetic static geometric-nonlinearity and stable-ID backend checks.",
@@ -8333,5 +8334,37 @@
    "TestHomogeneousTensor"
   ],
   "sha256": "b713738709dc3421ab00023df5c09bea8835195e1cef92a0aeb7de9a5dfb3285"
+ },
+ "fibernet/sim/_geometric_reference.py": {
+  "purpose": "Smooth reference interpolation, SE(3) geometry and native centerline arc lengths.",
+  "status": "active",
+  "symbols": [
+   "gauss",
+   "sampled_reference",
+   "left_jacobian",
+   "geometry_quality",
+   "curvature_bound",
+   "reference_bound",
+   "select_reference_bounded",
+   "current_segment_lengths"
+  ],
+  "sha256": "444478a88753b260e76dde76f45d78e1ea055b0d78d78998630d8d0b5632da95"
+ },
+ "fibernet/examples/curved_frame_transport.py": {
+  "purpose": "Synthetic one-way curved-frame mechanics to resistor-network transport example.",
+  "status": "active",
+  "symbols": [
+   "main"
+  ],
+  "sha256": "32a1d21c2db5f6ba7910ec1ad8d02d867641c8be94e6bee5965dff9fe6bb50c5"
+ },
+ "tests/test_geometrically_exact_curved_frame.py": {
+  "purpose": "Synthetic curved native-frame, rotation and geometry precision regressions.",
+  "status": "active",
+  "symbols": [
+   "TestCurveReference",
+   "TestCurved"
+  ],
+  "sha256": "a5e533aa5556886b35a3f8ecc575075d231331157374e2102d2c4aee19faa7b8"
  }
 }

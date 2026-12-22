@@ -224,8 +224,8 @@ def handoff_list(data, l):
     source_keys = source_reference_keys(data, l)
     summary = f'完整数据传递表 · {len(handoffs)} 条' if zh else f'All documented handoffs · {len(handoffs)} relations'
     rows = ['<details>', f'<summary>{summary}</summary>', '',
-            ('每行均为有向 dataflow 关系，由调用方完成衔接；不是自动转换或运行时调用记录。来源列链接到两端接口的源码，不能替代逐条契约。' if zh else
-             'Each row is a directed dataflow handoff supplied by the caller, not an automatic conversion or a runtime call. Source references identify both endpoint declarations; read the stated contract.'), '',
+            ('dataflow 由调用方衔接，非自动转换或运行时调用；源码列链接到两端声明。' if zh else
+             'Directed dataflow requires caller-managed handoffs, not automatic conversion or runtime calls. Source links identify both declarations.'), '',
             ('| 来源接口 | 目标接口 | 数据传递契约 | 源码参考 |' if zh else
              '| From API | To API | Handoff contract | Source references |'),
             '| --- | --- | --- | --- |']
@@ -243,8 +243,8 @@ def handoff_list(data, l):
                   '**Record ownership (containment, not dataflow):**')]
     for edge in ownership:
         rows.append(f'- {node_link(edge["source"])} → {node_link(edge["target"])} — {text(edge["label"], l)}')
-    rows += ['', ('下方按工作流程组织接口，不表示类继承。' if zh else
-                  'The branches below group APIs by workflow, not by class inheritance.'), '']
+    rows += ['', ('下方按流程分组，非类继承。' if zh else
+                  'Groups are workflows, not inheritance.'), '']
     for node_id in sorted(used):
         rows.append(f'[{source_keys[node_id]}]: {nodes[node_id]["sourceUrl"]}')
     return '\n'.join(rows + ['', '</details>', ''])
@@ -253,13 +253,13 @@ def section(data, l):
     zh=l=='zh';s=[]
     source_keys = source_reference_keys(data, l)
     refs = {}
-    def link(kind, url, label, node_id):
-        ref = refs.setdefault((kind, url), f'api-{l}-{kind}-{node_id}')
+    def link(kind, url, label):
+        ref = refs.setdefault((kind, url), f'api-{l}-{kind}-{len(refs)+1}')
         return f'[{label}][{ref}]'
     s += ['## '+('API 关系导航' if zh else 'API relationship map'),'']
-    s += [(f'按 {len(data["groups"])} 类工作流程浏览 {len(data["nodes"])} 个代表性接口。展开条目可查看准确命名空间、输入输出及数据传递关系；模块清单见 [`code_registry.json`](../../code_registry.json)。' if zh else f'Browse {len(data["nodes"])} representative interfaces across {len(data["groups"])} workflows. Expand an entry for its exact namespace, inputs, outputs and documented handoffs; see [`code_registry.json`](../../code_registry.json) for the module inventory.'),'']
+    s += [(f'按 {len(data["groups"])} 类工作流程浏览 {len(data["nodes"])} 个代表性接口。展开查看命名空间、输入输出及关系。模块清单：[`code_registry.json`](../../code_registry.json)。' if zh else f'Browse {len(data["nodes"])} representative interfaces across {len(data["groups"])} workflows. Expand entries for contracts and handoffs. Module inventory: [`code_registry.json`](../../code_registry.json).'),'']
     s += [f'![{"按工作流程查看接口之间的有向数据传递。完整文字表见下方。" if zh else "Directed API handoffs by workflow. The full list follows."}](../media/ui/api-relationship-map-{l}.svg)','']
-    s += [('上图是静态有向弦图，不提供图内点击，也不是运行时调用图。下方原生折叠条目提供接口说明和关系链接。' if zh else 'The image is a static directed chord summary, not clickable navigation or a runtime call graph. Native disclosures below provide interface details and relationship links.'),'']
+    s += [('静态有向弦图，非交互或运行时调用图。展开下方接口查看关系。' if zh else 'This static directed chord summary is not interactive or a runtime call graph. Expand entries below.'),'']
     s += [handoff_list(data, l), '']
     for g in data['groups']:
         nodes=[n for n in data['nodes'] if n['group']==g['id']]
@@ -282,14 +282,14 @@ def section(data, l):
             source_link = (f'[{source_label}][{source_keys[n["id"]]}]' if links else
                            f'[{source_label}]({n["sourceUrl"]})')
             export_link = link('export', n["publicExportUrl"],
-                               "公共导出" if zh else "Public export", n["id"])
+                               "公共导出" if zh else "Public export")
             docs = n.get('docsUrl')
             refs_line = source_link + ' · ' + export_link
             if docs:
-                refs_line += ' · ' + link('doc', docs, "文档" if zh else "Documentation", n["id"])
+                refs_line += ' · ' + link('doc', docs, "文档" if zh else "Documentation")
             s += [refs_line, '', '</details>', '']
         s += ['</details>','']
-    s += [('分支表示工作流程分组，不表示继承关系。关系链接指向本语言区的接口条目，源码链接单独保留。若目标条目仍被折叠，请展开对应分组；数据传递关系说明需要由调用方完成的衔接。' if zh else 'Branches represent workflows, not inheritance. Relationship links target entries in this language; source links remain separate. If a destination is still hidden, expand its workflow group. Handoffs describe the connections the caller supplies.'),'']
+    s += [('关系链接指向本语言条目；若目标折叠，请展开对应分组。数据衔接由调用方完成。' if zh else 'Links target entries in this language. Expand hidden destinations; the caller supplies handoffs.'),'']
     s += [f'[{ref}]: {url}' for (_, url), ref in refs.items()] + ['']
     return '\n'.join(s)
 
