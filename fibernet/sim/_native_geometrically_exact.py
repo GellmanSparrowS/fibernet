@@ -11,7 +11,7 @@ from fibernet.core.structure_graph import StructureGraph
 from fibernet.core.material import Material
 from fibernet.sim.nodal_controls import prepare_nodal_controls
 from fibernet.units import LENGTH_FACTORS
-from ._geometric_reference import select_reference_bounded, current_segment_lengths
+from ._geometric_reference import select_reference_bounded, current_segment_lengths, current_station_geometry
 
 def frame(v):
     x=v/np.linalg.norm(v)
@@ -28,7 +28,7 @@ def frame(v):
     return R,angles
 
 def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=None,
-          material_override=None, subdivisions=4, load_steps=40, reference_tolerance_m=None, _periodic=None):
+          material_override=None, subdivisions=4, load_steps=40, reference_tolerance_m=None, _periodic=None, _capture_tangent=False):
     """Static equilibrium of isotropic welded beam frames."""
     if not isinstance(g,StructureGraph) or g.dimension != 3:
         raise ValueError("expected a three-dimensional StructureGraph")
@@ -168,6 +168,7 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
     sc=ex.SystemContainer(); m=sc.AddSystem(); U=ex.OutputVariableType
     reps={k:[] for k in ids}; records=[]; joints=[]; charts={}; native_chains={}
     images={}
+    tangent_data={}
     for eid,edge in sorted(g.edges.items()) if _periodic is not None else g.edges.items():
         a,b=edge.node_i,edge.node_j
         p,q=[xyz[i] for i in (a,b)]
@@ -215,6 +216,8 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
             raise ValueError("normalized stiffness outside supported range")
         if not np.isfinite(sec.massPerLength) or sec.massPerLength<=0 or not (np.isfinite(sec.inertia).all() and np.all(np.diag(sec.inertia)>0)):
             raise ValueError("invalid normalized inertia")
+        if _capture_tangent:
+            tangent_data[eid]=(np.asarray(lengths),diag.copy(),np.asarray(jump))
         for k,j,ell in zip(chain[:-1],chain[1:],lengths):
             o=m.AddObject(ObjectBeamGeometricallyExact(nodeNumbers=[k,j],length=float(ell),sectionData=sec))
             records.append(o)
@@ -297,18 +300,13 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
                 raise ValueError("invalid periodic nodal pose")
             pose[gid]=(q,Q)
         for eid,chain in native_chains.items():
-            x=np.array([m.GetNodeOutput(n,U.Position) for n in chain])*length_ref
-            Q=np.array([m.GetNodeOutput(n,U.RotationMatrix).reshape(3,3) for n in chain])
-            _,arc=current_segment_lengths(m,chain,U,length_ref)
-            if not np.isfinite(x).all() or not np.isfinite(Q).all() or np.any(
-                np.linalg.norm(np.swapaxes(Q,1,2)@Q-np.eye(3),axis=(1,2))>1e-10
-            ) or np.any(abs(np.linalg.det(Q)-1)>1e-10):
-                raise ValueError("invalid periodic station pose")
+            x,Q,arc=current_station_geometry(m,chain,U,length_ref)
             station[eid]=(x,Q,initial_arc_lengths[eid],arc)
         return dict(**boundary.result(physical_energy),strain_energy_J=physical_energy,
                     geometry_origin_m=origin,deformed_cell_m=(np.eye(3)+H)@cell,
                     node_pose_by_id=pose,edge_station_pose_by_id=station,
-                    accepted_steps=len(times)-1,accepted_chart_margin=min(x[-1] for x in chart_log))
+                    accepted_steps=len(times)-1,accepted_chart_margin=min(x[-1] for x in chart_log),
+                    _tangent_data=(tangent_data,length_ref,energy_ref) if _capture_tangent else None)
     pos={}; displacement={}; node_rotation={}; max_joint=0.; max_rotation=0.
     for gid,group in reps.items():
         n,_,R=group[0]; pos[gid]=m.GetNodeOutput(n,U.Position)
@@ -347,11 +345,16 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
     if not np.isfinite(physical_energy) or physical_energy<0 or not np.isfinite(u).all() or not np.isfinite(reactions).all():
         raise ValueError("nonfinite or invalid native result")
     edge_geometry={}
+    endpoint_reference={n:R for group in reps.values() for n,_,R in group}
     for eid,chain in native_chains.items():
-        _,current_lengths=current_segment_lengths(m,chain,U,length_ref)
-        positions=np.asarray([m.GetNodeOutput(n,U.Position)*length_ref for n in chain])
-        if not np.isfinite(positions).all():raise ValueError("nonfinite native centerline")
-        edge_geometry[eid]=(positions,initial_arc_lengths[eid],current_lengths,*geometry_metrics[eid])
+        positions,directors,current_lengths=current_station_geometry(m,chain,U,length_ref)
+        e=g.edges[eid]
+        for row,n,k in ((0,chain[0],e.node_i),(-1,chain[-1],e.node_j)):
+            position_error=np.linalg.norm(positions[row]/length_ref-pos[k])
+            rotation_error=np.linalg.norm(directors[row]@endpoint_reference[n].T-node_rotation[k])
+            if (position_error>max_joint+1e-12 or rotation_error>max_rotation+1e-12):
+                raise ValueError("native edge station disagrees with its welded node pose")
+        edge_geometry[eid]=(positions,initial_arc_lengths[eid],current_lengths,*geometry_metrics[eid],directors)
     return dict(edge_geometry=edge_geometry,geometry_origin_m=origin,node_ids=ids,displacements_m=u,node_rotation_matrices=np.array([node_rotation[k] for k in ids]),reactions=reactions,strain_energy_J=physical_energy,
                 joint_gap_m=max_joint*length_ref,joint_rotation_error=max_rotation,
                 stability_checked=False,translation_resolution_m=translation_floor_m,

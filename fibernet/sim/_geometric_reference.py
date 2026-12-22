@@ -176,9 +176,14 @@ def select_reference_bounded(points,initial_sub,spatial_tolerance_m,arclength_re
         sub=min(max_sub,2*sub)
     raise ValueError("reference geometry approximation unresolved within subdivision budget: "+str(attempts))
 
-def current_segment_lengths(m,chain,output,Lr):
+def current_station_geometry(m,chain,output,Lr):
+    """Read one native pose snapshot and obtain its continuous segment arcs."""
     xyz=np.array([m.GetNodeOutput(n,output.Position) for n in chain])
     rot=np.array([m.GetNodeOutput(n,output.RotationMatrix).reshape(3,3) for n in chain])
+    if not np.isfinite(xyz).all() or not np.isfinite(rot).all() or np.any(
+        np.linalg.norm(np.swapaxes(rot,1,2)@rot-np.eye(3),axis=(1,2))>1e-10
+    ) or np.any(abs(np.linalg.det(rot)-1)>1e-10):
+        raise ValueError("invalid native station position or director matrix")
     lengths=[]
     for p,q,R,S in zip(xyz[:-1],xyz[1:],rot[:-1],rot[1:]):
         w=Rotation.from_matrix(R.T@S).as_rotvec()
@@ -188,4 +193,9 @@ def current_segment_lengths(m,chain,output,Lr):
         lengths.append(float(np.linalg.norm(v)))
     lengths=np.asarray(lengths)
     if np.any(lengths<=0) or not np.isfinite(lengths).all():raise ValueError("invalid native segment arclength")
-    return (xyz[-1]-xyz[0])*Lr,lengths
+    return xyz*Lr,rot,lengths
+
+
+def current_segment_lengths(m,chain,output,Lr):
+    xyz,_,lengths=current_station_geometry(m,chain,output,Lr)
+    return xyz[-1]-xyz[0],lengths

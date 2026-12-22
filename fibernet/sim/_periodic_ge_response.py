@@ -54,6 +54,7 @@ class PeriodicFrameResponse:
     periodic_angular_balance_residual_Pa: float
     accepted_steps: int
     minimum_chart_margin: float
+    tangent_Pa: Optional[np.ndarray] = None
 
 
 def _freeze(array):
@@ -64,7 +65,7 @@ def solve_periodic_frame_response(
     graph: StructureGraph, cell: ArrayLike, image_shift: Mapping[int, Sequence[int]],
     deformation_gradient: ArrayLike, *, length_unit: str,
     material_override: Optional[Union[Material, Mapping[int, Material]]] = None,
-    subdivisions: int = 4, load_steps: int = 40,
+    subdivisions: int = 4, load_steps: int = 40, return_tangent: bool = False,
 ) -> PeriodicFrameResponse:
     """Solve quasi-static, geometrically nonlinear response at prescribed F.
 
@@ -85,17 +86,26 @@ def solve_periodic_frame_response(
     First Piola stress is per original cell volume (Pa); it need not be
     symmetric. Macro work uses trapezoidal quadrature, and its error against
     strain energy is a step-size diagnostic, not a convergence certificate.
+    Request return_tangent only with optional JAX CPU support. tangent_Pa
+    is the 9-by-9 derivative of first Piola stress with respect to F, both
+    flattened in row-major order (not a Voigt tensor). It is local to the
+    accepted finite-F branch and rejects an unresolved micro Hessian.
     No contact, fracture, or nonlinear material. Requires the optional
     Exudyn extra (Exudyn 1.14.6), like the other native GE frame solve.
     """
     if not isinstance(graph, StructureGraph) or len(graph.nodes) < 2 or graph.dimension != 3:
         raise ValueError("expected a nonempty three-dimensional StructureGraph")
+    if type(return_tangent) is not bool:
+        raise ValueError("return_tangent must be a bool")
+    if return_tangent:
+        from ._periodic_ge_tangent import forward_tangent
     solve = _load_native_solver()
     result = solve(
         graph, length_unit=length_unit, fixed_node_ids=(min(graph.nodes),),
         material_override=material_override, subdivisions=subdivisions, load_steps=load_steps,
-        _periodic=(cell, image_shift, deformation_gradient),
+        _periodic=(cell, image_shift, deformation_gradient), _capture_tangent=return_tangent,
     )
+    tangent = _freeze(forward_tangent(graph, result)) if return_tangent else None
     ids = tuple(sorted(result["node_pose_by_id"]))
     poses = result["node_pose_by_id"]
     geometry = {
@@ -120,4 +130,5 @@ def solve_periodic_frame_response(
         periodic_angular_balance_residual_Pa=result["periodic_angular_balance_residual_Pa"],
         accepted_steps=result["accepted_steps"],
         minimum_chart_margin=result["accepted_chart_margin"],
+        tangent_Pa=tangent,
     )

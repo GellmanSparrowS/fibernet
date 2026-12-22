@@ -8276,7 +8276,7 @@
    "_load_native_solver",
    "solve_geometrically_exact_frame_3d"
   ],
-  "sha256": "225e392ae8f12c74398b0209a39ef97b3ba6b4e99473576006c81882dc6da3c3"
+  "sha256": "108e16105fea8f7d312d730ec0141445c075fa0a2d088a7580dda46f478f0a3f"
  },
  "fibernet/sim/_native_geometrically_exact.py": {
   "purpose": "Native Exudyn implementation for bounded straight or smooth-reference welded frames.",
@@ -8285,7 +8285,7 @@
    "frame",
    "solve"
   ],
-  "sha256": "21bc2baa87fd185dc33d9edc31cc72a5a4cae986f16bddc4fdd57da6e5de14bd"
+  "sha256": "ad7d70823d65d4545b24e3ebcf8c8550edffc249452f4dc260dcce4c8db939da"
  },
  "tests/test_geometrically_exact_frame.py": {
   "purpose": "Synthetic static geometric-nonlinearity and stable-ID backend checks.",
@@ -8352,9 +8352,10 @@
    "curvature_bound",
    "reference_bound",
    "select_reference_bounded",
+   "current_station_geometry",
    "current_segment_lengths"
   ],
-  "sha256": "444478a88753b260e76dde76f45d78e1ea055b0d78d78998630d8d0b5632da95"
+  "sha256": "e86ee3549dd51bd03d6b83bb6a7e5b1b92f1d2017dd0dfd0405e22c254eb7206"
  },
  "fibernet/examples/curved_frame_transport.py": {
   "purpose": "Synthetic one-way curved-frame mechanics to resistor-network transport example.",
@@ -8405,7 +8406,7 @@
    "PeriodicVoxelPermeability",
    "solve_periodic_voxel_permeability"
   ],
-  "sha256": "878aef90eb560ac26ab67b6e15b4b9375609ad4ae279c08ebdf59f337bc2b7ae"
+  "sha256": "ce6d7e5c418a023a366668f2d0814599695dae8b7fb5b638f42d9aa3bfa160d9"
  },
  "tests/test_frame_pair_compliance_candidate.py": {
   "purpose": "Synthetic 3-D welded frame compliance and mechanics-status controls.",
@@ -8540,7 +8541,7 @@
    "_freeze",
    "solve_periodic_frame_response"
   ],
-  "sha256": "135e6b7335507e65c8ca10add5251958a1763963be2d0c8cebc7f6eca910d24b"
+  "sha256": "1b12bc091605e93aab884d5efa7fadf280f361b8d988f71db904bfae47bcc34d"
  },
  "tests/test_periodic_ge_frame_response.py": {
   "purpose": "Synthetic analytical and finite-geometry checks of the qualified API.",
@@ -8571,5 +8572,74 @@
    "WallForces"
   ],
   "sha256": "28485d00d1570de02797a030468640a8f864458d14d48255b7deb86136eba16c"
+ },
+ "fibernet/sim/_periodic_ge_tangent.py": {
+  "purpose": "Private optional CPU derivative of the existing native segment energy.",
+  "status": "active",
+  "symbols": [
+   "skew",
+   "exp",
+   "log",
+   "inv_J",
+   "energy",
+   "_require_finite",
+   "_norm",
+   "forward_tangent",
+   "_forward_tangent"
+  ],
+  "sha256": "07bfb1445aebb2b569a8ab9f1bc09dfc1b6756809ad7b3a7fec6995c856ffc59"
+ },
+ "fibernet/sim/tet4_hyperelastic.py": {
+  "purpose": "Optional compressible hyperelastic equilibrium on straight P1 tetrahedra.",
+  "status": "active",
+  "symbols": [
+   "HyperelasticTet4Result",
+   "_readonly",
+   "solve_hyperelastic_tet4"
+  ],
+  "sha256": "39b9b5307bef40e5f38d350820c6628f07148a2dc2dc203b6a30f868e2d7886f"
+ },
+ "tests/test_periodic_ge_tangent.py": {
+  "purpose": "Synthetic checks for the opt-in native periodic tangent candidate.",
+  "status": "active",
+  "symbols": [
+   "run",
+   "OptionalJAX",
+   "NativeTangent"
+  ],
+  "sha256": "9be8f6f450c9d052fbe3ce42bebdeab1e2488c6fef75e511dc8ec9a1a70401bc"
+ },
+ "tests/test_geometrically_exact_station_directors.py": {
+  "purpose": "Check native screw-pose results with analytical and curved controls.",
+  "status": "active",
+  "symbols": [
+   "_screw_velocity",
+   "LegacyConstructor",
+   "StationDirectors"
+  ],
+  "sha256": "8fcc76260d4c7d04c4538f6979f12aca1fb62b93630ced3863c7465ee858c8a8"
+ },
+ "tests/test_voxel_pore_face_mobility.py": {
+  "purpose": "Optional full-field recovery from the same verified periodic Stokes solve.",
+  "status": "active",
+  "symbols": [
+   "FaceMobility"
+  ],
+  "sha256": "d51a80f8d29b1545d830b92372b1e183201f494b99e84927d744c881abb0424d"
+ },
+ "tests/test_tet4_hyperelastic.py": {
+  "purpose": "Synthetic checks for the optional compressible P1 Tet4 solver.",
+  "status": "active",
+  "symbols": [
+   "_bundle",
+   "_box_pair",
+   "_one",
+   "_prescribed",
+   "_affine",
+   "_weight",
+   "DependencyAndAdmission",
+   "NativeHyperelastic"
+  ],
+  "sha256": "b087f47951a484b668b937fca461957916a96da823cc4a8aec938b3d052d2c3b"
  }
 }

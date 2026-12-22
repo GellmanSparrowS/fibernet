@@ -13,13 +13,22 @@ __all__ = ["GeometricallyExactEdgeGeometry", "GeometricallyExactFrameResult", "s
 
 @dataclass(frozen=True)
 class GeometricallyExactEdgeGeometry:
-    """Native stations and continuous screw-segment arclengths, in meters."""
+    """Native stations and continuous screw-segment arclengths, in meters.
+
+    Station director matrices, when present, store absolute world directors
+    as columns, not relative node rotations. Neighboring station poses define
+    an oriented native screw segment. In shear, its tangent need not coincide
+    with the first director. Reversing the stored edge direction can change
+    material frames; it does not prescribe reversal invariance of the
+    individual director columns.
+    """
 
     centerline_nodes_relative_m: np.ndarray
     initial_segment_arc_lengths_m: np.ndarray
     deformed_segment_arc_lengths_m: np.ndarray
     reference_position_error_estimate_m: float
     reference_relative_arc_error: float
+    station_director_matrices: Optional[np.ndarray] = None
 
 
 @dataclass(frozen=True)
@@ -115,8 +124,11 @@ def solve_geometrically_exact_frame_3d(
     def frozen_array(a):
         return np.frombuffer(a.tobytes(order="C"),dtype=a.dtype).reshape(a.shape)
     geometry={}
-    for eid,(points,initial,current,error,arc_error) in result['edge_geometry'].items():
-        geometry[eid]=GeometricallyExactEdgeGeometry(frozen_array(points),frozen_array(initial),frozen_array(current),error,arc_error)
+    for eid,(points,initial,current,error,arc_error,directors) in result['edge_geometry'].items():
+        geometry[eid]=GeometricallyExactEdgeGeometry(
+            frozen_array(points),frozen_array(initial),frozen_array(current),
+            error,arc_error,frozen_array(directors),
+        )
     origin=frozen_array(result["geometry_origin_m"])
     return GeometricallyExactFrameResult(
         result["node_ids"], displacement, forces, moments,

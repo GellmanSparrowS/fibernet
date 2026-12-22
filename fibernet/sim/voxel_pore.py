@@ -6,6 +6,7 @@ flow only; the tensor is permeability (m²), independent of viscosity.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Optional
 from inspect import signature
 import numpy as np
 from scipy.sparse import coo_matrix,block_diag,hstack
@@ -112,7 +113,7 @@ class _System:
             return out
         self.preconditioner=LinearOperator((nv+m,nv+m),matvec=precond,dtype=float)
         self.assembly_s=perf_counter()-start
-    def solve_axis(self,axis):
+    def solve_axis(self,axis,*,face_output=None):
         if type(axis) is not int or not 0<=axis<3:raise ValueError("axis must be 0, 1 or 2")
         start=perf_counter();nv=self.nv;m=self.m;A=self.A;B=self.B;h=self.h
         F=np.zeros(nv);F[self.offsets[axis]:self.offsets[axis+1]]=1
@@ -144,16 +145,28 @@ class _System:
         for k in range(3):
             z=np.zeros(self.nt);z[self.active[k]]=u[self.offsets[k]:self.offsets[k+1]];z=z.reshape((self.N,)*3);mean[k]=z.mean()
             flux.append(np.mean(z,axis=tuple(a for a in range(3)if a!=k)))
+            if face_output is not None:
+                # Same accepted solve; retain each active lower-face value
+                # in physical mobility units. Fluid components are disjoint.
+                target=face_output[k,axis].ravel()
+                idx=self.active[k]
+                if np.any(target[idx]!=0):
+                    raise RuntimeError("overlapping periodic fluid face components")
+                with np.errstate(over="ignore",invalid="ignore"):
+                    values=u[self.offsets[k]:self.offsets[k+1]]*self.L2
+                if not np.isfinite(values).all():
+                    raise ValueError("unrepresentable face mobility")
+                target[idx]=values
         if mean[axis]<=0:raise RuntimeError("positive permeability required")
         # Check longitudinal AND transverse cap consistency with common physical flow scale.
         spread=max(float(np.ptp(y))for y in flux)/mean[axis]
         if not np.isfinite(spread)or spread>1e-7:raise RuntimeError(("plane flux mismatch",spread))
         return mean,dict(iterations=count[0],attempts=attempts,zero_exact=False,residual=res,div_relative=divrel,energy_relative=abs(power-energy)/power,plane_flux_relative=spread,seconds=perf_counter()-start)
-def _evaluate_one_component(fluid,lengths_m):
+def _evaluate_one_component(fluid,lengths_m,*,face_output=None):
     """Return numerical tensor in m², validated diagnostics for fixed voxel mask."""
     system=_System(fluid,lengths_m);columns=[];diagnostics=[]
     for axis in range(3):
-        k,d=system.solve_axis(axis);columns.append(k);diagnostics.append(d)
+        k,d=system.solve_axis(axis,face_output=face_output);columns.append(k);diagnostics.append(d)
     K=np.array(columns).T
     scale=float(np.linalg.norm(K))
     reciprocity=float(np.linalg.norm(K-K.T)/scale)if scale>0 else 0.
@@ -174,7 +187,7 @@ def _evaluate_one_component(fluid,lengths_m):
     if not np.isfinite(out).all() or np.any((np.diag(K)>0)&(np.diag(out)<=0)):raise ValueError("unrepresentable tensor")
     return out,dict(porosity=system.porosity,n_velocity=system.nv,n_pressure=system.m-1,winding_rank=rank,winding_cycles=system.cycles.tolist(),reciprocity_relative=reciprocity,forbidden_flux_relative=forbidden,assembly_s=system.assembly_s,axes=diagnostics)
 
-def _evaluate_components(fluid,lengths_m):
+def _evaluate_components(fluid,lengths_m,*,return_face_mobility=False):
     """Private reference for disconnected periodic pores.
     Components use individually balanced pressure gauges; permeability uses
     total cell volume, so disjoint component tensors add exactly.
@@ -187,7 +200,11 @@ def _evaluate_components(fluid,lengths_m):
     if raw.shape!=(3,)or any(not isinstance(x,Real)or isinstance(x,(bool,np.bool_))for x in raw):raise ValueError("real lengths required")
     try:lengths=np.asarray(raw,float)
     except (ValueError,TypeError,OverflowError) as exc:raise ValueError("unrepresentable cell lengths")from exc
-    if not np.isfinite(lengths).all()or np.any(lengths<=0)or not np.isfinite(max(lengths)**2)or max(lengths)**2<=0 or min(lengths)/max(lengths)<1/20:raise ValueError("invalid bounded cell")
+    if not np.isfinite(lengths).all() or np.any(lengths<=0):
+        raise ValueError("invalid bounded cell")
+    maximum=float(np.max(lengths));square=maximum*maximum
+    if not np.isfinite(square) or square<=0 or float(np.min(lengths))/maximum<1/20:
+        raise ValueError("invalid bounded cell")
     if fluid.all()or not fluid.any():raise ValueError("empty or wall-free pore")
     N=fluid.shape[0];cells=np.flatnonzero(fluid.ravel());grid=np.arange(fluid.size).reshape(fluid.shape);mp=np.full(fluid.size,-1,int);mp[cells]=np.arange(len(cells))
     rr=[];cc=[]
@@ -196,17 +213,33 @@ def _evaluate_components(fluid,lengths_m):
     rr=np.concatenate(rr);cc=np.concatenate(cc)
     _,lab=connected_components(coo_matrix((np.ones(len(rr)),(rr,cc)),shape=(len(cells),len(cells))),directed=False)
     counts=np.bincount(lab);K=np.zeros((3,3));parts=[]
+    faces=np.zeros((3,3,N,N,N)) if return_face_mobility else None
     for i,size in enumerate(counts):
         # A nontrivial winding cycle must visit at least N vertices before returning.
         # Thus tiny pockets cannot carry macroscopic flux; no pressure solve needed.
         if size<N:
             parts.append(dict(cells=int(size),winding_rank=0,exact_closed=True));continue
         m=np.zeros(fluid.size,bool);m[cells[lab==i]]=True;m=m.reshape(fluid.shape)
-        Ki,diag=_evaluate_one_component(m,lengths)
+        Ki,diag=_evaluate_one_component(m,lengths,face_output=faces)
         K+=Ki
         parts.append(dict(cells=int(size),tensor_m2=Ki.tolist(),**diag))
     if not np.isfinite(K).all():raise ValueError("unrepresentable summed tensor")
-    return K,dict(components=len(counts),counts=counts.tolist(),porosity=float(fluid.mean()),parts=parts)
+    if faces is not None:
+        # Sum scaled values safely, then check their whole-cell average against
+        # the independently accumulated permeability before exposing a field.
+        scale=float(np.max(np.abs(K)))
+        face_scale=float(np.max(np.abs(faces)))
+        if scale==0:
+            if face_scale!=0:raise RuntimeError("nonzero field for zero permeability")
+        else:
+            if not np.isfinite(face_scale) or face_scale==0:
+                raise RuntimeError("unrepresentable face field")
+            mean=(faces/face_scale).mean(axis=(2,3,4))
+            with np.errstate(over="ignore",invalid="ignore"):
+                scaled_mean=mean*(face_scale/scale)
+            if not np.isfinite(scaled_mean).all() or np.max(np.abs(scaled_mean-K/scale))>1e-12:
+                raise RuntimeError("face mobility does not reproduce whole-cell permeability")
+    return K,dict(components=len(counts),counts=counts.tolist(),porosity=float(fluid.mean()),parts=parts,face_mobility_m2=faces)
 
 
 @dataclass(frozen=True)
@@ -229,9 +262,10 @@ class PeriodicVoxelPermeability:
     max_plane_flux_relative_error: float
     max_reciprocity_relative_error: float
     schema: str = field(default="fibernet.periodic_voxel_permeability/1",init=False)
+    face_mobility_m2: Optional[np.ndarray] = None
 
 
-def solve_periodic_voxel_permeability(fluid, cell_lengths, *, length_unit):
+def solve_periodic_voxel_permeability(fluid, cell_lengths, *, length_unit, return_face_mobility=False):
     """Solve the three-axis permeability of a fixed periodic voxel pore.
 
     fluid is a cubic boolean ndarray, True for fluid, with 4–64 cells
@@ -246,7 +280,17 @@ def solve_periodic_voxel_permeability(fluid, cell_lengths, *, length_unit):
     is minus permeability times pressure gradient divided by viscosity.
     Tensor columns correspond to x, y, z drivers; no post-hoc symmetrization.
     Algebraic convergence does not certify geometric resolution.
+
+    Set return_face_mobility=True to retain the (3, 3, N, N, N) staggered
+    face mobility response in m², indexed by velocity component, driver axis,
+    and the periodic cell indices of its lower face. The inactive faces are
+    zero. Whole-cell means reproduce permeability. Contract with a signed
+    driver -grad(p)/viscosity (1/(m·s)) to obtain face velocities (m/s).
+    The field is a discrete no-slip Stokes response, not a fitted surface
+    velocity or cell-centered vector field; the default avoids this storage.
     """
+    if type(return_face_mobility) is not bool:
+        raise ValueError("return_face_mobility must be bool")
     if not isinstance(length_unit,str)or length_unit not in LENGTH_FACTORS:
         raise ValueError("explicit cell length unit required")
     if np.ma.isMaskedArray(cell_lengths):raise ValueError("masked lengths")
@@ -255,7 +299,7 @@ def solve_periodic_voxel_permeability(fluid, cell_lengths, *, length_unit):
         raise ValueError("three finite positive real cell lengths required")
     try:lengths=np.asarray(raw,float)*LENGTH_FACTORS[length_unit]
     except (TypeError,ValueError,OverflowError)as exc:raise ValueError("unrepresentable cell lengths")from exc
-    K,diag=_evaluate_components(fluid,lengths)
+    K,diag=_evaluate_components(fluid,lengths,return_face_mobility=return_face_mobility)
     parts=diag["parts"];ranks=tuple(p["winding_rank"]for p in parts)
     Ks=np.asarray([p.get("tensor_m2",np.zeros((3,3)))for p in parts],float)
     axes=[a for p in parts for a in p.get("axes",())]
@@ -263,4 +307,5 @@ def solve_periodic_voxel_permeability(fluid, cell_lengths, *, length_unit):
     def freeze(a):return np.frombuffer(np.asarray(a,dtype=float).tobytes(),dtype=float).reshape(np.shape(a))
     return PeriodicVoxelPermeability(freeze(K),diag["porosity"],tuple(diag["counts"]),ranks,freeze(Ks),
         maxdiag("residual"),maxdiag("div_relative"),maxdiag("energy_relative"),maxdiag("plane_flux_relative"),
-        max((p.get("reciprocity_relative",0.)for p in parts),default=0.))
+        max((p.get("reciprocity_relative",0.)for p in parts),default=0.),
+        face_mobility_m2=freeze(diag["face_mobility_m2"]) if return_face_mobility else None)

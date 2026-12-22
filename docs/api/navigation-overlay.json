@@ -698,8 +698,8 @@
         "zh": "三维图、SI 载荷、按 ID 约束、各向同性材料。"
       },
       "output": {
-        "en": "Displacement, reaction, energy and edge arclengths. Relative nodal rotation matrices.",
-        "zh": "位移、反力、能量及边弧长。 相对节点旋转矩阵。"
+        "en": "Displacement, reaction, energy, edge arclengths, relative node rotations and absolute station directors.",
+        "zh": "位移、反力、能量、边弧长、相对节点转动及绝对梁站方向矩阵。"
       },
       "caveat": {
         "en": "Optional Exudyn. Fully welded circular elastic beams; no stability or contact solver.",
@@ -2586,8 +2586,8 @@
         "zh": "流体布尔体素、正交晶胞长度及明确单位。"
       },
       "output": {
-        "en": "PeriodicVoxelPermeability, tensor in square metres and component diagnostics.",
-        "zh": "渗透率张量（平方米）及分量诊断。"
+        "en": "PeriodicVoxelPermeability, tensor (m²), component diagnostics and optional staggered face mobility (m²).",
+        "zh": "渗透率张量（平方米）、分量诊断及可选交错网格面迁移率（平方米）。"
       },
       "caveat": {
         "en": "Staircase wall; verify geometry resolution separately; no FSI.",
@@ -2650,16 +2650,48 @@
         "zh": "三维图、右手晶胞、明确周期像、F、单位、弹性材料及载荷步。"
       },
       "output": {
-        "en": "First Piola stress (Pa), total strain energy (J), lifted native station geometry and equilibrium diagnostics.",
-        "zh": "第一Piola应力（Pa）、总应变能（J）、已提升的原生梁位姿及平衡诊断。"
+        "en": "First Piola stress (Pa), energy (J), lifted native poses and optional resolved 9×9 finite-F tangent (Pa).",
+        "zh": "第一Piola应力（Pa）、能量（J）、提升原生位姿及可选已分辨9×9有限F切线（Pa）。"
       },
       "caveat": {
-        "en": "Optional Exudyn; bounded near-identity strain branch; single connected straight-reference welded frame, rank ≥2. Not a stability or contact certificate.",
-        "zh": "可选Exudyn；近单位变形分支；单连通直参考焊接梁，绕行秩≥2。非稳定性或接触认证。"
+        "en": "Optional Exudyn and optional CPU JAX for tangent; near-identity straight welded rank≥2 component. Micro negative or unresolved modes reject tangent.",
+        "zh": "可选Exudyn及切线CPU JAX；近单位直参考焊接绕行秩≥2的连通分量；负或未分辨微模态拒绝切线。"
       },
       "docsPath": "docs/PERIODIC_FRAME_RESPONSE.md",
       "availability": "source_documented_not_runtime_certified",
       "exportPath": "fibernet/sim/homogenization.py"
+    },
+    {
+      "id": "tet4_hyperelastic",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4_hyperelastic.py",
+      "sourceSymbol": "solve_hyperelastic_tet4",
+      "publicNamespace": "fibernet.sim.tet4_hyperelastic.solve_hyperelastic_tet4",
+      "kind": "function",
+      "label": "solve_hyperelastic_tet4",
+      "title": {
+        "en": "Compressible hyperelastic Tet4",
+        "zh": "可压缩超弹性四面体"
+      },
+      "description": {
+        "en": "Finite-strain static Neo-Hookean or Gent response with proportional nodal loading.",
+        "zh": "比例节点加载的Neo-Hookean或Gent有限应变静态响应。"
+      },
+      "input": {
+        "en": "Tet4Bundle, stable-ID supports, SI nodal forces/motions, isotropic materials, optional Gent Jm by material ID.",
+        "zh": "Tet4Bundle、稳定ID支撑、SI节点力/位移、各向同性材料及可选材料ID Gent Jm。"
+      },
+      "output": {
+        "en": "Nodal displacement and reaction, energy, per-cell Jacobian and first Piola stress, accepted/rejected step diagnostics.",
+        "zh": "节点位移、反力、能量、单元Jacobian及第一Piola应力、接受/拒绝步诊断。"
+      },
+      "caveat": {
+        "en": "Optional NGSolve, bounded compressible P1 model; not for near-incompressibility, contact or branch stability.",
+        "zh": "可选NGSolve，有界可压缩P1模型；不适用于近不可压、接触或分支稳定性判断。"
+      },
+      "docsPath": "docs/TET4_HYPERELASTIC.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_hyperelastic.py"
     }
   ],
   "edges": [
@@ -4429,6 +4461,35 @@
       "label": {
         "en": "Use the returned discrete fluid loads (N) with the reference solid support conditions.",
         "zh": "使用返回的离散流体载荷（N）及参考实体支撑条件。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_hyperelastic",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "tet4_bundle",
+      "target": "tet4_hyperelastic",
+      "type": "dataflow",
+      "label": {
+        "en": "Use stable IDs and isotropic materials; supply loads, supports and optional Jm labels.",
+        "zh": "用稳定ID和各向同性材料；传入载荷、支撑及可选Jm标签。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_hyperelastic",
+      "target": "tet4_pore_wall",
+      "type": "dataflow",
+      "label": {
+        "en": "Caller may apply detached SI nodal displacements with matching stable solid IDs to deform the pore within its admissible envelope.",
+        "zh": "调用方可传入匹配实体稳定ID的SI位移，在孔隙几何包络内更新形状。"
       },
       "automatic": false
     }

@@ -4,6 +4,8 @@ on:
     paths:
       - ".github/workflows/ngsolve-open-stokes.yml"
       - "fibernet/sim/tet4_open_stokes.py"
+      - "fibernet/sim/tet4_hyperelastic.py"
+      - "tests/test_tet4_hyperelastic.py"
       - "fibernet/sim/tet4_pore_interface.py"
       - "fibernet/sim/_tet4_stokes_wall_load.py"
       - "tests/test_tet4_pore_wall_load.py"
@@ -48,7 +50,7 @@ jobs:
           python-version: "3.12"
       - name: Build the FiberNet wheel
         run: python -m pip wheel --no-deps --wheel-dir dist .
-      - name: Install native dependencies and run both pressure solvers
+      - name: Verify native pressure and hyperelastic solvers
         shell: python
         run: |
           import json, math, os, platform, shutil, subprocess, sys, tempfile
@@ -69,6 +71,12 @@ jobs:
               runner = Path(folder) / "test_tet4_pore_wall_load.py"
               shutil.copyfile("tests/test_tet4_pore_wall_load.py", runner)
               subprocess.run([sys.executable, "-I", "-O", str(runner)], cwd=folder, check=True)
+              hyperelastic_test = Path(folder) / "test_tet4_hyperelastic.py"
+              shutil.copyfile("tests/test_tet4_hyperelastic.py", hyperelastic_test)
+              native_env = dict(os.environ, FIBERNET_REQUIRE_NATIVE_HYPERELASTIC="1")
+              for flags in ([], ["-O"]):
+                  subprocess.run([sys.executable, "-I", *flags, str(hyperelastic_test)],
+                                 cwd=folder, env=native_env, check=True)
               output = subprocess.check_output(
                   [sys.executable, "-I", "-m", "fibernet.examples.tet4_solid_to_pore_flow",
                    "--open-pressure", "--velocity-vtu-dir", "fields"], cwd=folder, text=True)

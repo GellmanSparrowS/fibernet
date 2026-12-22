@@ -35,3 +35,21 @@ Use straight segments and nodes inside the primary orthogonal cell.
 Compare resolutions and fractional `sample_offset` locations before
 interpreting small permeability changes. The mask is a geometric sampling
 approximation; it does not replace a fitted pore mesh.
+
+## Recover face velocities
+
+```python
+import numpy as np
+result = solve_periodic_voxel_permeability(
+    fluid, cell_lengths, length_unit="mm", return_face_mobility=True,
+)
+driver = np.array([1000., 0., 0.]) / 0.001  # -grad(p)/viscosity, in 1/(m·s)
+face_velocity_m_s = np.einsum("ijxyz,j->ixyz", result.face_mobility_m2, driver)
+```
+
+The optional mobility tensor is ordered by velocity component, driving axis
+and the periodic lower-face indices. Inactive faces are zero; the whole-cell
+mean gives the permeability tensor. If plotting a cell-centered velocity,
+average the two adjacent faces in each component first. The returned field
+comes from the same accepted Stokes solves; no additional fluid solve or
+pointwise fitted-wall traction is implied.

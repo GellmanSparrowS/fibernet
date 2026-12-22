@@ -68,3 +68,13 @@ or an adaptive mesh-convergence guarantee.
 Exudyn is installed separately under its own license. See the
 [Exudyn project](https://github.com/jgerstmayr/EXUDYN) and
 [release files](https://pypi.org/project/exudyn/1.14.6/).
+
+The optional **station_director_matrices** field in each edge geometry has
+shape **(station_count, 3, 3)**. Solver results expose absolute proper rotation
+matrices, with the native world directors as columns. These immutable arrays
+line up with the centerline stations and, together with their positions,
+determine the oriented screw segments used to compute native arc length.
+They are distinct from relative nodal rotations. A director is not generally
+a centerline tangent under shear, and arbitrary cross-section frame choices
+may differ under edge reversal. Older manually constructed edge geometry
+results may leave this field unset.
