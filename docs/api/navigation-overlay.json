@@ -1778,20 +1778,20 @@
         "zh": "三维实体弹性"
       },
       "description": {
-        "en": "Solve isotropic small-strain static elasticity on a conforming tetrahedral mesh.",
-        "zh": "在共形四面体网格上求解各向同性小应变静力弹性。"
+        "en": "Solve small-strain elasticity on a conforming tetrahedral mesh.",
+        "zh": "在共形四面体网格上求解小应变静力弹性。"
       },
       "input": {
-        "en": "Tet4Bundle with elastic moduli in Pa, forces in N and held DOFs by node ID; optional prescribed displacements in m.",
-        "zh": "Tet4Bundle（弹性模量为 Pa），按节点 ID 施加力（N）和自由度约束，可选规定位移（m）。"
+        "en": "Tet4Bundle, force N, held DOFs by ID; prescribed m; optional homogeneous tensor.",
+        "zh": "Tet4Bundle、力（N）、按ID约束自由度；可选规定位移（m）与均匀刚度张量。"
       },
       "output": {
         "en": "Tet4StaticResult with SI displacement, reaction, energy and optional cell fields.",
         "zh": "Tet4StaticResult，含 SI 位移、反力、能量及可选单元场。"
       },
       "caveat": {
-        "en": "Small-strain elasticity, not large deformation, buckling or fracture.",
-        "zh": "仅小应变弹性，不是大变形、屈曲或断裂模型。"
+        "en": "Small strain; tensor override for banded single solve only.",
+        "zh": "小应变；刚度张量仅用于带状单工况求解。"
       },
       "docsPath": "docs/TET4_STATIC.md",
       "availability": "source_documented_not_runtime_certified",
@@ -4087,5 +4087,5 @@
       "automatic": false
     }
   ],
-  "sourceCommit": "e16515ba789fa0931b41fb1530ab92906e7847ab"
+  "sourceCommit": "50f43334266e661ae9a5ae7a46c430b16454ce29"
 }
