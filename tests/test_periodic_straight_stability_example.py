@@ -44,3 +44,24 @@ class StraightEquilibriumStability(unittest.TestCase):
                     # Squared-amplitude scaling confirms a resolved second
                     # variation, not just one finite-deflection energy change.
                     np.testing.assert_allclose(delta[:-1], 4*delta[1:], rtol=2e-4, atol=0.)
+
+
+    def test_imperfect_reference_candidate_and_stability_gate(self):
+        example=Path(__file__).resolve().parents[1]/"examples"/"periodic_straight_stability.py"
+        run=runpy.run_path(str(example))["bowed_equilibrium"]
+        straight=run(0.)
+        pos=run(2e-6,check_tangent=True)
+        neg=run(-2e-6)
+        for r in (straight,pos,neg):
+            self.assertLess(r["periodic_translation_error_m"],1e-13)
+            self.assertLess(r["relative_macro_work_error"],2e-3)
+            np.testing.assert_allclose(r["energy_J"],r["independent_energy_J"],rtol=2e-9)
+        np.testing.assert_allclose(pos["energy_J"],neg["energy_J"],rtol=1e-9)
+        np.testing.assert_allclose(pos["first_piola_xx_Pa"],neg["first_piola_xx_Pa"],rtol=1e-9)
+        np.testing.assert_allclose(pos["half_midpoint_bow_yz_um"],-np.asarray(neg["half_midpoint_bow_yz_um"]),rtol=1e-8,atol=1e-7)
+        self.assertGreater(np.linalg.norm(pos["half_midpoint_bow_yz_um"]),100.)
+        self.assertLess(abs(pos["equivalent_axial_force_N"]),.1*abs(straight["equivalent_axial_force_N"]))
+        if all(importlib.util.find_spec(name) for name in ("jax","jaxlib")):
+            self.assertEqual(pos["microscopic_tangent"],"negative_or_unresolved")
+        else:
+            self.assertEqual(pos["microscopic_tangent"],"optional_provider_unavailable")
