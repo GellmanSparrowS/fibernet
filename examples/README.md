@@ -33,7 +33,7 @@ Run these synthetic examples from the source checkout.
 
 | Research task | Executable example | Notebook |
 | --- | --- | --- |
-| Nonlinear tensile material response and redistribution | [Periodic axial hyperelasticity](periodic_axial_hyperelastic.py) · [Spatial welded recruitment](geometrically_exact_welded_recruitment.py) | [Material redistribution](../tutorials/FiberNet_axial_material_redistribution.ipynb) |
+| Nonlinear tensile material response and redistribution | [Periodic axial hyperelasticity](periodic_axial_hyperelastic.py) · [Spatial welded recruitment](geometrically_exact_welded_recruitment.py) · [Periodic finite strain](periodic_ge_finite_strain.py) | [Material redistribution](../tutorials/FiberNet_axial_material_redistribution.ipynb) · [Bending to stretch](../tutorials/FiberNet_welded_frame_recruitment.ipynb) |
 | Choose measurements and distinguish material laws | [Measurement design](periodic_axial_measurement_design.py) · [Gent versus Neo-Hookean](periodic_axial_material_selection.py) · [Held-out transfer](periodic_axial_material_transfer.py) | [Parameter observability](../tutorials/FiberNet_periodic_material_measurement.ipynb) |
 | Compare boundary conditions in the same 3D network | [Periodic versus affine](periodic_frame_boundary_comparison.py) · [Two-scale coupon](periodic_frame_two_scale_coupon.py) | [Boundary sensitivity](../tutorials/FiberNet_periodic_boundary_sensitivity.ipynb) |
 | Couple mechanical strain, electrical resistance and temperature | [Force–electric–thermal feedback](force_electrothermal_feedback.py) | [Steady feedback](../tutorials/FiberNet_force_electrothermal_feedback.ipynb) |
