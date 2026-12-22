@@ -40,3 +40,23 @@ def test_six_modes_preserve_default_and_check_shear():
     for tensor,replay in zip((P,K),info["solver_receipts"]):
         np.testing.assert_allclose(.5*strain@tensor@strain,
             replay["mixed_energy_density_J_m3"],rtol=1.e-8,atol=0.)
+
+
+def test_rotation_controls_and_incomparable_sets():
+    old=compare(six_modes=True)["six_modes"]
+    current=compare(rotation_study=True)["six_modes"]
+    controls=current.pop("rotation_study")
+    for key in ("PBC_Pa","KUBC_Pa","relative_energy_gap_eigenvalues"):
+        np.testing.assert_array_equal(current[key],old[key])
+    p=np.asarray(old["PBC_Pa"])
+    a=np.asarray(old["KUBC_Pa"])
+    af=np.asarray(controls["affine_free_Pa"])
+    assert np.max(np.diag(af-p)[3:]/np.diag(a-p)[3:])<.02
+    signed=controls["affine_free_minus_periodic_zero"]
+    assert min(signed)<-.1 and max(signed)>0.
+    for values in controls["nested_gap_eigenvalues"].values():
+        assert min(values)>-1.e-9
+    strain=old["mixed_engineering_strain"]
+    for tensor,receipt in zip((af,np.asarray(controls["periodic_zero_Pa"])),controls["solver_receipts"]):
+        np.testing.assert_allclose(.5*np.asarray(strain)@tensor@strain,
+            receipt["mixed_energy_density_J_m3"],rtol=1.e-8,atol=0.)
