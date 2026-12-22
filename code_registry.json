@@ -5939,6 +5939,7 @@
   "symbols": [
    "Tet4CellFields",
    "Tet4StaticResult",
+   "Tet4HomogeneousTensorResult",
    "static_tet4_strain_energy_by_material",
    "Tet4StaticAdmission",
    "_BandPlan",
@@ -5962,6 +5963,8 @@
    "_strain_matrix",
    "_material_tensor",
    "_shape_gradients_and_volume_m",
+   "_HomogeneousStaticElasticMesh",
+   "_apply_homogeneous_static_material",
    "_element_kinematics",
    "_element_blocks",
    "_exact_field_vector",
@@ -5995,7 +5998,7 @@
    "_halve_engineering_shear",
    "_tet4_cell_strain_energy"
   ],
-  "sha256": "27b5d2ca67db26a733ebf0fed8e6b89c2b7002dc9a2ac7c25bbdca7869705bbb"
+  "sha256": "4d194a5001ead75429ae49a7d17ca98bb1c82dfe9958f416dfd3f23613344133"
  },
  "tests/test_tet4_load_cases.py": {
   "purpose": "Verify per-case physics, validation and result ownership for ordered Tet4 load cases.",
@@ -8243,13 +8246,13 @@
   "sha256": "7af2bdb6d494ccc49b95239a27f4dd0a4e9d05fa75909208edc0152e21a0d440"
  },
  "fibernet/sim/homogenization.py": {
-  "purpose": "Reference periodic-cell homogenization of axial fiber networks.",
+  "purpose": "Reference periodic-cell homogenization of axial and welded fiber networks.",
   "status": "active",
   "symbols": [
    "PeriodicTrussHomogenization",
    "homogenize_periodic_truss"
   ],
-  "sha256": "5f3c97b27996a9a437da9231a93ca002698424d00bbd38c481c1253178c3856d"
+  "sha256": "b28c8601210f9cb5ab08b37a67eeb501e68afcb88c5766e0c87c325f83da731c"
  },
  "tests/test_periodic_truss_homogenization.py": {
   "purpose": "test_periodic_truss_homogenization",
@@ -8290,5 +8293,45 @@
    "TestGeometricallyExact"
   ],
   "sha256": "1bb2d14529142e7830b8ec96653e999654b0801fbd494a3ca8c4a6cd641ec672"
+ },
+ "fibernet/sim/_periodic_frame.py": {
+  "purpose": "Sparse bounded periodic 3D welded-beam stiffness and kinematic rank.",
+  "status": "active",
+  "symbols": [
+   "PeriodicFrameHomogenization",
+   "_id",
+   "_finite_real",
+   "_cross",
+   "_winding_basis",
+   "_add_rational_rank",
+   "_rank_rows_from_winding",
+   "_readonly",
+   "homogenize_periodic_frame"
+  ],
+  "sha256": "a0a82495d9090be6a776f92a9c351f2b5a92cc7a47ba644b3be03e923dbcfc25"
+ },
+ "tests/test_periodic_frame_homogenization.py": {
+  "purpose": "Synthetic periodic welded-beam analytical and numerical tests.",
+  "status": "active",
+  "symbols": [
+   "graph",
+   "rings",
+   "coupled",
+   "dense_oracle",
+   "TestFrameHomogenization"
+  ],
+  "sha256": "d8256dcb3e742f62a61df343c906d87cade76d413a17d01e294da8ea0c3325b9"
+ },
+ "tests/test_tet4_homogeneous_tensor.py": {
+  "purpose": "Synthetic micro-to-macro tensor transfer and elasticity patch tests.",
+  "status": "active",
+  "symbols": [
+   "bundle",
+   "tensor",
+   "effective_frame_tensor",
+   "exact_face_forces",
+   "TestHomogeneousTensor"
+  ],
+  "sha256": "b713738709dc3421ab00023df5c09bea8835195e1cef92a0aeb7de9a5dfb3285"
  }
 }
