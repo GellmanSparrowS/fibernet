@@ -42,6 +42,117 @@ def _readonly(a):
     return np.frombuffer(a.tobytes(), dtype=a.dtype).reshape(a.shape)
 
 
+_MAX_SEGMENT_GUARD_DEPTH = 8
+_MAX_SEGMENT_GUARD_WORK = 96_000
+
+
+def _interval_product(a, b, c, d):
+    products = np.stack((a*c,a*d,b*c,b*d))
+    return np.nextafter(np.min(products,axis=0),-np.inf), np.nextafter(np.max(products,axis=0),np.inf)
+
+
+def _interval_det_lower(lo, hi):
+    """Outward-rounded determinant of interval endpoint matrices."""
+    value = np.zeros(len(lo))
+    points = lo is hi
+    for j, k, l, positive in ((0,1,2,True),(1,2,0,True),(2,0,1,True),
+                               (0,2,1,False),(1,0,2,False),(2,1,0,False)):
+        if points:
+            # Exact represented endpoints need only a signed two-product
+            # enclosure, not the four products for two interval operands.
+            product = lo[:,0,j]*lo[:,1,k]
+            scalar = lo[:,2,l] if positive else -lo[:,2,l]
+            product = np.nextafter(product,np.where(scalar>=0,-np.inf,np.inf))
+            term = np.nextafter(product*scalar,-np.inf)
+        else:
+            u, v = _interval_product(lo[:,0,j],hi[:,0,j],lo[:,1,k],hi[:,1,k])
+            u, v = _interval_product(u,v,lo[:,2,l],hi[:,2,l])
+            term = u if positive else -v
+        value = np.nextafter(value+term,-np.inf)
+    return value
+
+
+def _interval_segment_unresolved(al, ah, bl, bh, gent_m):
+    # Propagate actual floating-point enclosures on refined endpoint F,
+    # including roundoff from the new midpoint arithmetic.
+    points = al is ah and bl is bh
+    lower = np.minimum(_interval_det_lower(al,ah),_interval_det_lower(bl,bh))
+    for source_l,source_h,other_l,other_h in ((al,ah,bl,bh),(bl,bh,al,ah)):
+        total = np.zeros(len(al))
+        for k in range(3):
+            lo = source_l.copy()
+            lo[:,:,k] = other_l[:,:,k]
+            if points:
+                hi = lo
+            else:
+                hi = source_h.copy()
+                hi[:,:,k] = other_h[:,:,k]
+            total = np.nextafter(total+_interval_det_lower(lo,hi),-np.inf)
+        lower = np.minimum(lower,np.nextafter(total/3.0,-np.inf))
+    if not np.isfinite(lower).all():
+        raise ArithmeticError('unresolved Jacobian between accepted increments')
+    unsafe = lower <= _MIN_J
+    active = np.isfinite(gent_m) & ~unsafe
+    gent = np.zeros(len(al),dtype=bool)
+    if np.any(active):
+        def norm_upper(lo, hi):
+            size = np.maximum(np.abs(lo[active]),np.abs(hi[active])).reshape(-1,9)
+            square = np.nextafter(size*size,np.inf)
+            upper = np.zeros(len(size))
+            for k in range(9):
+                upper = np.nextafter(upper+square[:,k],np.inf)
+            return upper
+        # Same Gent enclosure: Imax*Jlower^(-2/3) < 3+qcap.
+        # Compare positive cubes instead to avoid an unbounded pow rounding.
+        I = np.maximum(norm_upper(al,ah),norm_upper(bl,bh))
+        J = lower[active]
+        cap_factor = np.nextafter(1.0-_MIN_GENT_MARGIN,-np.inf)
+        cap = np.nextafter(cap_factor*gent_m[active],-np.inf)
+        right = np.nextafter(3+cap,-np.inf)
+        I3 = np.nextafter(np.nextafter(I*I,np.inf)*I,np.inf)
+        J2 = np.nextafter(J*J,-np.inf)
+        rhs = np.nextafter(np.nextafter(np.nextafter(right*right,-np.inf)*right,-np.inf)*J2,-np.inf)
+        if not np.isfinite([I3,rhs]).all():
+            raise ArithmeticError('unresolved Gent domain between accepted increments')
+        gent[active] = I3 >= rhs
+    return unsafe | gent, bool(np.any(unsafe))
+
+
+def _verify_segment_domain(fa, fb, gent_m):
+    """Certify the straight interpolation or reject without a state.
+
+    Bisection sharpens the same bounds only for unresolved cells and does
+    not evaluate extra nonlinear equilibrium states.
+    """
+    with np.errstate(over='ignore',invalid='ignore',under='ignore'):
+        # Initial F arrays are the exact represented endpoint coordinates.
+        # A rounded LU determinant is not an admissible fast certificate
+        # at a strict physical threshold, even on an otherwise easy cell.
+        unresolved,jacobian = _interval_segment_unresolved(fa,fa,fb,fb,gent_m)
+        if not np.any(unresolved):
+            return
+        al,bl,gent_m = fa[unresolved],fb[unresolved],gent_m[unresolved]
+        ah,bh = al,bl
+        work = 0
+        for _ in range(_MAX_SEGMENT_GUARD_DEPTH):
+            count = 2*len(al)
+            if work+count > _MAX_SEGMENT_GUARD_WORK:
+                break
+            work += count
+            ml = np.nextafter(np.nextafter(al+bl,-np.inf)*0.5,-np.inf)
+            mh = np.nextafter(np.nextafter(ah+bh,np.inf)*0.5,np.inf)
+            al,ah,bl,bh = (np.concatenate((al,ml)),np.concatenate((ah,mh)),
+                            np.concatenate((ml,bl)),np.concatenate((mh,bh)))
+            gent_m = np.tile(gent_m,2)
+            unresolved,jacobian = _interval_segment_unresolved(al,ah,bl,bh,gent_m)
+            if not np.any(unresolved):
+                return
+            al,ah,bl,bh,gent_m = (al[unresolved],ah[unresolved],bl[unresolved],
+                                  bh[unresolved],gent_m[unresolved])
+    term = 'Jacobian' if jacobian else 'Gent domain'
+    raise ArithmeticError(f'unresolved {term} between accepted increments')
+
+
 def solve_hyperelastic_tet4(
     bundle: Tet4Bundle,
     *,
@@ -220,32 +331,9 @@ def solve_hyperelastic_tet4(
         return (pe, r, J, P)
 
     def segment_ok(old):
-        # Multilinearity of det gives a cubic Bernstein enclosure on a
-        # straight segment. Combine its lower bound and convexity of ||F||²
-        # for a conservative Gent domain screen, not an interval certificate.
         fa = np.eye(3) + np.einsum('eia,eib->eab', old[ids][t], grad)
         fb = np.eye(3) + np.einsum('eia,eib->eab', uv[ids][t], grad)
-        da = np.linalg.det(fa)
-        db = np.linalg.det(fb)
-        b1 = np.zeros(len(t))
-        b2 = np.zeros(len(t))
-        for k in range(3):
-            aa = fa.copy()
-            aa[:, :, k] = fb[:, :, k]
-            bb = fb.copy()
-            bb[:, :, k] = fa[:, :, k]
-            b1 += np.linalg.det(aa) / 3.0
-            b2 += np.linalg.det(bb) / 3.0
-        lower = np.minimum(np.minimum(da, db), np.minimum(b1, b2))
-        if not np.all(np.isfinite(lower)) or np.min(lower) <= _MIN_J:
-            raise ArithmeticError('unresolved Jacobian between accepted increments')
-        gm = G[tags]
-        active = np.isfinite(gm)
-        if np.any(active):
-            f2 = np.maximum(np.sum(fa[active] ** 2, axis=(1, 2)), np.sum(fb[active] ** 2, axis=(1, 2)))
-            qmax = f2 * lower[active] ** (-2.0 / 3.0) - 3
-            if not np.all(np.isfinite(qmax)) or np.any(qmax >= (1 - _MIN_GENT_MARGIN) * gm[active]):
-                raise ArithmeticError('unresolved Gent domain between accepted increments')
+        _verify_segment_domain(fa,fb,G[tags])
 
     def trial(lam):
         uv[ids[fixed]] = lam * held[fixed]
