@@ -585,3 +585,10 @@ The installed-package entry point and the checkout alias
 use one implementation. Output directories must be new. See the
 [linear FEM guide](../docs/architecture/linear-fem-quickstart.md#a-representative-81-node-static-network)
 for SI inputs, model limits and saved-only rendering.
+
+## Periodic electrical topology interventions
+
+Run `python -m examples.periodic_electrical_intervention` from the repository root.
+Compare one- and two-edge deletions at fixed spatial electric field in a
+synthetic resistor network. The example screens ordinary cases with small
+matrix updates and re-solves cases near disconnection or winding-rank loss.
