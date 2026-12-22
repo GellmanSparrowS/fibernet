@@ -25,3 +25,23 @@ class FeedbackExample(unittest.TestCase):
         for invalid in (True, None, "CURRENT", "power"):
             with self.subTest(mode=invalid), self.assertRaises(ValueError):
                 run(invalid, False)
+
+    def test_displacement_and_updated_heat_paths(self):
+        results = {}
+        for mode in ("voltage", "current"):
+            args = dict(displacement_m=12e-6, preserve_volume=True)
+            fixed = run(mode, True, **args)
+            updated = run(mode, True, update_thermal=True, **args)
+            self.assertAlmostEqual(fixed["cold_loaded_power_W"],
+                                   updated["cold_loaded_power_W"], places=13)
+            self.assertGreater(max(updated["delta_K"]), max(fixed["delta_K"]))
+            self.assertLess(updated["heat_residual_W"], 1e-10)
+            self.assertGreater(updated["clamp_reaction_N"], 0.)
+            self.assertGreater(updated["minimum_decay_rate_per_s"], 0.)
+            results[mode] = updated["power_W"]-fixed["power_W"]
+        self.assertLess(results["voltage"],0.)
+        self.assertGreater(results["current"],0.)
+        for kwargs in (dict(displacement_m=True),dict(displacement_m=np.nan),
+                       dict(displacement_m=-1e-6),dict(update_thermal=True)):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                run("current",True,**kwargs)

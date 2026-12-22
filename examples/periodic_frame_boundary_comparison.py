@@ -1,0 +1,144 @@
+"""Compare periodic and affine end constraints on the same cut 3D beam network.
+
+Run with python -m examples.periodic_frame_boundary_comparison [--study].
+Small-strain welded Euler–Bernoulli rods. Affine (kinematic uniform) boundary
+conditions set all cut-node translations to the macroscopic strain field
+and their microrotations to zero. Periodic pairs instead share translations
+after removing the affine jump, and share free microrotations. Volume means
+the full cubic cell; rod volume is additive, not a welded-solid union.
+Only one axial mode is measured; no statistical RVE convergence is claimed.
+"""
+import argparse
+from itertools import product
+from fibernet.core.material import Material
+from fibernet.core.structure_graph import StructureGraph
+import json,time
+import numpy as np
+from scipy import sparse
+from scipy.sparse.linalg import spsolve
+from fibernet.ml.beam_frame_fem import BeamFrameFEM
+from fibernet.sim.homogenization import homogenize_periodic_frame
+
+AMP_MM = .012
+RADIUS_MM = (.017, .022)
+E_PA = (220e6, 68e6)
+
+def make_cell(n, field):
+    p = 2*n
+    node = lambda c: 2**54 + int(np.ravel_multi_index(tuple(c), (p,p,p)))
+    nodes, edges, shifts, materials = [], [], {}, {}
+    volume = np.zeros(2)
+    material = [Material(youngs_modulus=E, poissons_ratio=.29) for E in E_PA]
+    slender = 0.
+    for c in product(range(p), repeat=3):
+        a = np.asarray(c)
+        i = node(c)
+        X = .5*a + .25 + field[c]
+        nodes.append(dict(id=i, position=X.tolist()))
+        for d in range(3):
+            b = a.copy()
+            b[d] += 1
+            carry, wrap = np.divmod(b, p)
+            cc = tuple(wrap)
+            D = .5*(b-a) + field[cc] - field[c]
+            L = np.linalg.norm(D)
+            phase = (sum(c) + d) % 2
+            r = RADIUS_MM[phase] * np.sqrt(.5/L)
+            slender = max(slender, r/L)
+            key = 2**55 + 5*(i-2**54) + d
+            edges.append(dict(id=key, node_i=i, node_j=node(cc), radius=float(r)))
+            shifts[key] = tuple(map(int, carry))
+            materials[key] = material[phase]
+            volume[phase] += np.pi*r*r*L
+    if slender > .07:
+        raise ValueError("radius-to-length limit exceeded")
+    np.testing.assert_allclose(volume, 12*n**3*np.pi*np.square(RADIUS_MM)*.5, rtol=2e-13)
+    G = StructureGraph.from_dict(dict(dimension=3, nodes=nodes, edges=edges))
+    if len(G.edges) != len(edges):
+        raise RuntimeError("periodic duplicate geometric edges were lost")
+    return G,shifts,materials,edges,volume
+
+def compare(n=2, seed=6331):
+ if type(n) is not int or n not in (2,3,4):
+  raise ValueError("n must be 2, 3 or 4")
+ if type(seed) is not int or not 0<=seed<2**32:
+  raise ValueError("seed must be an unsigned 32-bit integer")
+ def require(ok,message):
+  if not ok: raise ValueError(message)
+ t=time.monotonic()
+ field=np.random.default_rng(seed).normal(size=(2*n,2*n,2*n,3))
+ field-=field.mean(axis=(0,1,2))
+ field*=AMP_MM/np.sqrt(np.mean(np.sum(field**2,axis=-1)))
+ require(np.max(np.linalg.norm(field,axis=-1))<=.060,"jitter exceeds geometry envelope")
+ G, shifts, mats, edges, vol=make_cell(n,field)
+ h=homogenize_periodic_frame(G,[n]*3,shifts,length_unit='mm',material_override=mats)
+ coords=[np.asarray(node.position) for node in G.nodes.values()]
+ rows={int(i):k for k,i in enumerate(G.nodes)}
+ require(set(rows)=={int(vertex) for edge in edges for vertex in (edge["node_i"],edge["node_j"])}
+         and set(G.edges)==set(shifts),"stable node or rod identities changed")
+ labels=list(range(len(coords))); boundary=[]
+ segments,radii,materials,inventory=[],[],[],[0.,0.]
+ for e in edges:
+  i,j=rows[e['node_i']],rows[e['node_j']]
+  shift=np.array(shifts[e['id']]); axis=np.flatnonzero(shift)
+  parts=[(i,j)]
+  D=coords[j]+n*shift-coords[i]
+  if len(axis):
+   a=axis[0]; lam=(n-coords[i][a])/D[a]
+   require(0.<lam<1.,"wrapping segment did not straddle its face")
+   hi=coords[i]+lam*D; hi[a]=n
+   lo=hi-n*shift
+   np.testing.assert_allclose(hi-lo,n*shift,rtol=0,atol=1e-15)
+   require(lo[a]==0. and hi[a]==n,"cut pair is not on the matching faces")
+   require(all(0.<hi[b]<n for b in range(3) if b!=a),"unexpected multi-face crossing")
+   k=len(coords)
+   coords.extend((hi,lo)); labels.extend((k,k)); boundary.extend((k,k+1))
+   parts=[(i,k),(k+1,j)]
+  length=sum(np.linalg.norm(coords[v]-coords[u]) for u,v in parts)
+  np.testing.assert_allclose(length,np.linalg.norm(D),rtol=1e-13,atol=0)
+  segments.extend(parts); radii.extend([e['radius']]*len(parts))
+  material=mats[e['id']]; materials.extend([material]*len(parts))
+  inventory[int(material.youngs_modulus==E_PA[1])]+=np.pi*e['radius']**2*length
+ np.testing.assert_allclose(inventory,vol,rtol=1e-12,atol=0)
+ X=np.array(coords)*1e-3; V=(n*1e-3)**3; edge_array=np.array(segments).T
+ macro=np.diag([1e-3,0.,0.]); e=np.array([1e-3 if k=='xx' else 0. for k in h.voigt_order])
+ require(np.count_nonzero(e)==1,"unknown axial Voigt component")
+ target=np.column_stack((X@macro,np.zeros_like(X))).ravel()
+ beam=BeamFrameFEM(*[E_PA[0],.29])
+ fixed=np.array(boundary)
+ q=beam.solve_3d(edge_array,X,np.array(radii)*1e-3,edge_materials=materials,
+      prescribed_disp={int(i):target[6*i:6*i+6] for i in fixed},fixed_nodes=[],damping=0.)
+ K=q['K']; u=q['u'].ravel()
+ remap=np.unique(labels,return_inverse=True)[1]
+ ind=(6*remap[:,None]+np.arange(6)).ravel()
+ T=sparse.coo_matrix((np.ones(len(ind)),(np.arange(len(ind)),ind))).tocsr()[:,3:]
+ p=target+T@spsolve((T.T@K@T).tocsc(),-T.T@(K@target))
+ def verify(z):
+  r=K@z
+  W=.5*z@r
+  np.testing.assert_allclose(W,.5*target@r,rtol=1e-7,atol=0)
+  rr=r.reshape(-1,6)
+  reaction_stress=rr[:,:3].T@X/V
+  np.testing.assert_allclose(2*W/V,np.sum(reaction_stress*macro),rtol=1e-7,atol=0)
+  return W
+ Wp=verify(p); Wa=verify(u); ref=.5*V*e@h.stiffness@e
+ np.testing.assert_allclose(Wp,ref,rtol=1e-7,atol=0)
+ require(Wa>=Wp*(1-1e-12),"affine energy cannot be smaller than periodic energy")
+ return dict(n=n,seed=seed,nodes=len(coords),edges=len(segments),ports=len(fixed),
+   V_m3=V,phase_volume_mm3=vol.tolist(),PBC_Pa=2*Wp/(V*1e-6),KUBC_Pa=2*Wa/(V*1e-6),
+   gap=Wa/Wp-1,public_periodic_rel=Wp/ref-1,seconds=time.monotonic()-t,
+   cut_phase_volume_mm3=inventory, period_work_J=Wp, affine_work_J=Wa,
+   original_node_id_min=min(rows),original_edge_id_min=min(G.edges))
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--study",action="store_true")
+    args=parser.parse_args()
+    design=[(n,base+n) for n in (2,3,4) for base in (6329,7329)] if args.study else [(2,6331)]
+    for n,seed in design:
+        print(json.dumps(compare(n,seed),sort_keys=True))
+
+
+if __name__=="__main__":
+    main()
