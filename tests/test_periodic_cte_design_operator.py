@@ -143,6 +143,33 @@ class CTEDesignOperator(unittest.TestCase):
         self.assertGreater(energy(a),0.)
         self.assertAlmostEqual(a@M@b,(energy(a+b)-energy(a-b))/2,places=14)
 
+    def test_nearly_uniform_mismatch_energy_is_retained(self):
+        case = fixture(braces=True)
+        alpha = np.full(12, 50e-6)
+        uniform = evaluate(case, alpha, design=True)
+        op = uniform.cte_design_operator
+        self.assertEqual(uniform.stress_free_internal_energy_density_J_per_m3_per_K2, 0.)
+        d = alpha - alpha[0]
+        d -= d.mean()
+        self.assertEqual(.5*d@op.stress_free_mismatch_gram_Pa@d, 0.)
+        for scale in (1e-10, 1e-12, 1e-14, 1e-16):
+            with self.subTest(scale=scale):
+                a = alpha + scale*np.linspace(-1., 1., len(alpha))
+                result = evaluate(case, a)
+                total = result.stress_free_internal_energy_density_J_per_m3_per_K2
+                self.assertGreater(total, 0.)
+                center = a-a[0]
+                center -= center.mean()
+                predicted = .5*center@op.stress_free_mismatch_gram_Pa@center
+                np.testing.assert_allclose(predicted, total, rtol=2e-8, atol=0.)
+                # The uniform reference's free strain need not be free for
+                # a changed material map. Evaluate the nonzero leakage by
+                # the positive completed-square form, never by division
+                # by the exact-zero reference energy.
+                elastic = 10*(uniform.stress_free_expansion_per_K - result.stress_free_expansion_per_K)
+                energy = .5*elastic@result.mechanical.stiffness@elastic + 100*total
+                self.assertGreaterEqual(energy, 100*total)
+
     def test_timoshenko_covariance_and_explicit_refusals(self):
         a=np.linspace(-60.,75.,12)*1e-6
         Q=Rotation.from_rotvec([.23,-.18,.29]).as_matrix()

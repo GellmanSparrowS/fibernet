@@ -105,7 +105,8 @@ a = np.array([trial_cte_by_edge_id[eid] for eid in op.edge_ids])  # 1/K
 constrained_stress = op.constrained_stress_operator_Pa @ a    # Pa/K
 if op.stress_free_expansion_operator is not None:
     free_strain = op.stress_free_expansion_operator @ a       # 1/K
-    d = a - a.mean()
+    d = a - a[0]
+    d -= d.mean()
     mismatch = 0.5 * d @ op.stress_free_mismatch_gram_Pa @ d   # J/m³/K²
 ```
 
@@ -114,7 +115,8 @@ the existing Voigt order (xx, yy, zz, yz, xz, xy), with engineering shear
 for expansion. The stress operator and
 mismatch Gram have units of Pa; the expansion operator is dimensionless.
 Center the CTE vector before evaluating the Gram: a common CTE does not
-contribute to free mismatch. The factor `0.5` here is part of the quadratic
+contribute to free mismatch. Subtract one entry before taking the mean
+so a represented uniform vector centers to exact zero. The factor `0.5` here is part of the quadratic
 form; multiply the resulting coefficient by `ΔT²` for energy density.
 
 This opt-in path supports at most 256 nodes and edges and rejects nonwinding
@@ -124,3 +126,22 @@ macrostrain directions are not numerically resolved for this design path.
 The operators hold geometry, elastic properties and beam model fixed.
 They do not optimize a material allocation or model temperature-dependent
 materials.
+
+### Energy near a stress-free thermal state
+
+When the scalar solver returns a unique free expansion `beta` and its
+stress-free mismatch coefficient `q_free`, evaluate energy density in a
+prescribed engineering strain `e` at temperature change `dT` as
+
+    elastic_strain = e - beta * dT
+    energy = 0.5 * elastic_strain @ C @ elastic_strain + q_free * dT**2
+
+Here `C` is the effective stiffness in Pa and energy is in J/m³. This
+completed-square form avoids subtracting nearly equal constrained-energy
+terms when the state is nearly free. With a uniform CTE assignment, the
+stress-free thermal direction has zero energy; a different material assignment
+can give that same loading direction nonzero energy. Do not infer a
+relative energy error by dividing by an unresolved or zero reference
+energy. Use an application-specific absolute energy scale instead. If the
+solver does not return a unique free expansion, do not use this form with
+a guessed pseudoinverse.
