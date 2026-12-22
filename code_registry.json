@@ -300,9 +300,11 @@
    "tile_2d",
    "tile_3d",
    "tile_with_transforms",
-   "fit_unit_to_box"
+   "fit_unit_to_box",
+   "PeriodicSupercell",
+   "tile_periodic_3d"
   ],
-  "sha256": "8caec016f92c04fa90bf5d91ab53640bff945339626b5c17e0c5205c40bcf386"
+  "sha256": "b90c9817d19f5a76053d5d2cf13ccd40856dd9b2972419781d9a19ba1adef654"
  },
  "fibernet/core/transform.py": {
   "purpose": "Network transformation operations.",
