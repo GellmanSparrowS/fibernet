@@ -21,3 +21,22 @@ def test_exact_cut_and_boundary_work():
 def test_invalid_admission(n,seed):
     with pytest.raises(ValueError):
         compare(n,seed)
+
+
+def test_six_modes_preserve_default_and_check_shear():
+    old=compare()
+    extended=compare(six_modes=True)
+    info=extended.pop("six_modes")
+    for row in (old,extended):
+        row.pop("seconds")
+    assert old==extended
+    assert tuple(info["voigt_order"])==("xx","yy","zz","yz","xz","xy")
+    P,K=np.asarray(info["PBC_Pa"]),np.asarray(info["KUBC_Pa"])
+    np.testing.assert_allclose(P[0,0],old["PBC_Pa"],rtol=1.e-8,atol=0.)
+    np.testing.assert_allclose(K[0,0],old["KUBC_Pa"],rtol=1.e-8,atol=0.)
+    assert np.min(info["relative_energy_gap_eigenvalues"]) >= -info["psd_roundoff_tolerance"]
+    assert min(info["relative_shear_diag"])>5.*old["gap"]
+    strain=np.asarray(info["mixed_engineering_strain"])
+    for tensor,replay in zip((P,K),info["solver_receipts"]):
+        np.testing.assert_allclose(.5*strain@tensor@strain,
+            replay["mixed_energy_density_J_m3"],rtol=1.e-8,atol=0.)

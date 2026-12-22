@@ -6,7 +6,9 @@ conditions set all cut-node translations to the macroscopic strain field
 and their microrotations to zero. Periodic pairs instead share translations
 after removing the affine jump, and share free microrotations. Volume means
 the full cubic cell; rod volume is additive, not a welded-solid union.
-Only one axial mode is measured; no statistical RVE convergence is claimed.
+The default measures one axial mode. With --six-modes, engineering shear
+is included: a small axial gap need not imply a small shear gap.
+No statistical RVE convergence or traction-boundary comparison is claimed.
 """
 import argparse
 from itertools import product
@@ -58,7 +60,7 @@ def make_cell(n, field):
         raise RuntimeError("periodic duplicate geometric edges were lost")
     return G,shifts,materials,edges,volume
 
-def compare(n=2, seed=6331):
+def compare(n=2, seed=6331, *, six_modes=False):
  if type(n) is not int or n not in (2,3,4):
   raise ValueError("n must be 2, 3 or 4")
  if type(seed) is not int or not 0<=seed<2**32:
@@ -124,20 +126,79 @@ def compare(n=2, seed=6331):
  Wp=verify(p); Wa=verify(u); ref=.5*V*e@h.stiffness@e
  np.testing.assert_allclose(Wp,ref,rtol=1e-7,atol=0)
  require(Wa>=Wp*(1-1e-12),"affine energy cannot be smaller than periodic energy")
- return dict(n=n,seed=seed,nodes=len(coords),edges=len(segments),ports=len(fixed),
+ report=dict(n=n,seed=seed,nodes=len(coords),edges=len(segments),ports=len(fixed),
    V_m3=V,phase_volume_mm3=vol.tolist(),PBC_Pa=2*Wp/(V*1e-6),KUBC_Pa=2*Wa/(V*1e-6),
    gap=Wa/Wp-1,public_periodic_rel=Wp/ref-1,seconds=time.monotonic()-t,
    cut_phase_volume_mm3=inventory, period_work_J=Wp, affine_work_J=Wa,
    original_node_id_min=min(rows),original_edge_id_min=min(G.edges))
+ if six_modes:
+  free=np.setdiff1d(np.arange(len(ind)),(6*fixed[:,None]+np.arange(6)).ravel())
+  ta=sparse.eye(len(ind),format="csc")[:,free]
+  report["six_modes"]=_six_mode_report(K,T,ta,X,V,h)
+ return report
+
+
+def _six_mode_report(K,tp,ta,X,V,h):
+ # Columns ordered xx, yy, zz, yz, xz, xy; shear strain gamma=2*epsilon_ij.
+ order=('xx','yy','zz','yz','xz','xy')
+ if tuple(h.voigt_order)!=order:
+  raise ValueError("Voigt order changed")
+ basis=np.zeros((6,3,3))
+ for k,(u,v) in enumerate(((0,0),(1,1),(2,2),(1,2),(0,2),(0,1))):
+  basis[k,u,v]=basis[k,v,u]=1. if u==v else .5
+ targets=np.column_stack([np.column_stack((X@a,np.zeros_like(X))).ravel() for a in basis])
+ from scipy.sparse.linalg import splu
+ C=[]
+ mixed=np.array([.9,-.4,.2,.6,-.35,.77])*1e-3
+ mixed_strain=np.einsum("k,kij->ij",mixed,basis)
+ mixed_target=np.column_stack((X@mixed_strain,np.zeros_like(X))).ravel()
+ receipt=[]
+ for T in (tp,ta):
+  start=time.monotonic()
+  lu=splu((T.T@K@T).tocsc())
+  fact=time.monotonic()-start
+  def recover(x):
+   return x+T@lu.solve(-T.T@(K@x))
+  u=recover(targets*1e-3)
+  r=K@u
+  raw=u.T@r/(V*1e-6)
+  measured=targets.T@r/(V*1e-3)
+  np.testing.assert_allclose(raw,measured,rtol=5e-8,atol=2e-7)
+  np.testing.assert_allclose(raw,raw.T,rtol=5e-8,atol=2e-7)
+  A=(raw+raw.T)/2
+  wm=recover(mixed_target)
+  rf=K@wm
+  independent=float(wm@rf/V)
+  np.testing.assert_allclose(independent,mixed@A@mixed,rtol=1e-8,atol=0.)
+  np.testing.assert_allclose(independent,mixed_target@rf/V,rtol=1e-8,atol=0.)
+  C.append(A)
+  receipt.append(dict(factor_s=fact,seconds=time.monotonic()-start,reduced_dofs=T.shape[1],
+       LU_nnz=lu.L.nnz+lu.U.nnz, energy_condition=np.linalg.cond(A),
+       mixed_energy_density_J_m3=.5*independent))
+ p,a=C
+ np.testing.assert_allclose(p,h.stiffness,rtol=5e-8,atol=2e-7)
+ from scipy.linalg import eigh
+ gap=eigh(a-p,p,eigvals_only=True)
+ # The checked tensor is not clipped: preserve the signed numerical residual.
+ tol=256*np.finfo(float).eps*max(np.linalg.cond(p),np.linalg.cond(a),1.)
+ if min(gap)<-tol:
+  raise ValueError("affine-minus-periodic energy is not positive semidefinite")
+ return dict(voigt_order=order, PBC_Pa=p.tolist(), KUBC_Pa=a.tolist(),
+   relative_energy_gap_eigenvalues=gap.tolist(), psd_roundoff_tolerance=tol,
+   relative_shear_diag=(np.diag(a)[3:]/np.diag(p)[3:]-1).tolist(),
+   mixed_engineering_strain=mixed.tolist(), mixed_energy_relative_gap=(
+       receipt[1]["mixed_energy_density_J_m3"]/receipt[0]["mixed_energy_density_J_m3"]-1.),
+   solver_receipts=receipt)
 
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--study",action="store_true")
+    parser.add_argument("--six-modes",action="store_true",help="compare the full engineering-Voigt tensors")
     args=parser.parse_args()
     design=[(n,base+n) for n in (2,3,4) for base in (6329,7329)] if args.study else [(2,6331)]
     for n,seed in design:
-        print(json.dumps(compare(n,seed),sort_keys=True))
+        print(json.dumps(compare(n,seed,six_modes=args.six_modes),sort_keys=True))
 
 
 if __name__=="__main__":
