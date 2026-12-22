@@ -214,6 +214,9 @@ class Network:
         linear=homogenize_periodic_truss(self.graph,self.box,self.EA,self.shift,length_unit=self.unit)
         if linear.compatibility_rank!=self.B.shape[1]:
             raise ValueError('rank-deficient reference micro geometry')
+    def _axial_response(self, stretch, kind):
+        return law(stretch,self.mu,self.J,kind,self.nu)
+
     def state(self,F,u,kind):
         F=_matrix(F,'F')
         if not np.isfinite(np.linalg.det(F)) or np.linalg.det(F)<=0:
@@ -225,7 +228,7 @@ class Network:
         l=np.linalg.norm(x,axis=1);lam=l/self.L
         if np.any(lam<=1e-12):raise ValueError('unresolved bar collapse')
         e=x/l[:,None]
-        W,wp,wpp=law(lam,self.mu,self.J,kind,self.nu)
+        W,wp,wpp=self._axial_response(lam,kind)
         f=self.a[:,None]*wp[:,None]*e
         ee=e[:,:,None]*e[:,None,:]
         k=self.a[:,None,None]*(wpp[:,None,None]/self.L[:,None,None]*ee+
