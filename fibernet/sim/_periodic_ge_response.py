@@ -66,18 +66,24 @@ def solve_periodic_frame_response(
     deformation_gradient: ArrayLike, *, length_unit: str,
     material_override: Optional[Union[Material, Mapping[int, Material]]] = None,
     subdivisions: int = 4, load_steps: int = 40, return_tangent: bool = False,
+    reference_tolerance_m: Optional[float] = None,
 ) -> PeriodicFrameResponse:
     """Solve quasi-static, geometrically nonlinear response at prescribed F.
 
     The right-handed 3×3 cell uses Graph length units and column lattice
     vectors. Image shifts are integer triples keyed by edge ID, applied to
-    the end of a directed edge; omitted shifts are zero. F is the world
+    the end of a directed edge; omitted shifts are zero. Curved edge
+    internal_points use absolute Graph-unit positions in the unwrapped
+    chart from the start representative to its lifted end. Curves require
+    explicit reference_tolerance_m (SI); tangent remains straight-only.
+    The tolerance checks reference geometry, not convergence of stresses.
+    F is the world
     deformation gradient, so the deformed lattice is F @ cell. Node
     fluctuations and relative rotations are periodic. One node fixes
     translation only.
 
     Supports a single connected 3D component with winding rank at least
-    two, straight circular reference beams, isotropic elastic material,
+    two, circular reference beams, isotropic elastic material,
     shifts in [-16, 16], and norm(F-I, 2) <= 0.15. P annihilates the
     orthogonal complement of the physical winding span. The pilot is
     limited to 64 source edges and 256 native elements.
@@ -98,11 +104,18 @@ def solve_periodic_frame_response(
     if type(return_tangent) is not bool:
         raise ValueError("return_tangent must be a bool")
     if return_tangent:
+        try:
+            curved = any(e.internal_points is not None and len(e.internal_points) for e in graph.edges.values())
+        except TypeError as exc:
+            raise ValueError("invalid curve interior") from exc
+        if curved:
+            raise ValueError("curved periodic reference does not support straight-reference tangent")
         from ._periodic_ge_tangent import forward_tangent
     solve = _load_native_solver()
     result = solve(
         graph, length_unit=length_unit, fixed_node_ids=(min(graph.nodes),),
         material_override=material_override, subdivisions=subdivisions, load_steps=load_steps,
+        reference_tolerance_m=reference_tolerance_m,
         _periodic=(cell, image_shift, deformation_gradient), _capture_tangent=return_tangent,
     )
     tangent = _freeze(forward_tangent(graph, result)) if return_tangent else None

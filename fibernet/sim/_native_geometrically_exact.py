@@ -42,7 +42,7 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
     if reference_tolerance_m is not None and (not isinstance(reference_tolerance_m, Real) or isinstance(reference_tolerance_m, (bool,np.bool_)) or not np.isfinite(reference_tolerance_m) or reference_tolerance_m<=0):
         raise ValueError("reference_tolerance_m must be a positive finite SI distance")
     if _periodic is not None and (forces_by_id is not None or moments_by_id is not None or
-                                  reference_tolerance_m is not None or fixed_node_ids != (min(g.nodes),)):
+                                  fixed_node_ids != (min(g.nodes),)):
         raise ValueError("periodic pilot prescribes only macro F and its translation gauge")
     # Bound source sampling before constructing any spline or native system.
     # Reserve the minimum subdivision budget for every edge; later adaptive
@@ -51,7 +51,8 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
     for eid,edge in sorted(g.edges.items()):
         try: count=0 if edge.internal_points is None else len(edge.internal_points)
         except TypeError as exc:raise ValueError("invalid curve interior") from exc
-        if count and _periodic is not None:raise ValueError('periodic pilot supports straight reference beams only')
+        if count and _periodic is not None and _capture_tangent:
+            raise ValueError('curved periodic reference does not support straight-reference tangent')
         if count and reference_tolerance_m is None:
             raise ValueError("curved edge requires explicit reference_tolerance_m for cubic-spline interpretation")
         intervals[eid]=count+1
@@ -188,6 +189,7 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
                     gid=a if j==0 else b
                     mark=m.AddMarker(MarkerNodeRigid(nodeNumber=n))
                     reps[gid].append((n,mark,R))
+                    images[n]=np.zeros(3) if j==0 else jump
         else:
             if not np.isfinite(L) or L<=0:raise ValueError("invalid normalized edge")
             R,angles=frame(q-p); local=[]
