@@ -85,3 +85,42 @@ relaxed effective stress or stiffness. Rank-deficient cells report constrained
 coefficients; stress-free fields are `None` rather than an arbitrary
 pseudoinverse solution. This computes prescribed-temperature mechanical
 response, not conduction, heat capacity, or thermal feedback.
+
+### Reuse the CTE response for design
+
+For repeated CTE assignments on the same cell, set
+`return_cte_design_operator=True` alongside the complete CTE map. This
+retains the scalar result and returns a detached
+`PeriodicThermalDesignOperator` in the same result:
+
+```python
+thermal = homogenize_periodic_frame(
+    g, [1, 1, 1], image_shift, length_unit="m",
+    material_override=Material(youngs_modulus=1e9, poissons_ratio=0.3),
+    thermal_expansion_per_K_by_edge_id={eid: 20e-6 for eid in g.edges},
+    return_cte_design_operator=True,
+)
+op = thermal.cte_design_operator
+a = np.array([trial_cte_by_edge_id[eid] for eid in op.edge_ids])  # 1/K
+constrained_stress = op.constrained_stress_operator_Pa @ a    # Pa/K
+if op.stress_free_expansion_operator is not None:
+    free_strain = op.stress_free_expansion_operator @ a       # 1/K
+    d = a - a.mean()
+    mismatch = 0.5 * d @ op.stress_free_mismatch_gram_Pa @ d   # J/m³/K²
+```
+
+The array columns use sorted stable edge IDs. Stress and free expansion use
+the existing Voigt order (xx, yy, zz, yz, xz, xy), with engineering shear
+for expansion. The stress operator and
+mismatch Gram have units of Pa; the expansion operator is dimensionless.
+Center the CTE vector before evaluating the Gram: a common CTE does not
+contribute to free mismatch. The factor `0.5` here is part of the quadratic
+form; multiply the resulting coefficient by `ΔT²` for energy density.
+
+This opt-in path supports at most 256 nodes and edges and rejects nonwinding
+components, whose internal thermal energy is still supported by the ordinary
+scalar solve. Free expansion and mismatch operators are `None` if the six
+macrostrain directions are not numerically resolved for this design path.
+The operators hold geometry, elastic properties and beam model fixed.
+They do not optimize a material allocation or model temperature-dependent
+materials.

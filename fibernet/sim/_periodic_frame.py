@@ -14,7 +14,7 @@ from fibernet.core.structure_graph import StructureGraph
 from fibernet.sim.fracture._beam import circular_properties, element_stiffness
 from fibernet.units import LENGTH_FACTORS
 
-__all__ = ["PeriodicFrameHomogenization", "PeriodicFrameThermoelastic", "homogenize_periodic_frame"]
+__all__ = ["PeriodicFrameHomogenization", "PeriodicFrameThermoelastic", "PeriodicThermalDesignOperator", "homogenize_periodic_frame"]
 _ORDER = ("xx","yy","zz","yz","xz","xy")
 _I = np.eye(3)
 _O = np.zeros((3,3))
@@ -43,6 +43,23 @@ class PeriodicFrameHomogenization:
     rotation_response_rad: Optional[np.ndarray] = None
 
 @dataclass(frozen=True)
+class PeriodicThermalDesignOperator:
+    """Fixed-geometry operators for an edge CTE vector a in 1/K.
+
+    The columns follow edge_ids. S @ a is the constrained stress in Pa/K.
+    B @ a is the free expansion in engineering Voigt coordinates in 1/K.
+    The free mismatch coefficient is 0.5 * d.T @ M @ d in J/m³/K²,
+    where d = a - mean(a). Center first to avoid uniform-mode cancellation.
+    B and M are None unless the six macrostrain directions are resolved
+    and the residual strain matrix singular-value ratio exceeds 1e-4.
+    """
+    edge_ids: tuple[int, ...]
+    constrained_stress_operator_Pa: np.ndarray
+    stress_free_expansion_operator: Optional[np.ndarray]
+    stress_free_mismatch_gram_Pa: Optional[np.ndarray]
+
+
+@dataclass(frozen=True)
 class PeriodicFrameThermoelastic:
     """Uniform-temperature effective mechanical coefficients in engineering Voigt order.
 
@@ -62,6 +79,61 @@ class PeriodicFrameThermoelastic:
     thermal_equilibrium_relative: float
     thermal_energy_conjugacy_relative: float
     nonwinding_internal_energy_density_J_per_m3_per_K2: float
+    cte_design_operator: Optional[PeriodicThermalDesignOperator] = None
+
+
+def _cte_design_operator(A, factor, R, G, edge_ids, volume, cond, full_rank):
+    """Generate every thermal column with the already factored micro system."""
+    from scipy.linalg import lstsq
+
+    if cond > 1e8:
+        raise ValueError("scaled micro conditioning exceeds the CTE design range")
+    iso = np.array([1., 1., 1., 0., 0., 0.])
+    n = len(edge_ids)
+    if G.shape != (6*n, 6):
+        raise ValueError("CTE design edges do not match winding energy rows")
+    aff = np.zeros((6*n, n))
+    rows = np.arange(6*n)
+    aff[rows, rows//6] = -(G@iso)
+    micro = A@factor.solve(-np.asarray(A.T@aff))
+    raw = aff+micro
+    # The equal-CTE state is identical to a known isotropic macrostrain.
+    # Admit the direct result before correcting only its roundoff drift.
+    common = raw.sum(axis=1)+R@iso
+    common_scale = np.linalg.norm(raw)+np.linalg.norm(R@iso)
+    if not np.isfinite(common_scale) or np.linalg.norm(common)>1e-8*common_scale:
+        raise ValueError("unresolved common CTE design direction")
+    residual = raw-common[:,None]/n
+    normA = float(np.linalg.norm(A.data))
+    column_scale = np.maximum(np.linalg.norm(residual,axis=0),
+        np.linalg.norm(aff,axis=0)*np.sqrt(256*np.finfo(float).eps*max(1.,cond)))
+    err = np.linalg.norm(A.T@residual,axis=0)
+    if not np.isfinite([*column_scale,*err]).all() or np.any(err>1e-8*normA*column_scale):
+        raise ValueError("unresolved micro equilibrium in CTE design operator")
+    stress = R.T@residual/volume
+    if not np.isfinite(stress).all():
+        raise ValueError("nonfinite constrained CTE design operator")
+    if not full_rank:
+        return PeriodicThermalDesignOperator(tuple(edge_ids),_readonly(stress),None,None)
+
+    strain,_,rank,singular = lstsq(R,-residual,lapack_driver="gelsd",cond=1e-4)
+    if rank!=6 or singular[-1]<=1e-4*singular[0]:
+        # No numerical pseudoinverse or false unique free expansion claim.
+        return PeriodicThermalDesignOperator(tuple(edge_ids),_readonly(stress),None,None)
+    relaxed = residual+R@strain
+    # A uniform CTE leaves zero mismatch. Center both relaxed factor and
+    # its public quadratic evaluation to protect nearly uniform inputs.
+    relaxed -= relaxed.mean(axis=1,keepdims=True)
+    err = np.linalg.norm(R.T@relaxed,axis=0)
+    scale = np.linalg.norm(R)*np.maximum(np.linalg.norm(residual,axis=0),
+                                        np.linalg.norm(relaxed,axis=0))
+    gram = relaxed.T@relaxed/volume
+    if (not np.isfinite(strain).all() or not np.isfinite(gram).all() or
+            np.linalg.norm(strain.sum(axis=1)-iso)>1e-7 or
+            not np.isfinite([*scale,*err]).all() or np.any(err>1e-9*scale)):
+        raise ValueError("unresolved free expansion CTE design operator")
+    return PeriodicThermalDesignOperator(tuple(edge_ids),_readonly(stress),
+                                          _readonly(strain),_readonly(gram))
 
 
 def _factor_residual(B0):
@@ -161,7 +233,7 @@ def _rank_rows_from_winding(basis,cell):
 def _readonly(a):
     return np.frombuffer(a.tobytes(),dtype=a.dtype).reshape(a.shape)
 
-def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material_override=None, beam_model="euler_bernoulli", thermal_expansion_per_K_by_edge_id=None):
+def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material_override=None, beam_model="euler_bernoulli", thermal_expansion_per_K_by_edge_id=None, return_cte_design_operator=False):
     """Homogenize straight, fully welded isotropic circular beams at small strain.
 
     Cell is three positive orthogonal lengths or a right-handed 3×3 matrix with
@@ -204,6 +276,11 @@ def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material
     Contractible components contribute no effective stress or stiffness.
     In thermal mode any stored internal mismatch energy from their closed
     loops is computed separately without changing the mechanical matrix.
+
+    The opt-in CTE design operator needs a complete thermal map and at most
+    256 nodes and edges; it rejects nonwinding components and uses the same
+    fixed geometry, material properties, reference cell, and solver gauge.
+    It is not a derivative of temperature-dependent E, geometry or CTE.
     """
     if not isinstance(beam_model,str) or beam_model not in ("euler_bernoulli","timoshenko"):
         raise ValueError("unsupported beam_model")
@@ -213,6 +290,11 @@ def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material
         raise ValueError("explicit supported length_unit required")
     if not 1<=len(graph.edges)<=2500 or not 1<=len(graph.nodes)<=2500:
         raise ValueError("periodic frame size exceeds supported range")
+    if type(return_cte_design_operator) is not bool:
+        raise ValueError("return_cte_design_operator must be a bool")
+    if return_cte_design_operator and (thermal_expansion_per_K_by_edge_id is None or
+                                       max(len(graph.nodes),len(graph.edges))>256):
+        raise ValueError("CTE design operator needs a complete thermal map and at most 256 nodes and edges")
     raw=np.asarray(cell, dtype=object)
     if raw.shape not in ((3,), (3,3)) or not all(_finite_real(x) for x in raw.flat):
         raise ValueError("expected three periods or a real 3-by-3 cell")
@@ -316,6 +398,8 @@ def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material
             if rank==1:
                 v=[sum(x*y for x,y in zip(row,basis[0])) for row in c_exact]
                 gauge.add(r+3+max(range(3),key=lambda a:abs(v[a])))
+    if return_cte_design_operator and ignored:
+        raise ValueError("CTE design operator does not include nonwinding components")
     rr=[];cc=[];vv=[];blocks=[]; affine_sum=np.zeros((6,6))
     Tb=[]; thermal_blocks={}
     if thermal:
@@ -493,4 +577,6 @@ def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material
     if free is not None:free+=nonwind
     if not np.isfinite(constrained) or (free is not None and not np.isfinite(free)):
         raise ValueError("nonfinite combined thermal mismatch energy")
-    return PeriodicFrameThermoelastic(mechanical,_readonly(hs),constrained,alpha_free,free,max(teq,neq),max(thm,nhm),nonwind)
+    operator = (_cte_design_operator(A,lu,R,G,winding,volume,cond,exact_rank==6 and np.all(resolved))
+                if return_cte_design_operator else None)
+    return PeriodicFrameThermoelastic(mechanical,_readonly(hs),constrained,alpha_free,free,max(teq,neq),max(thm,nhm),nonwind,operator)
