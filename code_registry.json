@@ -8263,5 +8263,32 @@
    "TestPeriodicTruss"
   ],
   "sha256": "419f9639e2d38010a5810ffbb6bff2e634ea88843514f33368dac6a46e2fe6cc"
+ },
+ "fibernet/sim/geometrically_exact.py": {
+  "purpose": "Optional static equilibrium of geometrically exact three-dimensional welded fiber frames.",
+  "status": "active",
+  "symbols": [
+   "GeometricallyExactFrameResult",
+   "solve_geometrically_exact_frame_3d"
+  ],
+  "sha256": "3db17e77037151df4c2f2b88d4dd63caf90aea4d9dc4095352edc4518bd2c22e"
+ },
+ "fibernet/sim/_native_geometrically_exact.py": {
+  "purpose": "Native Exudyn implementation for bounded welded fiber frames.",
+  "status": "active",
+  "symbols": [
+   "frame",
+   "solve"
+  ],
+  "sha256": "a86a75fdc6cd14c26f8ff7288f6a9473051e6064d9c62116dcfb9576fccd4411"
+ },
+ "tests/test_geometrically_exact_frame.py": {
+  "purpose": "Synthetic static geometric-nonlinearity and stable-ID backend checks.",
+  "status": "active",
+  "symbols": [
+   "TestOptionalBackend",
+   "TestGeometricallyExact"
+  ],
+  "sha256": "1bb2d14529142e7830b8ec96653e999654b0801fbd494a3ca8c4a6cd641ec672"
  }
 }
