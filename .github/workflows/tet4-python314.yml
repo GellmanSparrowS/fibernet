@@ -28,8 +28,7 @@ env:
 jobs:
   solver-extra:
     name: Tet4 iterative (Python 3.14, ${{ matrix.os }})
-    # Explicit current macOS 26 image; preserve the test matrix and job names.
-    runs-on: ${{ matrix.os == 'macos-latest' && 'macos-26' || matrix.os }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
       fail-fast: false

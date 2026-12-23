@@ -24,8 +24,7 @@ env:
 jobs:
   test:
     # Keep the matrix label stable; Ubuntu 26.04 has no setup-python 3.9 build.
-    # Keep macOS job names stable while using the current macOS 26 image explicitly.
-    runs-on: ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.9' && 'ubuntu-24.04' || matrix.os == 'macos-latest' && 'macos-26' || matrix.os }}
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.9' && 'ubuntu-24.04' || matrix.os }}
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
