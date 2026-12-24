@@ -259,7 +259,7 @@ def section(data, l):
     s += ['## '+('API 关系导航' if zh else 'API relationship map'),'']
     s += [(f'按 {len(data["groups"])} 类工作流程浏览 {len(data["nodes"])} 个代表性接口。展开查看命名空间、输入输出及关系。模块清单：[`code_registry.json`](../../code_registry.json)。' if zh else f'Browse {len(data["nodes"])} representative interfaces across {len(data["groups"])} workflows. Expand entries for contracts and handoffs. Module inventory: [`code_registry.json`](../../code_registry.json).'),'']
     s += [f'![{"按工作流程查看接口之间的有向数据传递。完整文字表见下方。" if zh else "Directed API handoffs by workflow. The full list follows."}](../media/ui/api-relationship-map-{l}.svg)','']
-    s += [('静态有向弦图，非交互或运行时调用图。展开下方接口查看关系。' if zh else 'This static directed chord summary is not interactive or a runtime call graph. Expand entries below.'),'']
+    s += [('静态有向弦图，非交互或运行时调用图。展开下方接口查看关系；完整传递契约见表。' if zh else 'This static directed chord summary is not interactive or a runtime call graph. Expand entries below; the full table contains the handoff contracts.'),'']
     s += [handoff_list(data, l), '']
     for g in data['groups']:
         nodes=[n for n in data['nodes'] if n['group']==g['id']]
@@ -275,8 +275,7 @@ def section(data, l):
                 for edge in links:
                     other=next(x for x in data['nodes'] if x['id']==(edge['target'] if edge['source']==n['id'] else edge['source']))
                     direction='→' if edge['source']==n['id'] else '←'
-                    detail = f' — {text(edge["label"],l)}' if direction == '→' else ''
-                    s += [f'- {direction} [`{other["label"]}`]({entry_href(other["id"], l)}){detail}']
+                    s += [f'- {direction} [`{other["label"]}`]({entry_href(other["id"], l)})']
                 s += ['','</details>','']
             source_label = "源码" if zh else "Source"
             source_link = (f'[{source_label}][{source_keys[n["id"]]}]' if links else

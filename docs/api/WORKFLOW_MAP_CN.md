@@ -11,7 +11,7 @@
 
 ![按工作流程查看接口之间的有向数据传递。完整文字表见下方。](../media/ui/api-relationship-map-zh.svg)
 
-静态有向弦图，非交互或运行时调用图。展开下方接口查看关系。
+静态有向弦图，非交互或运行时调用图。展开下方接口查看关系；完整传递契约见表。
 
 <details>
 <summary>完整数据传递表 · 96 条</summary>
@@ -217,7 +217,7 @@ dataflow 由调用方衔接，非自动转换或运行时调用；源码列链�
 <details>
 <summary>文档中的数据传递 · 3</summary>
 
-- → [`StructureGraph`](#user-content-api-zh-graph) — 生成二维图
+- → [`StructureGraph`](#user-content-api-zh-graph)
 - ← [`register_unit`](#user-content-api-zh-register_unit)
 - ← [`Material`](#user-content-api-zh-material)
 
@@ -243,7 +243,7 @@ dataflow 由调用方衔接，非自动转换或运行时调用；源码列链�
 <details>
 <summary>文档中的数据传递 · 2</summary>
 
-- → [`StructureGraph`](#user-content-api-zh-graph) — 生成三维图
+- → [`StructureGraph`](#user-content-api-zh-graph)
 - ← [`Material`](#user-content-api-zh-material)
 
 </details>
@@ -268,7 +268,7 @@ dataflow 由调用方衔接，非自动转换或运行时调用；源码列链�
 <details>
 <summary>文档中的数据传递 · 1</summary>
 
-- → [`StructureGraph`](#user-content-api-zh-graph) — 生成版本化几何
+- → [`StructureGraph`](#user-content-api-zh-graph)
 
 </details>
 
@@ -292,7 +292,7 @@ dataflow 由调用方衔接，非自动转换或运行时调用；源码列链�
 <details>
 <summary>文档中的数据传递 · 1</summary>
 
-- → [`pattern_2d`](#user-content-api-zh-pattern_2d) — 注册基元工厂
+- → [`pattern_2d`](#user-content-api-zh-pattern_2d)
 
 </details>
 
@@ -317,7 +317,7 @@ dataflow 由调用方衔接，非自动转换或运行时调用；源码列链�
 <summary>文档中的数据传递 · 2</summary>
 
 - ← [`StructureGraph`](#user-content-api-zh-graph)
-- → [`StructureGraph`](#user-content-api-zh-graph) — 传入焊接后的图，保留独立的物理平行边。
+- → [`StructureGraph`](#user-content-api-zh-graph)
 
 </details>
 
@@ -374,36 +374,36 @@ graph = fn.pattern_2d(
 - ← [`pattern_2d`](#user-content-api-zh-pattern_2d)
 - ← [`pattern_3d`](#user-content-api-zh-pattern_3d)
 - ← [`octet_fcc_v1`](#user-content-api-zh-octet)
-- → [`tile_2d`](#user-content-api-zh-tile) — 基元图输入
+- → [`tile_2d`](#user-content-api-zh-tile)
 - ← [`tile_2d`](#user-content-api-zh-tile)
-- → [`prepare_nodal_controls`](#user-content-api-zh-controls) — 绑定支座与载荷 ID
-- → [`simulate`](#user-content-api-zh-simulate) — 几何输入；spring/taichi 默认采用 reject_internal_points；显式 endpoint_chord 只计算端点弦
-- → [`ReducedBeamSolver`](#user-content-api-zh-reduced) — 同一 XY 平面；拒绝非空 internal_points；调用方需先准备实际图节点与直边
-- → [`solve_linear_transport`](#user-content-api-zh-transport) — 几何与稳定 ID
-- → [`prepare_harmonic_beads`](#user-content-api-zh-lammps_prepare) — 直边三维几何
-- → [`GraphFeatureExtractor`](#user-content-api-zh-features94) — 传入符合条件且无物理平行边的图；旧版特征模式会拒绝物理平行边。
-- → [`SnapshotFeatureExtractor`](#user-content-api-zh-snapshot) — extract_graph(graph)
-- → [`analyze_topology`](#user-content-api-zh-topology) — 物理拓扑
-- → [`analyze_geometry_paths`](#user-content-api-zh-paths) — 已保存的 XYZ 几何
-- → [`graph_batch`](#user-content-api-zh-graph_batch) — 创建主结构图快照
-- → [`manufacturing_from_graph`](#user-content-api-zh-route_from_graph) — 连通全偶度图
-- → [`manufacturing_trails_from_graph`](#user-content-api-zh-trails_from_graph) — 允许奇度节点的连通图
-- → [`StructureGraph.save_json`](#user-content-api-zh-save_graph) — 原生图序列化
+- → [`prepare_nodal_controls`](#user-content-api-zh-controls)
+- → [`simulate`](#user-content-api-zh-simulate)
+- → [`ReducedBeamSolver`](#user-content-api-zh-reduced)
+- → [`solve_linear_transport`](#user-content-api-zh-transport)
+- → [`prepare_harmonic_beads`](#user-content-api-zh-lammps_prepare)
+- → [`GraphFeatureExtractor`](#user-content-api-zh-features94)
+- → [`SnapshotFeatureExtractor`](#user-content-api-zh-snapshot)
+- → [`analyze_topology`](#user-content-api-zh-topology)
+- → [`analyze_geometry_paths`](#user-content-api-zh-paths)
+- → [`graph_batch`](#user-content-api-zh-graph_batch)
+- → [`manufacturing_from_graph`](#user-content-api-zh-route_from_graph)
+- → [`manufacturing_trails_from_graph`](#user-content-api-zh-trails_from_graph)
+- → [`StructureGraph.save_json`](#user-content-api-zh-save_graph)
 - ← [`StructureGraph.load_json`](#user-content-api-zh-load_graph)
-- → [`StructureGraph.to_networkx_lossless`](#user-content-api-zh-networkx) — 携带原生记录的 MultiGraph 视图
-- → [`show`](#user-content-api-zh-show) — 图声明的维度
-- → [`render_deformation`](#user-content-api-zh-deformation) — 原图与调用方提供的变形图
-- → [`StructureGraph.with_edge_materials`](#user-content-api-zh-edge_materials) — 在共享结构图上按 ID 选物理边
-- → [`prepare_deformed_transport_3d`](#user-content-api-zh-deformed_transport_3d) — 三维直杆参考几何，明确长度单位
-- → [`simulate_fiber_sphere_adhesion`](#user-content-api-zh-fiber_sphere_adhesion) — 传入符合条件的直纤维图，并显式指定质量和接触参数。
-- → [`split_straight_spans`](#user-content-api-zh-fiber_strand_split) — 按稳定物理边 ID 选择内部断点。
-- → [`InterlayerFiberContact`](#user-content-api-zh-fiber_interlayer_init) — 将图分成两组不共用节点的边。
-- → [`write_vtu_bundle`](#user-content-api-zh-vtu_line_fields) — 传入不含边内部点的图，指定长度单位及新目录。
-- → [`write_polyline_vtu_bundle`](#user-content-api-zh-vtu_polyline_geometry) — 传入保留原顺序采样点的图，并保留各段与源边的对应关系。
-- → [`FractureSolver.run`](#user-content-api-zh-beam_fracture) — 用稳定 ID 指定焊接直梁、夹持节点和初始缺口
-- → [`Fixed-charge loads`](#user-content-api-zh-fixed_charge_loads) — 传入三维图的直边
-- → [`solve_geometrically_exact_frame_3d`](#user-content-api-zh-geometrically_exact_frame) — 稳定几何与支座 ID。
-- → [`homogenize_periodic_frame`](#user-content-api-zh-periodic_frame) — 指定晶胞与周期平移。
+- → [`StructureGraph.to_networkx_lossless`](#user-content-api-zh-networkx)
+- → [`show`](#user-content-api-zh-show)
+- → [`render_deformation`](#user-content-api-zh-deformation)
+- → [`StructureGraph.with_edge_materials`](#user-content-api-zh-edge_materials)
+- → [`prepare_deformed_transport_3d`](#user-content-api-zh-deformed_transport_3d)
+- → [`simulate_fiber_sphere_adhesion`](#user-content-api-zh-fiber_sphere_adhesion)
+- → [`split_straight_spans`](#user-content-api-zh-fiber_strand_split)
+- → [`InterlayerFiberContact`](#user-content-api-zh-fiber_interlayer_init)
+- → [`write_vtu_bundle`](#user-content-api-zh-vtu_line_fields)
+- → [`write_polyline_vtu_bundle`](#user-content-api-zh-vtu_polyline_geometry)
+- → [`FractureSolver.run`](#user-content-api-zh-beam_fracture)
+- → [`Fixed-charge loads`](#user-content-api-zh-fixed_charge_loads)
+- → [`solve_geometrically_exact_frame_3d`](#user-content-api-zh-geometrically_exact_frame)
+- → [`homogenize_periodic_frame`](#user-content-api-zh-periodic_frame)
 
 </details>
 
@@ -461,9 +461,9 @@ graph = fn.pattern_2d(
 <details>
 <summary>文档中的数据传递 · 3</summary>
 
-- → [`pattern_2d`](#user-content-api-zh-pattern_2d) — 显式材料参数
-- → [`pattern_3d`](#user-content-api-zh-pattern_3d) — 显式材料参数
-- → [`StructureGraph.with_edge_materials`](#user-content-api-zh-edge_materials) — 传入 Material 或覆盖指定属性
+- → [`pattern_2d`](#user-content-api-zh-pattern_2d)
+- → [`pattern_3d`](#user-content-api-zh-pattern_3d)
+- → [`StructureGraph.with_edge_materials`](#user-content-api-zh-edge_materials)
 
 </details>
 
@@ -487,7 +487,7 @@ graph = fn.pattern_2d(
 <details>
 <summary>文档中的数据传递 · 1</summary>
 
-- → [`BeamFrameFEM`](#user-content-api-zh-fem) — history(material=...)
+- → [`BeamFrameFEM`](#user-content-api-zh-fem)
 
 </details>
 
@@ -529,7 +529,7 @@ graph = fn.pattern_2d(
 <summary>文档中的数据传递 · 2</summary>
 
 - ← [`StructureGraph`](#user-content-api-zh-graph)
-- → [`PreparedNodalControls`](#user-content-api-zh-prepared_controls) — 返回已准备的控制
+- → [`PreparedNodalControls`](#user-content-api-zh-prepared_controls)
 
 </details>
 
@@ -554,8 +554,8 @@ graph = fn.pattern_2d(
 <summary>文档中的数据传递 · 3</summary>
 
 - ← [`prepare_nodal_controls`](#user-content-api-zh-controls)
-- → [`TaichiEngine`](#user-content-api-zh-taichi) — taichi_kwargs(graph)
-- → [`BeamFrameFEM`](#user-content-api-zh-fem) — 通过 fem_kwargs(graph) 传入原始求解
+- → [`TaichiEngine`](#user-content-api-zh-taichi)
+- → [`BeamFrameFEM`](#user-content-api-zh-fem)
 
 </details>
 
@@ -582,7 +582,7 @@ graph = fn.pattern_2d(
 - ← [`simulate`](#user-content-api-zh-simulate)
 - ← [`TaichiEngine`](#user-content-api-zh-taichi)
 - ← [`BeamFrameFEM`](#user-content-api-zh-fem)
-- → [`prepare_deformed_transport_3d`](#user-content-api-zh-deformed_transport_3d) — 将完整 xyz 位移转换为米，并显式按参考图节点 ID 建立映射
+- → [`prepare_deformed_transport_3d`](#user-content-api-zh-deformed_transport_3d)
 
 </details>
 
@@ -634,7 +634,7 @@ graph = fn.pattern_2d(
 
 - ← [`StructureGraph`](#user-content-api-zh-graph)
 - ← [`Material`](#user-content-api-zh-material)
-- → [`BeamFrameFEM`](#user-content-api-zh-fem) — 把修改后的图传入 stretch_test(..., nonlinear=False, material_mode='graph', length_unit='m')
+- → [`BeamFrameFEM`](#user-content-api-zh-fem)
 
 </details>
 
@@ -658,17 +658,17 @@ graph = fn.pattern_2d(
 <details>
 <summary>文档中的数据传递 · 11</summary>
 
-- → [`solve_static_tet4`](#user-content-api-zh-tet4_static) — 已校验的参考实体及其弹性材料定义
-- → [`solve_dc_tet4`](#user-content-api-zh-tet4_dc) — 已校验的实体网格，按材料 ID 提供独立电导率表
-- → [`solve_terminal_dc_tet4`](#user-content-api-zh-tet4_terminal_dc) — 传入单个连通实体网格，另行指定各电极组的稳定节点 ID 和净电流。
-- → [`prepare_conforming_pore_wall`](#user-content-api-zh-tet4_pore_wall) — 分别传入参考实体和孔隙网格，确保单位一致、界面共形
-- → [`solve_x_periodic_stokes`](#user-content-api-zh-tet4_periodic_stokes) — 传入 X 向两端周期匹配的流体网格，而非固体纤维网格。
-- → [`solve_open_pressure_stokes`](#user-content-api-zh-tet4_open_single) — 传入一套符合条件的固定孔隙网格和一组压降、黏度参数
-- → [`sweep_open_pressure_stokes`](#user-content-api-zh-tet4_open_sweep) — 传入一套符合条件的固定孔隙网格及驱动参数
-- → [`solve_modal_tet4`](#user-content-api-zh-tet4_modal) — 在弹性网格之外，按节点 ID 指定约束、按材料 ID 指定密度
-- → [`nodal_forces_from_traction`](#user-content-api-zh-tet4_surface_traction) — 在参考实体上按稳定节点 ID 选取外表面三角形
-- → [`solve_static_tet4_load_cases`](#user-content-api-zh-tet4_static_load_cases) — 使用同一实体，保持几何、弹性材料和约束方向不变
-- → [`compare_tet4_resistance`](#user-content-api-zh-tet4_dc_attribution) — 传入未变形参考网格，并明确指定参考和改变后的电导率表
+- → [`solve_static_tet4`](#user-content-api-zh-tet4_static)
+- → [`solve_dc_tet4`](#user-content-api-zh-tet4_dc)
+- → [`solve_terminal_dc_tet4`](#user-content-api-zh-tet4_terminal_dc)
+- → [`prepare_conforming_pore_wall`](#user-content-api-zh-tet4_pore_wall)
+- → [`solve_x_periodic_stokes`](#user-content-api-zh-tet4_periodic_stokes)
+- → [`solve_open_pressure_stokes`](#user-content-api-zh-tet4_open_single)
+- → [`sweep_open_pressure_stokes`](#user-content-api-zh-tet4_open_sweep)
+- → [`solve_modal_tet4`](#user-content-api-zh-tet4_modal)
+- → [`nodal_forces_from_traction`](#user-content-api-zh-tet4_surface_traction)
+- → [`solve_static_tet4_load_cases`](#user-content-api-zh-tet4_static_load_cases)
+- → [`compare_tet4_resistance`](#user-content-api-zh-tet4_dc_attribution)
 
 </details>
 
@@ -692,7 +692,7 @@ graph = fn.pattern_2d(
 <details>
 <summary>文档中的数据传递 · 1</summary>
 
-- → [`simulate_fiber_sphere_adhesion`](#user-content-api-zh-fiber_sphere_adhesion) — 为指定交点或预设断裂位置传入各自的材料律。
+- → [`simulate_fiber_sphere_adhesion`](#user-content-api-zh-fiber_sphere_adhesion)
 
 </details>
 
@@ -722,9 +722,9 @@ graph = fn.pattern_2d(
 <summary>文档中的数据传递 · 4</summary>
 
 - ← [`StructureGraph`](#user-content-api-zh-graph)
-- → [`TaichiEngine`](#user-content-api-zh-taichi) — spring/taichi 路径
-- → [`BeamFrameFEM`](#user-content-api-zh-fem) — fem 路径
-- → [`SimResult`](#user-content-api-zh-sim_result) — 受支持的力学结果
+- → [`TaichiEngine`](#user-content-api-zh-taichi)
+- → [`BeamFrameFEM`](#user-content-api-zh-fem)
+- → [`SimResult`](#user-content-api-zh-sim_result)
 
 </details>
 
@@ -750,7 +750,7 @@ graph = fn.pattern_2d(
 
 - ← [`PreparedNodalControls`](#user-content-api-zh-prepared_controls)
 - ← [`simulate`](#user-content-api-zh-simulate)
-- → [`SimResult`](#user-content-api-zh-sim_result) — 弹簧结果
+- → [`SimResult`](#user-content-api-zh-sim_result)
 
 </details>
 
@@ -776,7 +776,7 @@ graph = fn.pattern_2d(
 
 - ← [`PreparedNodalControls`](#user-content-api-zh-prepared_controls)
 - ← [`simulate`](#user-content-api-zh-simulate)
-- → [`SimResult`](#user-content-api-zh-sim_result) — 通过 to_sim_result(...) 转换
+- → [`SimResult`](#user-content-api-zh-sim_result)
 - ← [`LinearViscoelasticMaterial`](#user-content-api-zh-visco_material)
 - ← [`StructureGraph.with_edge_materials`](#user-content-api-zh-edge_materials)
 - ← [`Fixed-charge loads`](#user-content-api-zh-fixed_charge_loads)
@@ -804,7 +804,7 @@ graph = fn.pattern_2d(
 <summary>文档中的数据传递 · 2</summary>
 
 - ← [`StructureGraph`](#user-content-api-zh-graph)
-- → [`solve_linear_transport`](#user-content-api-zh-transport) — 用弧长、截面积和电导率计算边电导。
+- → [`solve_linear_transport`](#user-content-api-zh-transport)
 
 </details>
 
@@ -829,7 +829,7 @@ graph = fn.pattern_2d(
 <summary>文档中的数据传递 · 2</summary>
 
 - ← [`StructureGraph`](#user-content-api-zh-graph)
-- → [`solve_static_tet4`](#user-content-api-zh-tet4_static) — 数值可分辨、正定的三维刚度经 Material 按工程 Voigt 顺序传参；另行划分网格。
+- → [`solve_static_tet4`](#user-content-api-zh-tet4_static)
 
 </details>
 
@@ -854,8 +854,8 @@ graph = fn.pattern_2d(
 <summary>文档中的数据传递 · 4</summary>
 
 - ← [`StructureGraph`](#user-content-api-zh-graph)
-- → [`analyze_tensile_recruitment`](#user-content-api-zh-recruitment) — 提取对齐的应变、边与夹持数组
-- → [`PlanarPhysicalDataset`](#user-content-api-zh-physical_dataset) — 所配置的物理标签
+- → [`analyze_tensile_recruitment`](#user-content-api-zh-recruitment)
+- → [`PlanarPhysicalDataset`](#user-content-api-zh-physical_dataset)
 - ← [`CurveInverseDesigner`](#user-content-api-zh-curve_inverse)
 
 </details>
@@ -881,9 +881,9 @@ graph = fn.pattern_2d(
 <summary>文档中的数据传递 · 6</summary>
 
 - ← [`StructureGraph`](#user-content-api-zh-graph)
-- → [`run_joule_heating`](#user-content-api-zh-joule) — 以电结果构造热源
+- → [`run_joule_heating`](#user-content-api-zh-joule)
 - ← [`prepare_deformed_transport_3d`](#user-content-api-zh-deformed_transport_3d)
-- → [`write_vtu_bundle`](#user-content-api-zh-vtu_line_fields) — 在同一张图上按稳定 ID 对应电势和有符号电流，提供完整的节点及单元映射。
+- → [`write_vtu_bundle`](#user-content-api-zh-vtu_line_fields)
 - ← [`FractureSolver.run`](#user-content-api-zh-beam_fracture)
 - ← [`solve_geometrically_exact_frame_3d`](#user-content-api-zh-geometrically_exact_frame)
 
@@ -934,7 +934,7 @@ graph = fn.pattern_2d(
 <summary>文档中的数据传递 · 2</summary>
 
 - ← [`StructureGraph`](#user-content-api-zh-graph)
-- → [`LAMMPSTask`](#user-content-api-zh-lammps_task) — PreparedRun
+- → [`LAMMPSTask`](#user-content-api-zh-lammps_task)
 
 </details>
 
@@ -984,7 +984,7 @@ graph = fn.pattern_2d(
 
 - ← [`StructureGraph`](#user-content-api-zh-graph)
 - ← [`SimResult`](#user-content-api-zh-sim_result)
-- → [`solve_linear_transport`](#user-content-api-zh-transport) — 传入变形图和更新的边电导（S），另行指定电极电压
+- → [`solve_linear_transport`](#user-content-api-zh-transport)
 
 </details>
 
@@ -1009,9 +1009,9 @@ graph = fn.pattern_2d(
 <summary>文档中的数据传递 · 4</summary>
 
 - ← [`Tet4Bundle`](#user-content-api-zh-tet4_bundle)
-- → [`solve_static_tet4`](#user-content-api-zh-tet4_static) — 在同一网格上将节点力（N）传入 forces_by_id，另行指定约束
-- → [`PoreWallMotion.solve_static_and_deform`](#user-content-api-zh-tet4_static_pore) — 使用同一实体参考网格，将转换后的节点力（N）传入 forces_by_id
-- → [`solve_static_tet4_load_cases`](#user-content-api-zh-tet4_static_load_cases) — 把每组参考面牵引转换成节点力映射，再按工况顺序放入 force_cases 列表或元组
+- → [`solve_static_tet4`](#user-content-api-zh-tet4_static)
+- → [`PoreWallMotion.solve_static_and_deform`](#user-content-api-zh-tet4_static_pore)
+- → [`solve_static_tet4_load_cases`](#user-content-api-zh-tet4_static_load_cases)
 
 </details>
 
@@ -1036,11 +1036,11 @@ graph = fn.pattern_2d(
 <summary>文档中的数据传递 · 7</summary>
 
 - ← [`Tet4Bundle`](#user-content-api-zh-tet4_bundle)
-- → [`solve_terminal_dc_tet4`](#user-content-api-zh-tet4_terminal_dc) — 按参考节点 ID 对齐位移并将米换为网格单位；检查单元取向，保留电极组 ID，令净电流总和为零。
-- → [`solve_dc_tet4`](#user-content-api-zh-tet4_dc) — 按参考节点 ID 对齐位移，将米换为网格单位，检查单元取向后再求解变形实体直流
+- → [`solve_terminal_dc_tet4`](#user-content-api-zh-tet4_terminal_dc)
+- → [`solve_dc_tet4`](#user-content-api-zh-tet4_dc)
 - ← [`nodal_forces_from_traction`](#user-content-api-zh-tet4_surface_traction)
-- → [`compare_tet4_resistance`](#user-content-api-zh-tet4_dc_attribution) — 传入同一参考实体的 displacement_m 和对应 node_ids，另行指定固定电极电压
-- → [`tet4_geometric_resistance_sensitivity`](#user-content-api-zh-tet4_dc_initial_geometry) — 使用同一参考网格及节点 ID，将静力位移（m）作为求导方向。
+- → [`compare_tet4_resistance`](#user-content-api-zh-tet4_dc_attribution)
+- → [`tet4_geometric_resistance_sensitivity`](#user-content-api-zh-tet4_dc_initial_geometry)
 - ← [`homogenize_periodic_frame`](#user-content-api-zh-periodic_frame)
 
 </details>
@@ -1119,7 +1119,7 @@ graph = fn.pattern_2d(
 
 - ← [`Tet4Bundle`](#user-content-api-zh-tet4_bundle)
 - ← [`solve_static_tet4`](#user-content-api-zh-tet4_static)
-- → [`solve_dc_tet4`](#user-content-api-zh-tet4_dc) — 保留网格和电导率；将端电压施加到对应电极的每个节点，包括感测电极。
+- → [`solve_dc_tet4`](#user-content-api-zh-tet4_dc)
 
 </details>
 
@@ -1144,7 +1144,7 @@ graph = fn.pattern_2d(
 <summary>文档中的数据传递 · 2</summary>
 
 - ← [`Tet4Bundle`](#user-content-api-zh-tet4_bundle)
-- → [`PoreWallMotion.solve_static_and_deform`](#user-content-api-zh-tet4_static_pore) — 在已准备的 PoreWallMotion 上用同一参考实体求解
+- → [`PoreWallMotion.solve_static_and_deform`](#user-content-api-zh-tet4_static_pore)
 
 </details>
 
@@ -1169,7 +1169,7 @@ graph = fn.pattern_2d(
 <summary>文档中的数据传递 · 3</summary>
 
 - ← [`prepare_conforming_pore_wall`](#user-content-api-zh-tet4_pore_wall)
-- → [`solve_matched_open_pressure_stokes`](#user-content-api-zh-tet4_open_matched) — 传入返回的变形孔隙与原参考孔隙，另行指定压降和黏度
+- → [`solve_matched_open_pressure_stokes`](#user-content-api-zh-tet4_open_matched)
 - ← [`nodal_forces_from_traction`](#user-content-api-zh-tet4_surface_traction)
 
 </details>
@@ -1291,8 +1291,8 @@ graph = fn.pattern_2d(
 <summary>文档中的数据传递 · 3</summary>
 
 - ← [`Tet4Bundle`](#user-content-api-zh-tet4_bundle)
-- → [`solve_dc_tet4`](#user-content-api-zh-tet4_dc) — 选定振型幅值，按稳定节点 ID 对齐位移，把米换为网格单位并检查单元取向；保持电极 ID 和电导率不变。
-- → [`tet4_geometric_resistance_sensitivity`](#user-content-api-zh-tet4_dc_initial_geometry) — 给振型方向指定以米为单位的实际幅值；对齐节点行，保持电导率和电极不变。
+- → [`solve_dc_tet4`](#user-content-api-zh-tet4_dc)
+- → [`tet4_geometric_resistance_sensitivity`](#user-content-api-zh-tet4_dc_initial_geometry)
 
 </details>
 
@@ -1317,7 +1317,7 @@ graph = fn.pattern_2d(
 <summary>文档中的数据传递 · 2</summary>
 
 - ← [`StructureGraph`](#user-content-api-zh-graph)
-- → [`solve_linear_transport`](#user-content-api-zh-transport) — 按原始边 ID 排序对齐有效边掩码，将断边电导置零，保持参考几何和电极不变
+- → [`solve_linear_transport`](#user-content-api-zh-transport)
 
 </details>
 
@@ -1368,7 +1368,7 @@ graph = fn.pattern_2d(
 <summary>文档中的数据传递 · 2</summary>
 
 - ← [`StructureGraph`](#user-content-api-zh-graph)
-- → [`simulate_fiber_sphere_adhesion`](#user-content-api-zh-fiber_sphere_adhesion) — 转移边属性并重算节点质量后，传入拆分后的图与接缝节点。
+- → [`simulate_fiber_sphere_adhesion`](#user-content-api-zh-fiber_sphere_adhesion)
 
 </details>
 
@@ -1393,7 +1393,7 @@ graph = fn.pattern_2d(
 <summary>文档中的数据传递 · 2</summary>
 
 - ← [`StructureGraph`](#user-content-api-zh-graph)
-- → [`InterlayerFiberContact.evaluate`](#user-content-api-zh-fiber_interlayer_eval) — 用已准备的接触评估器调用 evaluate。
+- → [`InterlayerFiberContact.evaluate`](#user-content-api-zh-fiber_interlayer_eval)
 
 </details>
 
@@ -1492,7 +1492,7 @@ graph = fn.pattern_2d(
 <summary>文档中的数据传递 · 2</summary>
 
 - ← [`StructureGraph`](#user-content-api-zh-graph)
-- → [`BeamFrameFEM`](#user-content-api-zh-fem) — 按节点 ID 准备节点力，再调用三维梁求解
+- → [`BeamFrameFEM`](#user-content-api-zh-fem)
 
 </details>
 
@@ -1522,7 +1522,7 @@ graph = fn.pattern_2d(
 <summary>文档中的数据传递 · 2</summary>
 
 - ← [`StructureGraph`](#user-content-api-zh-graph)
-- → [`FiberNetDataset`](#user-content-api-zh-dataset) — 将特征值与 feature_contract 元数据封装为 DatasetSample 记录
+- → [`FiberNetDataset`](#user-content-api-zh-dataset)
 
 </details>
 
@@ -1648,7 +1648,7 @@ graph = fn.pattern_2d(
 <summary>文档中的数据传递 · 2</summary>
 
 - ← [`StructureGraph`](#user-content-api-zh-graph)
-- → [`GraphBatch`](#user-content-api-zh-graph_batch_type) — 返回 GraphBatch
+- → [`GraphBatch`](#user-content-api-zh-graph_batch_type)
 
 </details>
 
@@ -1696,7 +1696,7 @@ graph = fn.pattern_2d(
 <details>
 <summary>文档中的数据传递 · 2</summary>
 
-- → [`PhysicalRegressor`](#user-content-api-zh-regressor) — arrays()：X 与 Y
+- → [`PhysicalRegressor`](#user-content-api-zh-regressor)
 - ← [`ReducedBeamSolver`](#user-content-api-zh-reduced)
 
 </details>
@@ -1721,7 +1721,7 @@ graph = fn.pattern_2d(
 <details>
 <summary>文档中的数据传递 · 1</summary>
 
-- → [`PhysicalRegressor`](#user-content-api-zh-regressor) — 将 14 维向量逐行组成 X，并提供对应的 Y 标签
+- → [`PhysicalRegressor`](#user-content-api-zh-regressor)
 
 </details>
 
@@ -1770,7 +1770,7 @@ graph = fn.pattern_2d(
 <details>
 <summary>文档中的数据传递 · 1</summary>
 
-- → [`ReducedBeamSolver`](#user-content-api-zh-reduced) — 默认候选评估器
+- → [`ReducedBeamSolver`](#user-content-api-zh-reduced)
 
 </details>
 
@@ -1833,8 +1833,8 @@ graph = fn.pattern_2d(
 <details>
 <summary>文档中的数据传递 · 2</summary>
 
-- → [`compile_planar`](#user-content-api-zh-compile_planar) — 配置或工厂
-- → [`compile_surface`](#user-content-api-zh-compile_surface) — 配置或工厂
+- → [`compile_planar`](#user-content-api-zh-compile_planar)
+- → [`compile_surface`](#user-content-api-zh-compile_surface)
 
 </details>
 
@@ -1907,8 +1907,8 @@ graph = fn.pattern_2d(
 <summary>文档中的数据传递 · 3</summary>
 
 - ← [`StructureGraph`](#user-content-api-zh-graph)
-- → [`export_mapped_route`](#user-content-api-zh-export_route) — network 与绑定快照
-- → [`GraphBatch`](#user-content-api-zh-graph_batch_type) — 返回来源快照
+- → [`export_mapped_route`](#user-content-api-zh-export_route)
+- → [`GraphBatch`](#user-content-api-zh-graph_batch_type)
 
 </details>
 
@@ -1957,8 +1957,8 @@ graph = fn.pattern_2d(
 <summary>文档中的数据传递 · 3</summary>
 
 - ← [`StructureGraph`](#user-content-api-zh-graph)
-- → [`export_mapped_trails`](#user-content-api-zh-export_trails) — trails 与绑定快照
-- → [`GraphBatch`](#user-content-api-zh-graph_batch_type) — 返回来源快照
+- → [`export_mapped_trails`](#user-content-api-zh-export_trails)
+- → [`GraphBatch`](#user-content-api-zh-graph_batch_type)
 
 </details>
 
@@ -2012,7 +2012,7 @@ graph = fn.pattern_2d(
 <summary>文档中的数据传递 · 2</summary>
 
 - ← [`StructureGraph`](#user-content-api-zh-graph)
-- → [`StructureGraph.load_json`](#user-content-api-zh-load_graph) — 配套原生 JSON 文件
+- → [`StructureGraph.load_json`](#user-content-api-zh-load_graph)
 
 </details>
 
@@ -2037,7 +2037,7 @@ graph = fn.pattern_2d(
 <summary>文档中的数据传递 · 2</summary>
 
 - ← [`StructureGraph.save_json`](#user-content-api-zh-save_graph)
-- → [`StructureGraph`](#user-content-api-zh-graph) — 重建的结构图
+- → [`StructureGraph`](#user-content-api-zh-graph)
 
 </details>
 

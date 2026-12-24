@@ -446,8 +446,7 @@ class APINavigationTests(unittest.TestCase):
                     href = NAV.entry_href(other_id, language)
                     expected_links.append((other['label'], href))
                     direction = '→' if edge['source'] == node['id'] else '←'
-                    detail = f' — {edge["label"][language]}' if direction == '→' else ''
-                    suffix = f'- {direction} [`{other["label"]}`]({href}){detail}\n'
+                    suffix = f'- {direction} [`{other["label"]}`]({href})\n'
                     self.assertIn(suffix, entry)
                 actual_links = re.findall(r'\[`([^`]+)`\]\((#user-content-api-[^)]+)\)', entry)
                 self.assertCountEqual(actual_links, expected_links)
