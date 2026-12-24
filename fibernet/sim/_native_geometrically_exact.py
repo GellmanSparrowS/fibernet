@@ -13,6 +13,10 @@ from fibernet.sim.nodal_controls import prepare_nodal_controls
 from fibernet.units import LENGTH_FACTORS
 from ._geometric_reference import select_reference_bounded, current_segment_lengths
 
+# Pilot resource bounds; these do not certify convergence or sparse fill-in.
+_MAX_FRAME_EDGES = 160
+_MAX_NATIVE_SEGMENTS = 1024
+
 def frame(v):
     x=v/np.linalg.norm(v)
     choices=[]
@@ -28,7 +32,7 @@ def frame(v):
     return R,angles
 
 def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=None,
-          material_override=None, subdivisions=4, load_steps=40, reference_tolerance_m=None):
+          material_override=None, subdivisions=4, load_steps=40, reference_tolerance_m=None, _disp=None, _rotation_fixed=None, _tangent_diagnostic=False):
     """Static equilibrium of isotropic welded beam frames."""
     if not isinstance(g,StructureGraph) or g.dimension != 3:
         raise ValueError("expected a three-dimensional StructureGraph")
@@ -37,8 +41,10 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
     if (type(subdivisions) is not int or not 1<=subdivisions<=8 or
         type(load_steps) is not int or not 4<=load_steps<=120):
         raise ValueError("unsupported subdivisions or load steps")
-    if not 1<=len(g.edges)<=64 or len(g.edges)*subdivisions>256:
+    if not 1<=len(g.edges)<=_MAX_FRAME_EDGES or len(g.edges)*subdivisions>_MAX_NATIVE_SEGMENTS:
         raise ValueError("frame exceeds pilot size")
+    if len(g.nodes)>2*len(g.edges):
+        raise ValueError("isolated node or unsupported component")
     if reference_tolerance_m is not None and (not isinstance(reference_tolerance_m, Real) or isinstance(reference_tolerance_m, (bool,np.bool_)) or not np.isfinite(reference_tolerance_m) or reference_tolerance_m<=0):
         raise ValueError("reference_tolerance_m must be a positive finite SI distance")
     # Bound source sampling before constructing any spline or native system.
@@ -52,13 +58,26 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
             raise ValueError("curved edge requires explicit reference_tolerance_m for cubic-spline interpretation")
         intervals[eid]=count+1
     minimum_segments=sum(intervals.values())*subdivisions
-    if minimum_segments>256:
+    if minimum_segments>_MAX_NATIVE_SEGMENTS:
         raise ValueError("frame exceeds pilot size before curved reference subdivision")
-    extra_segments=256-minimum_segments
+    extra_segments=_MAX_NATIVE_SEGMENTS-minimum_segments
     scale=LENGTH_FACTORS[length_unit]
     ctrl=prepare_nodal_controls(g,fixed_node_ids=fixed_node_ids,forces_by_id=forces_by_id,
                                moments_by_id=moments_by_id)
     ids=ctrl.node_ids; fix={ids[i] for i in ctrl.fixed_rows}
+    pres={}
+    if _disp is not None:
+        dc=prepare_nodal_controls(g,forces_by_id=_disp)
+        pres={int(k):np.asarray(dc.forces[ids.index(k)]) for k in _disp}
+    if _rotation_fixed is None:_rotation_fixed=()
+    else:
+        rc=prepare_nodal_controls(g,fixed_node_ids=_rotation_fixed)
+        _rotation_fixed=tuple(rc.node_ids[i] for i in rc.fixed_rows)
+    if set(pres)&fix or not set(_rotation_fixed)<=set(pres):raise ValueError("conflicting displacement or rotation controls")
+    if pres and ctrl.moments is not None and np.any(ctrl.moments):
+        raise ValueError("mixed applied moments and imposed displacement are not supported")
+    if any(np.any(ctrl.forces[ids.index(k)]) for k in pres):
+        raise ValueError("applied force conflicts with imposed translation")
     f=dict(zip(ids,np.asarray(ctrl.forces,float)))
     mom=dict(zip(ids,np.asarray(ctrl.moments if ctrl.moments is not None else np.zeros((len(ids),3)))))
     adjacency={k:set() for k in ids}
@@ -130,11 +149,13 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
         if not 1e-10<=L<=1e3 or not 1e-12<=radius<=L/10:
             raise ValueError("invalid slender circular section")
         members.append((L,E*np.pi*radius**4/(4*L**2)))
-    if sum(len(curves[eid][3]) if eid in curves else subdivisions for eid in g.edges)>256:
+    if sum(len(curves[eid][3]) if eid in curves else subdivisions for eid in g.edges)>_MAX_NATIVE_SEGMENTS:
         raise ValueError("frame exceeds pilot size after curved reference subdivision")
     length_ref=float(np.median([v[0] for v in members]))
     force_ref=float(np.median([v[1] for v in members]))
     energy_ref=force_ref*length_ref
+    if any(np.linalg.norm(v)/length_ref>0.15 for v in pres.values()):
+        raise ValueError("imposed displacement outside bounded pilot")
     if not np.isfinite(force_ref) or force_ref<=0 or not np.isfinite(energy_ref) or energy_ref<=0:
         raise ValueError("unrepresentable bending force or energy scale")
     normalized_f={k:v/force_ref for k,v in f.items()}
@@ -156,7 +177,7 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
         geometry_metrics[eid]=(estimate+local_floor,arc_error)
     subdiv=subdivisions
     sc=ex.SystemContainer(); m=sc.AddSystem(); U=ex.OutputVariableType
-    reps={k:[] for k in ids}; records=[]; joints=[]; charts={}; native_chains={}
+    reps={k:[] for k in ids}; records=[]; joints=[]; charts={}; native_chains={}; edge_sections={}
     for eid,edge in g.edges.items():
         a,b=edge.node_i,edge.node_j
         p,q=[xyz[i] for i in (a,b)]
@@ -200,9 +221,13 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
             raise ValueError("normalized stiffness outside supported range")
         if not np.isfinite(sec.massPerLength) or sec.massPerLength<=0 or not (np.isfinite(sec.inertia).all() and np.all(np.diag(sec.inertia)>0)):
             raise ValueError("invalid normalized inertia")
+        edge_sections[eid]=[]
         for k,j,ell in zip(chain[:-1],chain[1:],lengths):
             o=m.AddObject(ObjectBeamGeometricallyExact(nodeNumbers=[k,j],length=float(ell),sectionData=sec))
             records.append(o)
+            edge_sections[eid].append((o,float(ell),diag.copy()))
+    from exudyn.itemInterface import NodePointGround, MarkerNodeCoordinate, ObjectConnectorCoordinate
+    disp_support={}; rot_support={}
     support={}
     for gid in sorted(fix):
         ground=m.AddObject(ObjectGround(referencePosition=xyz[gid]))
@@ -210,6 +235,22 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
         ground_marker=m.AddMarker(MarkerBodyRigid(bodyNumber=ground))
         anchor=m.AddMarker(MarkerNodeRigid(nodeNumber=n0,localHT=ex.HT(rotation=R0.T,translation=[0,0,0])))
         support[gid]=m.AddObject(ObjectJointGeneric(markerNumbers=[ground_marker,anchor]))
+    for gid,v in pres.items():
+        n0,_,R0=reps[gid][0]
+        ground=m.AddNode(NodePointGround())
+        ground_marker=m.AddMarker(MarkerNodeCoordinate(nodeNumber=ground,coordinate=0))
+        sliders=[]
+        for c,delta in enumerate(np.asarray(v)/length_ref):
+            marker=m.AddMarker(MarkerNodeCoordinate(nodeNumber=n0,coordinate=c))
+            def off(m,t,item,value,delta=float(delta)):return t*delta
+            def vel(m,t,item,value,delta=float(delta)):return delta
+            sliders.append(m.AddObject(ObjectConnectorCoordinate(markerNumbers=[ground_marker,marker],offset=float(delta),offsetUserFunction=off,offsetUserFunction_t=vel)))
+        disp_support[gid]=sliders
+        if gid in _rotation_fixed:
+            gnd=m.AddObject(ObjectGround(referencePosition=xyz[gid]))
+            ma=m.AddMarker(MarkerBodyRigid(bodyNumber=gnd))
+            mb=m.AddMarker(MarkerNodeRigid(nodeNumber=n0,localHT=ex.HT(rotation=R0.T,translation=[0,0,0])))
+            rot_support[gid]=m.AddObject(ObjectJointGeneric(markerNumbers=[ma,mb],constrainedAxes=[0,0,0,1,1,1]))
     for gid,group in reps.items():
         n0,a,R0=group[0]
         for n,b,R in group[1:]:
@@ -220,7 +261,8 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
             m.AddLoad(LoadForceVector(markerNumber=a,loadVector=normalized_f[gid].tolist(),bodyFixed=False))
         if np.any(mom[gid]):
             m.AddLoad(LoadTorqueVector(markerNumber=a,loadVector=normalized_m[gid].tolist(),bodyFixed=False))
-    chart_log=[]; previous_relative_quaternions=None
+    path=[]; force_path=[]; chart_log=[]; previous_relative_quaternions=None
+    force_nodes=[(reps[k][0][0],v) for k,v in f.items() if np.any(v)]
     # Principal SE(3) logarithm of each element must stay on a resolved branch.
     # Track canonical relative rotations at accepted steps, not just individual Euler charts.
     chart_rows={n:i for i,n in enumerate(charts)}
@@ -247,6 +289,21 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
         cells=np.floor((angles+np.pi/2)/np.pi)
         if chart_log and np.any(cells!=chart_log[-1][1]):raise ValueError("Euler singular interval crossed")
         chart_log.append((float(t),cells,float(margin.min())))
+        drive=0.
+        for gid,joints in disp_support.items():
+            n0,_,R0=reps[gid][0]
+            if gid in rot_support and not np.allclose(m.GetNodeOutput(n0,U.RotationMatrix).reshape(3,3),R0,atol=1e-8,rtol=0):raise ValueError("fixed imposed rotation not met")
+            if not np.allclose(m.GetNodeOutput(n0,U.Coordinates)[:3]*length_ref,t*np.asarray(pres[gid]),atol=1e-9*length_ref,rtol=0):raise ValueError("imposed displacement not met")
+            r=-force_ref*np.array([float(np.asarray(m.GetObjectOutput(j,U.Force)).ravel()[0]) for j in joints])
+            drive+=r@np.asarray(pres[gid])
+        if disp_support:
+            if not np.isfinite(drive):raise ValueError("nonfinite imposed-displacement reaction work")
+            path.append((float(t),drive))
+        if force_nodes:
+            projection=sum(float(load @ (m.GetNodeOutput(n,U.Coordinates)[:3]*length_ref))
+                           for n,load in force_nodes)
+            if not np.isfinite(projection):raise ValueError("nonfinite applied-force work")
+            force_path.append((float(t),projection))
         return True
     m.SetPostStepUserFunction(observe)
     m.Assemble()
@@ -263,6 +320,10 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
     s=ex.SimulationSettings();s.solution.file.write=False;s.staticSolver.numberOfLoadSteps=load_steps
     s.staticSolver.verboseMode=0
     s.linearSolver.solverType=ex.LinearSolverType.EigenSparse
+    # Include the geometric derivative of welded-junction reactions in Newton.
+    # The native default omits it; isolated members need no junction correction.
+    if joints or rot_support:
+        s.staticSolver.newton.numericalDifferentiation.constraintReactionDerivative=True
     s.staticSolver.newton.relativeTolerance=1e-10;s.staticSolver.newton.absoluteTolerance=1e-13
     if not ex.SolveStatic(m,s):raise ValueError("native static solve did not converge")
     times=np.asarray([v[0] for v in chart_log])
@@ -280,6 +341,10 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
     reactions=np.zeros((len(ids),6))
     for k,j in support.items():
         reactions[ids.index(k)]=-np.r_[m.GetObjectOutput(j,U.ForceLocal)*force_ref,m.GetObjectOutput(j,U.TorqueLocal)*force_ref*length_ref]
+    for k,j in disp_support.items():
+        reactions[ids.index(k),:3]=-force_ref*np.array([float(np.asarray(m.GetObjectOutput(v,U.Force)).ravel()[0]) for v in j])
+    for k,j in rot_support.items():
+        reactions[ids.index(k),3:]=-m.GetObjectOutput(j,U.TorqueLocal)*force_ref*length_ref
     u=np.array([displacement[k]*length_ref for k in ids])
     center=pos[ids[0]]
     x=np.array([(pos[k]-center)*length_ref for k in ids])
@@ -294,6 +359,14 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
         m_res=float(np.linalg.norm((np.cross(gx,rforce[ii])+moments[ii]+reactions[ii,3:]).sum(0)))
         fs=float(np.sum(np.linalg.norm(forces[ii],axis=1)))
         ms=float(np.sum(np.linalg.norm(moments[ii],axis=1)))+float(np.max(np.linalg.norm(gx,axis=1)))*fs
+        if set(group)&set(pres):
+            # Displacement-driven components have no applied-load scale.
+            # Use the magnitudes of their actual balancing forces and moments,
+            # rather than the element stiffness floor alone. The relative
+            # tolerances and the force-driven path are unchanged.
+            fs=max(fs,float(np.sum(np.linalg.norm(rforce[ii],axis=1))))
+            ms=max(ms,float(np.sum(np.linalg.norm(np.cross(gx,rforce[ii]),axis=1)))
+                      +float(np.sum(np.linalg.norm(moments[ii]+reactions[ii,3:],axis=1))))
         if (not np.isfinite([f_res,m_res,fs,ms]).all() or f_res>max(1e-12*force_ref,1e-6*fs)
                 or m_res>max(1e-12*force_ref*length_ref,1e-6*ms)):
             raise ValueError("component physical equilibrium not verified")
@@ -301,13 +374,60 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
     physical_energy=energy()*force_ref*length_ref
     if not np.isfinite(physical_energy) or physical_energy<0 or not np.isfinite(u).all() or not np.isfinite(reactions).all():
         raise ValueError("nonfinite or invalid native result")
+    # Exudyn's elastic SE(3) section strain is relative to the reference
+    # configuration. The section stiffness is diagonal and static, so the
+    # six conjugate force/strain products partition its stored energy.
+    # Check both section outputs and the native per-element energy.
+    edge_energy={};edge_fields={}
+    for eid,sections in edge_sections.items():
+        by_component=np.zeros(6);field_rows=[]
+        for o,ell,di in sections:
+            strain=np.asarray(m.GetObjectOutputBody(o,U.StrainLocal,[0,0,0]),float)
+            curvature=np.asarray(m.GetObjectOutputBody(o,U.CurvatureLocal,[0,0,0]),float)
+            resultants=np.r_[m.GetObjectOutputBody(o,U.ForceLocal,[0,0,0]),
+                              m.GetObjectOutputBody(o,U.TorqueLocal,[0,0,0])]
+            q=np.r_[strain[[0,5,4]],curvature]
+            modes=.5*ell*di*q*q
+            dual=.5*ell*resultants*resultants/di
+            native=float(np.asarray(m.GetObjectOutputBody(o,U.PotentialEnergy,[0,0,0])).reshape(-1)[0])
+            total=float(np.sum(modes))
+            dual_total=float(np.sum(dual))
+            discrepancy=float(np.sum(np.abs(modes-dual)))
+            energy_scale=max(total,abs(native),dual_total)
+            if (not np.isfinite(np.r_[modes,dual,native,total,dual_total,discrepancy]).all()
+                    or native<0 or abs(total-native)>5e-9*energy_scale
+                    or discrepancy>5e-9*energy_scale):
+                raise ValueError("unresolved native section strain energy")
+            by_component+=modes
+            # Convert all section quantities to SI once. Their order matches
+            # the edge's native geometry chain, in stored edge orientation.
+            physical=np.r_[ell*length_ref,q[:3],q[3:]/length_ref,
+                           resultants[:3]*force_ref,resultants[3:]*energy_ref]
+            if not np.isfinite(physical).all() or physical[0]<=0:
+                raise ValueError("unresolved SI section fields")
+            field_rows.append(physical)
+        fields=np.asarray(field_rows)
+        edge_fields[eid]=(fields[:,0],fields[:,1:4],fields[:,4:7],fields[:,7:10],fields[:,10:13])
+        axial,shear_y,shear_z,torsion,bending_y,bending_z=by_component*energy_ref
+        edge_energy[eid]=np.array((axial,shear_y+shear_z,torsion,bending_y+bending_z))
+    recovered=sum(float(np.sum(v)) for v in edge_energy.values())
+    if not np.isfinite(recovered) or abs(recovered-physical_energy)>5e-9*max(recovered,physical_energy):
+        raise ValueError("unresolved frame energy partition")
     edge_geometry={}
     for eid,chain in native_chains.items():
         _,current_lengths=current_segment_lengths(m,chain,U,length_ref)
         positions=np.asarray([m.GetNodeOutput(n,U.Position)*length_ref for n in chain])
         if not np.isfinite(positions).all():raise ValueError("nonfinite native centerline")
         edge_geometry[eid]=(positions,initial_arc_lengths[eid],current_lengths,*geometry_metrics[eid])
-    return dict(edge_geometry=edge_geometry,geometry_origin_m=origin,node_ids=ids,displacements_m=u,reactions=reactions,strain_energy_J=physical_energy,
+    work=float(sum(.5*(a[1]+b[1])*(b[0]-a[0]) for a,b in zip(path[:-1],path[1:]))) if disp_support else None
+    if work is not None and not np.isfinite(work):raise ValueError("nonfinite imposed-displacement work")
+    force_work=float(sum(.5*(a[0]+b[0])*(b[1]-a[1]) for a,b in zip(force_path[:-1],force_path[1:]))) if force_nodes else None
+    if force_work is not None and not np.isfinite(force_work):raise ValueError("nonfinite applied-force work")
+    diagnostic=None
+    if _tangent_diagnostic:
+        from ._ge_compatible_tangent import diagnose
+        diagnostic=diagnose(m,U,charts,reps,native_chains,edge_sections,fix,pres,_rotation_fixed,length_ref,normalized_m)
+    return dict(tangent_diagnostic=diagnostic,imposed_work_J=work,applied_force_work_J=force_work,edge_geometry=edge_geometry,edge_strain_energy=edge_energy,edge_section_fields=edge_fields,geometry_origin_m=origin,node_ids=ids,displacements_m=u,reactions=reactions,strain_energy_J=physical_energy,
                 joint_gap_m=max_joint*length_ref,joint_rotation_error=max_rotation,
                 stability_checked=False,translation_resolution_m=translation_floor_m,
                 translation_above_roundoff_floor=bool(np.linalg.norm(u)>10*translation_floor_m),

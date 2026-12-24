@@ -28,7 +28,8 @@ class TestCurved(unittest.TestCase):
     def test_minimum_curve_budget_is_checked_before_interpolation(self):
         from unittest.mock import patch
         from fibernet.sim import _native_geometrically_exact as native
-        for counts in ([257],[130,130]):
+        for counts in ([native._MAX_NATIVE_SEGMENTS],
+                       [native._MAX_NATIVE_SEGMENTS//2]*2):
             g=StructureGraph(dimension=3,tolerance=1e-12)
             ids=[g.add_node((i*.01,0,0)) for i in range(len(counts)+1)]
             for i,count in enumerate(counts):

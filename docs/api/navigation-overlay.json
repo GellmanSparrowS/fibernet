@@ -694,16 +694,16 @@
         "zh": "大转动静力平衡，可选光滑曲梁。"
       },
       "input": {
-        "en": "3D graph, SI loads, ID-based supports, isotropic materials.",
-        "zh": "三维图、SI 载荷、按 ID 约束、各向同性材料。"
+        "en": "3D graph, SI nodal loads and/or prescribed translations, stable-ID supports, isotropic materials.",
+        "zh": "三维图、SI 节点载荷及/或给定位移、按稳定 ID 约束、各向同性材料。"
       },
       "output": {
-        "en": "Displacement, reaction, energy and edge arclengths.",
-        "zh": "位移、反力、能量及边弧长。"
+        "en": "Stable-ID displacements, reactions, section geometry and resultants, elastic energy and separate translational work. Optional computed tangent signs.",
+        "zh": "稳定 ID 对齐的位移、反力、截面几何与截面力、弹性能及独立平移功；可选计算切线符号。"
       },
       "caveat": {
-        "en": "Optional Exudyn. Fully welded circular elastic beams; no stability or contact solver.",
-        "zh": "可选 Exudyn。全焊接圆形弹性梁，不含稳定性或接触求解。"
+        "en": "Optional Exudyn; fully welded circular elastic beams. Tangent signs do not certify physical stability. No contact solver.",
+        "zh": "可选 Exudyn；全焊接圆截面弹性梁。切线符号不认证物理稳定性，无接触求解。"
       },
       "docsPath": "docs/GEOMETRICALLY_EXACT_FRAME.md",
       "availability": "source_documented_not_runtime_certified",
@@ -4209,5 +4209,5 @@
       "automatic": false
     }
   ],
-  "sourceCommit": "b8d72e157bea6ef44204acbd3d25f0ce2ac5777b"
+  "sourceCommit": "30e719a3826bd8c91feb225dc1ca793aae3aa48c"
 }

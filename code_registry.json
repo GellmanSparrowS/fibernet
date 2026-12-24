@@ -1955,7 +1955,7 @@
   "purpose": "FiberNet Version Information",
   "status": "active",
   "symbols": [],
-  "sha256": "5b95076f6787c3575a22661c5d47de1e0bda85bcf044b4c99467f0a712a19632"
+  "sha256": "e899b72e6803d3c0c158eb2cac3cdb6d21f7b827023d03facafd49d476c3c93b"
  },
  "fibernet/visualization.py": {
   "purpose": "Visualization Module for Fiber Networks",
@@ -8268,23 +8268,26 @@
   "sha256": "419f9639e2d38010a5810ffbb6bff2e634ea88843514f33368dac6a46e2fe6cc"
  },
  "fibernet/sim/geometrically_exact.py": {
-  "purpose": "Optional static equilibrium and continuous edge geometry of geometrically exact 3D welded frames.",
+  "purpose": "Public geometrically exact welded beam equilibrium, section fields, work and optional computed tangent diagnostics.",
   "status": "active",
   "symbols": [
    "GeometricallyExactEdgeGeometry",
+   "GeometricallyExactStrainEnergy",
+   "GeometricallyExactSectionFields",
+   "GeometricallyExactTangentDiagnostic",
    "GeometricallyExactFrameResult",
    "solve_geometrically_exact_frame_3d"
   ],
-  "sha256": "864a94f4c93f0856b602c7f78b444f3ca10bcdd61ca9caaaab04d10d87815f61"
+  "sha256": "5e8e3debb55e04e1716e5846eba200373dee1616e45f0ef4e99496456d06e73e"
  },
  "fibernet/sim/_native_geometrically_exact.py": {
-  "purpose": "Native Exudyn implementation for bounded straight or smooth-reference welded frames.",
+  "purpose": "Bounded optional Exudyn equilibrium, resolved elastic section fields and applied work.",
   "status": "active",
   "symbols": [
    "frame",
    "solve"
   ],
-  "sha256": "5d49968c2a6e25fdb396d3ea7ab71d2e538ea36f79d494a296d2709106ceafd9"
+  "sha256": "891351cf1a982edf78d369e9cd8a42e8fda92e2f9c067f874655a97cc048a0ec"
  },
  "tests/test_geometrically_exact_frame.py": {
   "purpose": "Synthetic static geometric-nonlinearity and stable-ID backend checks.",
@@ -8293,7 +8296,7 @@
    "TestOptionalBackend",
    "TestGeometricallyExact"
   ],
-  "sha256": "1bb2d14529142e7830b8ec96653e999654b0801fbd494a3ca8c4a6cd641ec672"
+  "sha256": "225abffa59532831847d141ed1857354c53bf3c65311de826886fb71c1d782d5"
  },
  "fibernet/sim/_periodic_frame.py": {
   "purpose": "Sparse bounded periodic 3D welded-beam stiffness and kinematic rank.",
@@ -8365,6 +8368,62 @@
    "TestCurveReference",
    "TestCurved"
   ],
-  "sha256": "a5e533aa5556886b35a3f8ecc575075d231331157374e2102d2c4aee19faa7b8"
+  "sha256": "d57fe1c126565da94aff0472c66e8a0182b6cc79114352236e1837edcbff633e"
+ },
+ "tests/test_geometrically_exact_energy.py": {
+  "purpose": "Analytical native section resultants, SI, synthetic crimped network and energy controls.",
+  "status": "active",
+  "symbols": [
+   "_cantilever",
+   "_assert_partition",
+   "test_axial_torsional_bending_energies",
+   "test_small_transverse_load_gives_bending_and_shear",
+   "test_curved_reference_is_stress_free",
+   "test_heterogeneous_series_energy_exact_si_and_stable_ids",
+   "test_crimped_spatial_network_elastic_energy_redistribution"
+  ],
+  "sha256": "a178850fb3e1d764453b5cce2434d1b59129b4a4821624262c66597b1aa1c203"
+ },
+ "tests/test_geometrically_exact_displacement.py": {
+  "purpose": "Prescribed translation controls on the existing native frame owner.",
+  "status": "active",
+  "symbols": [
+   "TestImposedDisplacement"
+  ],
+  "sha256": "56e94771967e728e0dddf3f6f826ed7c071df9697149ace32e83c632b8e42e50"
+ },
+ "tests/test_geometrically_exact_scale.py": {
+  "purpose": "Bounded spatial frame refinement and preassembly resource guards.",
+  "status": "active",
+  "symbols": [
+   "TestSpatialFrameBudget"
+  ],
+  "sha256": "c84a6380600f771b8c91aa504edcadcf767f55b2e6986fd6be2ab5f6b47f6b51"
+ },
+ "fibernet/sim/_ge_compatible_tangent.py": {
+  "purpose": "Optional compatible-coordinate finite-difference tangent diagnostics.",
+  "status": "active",
+  "symbols": [
+   "diagnose"
+  ],
+  "sha256": "fb14647b007152ccee5d875337bed4397c8cc3db2d49800a1ff6d4148dd2ffca"
+ },
+ "fibernet/sim/_ge_tangent_interval.py": {
+  "purpose": "Directed interval sign checks for stored symmetric matrices.",
+  "status": "active",
+  "symbols": [
+   "directed_spd",
+   "negative_rayleigh",
+   "check_binary64"
+  ],
+  "sha256": "efd249cae376f746726aca48a3fceb4951d5380055656703a1d56e6eecff4e65"
+ },
+ "tests/test_geometrically_exact_tangent.py": {
+  "purpose": "Synthetic computed tangent sign and control contract checks.",
+  "status": "active",
+  "symbols": [
+   "TestComputedTangent"
+  ],
+  "sha256": "dd31bc61c21c29685184ca37ef611973b547a0db93adea40d4f48eb63978fa09"
  }
 }

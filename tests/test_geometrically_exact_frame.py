@@ -97,4 +97,52 @@ class TestGeometricallyExact(unittest.TestCase):
         np.testing.assert_allclose(transformed.reaction_forces_N[rows],c.reaction_forces_N@Q.T,atol=2e-12)
         np.testing.assert_allclose(transformed.reaction_moments_Nm[rows],c.reaction_moments_Nm@Q.T,atol=2e-13)
         np.testing.assert_allclose(transformed.strain_energy_J,c.strain_energy_J,rtol=3e-5)
+
+    def test_large_load_welded_network_convergence_and_step_refinement(self):
+        # A generic heterogeneous twisted frame: one oblique member per story.
+        # Fixed spatial forces create large junction rotations and make the
+        # reaction-force derivative relevant to Newton convergence.
+        points=[]; pairs=[]
+        for k in range(4):
+            angle=np.arange(4)*np.pi/2+.11*k
+            points.extend(np.column_stack((.0012*np.cos(angle)+.00013*np.sin(k),
+                .0012*np.sin(angle),np.full(4,.002*k))))
+            pairs.extend((4*k+j,4*k+(j+1)%4) for j in range(4))
+            if k:
+                pairs.extend((4*(k-1)+j,4*k+j) for j in range(4))
+                pairs.append((4*(k-1)+k%4,4*k+(k+1)%4))
+        ids=[2**54+19+i for i in range(len(points))]
+        eids=[2**55+31+i for i in range(len(pairs))]
+        graph=StructureGraph.from_dict(dict(dimension=3,
+            nodes=[dict(id=i,position=x.tolist()) for i,x in zip(ids,points)],
+            edges=[dict(id=eid,node_i=ids[a],node_j=ids[b],
+                        radius=3.5e-5*(1+.08*((k%3)-1)))
+                   for k,(eid,(a,b)) in enumerate(zip(eids,pairs))]))
+        materials={eid:Material(youngs_modulus=1e9*(.7+.3*(k%4)),poissons_ratio=.3)
+                   for k,eid in enumerate(eids)}
+        f=np.array([.003,.0012,0.])/4
+        forces={i:f for i in ids[-4:]}
+        frozen=json.dumps(graph.to_dict(),sort_keys=True)
+        results=[]
+        for segments,steps in ((4,24),(4,48),(8,48)):
+            result=solve_geometrically_exact_frame_3d(graph,length_unit="m",
+                fixed_node_ids=ids[:4],forces_by_id=forces,material_override=materials,
+                subdivisions=segments,load_steps=steps)
+            self.assertFalse(result.stability_checked)
+            self.assertEqual(result.node_ids,tuple(ids))
+            self.assertLess(result.force_residual_N,1e-9*np.linalg.norm(4*f))
+            self.assertLess(result.moment_residual_Nm,1e-9*.006*np.linalg.norm(4*f))
+            self.assertLess(result.maximum_weld_gap_m,1e-11)
+            self.assertGreater(result.minimum_chart_margin,.1)
+            self.assertGreater(np.linalg.norm(result.displacements_m,axis=1).max(),.001)
+            self.assertGreater(result.strain_energy_J,0.)
+            results.append(result)
+        np.testing.assert_allclose(results[0].displacements_m,
+            results[1].displacements_m,rtol=2e-5,atol=2e-10)
+        np.testing.assert_allclose(results[0].strain_energy_J,
+            results[1].strain_energy_J,rtol=2e-5)
+        # This is temporal refinement on a fixed 4-segment mesh; the 8-segment
+        # result is an independent bounded solve, not a spatial convergence claim.
+        self.assertEqual(json.dumps(graph.to_dict(),sort_keys=True),frozen)
+
 if __name__=="__main__":unittest.main()
