@@ -131,7 +131,7 @@ class TestFrameHomogenization(unittest.TestCase):
             with self.subTest(cell=cell,sh=sh,extra=extra),self.assertRaises((TypeError,ValueError)):
                 homogenize_periodic_frame(g,cell,sh,length_unit='m',**extra)
 
-def dense_thermal_oracle(g, shifts, materials, alpha, root_dofs):
+def dense_thermal_oracle(g, shifts, materials, alpha, root_dofs, *, fields=False):
     """Independent full-element matrix, thermal eigen-displacement and Schur projection."""
     ids=sorted(g.nodes); rows={key:i for i,key in enumerate(ids)}
     K=np.zeros((6*len(ids),6*len(ids)));F=np.zeros((6*len(ids),7));H=np.zeros((7,7))
@@ -150,7 +150,7 @@ def dense_thermal_oracle(g, shifts, materials, alpha, root_dofs):
     out=H+F.T@v
     def energy(z):
         return sum(.5*(v[ix]@z+q@z)@ke@(v[ix]@z+q@z) for ix,ke,q in terms)
-    return out,energy
+    return (out,energy,v.reshape(len(ids),6,7)) if fields else (out,energy)
 
 
 class TestFrameThermoelastic(unittest.TestCase):
@@ -169,7 +169,31 @@ class TestFrameThermoelastic(unittest.TestCase):
             # physical fields must remain unchanged.
             if name not in ('scaled_normal_condition_estimate','principal_mode_roundoff_indicator_Pa'):
                 np.testing.assert_array_equal(getattr(result.mechanical,name),value)
-        H,stored=dense_thermal_oracle(g,sh,materials,alpha,3)
+        H,stored,fields=dense_thermal_oracle(g,sh,materials,alpha,3,fields=True)
+        self.assertEqual(result.mechanical.fluctuation_node_ids,tuple(sorted(g.nodes)))
+        np.testing.assert_allclose(result.mechanical.translation_fluctuation_m,fields[:,:3,:6],rtol=1e-7,atol=1e-10)
+        np.testing.assert_allclose(result.mechanical.rotation_fluctuation_rad,fields[:,3:,:6],rtol=1e-7,atol=1e-10)
+        np.testing.assert_allclose(result.constrained_translation_fluctuation_m_per_K,fields[:,:3,6],rtol=1e-7,atol=1e-12)
+        np.testing.assert_allclose(result.constrained_rotation_fluctuation_rad_per_K,fields[:,3:,6],rtol=1e-7,atol=1e-12)
+        uniform_free=uniform.constrained_translation_fluctuation_m_per_K+uniform.mechanical.translation_fluctuation_m@uniform.stress_free_expansion_per_K
+        np.testing.assert_allclose(uniform_free,0.,atol=1e-13)
+        np.testing.assert_array_equal(uniform.stress_free_translation_fluctuation_m_per_K,np.zeros_like(uniform_free))
+        np.testing.assert_array_equal(uniform.stress_free_rotation_fluctuation_rad_per_K,np.zeros_like(uniform_free))
+        combined=result.mechanical.translation_fluctuation_m@result.stress_free_expansion_per_K+result.constrained_translation_fluctuation_m_per_K
+        np.testing.assert_allclose(result.stress_free_translation_fluctuation_m_per_K,combined,rtol=1e-7,atol=1e-12)
+        ref_free=fields@np.r_[result.stress_free_expansion_per_K,1.]
+        np.testing.assert_allclose(result.stress_free_translation_fluctuation_m_per_K,ref_free[:,:3],rtol=1e-7,atol=1e-12)
+        np.testing.assert_allclose(result.stress_free_rotation_fluctuation_rad_per_K,ref_free[:,3:],rtol=1e-7,atol=1e-12)
+        raw=g.to_dict()
+        for n in raw["nodes"]:n["position"]=(1000*np.asarray(n["position"])).tolist()
+        for e in raw["edges"]:e["radius"]*=1000
+        mm=homogenize_periodic_frame(StructureGraph.from_dict(raw),[1000]*3,sh,length_unit="mm",
+            material_override=materials,thermal_expansion_per_K_by_edge_id=alpha)
+        for field in ("constrained_translation_fluctuation_m_per_K","constrained_rotation_fluctuation_rad_per_K",
+                      "stress_free_translation_fluctuation_m_per_K","stress_free_rotation_fluctuation_rad_per_K"):
+            np.testing.assert_allclose(getattr(mm,field),getattr(result,field),rtol=1e-7,atol=1e-12)
+        for v in (result.constrained_translation_fluctuation_m_per_K,result.constrained_rotation_fluctuation_rad_per_K):
+            with self.assertRaises(ValueError):v.setflags(write=True)
         a=np.linalg.solve(H[:6,:6],-H[:6,6])
         np.testing.assert_allclose(result.constrained_stress_Pa_per_K,H[:6,6],rtol=1e-9,atol=1e-12)
         np.testing.assert_allclose(result.stress_free_expansion_per_K,a,rtol=1e-8,atol=1e-12)
@@ -184,6 +208,8 @@ class TestFrameThermoelastic(unittest.TestCase):
         q=homogenize_periodic_frame(g,[1,1,1],sh,thermal_expansion_per_K_by_edge_id=centered,**kw)
         self.assertGreater(p.stress_free_internal_energy_density_J_per_m3_per_K2,0.)
         np.testing.assert_allclose(p.stress_free_internal_energy_density_J_per_m3_per_K2,q.stress_free_internal_energy_density_J_per_m3_per_K2,rtol=1e-10)
+        np.testing.assert_allclose(p.stress_free_translation_fluctuation_m_per_K,q.stress_free_translation_fluctuation_m_per_K,rtol=1e-10,atol=0.)
+        np.testing.assert_allclose(p.stress_free_rotation_fluctuation_rad_per_K,q.stress_free_rotation_fluctuation_rad_per_K,rtol=1e-10,atol=0.)
 
     def test_rank_one_thermal_series(self):
         g,sh=rings(4,(0,));m=Material(youngs_modulus=E,poissons_ratio=NU)
@@ -192,6 +218,11 @@ class TestFrameThermoelastic(unittest.TestCase):
         self.assertEqual(r.mechanical.kinematic_stiffness_rank,1)
         self.assertIsNone(r.stress_free_expansion_per_K)
         self.assertIsNone(r.stress_free_internal_energy_density_J_per_m3_per_K2)
+        self.assertIsNone(r.stress_free_translation_fluctuation_m_per_K)
+        self.assertIsNone(r.stress_free_rotation_fluctuation_rad_per_K)
+        u=dict(zip(r.mechanical.fluctuation_node_ids,r.constrained_translation_fluctuation_m_per_K[:,0]))
+        for eid,edge in g.edges.items():
+            np.testing.assert_allclose((u[edge.node_j]-u[edge.node_i])/.25,alpha[eid]-2.5e-5,atol=1e-12)
         c=E*np.pi*RADIUS**2
         np.testing.assert_allclose(r.constrained_stress_Pa_per_K,[-c*2.5e-5,0,0,0,0,0],atol=1e-9)
         np.testing.assert_allclose(r.constrained_energy_density_J_per_m3_per_K2,.5*c*(2.5e-5)**2,rtol=1e-10)
@@ -212,6 +243,8 @@ class TestFrameThermoelastic(unittest.TestCase):
         np.testing.assert_allclose(r.nonwinding_internal_energy_density_J_per_m3_per_K2,expected,rtol=1e-10)
         np.testing.assert_array_equal(r.constrained_stress_Pa_per_K,np.zeros(6))
         self.assertEqual(r.mechanical.kinematic_stiffness_rank,0)
+        self.assertEqual(r.constrained_translation_fluctuation_m_per_K.shape,(0,3))
+        self.assertEqual(r.constrained_rotation_fluctuation_rad_per_K.shape,(0,3))
         self.assertIsNone(r.stress_free_expansion_per_K)
         # Reuse the same physical triangle across a periodic seam.
         lift=np.array([[0,0,0],[1,0,0],[0,0,0]])

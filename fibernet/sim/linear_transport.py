@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from fractions import Fraction
 import hashlib
+from inspect import signature
 import json
 import math
 import numbers
@@ -17,10 +18,13 @@ import warnings
 
 import numpy as np
 import scipy
+from scipy.linalg import lstsq
 from scipy.sparse import coo_matrix, diags
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import MatrixRankWarning, spsolve
+from scipy.sparse.linalg import LinearOperator, MatrixRankWarning, cg, spsolve
 
+from fibernet.core.structure_graph import StructureGraph
+from fibernet.units import LENGTH_FACTORS
 from ._transport_graph import transport_graph_snapshot
 from ._roundoff import upper_sum, upper_product, evaluation_ulp
 from ._roundoff import _require_gradual_for_subnormal, _SubnormalRoundoffError
@@ -397,3 +401,240 @@ def solve_linear_transport(graph, conductance_S, dirichlet_voltage_V, *,
         _readonly(endpoints, np.int64).reshape(-1, 2), _readonly(g), _readonly(v),
         _readonly(q), _readonly(injection), _readonly(edge_power), dict(prescribed),
         residual, balance, power, boundary_power, provenance)
+
+
+@dataclass(frozen=True)
+class PeriodicLinearTransport:
+    edge_ids: tuple[int, ...]
+    winding_rank: int
+    lattice_conductance_S: np.ndarray
+    conductivity_S_per_m: np.ndarray
+    edge_current_A_per_lattice_V: np.ndarray
+
+
+def _periodic_freeze(x):
+    return np.frombuffer(x.tobytes(), dtype=x.dtype).reshape(x.shape)
+
+
+def _periodic_winding_rank(rows):
+    a = next((r for r in rows if any(r)), None)
+    if a is None:
+        return 0
+    for b in rows:
+        cross = (a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0])
+        if any(cross):
+            return 3 if any(sum(x*y for x,y in zip(cross,c)) for c in rows) else 2
+    return 1
+
+
+_PERIODIC_DENSE_NODES = 128
+_PERIODIC_DENSE_EDGES = 512
+_PERIODIC_MAX_NODES = 8000
+_PERIODIC_MAX_EDGES = 32768
+_PERIODIC_CG_MAXITER = 2000
+_PERIODIC_SPARSE_MAX_CONTRAST = 1e4
+
+
+def _periodic_sparse_component(B, D, g, tree, rank):
+    # Solve on the mean-zero subspace. Projecting both the matrix and the
+    # Jacobi preconditioner preserves symmetry. Normalize g before entry.
+    H = (B.T @ diags(g) @ B).tocsr()
+    diagonal = H.diagonal()
+    if np.any(diagonal <= 0.) or not np.isfinite(diagonal).all():
+        raise ValueError("unresolved sparse conducting component")
+
+    def matvec(x):
+        y = H @ (x - x.mean())
+        return y - y.mean()
+
+    def precondition(x):
+        y = (x - x.mean()) / diagonal
+        return y - y.mean()
+
+    system = LinearOperator(H.shape, matvec=matvec, dtype=float)
+    pre = LinearOperator(H.shape, matvec=precondition, dtype=float)
+    rhs = B.T @ (g[:, None] * D)
+    rhs -= rhs.mean(axis=0)
+    # SciPy 1.7–1.11 uses tol; recent SciPy uses rtol. Both accept atol.
+    relative_keyword = "rtol" if "rtol" in signature(cg).parameters else "tol"
+    phi = []
+    for b in rhs.T:
+        x, info = cg(system, b, M=pre, maxiter=_PERIODIC_CG_MAXITER,
+                     atol=0., **{relative_keyword: 1e-12})
+        if info != 0 or not np.isfinite(x).all():
+            raise ValueError("unresolved sparse periodic CG")
+        phi.append(x - x.mean())
+    E = D - B @ np.asarray(phi).T
+    Z = np.sqrt(g)[:, None] * E
+    I = g[:, None] * E
+    res = B.T @ I
+    # Independently route the residual along the exact discovery tree.
+    # In finite precision this is an engineering consistency check, not a
+    # certified lower bound. Parallel edge identity is retained.
+    dual = I.copy()
+    pending = res.copy()
+    for v, parent, e, sign in reversed(tree):
+        dual[e] -= sign * pending[v]
+        pending[parent] += pending[v]
+        pending[v] = 0.
+    correction = (I - dual) / np.sqrt(g)[:, None]
+    gap = correction.T @ correction
+    C = Z.T @ Z
+    lower = D.T @ dual + dual.T @ D - dual.T @ (dual / g[:, None])
+    _, singular, right = np.linalg.svd(Z, full_matrices=False)
+    if (not np.isfinite(singular).all() or len(singular) < rank or
+            singular[rank-1] <= 1e-4 * singular[0] or
+            (len(singular) > rank and singular[rank] > 1e-9 * singular[0])):
+        raise ValueError("unresolved directional periodic conductance")
+    directions = right[:rank].T / singular[:rank]
+    if (not np.isfinite(gap).all() or not np.isfinite(lower).all() or
+            np.linalg.norm(B.T @ dual) > 2e-9 * np.linalg.norm(dual) or
+            np.linalg.norm(gap) > 2e-9 * np.linalg.norm(C) or
+            np.linalg.norm(C - lower - gap) > 2e-9 * np.linalg.norm(C) or
+            np.linalg.norm(directions.T @ gap @ directions) > 2e-9 or
+            np.linalg.norm(directions.T @ (C - lower - gap) @ directions) > 2e-9):
+        raise ValueError("unresolved sparse periodic energy balance")
+    return Z, I
+
+
+def solve_periodic_linear_transport(graph, cell, image_shift, conductance_S, *, length_unit):
+    """Return lattice and spatial transport under prescribed edge conductance.
+
+    Column lattice vectors use length_unit. A shift lifts the stored end node;
+    omitted shifts are zero. All edge conductances are required, including zero
+    links. For d=A.T@E, edge current is I@d in stored edge orientation,
+    and q=d.T@C@d is Joule power in W. Sigma=A@C@A.T/det(A).
+    Node positions do not alter conductance. Disconnected components have
+    independent gauges and zero-winding components contribute exact zero.
+    Up to 128 nodes and 512 edges per component use weighted dense
+    least squares (relative SVD cutoff 1e-10). Larger components use
+    preconditioned sparse CG and current/energy diagnostics; unresolved
+    iterations and directions reject. The graph is bounded to 8000 nodes and
+    32768 edges. The winding-component conductance contrast limits are
+    1e12 (dense) and 1e4 (sparse); beyond these limits the solver rejects
+    rather than silently dropping small conducting paths. Positive conductance
+    must be in 1e-100..1e100 S and the largest cell entry in 1e-12..1e6 m.
+    In both lattice and spatial coordinates the smallest nonzero response
+    singular value must exceed 1e-4 of the largest before Gram formation,
+    to bound directional cancellation in the returned binary64 matrices.
+    It is not a contact, piezoresistive, or mechanical model.
+    """
+    if not isinstance(graph, StructureGraph) or graph.dimension != 3 or not 1 <= len(graph.nodes) <= _PERIODIC_MAX_NODES or len(graph.edges)>_PERIODIC_MAX_EDGES:
+        raise ValueError("expected bounded 3D graph (8000 nodes / 32768 edges)")
+    if not isinstance(length_unit,str) or length_unit not in LENGTH_FACTORS:
+        raise ValueError("explicit length unit required")
+    if np.ma.isMaskedArray(cell) or (isinstance(cell,(list,tuple)) and any(np.ma.isMaskedArray(r) for r in cell)):
+        raise ValueError("unmasked 3x3 cell required")
+    raw=np.asarray(cell,dtype=object)
+    if raw.shape!=(3,3) or any(not isinstance(v,numbers.Real) or isinstance(v,(bool,np.bool_)) for v in raw.flat):
+        raise ValueError("real 3x3 cell required")
+    try:
+        A=np.asarray(raw,float)*LENGTH_FACTORS[length_unit]
+    except (TypeError,OverflowError,ValueError) as exc:
+        raise ValueError("invalid SI cell") from exc
+    span=np.max(np.abs(A))
+    if not np.isfinite(A).all() or not 1e-12<=span<=1e6:
+        raise ValueError("cell outside supported SI range")
+    An=A/span; volume=np.linalg.det(An)
+    if volume<=0 or np.linalg.cond(An)>1e4:
+        raise ValueError("unresolved right-handed cell")
+    ids, edge_ids, _, ends=transport_graph_snapshot(graph)
+    edges=set(edge_ids)
+    def admit(mapping):
+        return isinstance(mapping,Mapping) and all(isinstance(k,numbers.Integral) and not isinstance(k,(bool,np.bool_)) and k in edges for k in mapping)
+    if not admit(image_shift) or not admit(conductance_S) or set(conductance_S)!=edges:
+        raise ValueError("use known edge IDs with complete conductances")
+    row={k:i for i,k in enumerate(ids)}
+    s=[]; gs=[]; adj=[[] for _ in ids]
+    for k,(eid,(a,b)) in enumerate(zip(edge_ids,ends)):
+        v=image_shift.get(eid,(0,0,0))
+        if np.ma.isMaskedArray(v) or not isinstance(v,(list,tuple,np.ndarray)) or np.ndim(v)!=1 or len(v)!=3 or any(
+            not isinstance(q,numbers.Integral) or isinstance(q,(bool,np.bool_)) or abs(int(q))>2**31-1 for q in v):
+            raise ValueError("bounded integer shift triples required")
+        s.append(tuple(map(int,v)))
+        c=conductance_S[eid]
+        if not isinstance(c,numbers.Real) or isinstance(c,(bool,np.bool_)):
+            raise ValueError("real conductance required")
+        try:
+            c=float(c)
+        except (ValueError,OverflowError) as exc:
+            raise ValueError("conductance outside supported range") from exc
+        if c!=0 and not 1e-100<=c<=1e100:
+            raise ValueError("conductance outside supported range")
+        gs.append(c)
+        if c:
+            i,j=row[a],row[b]; adj[i].append((j,k,1));adj[j].append((i,k,-1))
+    seen={}; currents=np.zeros((len(ends),3)); C=np.zeros((3,3)); winding=[]; responses=[]
+    for i in range(len(ids)):
+        if i in seen:
+            continue
+        seen[i]=(0,0,0); stack=[i]; component={i}; ee=set(); tree=[]
+        while stack:
+            a=stack.pop()
+            for b,k,d in adj[a]:
+                ee.add(k)
+                if b not in seen:
+                    seen[b]=tuple(x+d*y for x,y in zip(seen[a],s[k]))
+                    component.add(b);stack.append(b);tree.append((b,a,k,d))
+        ee=sorted(ee)
+        cyc=[tuple(q+x-y for q,x,y in zip(s[e],seen[row[ends[e][0]]],seen[row[ends[e][1]]])) for e in ee]
+        if not any(any(v) for v in cyc):
+            continue
+        winding.extend(cyc)
+        lookup={v:k for k,v in enumerate(sorted(component-{i}))}
+        g=np.array([gs[e] for e in ee]); scale=float(g.max())
+        if g.min()/scale < 1e-12:
+            raise ValueError("conductance contrast outside supported winding component range")
+        D=np.array(cyc,dtype=float)
+        if len(component)<=_PERIODIC_DENSE_NODES and len(ee)<=_PERIODIC_DENSE_EDGES:
+            B=np.zeros((len(ee),len(lookup)))
+            for k,e in enumerate(ee):
+                for sign,n in zip((-1,1),ends[e]):
+                    j=lookup.get(row[n])
+                    if j is not None:
+                        B[k,j]=sign
+            sqrtg=np.sqrt(g/scale)
+            M=sqrtg[:,None]*B; U=sqrtg[:,None]*D
+            # QR/SVD least squares avoids squaring Laplacian conditioning.
+            phi,_,rank,_=lstsq(M,U,cond=1e-10,lapack_driver="gelsd")
+            if rank!=len(lookup):
+                raise ValueError("unresolved conducting component")
+            Z=U-M@phi
+            I=sqrtg[:,None]*Z
+        else:
+            if g.min()/scale < 1/_PERIODIC_SPARSE_MAX_CONTRAST:
+                raise ValueError("conductance contrast outside supported sparse winding component range")
+            # Exact discovery tree and integer cycle rows are shared with
+            # the dense owner. Use full incidence for mean-zero CG.
+            lookup[i]=len(lookup)
+            rows=np.repeat(np.arange(len(ee)),2)
+            cols=[lookup[row[n]] for e in ee for n in ends[e]]
+            values=np.tile((-1.,1.), len(ee))
+            B=coo_matrix((values,(rows,cols)),shape=(len(ee),len(lookup))).tocsr()
+            edge_lookup={e:k for k,e in enumerate(ee)}
+            local_tree=[(lookup[v],lookup[p],edge_lookup[e],d) for v,p,e,d in tree]
+            Z,I=_periodic_sparse_component(B,D,g/scale,local_tree,_periodic_winding_rank(cyc))
+        cs=Z.T@Z
+        tolerance=2e-9*np.linalg.norm(cs)
+        if (not np.isfinite(cs).all() or np.linalg.norm(D.T@I-cs)>tolerance or
+                np.linalg.norm(B.T@I)>2e-9*np.linalg.norm(I)):
+            raise ValueError("unresolved current/energy balance")
+        currents[ee]=scale*I
+        responses.append(np.sqrt(scale)*Z)
+    winding_rank=_periodic_winding_rank(winding)
+    if winding_rank:
+        response=np.concatenate(responses,axis=0)
+        physical_response=response@An.T
+        for coordinate_response in (response,physical_response):
+            singular=np.linalg.svd(coordinate_response,compute_uv=False)
+            if (not np.isfinite(singular).all() or len(singular)<winding_rank or
+                    singular[winding_rank-1] <= 1e-4*singular[0] or
+                    (len(singular)>winding_rank and singular[winding_rank]>1e-9*singular[0])):
+                raise ValueError("unresolved directional periodic conductance")
+        C=response.T@response
+        K=(physical_response.T@physical_response)/(span*volume)
+    else:
+        K=np.zeros((3,3))
+    if not np.isfinite(K).all() or not np.isfinite(currents).all():
+        raise ValueError("unrepresentable SI response")
+    return PeriodicLinearTransport(tuple(edge_ids),winding_rank,*map(_periodic_freeze,(C,K,currents)))

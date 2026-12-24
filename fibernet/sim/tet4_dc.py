@@ -1,4 +1,4 @@
-"""Bounded isotropic DC conduction on an owned Tet4 mesh."""
+"""Bounded scalar or anisotropic DC conduction on an owned Tet4 mesh."""
 from collections.abc import Mapping
 from dataclasses import dataclass
 import math
@@ -32,6 +32,53 @@ def _table(data, keys, low, high, name, complete=False):
     if complete and set(out)!=keys:
         raise ValueError(f'missing {name} IDs')
     return out
+
+
+def _conductivity_table(data, keys):
+    """Preserve scalar admission; explicit SPD tensors use the global axes."""
+    name='DC conductivity'
+    if not isinstance(data, Mapping) or len(data)>len(keys):
+        raise ValueError(f'expected bounded {name} mapping')
+    out={}
+    for j,(key,value) in enumerate(data.items()):
+        key=core._integer(key,name)
+        if j>=len(keys) or key not in keys or key in out:
+            raise ValueError(f'invalid {name} ID or value')
+        if isinstance(value,(list,tuple,np.ndarray)):
+            core._unmasked_field(value,name)
+            try:
+                raw=np.asarray(value,dtype=object)
+            except (TypeError,ValueError) as exc:
+                raise ValueError('DC conductivity tensor must be a real 3x3 array') from exc
+            if raw.shape!=(3,3):
+                raise ValueError('DC conductivity tensor must be a real 3x3 array')
+            c=np.asarray([core._float64(v,name) for v in raw.flat]).reshape(3,3)
+            if not np.array_equal(c,c.T):
+                raise ValueError('DC conductivity tensor must be exactly symmetric')
+            core._check_normal_or_zero(c,name)
+            scale=float(np.max(abs(c)))
+            if not 0.<scale<=1e6:
+                raise ValueError('DC conductivity tensor outside admitted scale')
+            eig=np.linalg.eigvalsh(c/scale)
+            if not (eig[0]>1e-10*eig[-1] and eig[0]*scale>=1e-6
+                    and eig[-1]*scale<=1e6):
+                raise ValueError('DC conductivity tensor must be resolved positive definite with eigenvalues in 1e-6..1e6 S/m')
+            c.setflags(write=False); out[key]=c
+        else:
+            v=core._float64(value,name)
+            if not 1e-6<=v<=1e6:
+                raise ValueError(f'invalid {name} ID or value')
+            out[key]=v
+    if set(out)!=keys:
+        raise ValueError(f'missing {name} IDs')
+    return out
+
+
+def _conductivity_rows(table, material_ids):
+    values=[table[int(i)] for i in material_ids]
+    if all(not isinstance(v,np.ndarray) for v in table.values()):
+        return np.asarray(values)
+    return np.asarray([v if isinstance(v,np.ndarray) else np.eye(3)*v for v in values])
 
 
 @dataclass(frozen=True)
@@ -85,6 +132,11 @@ def solve_dc_tet4(bundle, *, conductivity_S_per_m_by_material, electrode_voltage
                   solver="banded"):
     """Solve fixed-voltage DC conduction with an insulating exterior.
 
+    Every material tag maps to a scalar conductivity or an exactly symmetric
+    positive-definite 3x3 tensor in global axes, in S/m. Tensor eigenvalues
+    lie in 1e-6..1e6 S/m, with ratio below 1e10; rank-deficient tensors are
+    rejected, not regularized.
+
     solver="banded" retains the original direct solver and limits.
     solver="cg" uses bounded, diagonally equilibrated conjugate
     gradients on each active component and does not form a band factor.
@@ -104,7 +156,7 @@ def solve_dc_tet4(bundle, *, conductivity_S_per_m_by_material, electrode_voltage
         core._validate_packed_topology(mesh.tetrahedra)
     x=mesh.points*core._LENGTH_TO_M[mesh.length_unit]; cells=mesh.tetrahedra
     if np.max(abs(x),initial=0)>1.: raise ValueError('DC coordinate limit')
-    s=_table(conductivity_S_per_m_by_material,set(mesh.materials),1e-6,1e6,'DC conductivity',True)
+    s=_conductivity_table(conductivity_S_per_m_by_material,set(mesh.materials))
     rows={int(key):i for i,key in enumerate(mesh.node_ids)}
     v=_table(electrode_voltage_V_by_id,set(rows),-100.,100.,'electrode voltage')
     core._check_normal_or_zero(list(v.values()),'electrode V')
@@ -140,7 +192,7 @@ def solve_dc_tet4(bundle, *, conductivity_S_per_m_by_material, electrode_voltage
         # Preserve the direct solver's first-invalid-cell diagnosis.
         values = [_checked_geometry_row(x, cell, i) for i, cell in enumerate(cells)]
         g, vol = map(np.asarray, zip(*values))
-    sig=np.array([s[int(mid)] for mid in mesh.material_ids])
+    sig=_conductivity_rows(s,mesh.material_ids)
     A=_dc_conductance(g,vol,sig,cells,n)
     ids=np.flatnonzero(~held&enabled); cap=np.flatnonzero(held)
     entries = iterations = 0
@@ -175,8 +227,13 @@ def solve_dc_tet4(bundle, *, conductivity_S_per_m_by_material, electrode_voltage
     V=refs+psi; V[held]=absolute[held]
     if not np.all(np.isfinite(V)&(abs(V)<=100.)): raise ValueError('DC potential outside pilot range')
     grad=np.einsum('ni,nik->nk',psi[cells[:,1:]]-psi[cells[:,:1]],g[:,1:])
-    J=-sig[:,None]*grad
-    q=sig*np.einsum('ni,ni->n',grad,grad); P=vol*q
+    if sig.ndim==1:
+        J=-sig[:,None]*grad
+        q=sig*np.einsum('ni,ni->n',grad,grad)
+    else:
+        J=-np.einsum('nij,nj->ni',sig,grad)
+        q=-np.einsum('ni,ni->n',J,grad)
+    P=vol*q
     el=-vol[:,None]*np.einsum('nki,ni->nk',g,J)
     nodal=np.zeros(n); np.add.at(nodal,cells,el)
     I=np.where(held,nodal,0.)
@@ -207,7 +264,10 @@ def solve_dc_tet4(bundle, *, conductivity_S_per_m_by_material, electrode_voltage
 
 
 def _dc_conductance(g, vol, sig, cells, n):
-    local=(sig*vol)[:,None,None]*(g@g.transpose(0,2,1))
+    if sig.ndim==1:
+        local=(sig*vol)[:,None,None]*(g@g.transpose(0,2,1))
+    else:
+        local=vol[:,None,None]*((g@sig)@g.transpose(0,2,1))
     rr=np.broadcast_to(cells[:,:,None],local.shape); cc=np.broadcast_to(cells[:,None,:],local.shape)
     A=sparse.coo_matrix((local.ravel(),(rr.ravel(),cc.ravel())),shape=(n,n)).tocsr()
     A=.5*A+.5*A.T; A.eliminate_zeros()
@@ -236,6 +296,9 @@ def solve_terminal_dc_tet4(
     current group floats; individual nodes in it may still carry current.
     Voltages follow input group order, with the last group at zero volts as
     the reference. The currents must balance to floating-point precision.
+
+    Conductivity uses the same scalar or SPD tensor mapping and limits as
+    solve_dc_tet4.
 
     Limits are 16,000 nodes, 60,000 tetrahedra, and nonzero current magnitudes
     of 1e-12 to 1 A. Returns terminal readouts, not spatial electrical fields.
@@ -369,9 +432,9 @@ def _run_terminal_dc_cases(bundle, conductivity_S_per_m_by_material, pads, curre
     if connected_components(links,directed=False,return_labels=False)!=1:
         raise ValueError("terminal DC requires one connected solid")
     del links
-    sig=_table(conductivity_S_per_m_by_material,set(known.materials),1e-6,1e6,"DC conductivity",True)
+    sig=_conductivity_table(conductivity_S_per_m_by_material,set(known.materials))
     g,vol=_batched_geometry(x,cells)
-    sig = np.asarray([sig[int(i)] for i in known.material_ids])
+    sig = _conductivity_rows(sig,known.material_ids)
     size = int(cols.max())+1
     cell_cols = cols[cells]
     A = _dc_conductance(g, vol, sig, cell_cols, size)
@@ -390,7 +453,7 @@ def _run_terminal_dc_cases(bundle, conductivity_S_per_m_by_material, pads, curre
         stable = np.concatenate((pad_ids, known.node_ids[unheld]))[free]
         band_factor, band_scale = _terminal_band_factor(A_free, coordinates, stable)
         A_free = None
-    cell_weights = sig * vol
+    cell_weights = sig * vol if sig.ndim==1 else None
 
     def solve_case(I, iref):
         f=np.zeros(size); f[:count]=I
@@ -416,7 +479,10 @@ def _run_terminal_dc_cases(bundle, conductivity_S_per_m_by_material, pads, curre
         # contraction. Contraction-induced local entry cancellation must not pass.
         nodal=u[cell_cols]
         grad=np.einsum("ni,nik->nk",nodal[:,1:]-nodal[:,:1],g[:,1:])
-        cell_power=math.fsum(cell_weights*np.einsum("ni,ni->n",grad,grad))
+        if sig.ndim==1:
+            cell_power=math.fsum(cell_weights*np.einsum("ni,ni->n",grad,grad))
+        else:
+            cell_power=math.fsum(vol*np.einsum("ni,nij,nj->n",grad,sig,grad))
         power=float(u@f)
         if not math.isclose(cell_power,power,rel_tol=1e-8,abs_tol=0.):
             raise ValueError("direct terminal work differs from cell Joule work")

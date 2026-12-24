@@ -420,6 +420,19 @@ class APINavigationTests(unittest.TestCase):
             self.assertIn(f"(../tests/{name})", guide)
             self.assertTrue((ROOT / "tests" / name).is_file())
 
+    def _resolve_compact_entry_links(self, section, language):
+        # A single Markdown reference per stable target; resolve uses before
+        # applying direction/count/anchor checks and reject duplicates.
+        code = language[0]
+        definitions = re.findall(r'^\[(' + code + r'\d+)\]: (#user-content-api-[^\s]+)$',
+                                 section, re.MULTILINE)
+        expected = {f"{code}{i}": NAV.entry_href(n["id"], language)
+                    for i, n in enumerate(self.data["nodes"], 1)}
+        self.assertEqual(len(definitions), len(expected))
+        self.assertEqual(dict(definitions), expected)
+        return re.sub(r'(\[`[^`]+`\])\[(' + code + r'\d+)\]',
+                      lambda m: m[1] + '(' + expected[m[2]] + ')', section)
+
     def test_entry_anchors_and_relationship_destinations(self):
         by_id = {n['id']: n for n in self.data['nodes']}
         labels = [node['label'] for node in by_id.values()]
@@ -428,7 +441,7 @@ class APINavigationTests(unittest.TestCase):
         for language in ('en', 'zh'):
             source_refs = {n["id"]: f"api-{language}-s{i}"
                            for i, n in enumerate(self.data["nodes"], 1)}
-            section = NAV.section(self.data, language)
+            section = self._resolve_compact_entry_links(NAV.section(self.data, language), language)
             anchors = re.findall(pattern, section)
             expected = {NAV.entry_anchor(n['id'], language) for n in self.data['nodes']}
             self.assertEqual(len(anchors), len(expected))
@@ -446,8 +459,7 @@ class APINavigationTests(unittest.TestCase):
                     href = NAV.entry_href(other_id, language)
                     expected_links.append((other['label'], href))
                     direction = '→' if edge['source'] == node['id'] else '←'
-                    detail = f' — {edge["label"][language]}' if direction == '→' else ''
-                    suffix = f'- {direction} [`{other["label"]}`]({href}){detail}\n'
+                    suffix = f'- {direction} [`{other["label"]}`]({href})\n'
                     self.assertIn(suffix, entry)
                 actual_links = re.findall(r'\[`([^`]+)`\]\((#user-content-api-[^)]+)\)', entry)
                 self.assertCountEqual(actual_links, expected_links)
@@ -479,7 +491,7 @@ class APINavigationTests(unittest.TestCase):
 
     def test_github_sanitized_relationship_targets_match_authored_names(self):
         for language in ('en', 'zh'):
-            section = NAV.section(self.data, language)
+            section = self._resolve_compact_entry_links(NAV.section(self.data, language), language)
             anchors = set(re.findall(r'<a name="(api-(?:en|zh)-[a-z][a-z0-9_]*)"></a>', section))
             links = re.findall(r'\]\((#user-content-api-[^)]+)\)', section)
             # Each handoff links both table endpoints and both detail entries.
@@ -545,7 +557,7 @@ class APINavigationTests(unittest.TestCase):
         for language in ('en', 'zh'):
             source_refs = {n["id"]: f"api-{language}-s{i}"
                            for i, n in enumerate(self.data["nodes"], 1)}
-            block = NAV.handoff_list(self.data, language)
+            block = self._resolve_compact_entry_links(NAV.handoff_list(self.data, language), language)
             rows = [line for line in block.splitlines() if line.startswith('| [`')]
             self.assertEqual(len(rows), len(handoffs))
             for row, edge in zip(rows, handoffs):

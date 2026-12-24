@@ -694,16 +694,16 @@
         "zh": "大转动静力平衡，可选光滑曲梁。"
       },
       "input": {
-        "en": "3D graph, SI loads, ID-based supports, isotropic materials.",
-        "zh": "三维图、SI 载荷、按 ID 约束、各向同性材料。"
+        "en": "3D graph, SI nodal loads and/or prescribed translations, stable-ID supports, isotropic materials.",
+        "zh": "三维图、SI 节点载荷及/或给定位移、按稳定 ID 约束、各向同性材料。"
       },
       "output": {
-        "en": "Displacement, reaction, energy and edge arclengths.",
-        "zh": "位移、反力、能量及边弧长。"
+        "en": "Stable-ID displacements, reactions, section geometry and resultants, elastic energy and separate translational work. Optional computed tangent signs.",
+        "zh": "稳定 ID 对齐的位移、反力、截面几何与截面力、弹性能及独立平移功；可选计算切线符号。"
       },
       "caveat": {
-        "en": "Optional Exudyn. Fully welded circular elastic beams; no stability or contact solver.",
-        "zh": "可选 Exudyn。全焊接圆形弹性梁，不含稳定性或接触求解。"
+        "en": "Optional Exudyn; fully welded circular elastic beams. Tangent signs do not certify physical stability. No contact solver.",
+        "zh": "可选 Exudyn；全焊接圆截面弹性梁。切线符号不认证物理稳定性，无接触求解。"
       },
       "docsPath": "docs/GEOMETRICALLY_EXACT_FRAME.md",
       "availability": "source_documented_not_runtime_certified",
@@ -730,8 +730,8 @@
         "zh": "三维图、晶胞、周期平移、弹性材料及可选轴向热膨胀。"
       },
       "output": {
-        "en": "Effective stiffness, kinematic rank and energy consistency.",
-        "zh": "等效刚度、运动学秩及能量一致性。"
+        "en": "Effective stiffness, kinematic rank, microscopic strain and temperature fluctuations, and energy consistency.",
+        "zh": "等效刚度、运动学秩、微观应变/温度位移与能量一致性。"
       },
       "caveat": {
         "en": "Linear welded beams; statistical RVE convergence is separate.",
@@ -1910,16 +1910,16 @@
         "zh": "在外表面绝缘的实体网格上求解固定电压直流导电。"
       },
       "input": {
-        "en": "Tet4Bundle, explicit conductivity in S/m by material ID, electrode voltages in V by node ID.",
-        "zh": "Tet4Bundle、按材料 ID 指定电导率（S/m）、按节点 ID 指定电极电压（V）。"
+        "en": "Tet4Bundle, scalar or SPD 3×3 conductivity (S/m) by material ID, electrode voltages (V) by node ID.",
+        "zh": "Tet4Bundle、按材料 ID 指定标量或 3×3 SPD 电导率（S/m）、按节点 ID 指定电极电压（V）。"
       },
       "output": {
         "en": "Tet4DCResult with recovered currents and power.",
         "zh": "Tet4DCResult，含恢复得到的电流和功率。"
       },
       "caveat": {
-        "en": "Not edge conductance in S; no transfer of elastic material values into electrical conductivity.",
-        "zh": "不同于 S 单位的边电导；弹性材料参数不会自动转换为电导率。"
+        "en": "Not edge conductance in S; rank-deficient conductivity is not regularized.",
+        "zh": "不同于 S 单位的边电导；不将秩亏电导率正则化。"
       },
       "docsPath": "docs/TET4_DC_JOULE.md",
       "availability": "source_documented_not_runtime_certified",
@@ -1942,8 +1942,8 @@
         "zh": "由净电流求单个连通实体的端口电压；固定网格、电导率和电极的 1–8 组工况用 solve_terminal_dc_tet4_cases。"
       },
       "input": {
-        "en": "Tet4Bundle; material conductivity (S/m); 2–8 disjoint equipotential node groups; balanced net currents (A), positive into the solid.",
-        "zh": "Tet4Bundle；材料电导率（S/m）；2–8 个互不重叠的等势节点组；总和为零的净电流（A），流入实体为正。"
+        "en": "Tet4Bundle; material scalar or SPD 3×3 conductivity (S/m); 2–8 disjoint equipotential node groups; balanced net currents (A), positive into the solid.",
+        "zh": "Tet4Bundle；材料标量或 3×3 SPD 电导率（S/m）；2–8 个互不重叠的等势节点组；总和为零的净电流（A），流入实体为正。"
       },
       "output": {
         "en": "Tet4TerminalDCResult: voltages (V) in input order, maximum current residual, and total Joule power.",
@@ -2532,6 +2532,134 @@
       "docsPath": "docs/architecture/fixed-charge-electrostatic-loads.md",
       "availability": "source_documented_not_runtime_certified",
       "exportPath": "fibernet/sim/electrostatics.py"
+    },
+    {
+      "id": "periodic_linear_transport",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/linear_transport.py",
+      "sourceSymbol": "solve_periodic_linear_transport",
+      "publicNamespace": "fibernet.sim.linear_transport.solve_periodic_linear_transport",
+      "kind": "function",
+      "label": "solve_periodic_linear_transport",
+      "title": {
+        "en": "Periodic electrical transport",
+        "zh": "周期电传输"
+      },
+      "description": {
+        "en": "Resolve periodic resistor currents for a lattice voltage drop.",
+        "zh": "求解周期晶格电压差下的电阻网络电流。"
+      },
+      "input": {
+        "en": "3D graph, cell, integer edge image shifts, supplied edge conductance in S, length unit.",
+        "zh": "三维图、晶胞、整数边周期像、S 单位边电导、长度单位。"
+      },
+      "output": {
+        "en": "Lattice conductance (S), spatial conductivity (S/m), winding rank and edge current response.",
+        "zh": "晶格电导（S）、空间电导率（S/m）、绕行秩与边电流响应。"
+      },
+      "caveat": {
+        "en": "Bounded dense / sparse reference; unresolved iterations or directions reject. Geometry and material conductance are caller-managed.",
+        "zh": "有界稠密/稀疏计算，拒绝未收敛迭代和未分辨方向。几何及材料电导由调用者管理。"
+      },
+      "docsPath": "docs/PERIODIC_LINEAR_TRANSPORT.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/linear_transport.py"
+    },
+    {
+      "id": "periodic_frame_viscoelastic",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/_periodic_frame.py",
+      "sourceSymbol": "homogenize_periodic_viscoelastic_frame",
+      "publicNamespace": "fibernet.sim.homogenization.homogenize_periodic_viscoelastic_frame",
+      "kind": "function",
+      "label": "homogenize_periodic_viscoelastic_frame",
+      "title": {
+        "en": "Periodic welded fiber viscoelasticity",
+        "zh": "周期焊接纤维黏弹性"
+      },
+      "description": {
+        "en": "Relax a periodic welded beam cell under quasistatic harmonic strain.",
+        "zh": "在准静态谐波应变下松弛周期焊接纤维梁。"
+      },
+      "input": {
+        "en": "3D graph, cell, image shifts, length unit, linear viscoelastic material law, common real Poisson ratio and frequency in rad/s.",
+        "zh": "三维图、晶胞、周期像、长度单位、线性黏弹性材料、统一实数泊松比及 rad/s 频率。"
+      },
+      "output": {
+        "en": "Complex symmetric effective stiffness, storage and loss tensors (Pa), in engineering Voigt order.",
+        "zh": "工程 Voigt 顺序的复对称等效刚度、储能和损耗张量（Pa）。"
+      },
+      "caveat": {
+        "en": "Small strain, common complex modulus factor, no inertia; bounded conditioning and resolved directional domain.",
+        "zh": "小应变、统一复模量比例、无惯性；限制病态条件与未分辨方向。"
+      },
+      "docsPath": "docs/PERIODIC_FRAME_HOMOGENIZATION.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/homogenization.py"
+    },
+    {
+      "id": "periodic_frame_relaxation",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/_periodic_frame.py",
+      "sourceSymbol": "homogenize_periodic_relaxation_frame",
+      "publicNamespace": "fibernet.sim.homogenization.homogenize_periodic_relaxation_frame",
+      "kind": "function",
+      "label": "homogenize_periodic_relaxation_frame",
+      "title": {
+        "en": "Periodic fiber step relaxation",
+        "zh": "周期纤维应变阶跃松弛"
+      },
+      "description": {
+        "en": "Evaluate quasistatic effective stiffness after a prescribed infinitesimal strain step.",
+        "zh": "在给定无穷小应变阶跃后求解准静态等效刚度。"
+      },
+      "input": {
+        "en": "3D graph, cell, image shifts, length unit, elastic or Maxwell-branch material, and times in s.",
+        "zh": "三维图、晶胞、周期像、长度单位、弹性或 Maxwell 支路材料及秒单位时间。"
+      },
+      "output": {
+        "en": "Relaxation tensors at sample times; instantaneous and equilibrium stiffness tensors (Pa).",
+        "zh": "采样时刻松弛张量及瞬时/平衡刚度张量（Pa）。"
+      },
+      "caveat": {
+        "en": "Bounded dense state (1536 active branch coordinates, 256 nodes/edges); small strain, no inertia or general loading history.",
+        "zh": "有界稠密状态（1536 活跃支路坐标，256 节点/边）；小应变，无惯性或一般载荷历史。"
+      },
+      "docsPath": "docs/PERIODIC_FRAME_HOMOGENIZATION.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/homogenization.py"
+    },
+    {
+      "id": "periodic_frame_creep",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/_periodic_frame.py",
+      "sourceSymbol": "homogenize_periodic_creep_frame",
+      "publicNamespace": "fibernet.sim.homogenization.homogenize_periodic_creep_frame",
+      "kind": "function",
+      "label": "homogenize_periodic_creep_frame",
+      "title": {
+        "en": "Periodic fiber stress-step creep",
+        "zh": "周期纤维应力阶跃蠕变"
+      },
+      "description": {
+        "en": "Evaluate quasistatic creep compliance and strain under a prescribed stress step.",
+        "zh": "求解指定应力阶跃下的准静态蠕变柔量和应变。"
+      },
+      "input": {
+        "en": "3D periodic graph, cell, image shifts, length unit, viscoelastic material, times (s), and six stress components (Pa).",
+        "zh": "三维周期图、晶胞、周期像、长度单位、黏弹性材料、时间（s）及六个应力分量（Pa）。"
+      },
+      "output": {
+        "en": "Compliance tensors, strain, and admissible stress projector.",
+        "zh": "柔量张量、应变及可承载应力投影矩阵。"
+      },
+      "caveat": {
+        "en": "Bounded dense state; incompatible stress and unresolved rank reject. Small strain, no inertia or general histories.",
+        "zh": "有界稠密状态；拒绝不相容应力及未分辨秩。小应变，无惯性或一般载荷历史。"
+      },
+      "docsPath": "docs/PERIODIC_FRAME_HOMOGENIZATION.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/homogenization.py"
     }
   ],
   "edges": [
@@ -4207,7 +4335,103 @@
         "zh": "数值可分辨、正定的三维刚度经 Material 按工程 Voigt 顺序传参；另行划分网格。"
       },
       "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "periodic_linear_transport",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "periodic_linear_transport",
+      "type": "dataflow",
+      "label": {
+        "en": "Periodic topology and stable edge IDs",
+        "zh": "周期拓扑及稳定边 ID"
+      },
+      "automatic": false
+    },
+    {
+      "source": "periodic_frame",
+      "target": "periodic_linear_transport",
+      "type": "dataflow",
+      "label": {
+        "en": "Use macrostrain and microscopic mechanical/thermal translations to update geometry, then apply an explicit edge conductance law.",
+        "zh": "由宏观应变与微观力热位移更新几何，再明确指定边电导规律。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "periodic_linear_transport",
+      "target": "tet4_dc",
+      "type": "dataflow",
+      "label": {
+        "en": "Explicitly assign a resolved SPD effective conductivity tensor to a representative solid material ID.",
+        "zh": "将可分辨的 SPD 有效电导张量显式赋给代表性实体材料 ID。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "periodic_frame_viscoelastic",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "periodic_frame_viscoelastic",
+      "type": "dataflow",
+      "label": {
+        "en": "Periodic topology and stable edge IDs",
+        "zh": "周期拓扑及稳定边 ID"
+      },
+      "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "periodic_frame_relaxation",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "periodic_frame_relaxation",
+      "type": "dataflow",
+      "label": {
+        "en": "Periodic topology and stable edge IDs",
+        "zh": "周期拓扑及稳定边 ID"
+      },
+      "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "periodic_frame_creep",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "periodic_frame_creep",
+      "type": "dataflow",
+      "label": {
+        "en": "Periodic topology and stable edge IDs",
+        "zh": "周期拓扑及稳定边 ID"
+      },
+      "automatic": false
     }
   ],
-  "sourceCommit": "309e8f32e6d949600da41cfaaddcefa54c187e26"
+  "sourceCommit": "964c7e39a5d2d54bdc6ae0e0aaba99c3a03ed0d5"
 }

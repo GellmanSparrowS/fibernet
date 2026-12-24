@@ -1,3 +1,18 @@
+## [4.92.6]
+
+### Added
+- Compute linear small-strain periodic welded-frame stiffness with Euler–Bernoulli or Timoshenko circular beams and exact winding-space kinematic rank.
+- Pass a homogeneous symmetric positive-definite elastic stiffness tensor to the existing banded Tet4 static solver in engineering Voigt order.
+
+## [4.92.5]
+
+### Added
+- Solve static 3D welded circular frames with finite translations and rotations through the optional Exudyn backend.
+- Compute small-strain periodic axial-truss homogenization with explicit periodic image shifts and stable edge IDs.
+- Add synthetic 3D electrostatic load-transfer, curved clearance, grazing contact and interrupted friction examples.
+
+- Add synthetic friction-history restart and contact-gated charge-relaxation regression checks.
+
 ## [4.92.4]
 
 ### Added
