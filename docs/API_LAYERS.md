@@ -40,6 +40,8 @@ Examples of concrete boundaries checked by regression tests:
 | --- | --- |
 | Fiber network geometry and identity | `fibernet.StructureGraph` |
 | Straight beam-frame FEM | `fibernet.sim.fem.BeamFrameFEM` |
+| Finite-rotation welded frames | `fibernet.sim.geometrically_exact.solve_geometrically_exact_frame_3d` |
+| Periodic effective stiffness | `fibernet.sim.homogenization` |
 | Tetrahedral continuum mechanics | `fibernet.sim.tet4` |
 | Axial spring dynamics | `fibernet.sim.TaichiEngine` |
 | Stable-ID supports, forces, and 3D nodal moments | `fibernet.sim.nodal_controls.prepare_nodal_controls` |
@@ -59,6 +61,8 @@ dispatches a separate StructureGraph workflow.
 | Goal | Start with | Call or follow |
 | --- | --- | --- |
 | Force changes resistance in a network of straight fibers | `StructureGraph`, nodal translations from a mechanical solve, and reference edge conductance | [3D deformed-graph transport](DEFORMED_TRANSPORT_PREPARATION.md#prepare-a-3d-straight-member-network), then `solve_linear_transport`. The model keeps conductivity × area fixed and updates chord lengths. |
+| Force changes resistance in a smooth curved welded network | `StructureGraph` with explicit smooth reference tolerance and electrical boundaries | [Geometrically exact frame](GEOMETRICALLY_EXACT_FRAME.md), then conductances calculated from current arc lengths and `solve_linear_transport`. |
+| Effective stiffness of a periodic beam network | `StructureGraph`, cell and stable-ID periodic shifts | [Axial truss](PERIODIC_TRUSS_HOMOGENIZATION.md) or [welded frame](PERIODIC_FRAME_HOMOGENIZATION.md), then optional [continuum transfer](TET4_EFFECTIVE_MATERIAL.md). |
 | Force changes resistance in a meshed solid | Solid `Tet4Bundle`, mechanical loads and electrical electrodes | Run `python -m fibernet.examples.tet4_mechanoelectric_looped_network --matched-force` for solid elasticity followed by DC on the displaced solid. The [Colab tutorial](../tutorials/FiberNet_3D_quickstart.ipynb) requires FiberNet 4.66.0; use a fresh kernel. |
 | Solid deformation changes flow through a pore | Reference and deformed pore meshes, dynamic viscosity, and pressure drop | [Recompute pressure-driven Stokes flow after loading](TET4_OPEN_STOKES.md#recompute-flow-after-solid-loading). Flow does not feed back into the solid. |
 | Change elastic properties without changing a fiber network | `StructureGraph` and stable edge IDs | Use `with_edge_materials`, then select graph material mode in [linear beam FEM](heterogeneous_fem.rst). |

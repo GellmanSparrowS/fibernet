@@ -678,6 +678,70 @@
       "exportPath": "fibernet/sim/fem.py"
     },
     {
+      "id": "geometrically_exact_frame",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/geometrically_exact.py",
+      "sourceSymbol": "solve_geometrically_exact_frame_3d",
+      "publicNamespace": "fibernet.sim.geometrically_exact.solve_geometrically_exact_frame_3d",
+      "kind": "function",
+      "label": "solve_geometrically_exact_frame_3d",
+      "title": {
+        "en": "Finite-rotation welded frames",
+        "zh": "大转动焊接梁框架"
+      },
+      "description": {
+        "en": "Finite-rotation static equilibrium; opt-in smooth curves.",
+        "zh": "大转动静力平衡，可选光滑曲梁。"
+      },
+      "input": {
+        "en": "3D graph, SI nodal loads and/or prescribed translations, stable-ID supports, isotropic materials.",
+        "zh": "三维图、SI 节点载荷及/或给定位移、按稳定 ID 约束、各向同性材料。"
+      },
+      "output": {
+        "en": "Stable-ID displacements, reactions, section geometry and resultants, elastic energy and separate translational work. Optional computed tangent signs.",
+        "zh": "稳定 ID 对齐的位移、反力、截面几何与截面力、弹性能及独立平移功；可选计算切线符号。"
+      },
+      "caveat": {
+        "en": "Optional Exudyn; fully welded circular elastic beams. Tangent signs do not certify physical stability. No contact solver.",
+        "zh": "可选 Exudyn；全焊接圆截面弹性梁。切线符号不认证物理稳定性，无接触求解。"
+      },
+      "docsPath": "docs/GEOMETRICALLY_EXACT_FRAME.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/geometrically_exact.py"
+    },
+    {
+      "id": "periodic_frame",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/_periodic_frame.py",
+      "sourceSymbol": "homogenize_periodic_frame",
+      "publicNamespace": "fibernet.sim.homogenization.homogenize_periodic_frame",
+      "kind": "function",
+      "label": "homogenize_periodic_frame",
+      "title": {
+        "en": "Periodic welded-beam homogenization",
+        "zh": "周期焊接梁均匀化"
+      },
+      "description": {
+        "en": "Small-strain elasticity with relaxed microtranslations and rotations.",
+        "zh": "松弛微观平移与转动的等效弹性。"
+      },
+      "input": {
+        "en": "3D graph, cell, periodic shifts, elastic materials.",
+        "zh": "三维图、晶胞、周期平移、弹性材料。"
+      },
+      "output": {
+        "en": "Effective stiffness, kinematic rank and energy consistency.",
+        "zh": "等效刚度、运动学秩及能量一致性。"
+      },
+      "caveat": {
+        "en": "Linear welded beams; statistical RVE convergence is separate.",
+        "zh": "线性焊接梁；RVE 统计收敛需另验。"
+      },
+      "docsPath": "docs/PERIODIC_FRAME_HOMOGENIZATION.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/homogenization.py"
+    },
+    {
       "id": "reduced",
       "group": "simulation",
       "registryKey": "fibernet/sim/reduced_beam.py",
@@ -4085,7 +4149,65 @@
         "zh": "按节点 ID 准备节点力，再调用三维梁求解"
       },
       "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "geometrically_exact_frame",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "periodic_frame",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "geometrically_exact_frame",
+      "type": "dataflow",
+      "label": {
+        "en": "Stable geometry and support IDs.",
+        "zh": "稳定几何与支座 ID。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "geometrically_exact_frame",
+      "target": "transport",
+      "type": "dataflow",
+      "label": {
+        "en": "Compute edge conductance from arc length, area and conductivity.",
+        "zh": "用弧长、截面积和电导率计算边电导。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "graph",
+      "target": "periodic_frame",
+      "type": "dataflow",
+      "label": {
+        "en": "Supply cell and image shifts.",
+        "zh": "指定晶胞与周期平移。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "periodic_frame",
+      "target": "tet4_static",
+      "type": "dataflow",
+      "label": {
+        "en": "Resolved SPD 3D stiffness via Material; engineering Voigt order. Mesh separately.",
+        "zh": "数值可分辨、正定的三维刚度经 Material 按工程 Voigt 顺序传参；另行划分网格。"
+      },
+      "automatic": false
     }
   ],
-  "sourceCommit": "50f43334266e661ae9a5ae7a46c430b16454ce29"
+  "sourceCommit": "e220369be63ce792dac1fb6e0d1ca6bcb0f1bdd3"
 }

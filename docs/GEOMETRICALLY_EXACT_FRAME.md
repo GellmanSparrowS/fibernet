@@ -9,9 +9,23 @@ pip install "fibernet[exudyn]"
 ```
 
 `solve_geometrically_exact_frame_3d` computes static equilibrium of welded
-straight circular beams with finite translations and rotations. Node controls
+circular beams with finite translations and rotations; smooth reference curves
+are opt-in. Node controls
 use stable IDs, force in N and moment in N·m; graph geometry uses the declared
 length unit.
+
+For displacement-controlled static loading, pass a stable-node-ID map of
+full translation vectors in meters, e.g.
+`prescribed_displacements_m_by_id={b: [1e-5, 0, 0]}` instead of applied
+loads. Rotations are free unless the node is listed in
+`fixed_rotation_node_ids`. Translations ramp from zero; the bounded model
+requires a clamped node per component and imposed vector norms ≤ 0.15 times
+the median reference member length. Applied forces at other nodes can be
+ramped along with prescribed translations; simultaneous nonzero moments or
+forces on prescribed nodes are rejected. `result.prescribed_work_J` and
+`result.applied_force_work_J` report separate trapezoidal work integrals over
+accepted increments, or None when absent. The applied-force integral excludes
+moment work. Check both under load-step refinement.
 
 ```python
 import numpy as np
@@ -38,13 +52,46 @@ to override the whole frame, or a mapping from stable edge IDs to selected
 Material values. The input graph is unchanged.
 
 This experimental backend uses Exudyn 1.14.6 via its public Python API. It
-admits 1–64 edges and at most 256 subdivisions, explicit fully clamped
-supports, isotropic elastic circular sections and world-fixed dead loads.
-Stored curved interior points must first be represented by explicit graph
-nodes and straight sections. The method guards accepted rotational charts and
+admits 1–160 edges and at most 1024 native beam segments, explicit fully
+clamped supports, isotropic elastic circular sections and world-fixed dead
+loads. The size bounds limit assembly, not sparse fill-in or convergence.
+For curved edges, pass a positive `reference_tolerance_m` to interpret the
+stored intermediate points as a chord-parameterized cubic spline. Hard corners
+require explicit graph nodes and separate edges. Reference tolerance is an
+interpolation estimate, not a contact or mesh-convergence guarantee.
+
+`result.edge_geometry[edge_id]` exposes centerline stations relative to
+`result.geometry_origin_m`, and initial and deformed continuous segment arc
+lengths in meters. For an ideal resistor with fixed conductivity and area,
+use these arc lengths rather than the endpoint chord. Run
+`python -m fibernet.examples.curved_frame_transport` for a complete example.
+
+The method guards accepted rotational charts and element screw-log branches and
 reports equilibrium, weld constraints and a translation resolution diagnostic.
+Newton includes the derivative of inter-member weld reactions for joined frames;
+this improves the tangent without certifying convergence or stability.
+For mechanism analysis, `result.edge_strain_energy[edge_id]` gives
+`axial_J`, `shear_J`, `torsion_J` and `bending_J` from the relative
+section strains, with each component measured from the stress-free
+reference configuration. Their sum is checked against native elastic
+potential energy. These are stored energies, not work or dissipation.
+`result.edge_section_fields[edge_id]` gives native-segment axial/shear
+strain, relative curvature (1/m), local section force (N), moment (N·m),
+and reference integration length (m). Local frames vary by section.
+The integration length can differ from initial and current arc length.
+Use these resultants with an explicit material or failure criterion; they
+do not resolve 3D junction or surface stress concentrations.
+
 Rows of displacements and reaction arrays follow result.node_ids; reaction
 forces and moments act on the structure in N and N·m, respectively.
+Optional `tangent_diagnostic=True` evaluates two finite-difference
+symmetric matrices in compatible welded-pose coordinates. The diagnostic
+reports positive, negative or unresolved sign evidence for those computed
+matrices, with the free-coordinate count and relative step difference. It
+accepts conservative translation/force controls, not applied spatial moments.
+This does not bound the true physical Hessian or certify equilibrium stability;
+`stability_checked` remains false.
+
 It does not determine stability, buckling branches, fracture, contact,
 material nonlinearity or dynamic response. Near-floor displacements have no
 validated relative accuracy. The reported resolution is not an error bound
