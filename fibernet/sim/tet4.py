@@ -17,11 +17,13 @@ import numpy as np
 from scipy import linalg, sparse
 from scipy.sparse.csgraph import reverse_cuthill_mckee
 
+from fibernet.core.material import Material
+
 from fibernet.io.tet4_meshio import (
     Tet4Bundle, _binary64_ratio, _float64, _integer, _row_count, _unmasked_field, _validate,
 )
 
-__all__ = ['Tet4CellFields', 'Tet4StaticAdmission', 'Tet4StaticResult',
+__all__ = ['Tet4CellFields', 'Tet4StaticAdmission', 'Tet4StaticResult', 'Tet4HomogeneousTensorResult',
            'inspect_static_tet4_admission', 'solve_static_tet4', 'solve_static_tet4_load_cases',
            'static_tet4_strain_energy_by_material']
 
@@ -65,6 +67,15 @@ class Tet4StaticResult:
     normalized_backward_error: float
     relative_energy_work_error: float
     cell_fields: Tet4CellFields | None = None
+
+
+@dataclass(frozen=True)
+class Tet4HomogeneousTensorResult(Tet4StaticResult):
+    # Keep legacy isotropic result shape unchanged, while binding the actual
+    # constitutive law to results of the new opt-in solver path.
+    stiffness_tensor_Pa: np.ndarray | None = None
+    stiffness_voigt_order: tuple[str, ...] = ("xx","yy","zz","yz","xz","xy")
+
 
 def static_tet4_strain_energy_by_material(result: Tet4StaticResult) -> dict[int, float]:
     """Return elastic Joules keyed by exact material IDs, in ascending ID order.
@@ -459,11 +470,57 @@ def _shape_gradients_and_volume_m(x, tet, k):
     return np.vstack([-corner.sum(axis=0), corner]), volume
 
 
+@dataclass
+class _HomogeneousStaticElasticMesh(Tet4Bundle):
+    elastic_tensor_pa: np.ndarray
+    elastic_factor: np.ndarray
+
+
+def _apply_homogeneous_static_material(mesh, material):
+    from fibernet.core.material import Material
+    if type(material) is not Material or material.stiffness_tensor is None:
+        raise ValueError('material_override must be a Material with stiffness_tensor')
+    if len(mesh.materials) != 1:
+        raise ValueError('stiffness_tensor override requires exactly one material tag')
+    raw = np.asarray(material.stiffness_tensor)
+    if (np.ma.isMaskedArray(material.stiffness_tensor) or raw.shape != (6, 6)
+            or raw.dtype.kind not in 'fiu'):
+        raise ValueError('stiffness_tensor must be a real 6x6 array')
+    c = np.array(raw, dtype=np.float64, copy=True)
+    if raw.dtype.kind in 'iu' and any(int(v)!=int(w) for v,w in zip(raw.flat,c.flat)):
+        raise ValueError('stiffness_tensor integers must be exactly representable as binary64')
+    if raw.dtype.kind=='f' and raw.dtype.itemsize>8 and not np.array_equal(raw,c.astype(raw.dtype)):
+        raise ValueError('stiffness_tensor must be explicitly converted to binary64')
+    if not np.isfinite(c).all() or not np.array_equal(c, c.T):
+        raise ValueError('stiffness_tensor must be finite and exactly symmetric')
+    _check_normal_or_zero(c, 'stiffness_tensor')
+    p = [0, 1, 2, 5, 3, 4]
+    c = c[np.ix_(p, p)]
+    scale=float(np.max(abs(c)))
+    if not np.isfinite(scale) or scale<=0:raise ValueError('stiffness_tensor must be positive definite')
+    normalized=c/scale
+    try:
+        factor = np.linalg.cholesky(normalized).T.copy()*math.sqrt(scale)
+    except np.linalg.LinAlgError as exc:
+        raise ValueError('stiffness_tensor must be positive definite') from exc
+    # Normalized spectrum avoids huge finite coefficients being mistaken for
+    # meaningful resolved stiffness. The assembly performs its own scale checks.
+    lo, hi = np.linalg.eigvalsh(normalized)[[0, -1]]
+    if not 0 < hi or lo <= 1e-10 * hi:
+        raise ValueError('stiffness_tensor must be positive definite and well conditioned')
+    c.setflags(write=False)
+    factor.setflags(write=False)
+    return _HomogeneousStaticElasticMesh(**vars(mesh), elastic_tensor_pa=c,
+                                         elastic_factor=factor)
+
+
 def _element_kinematics(mesh):
     x = mesh.points * _LENGTH_TO_M[mesh.length_unit]
     if not np.isfinite(x).all():
         raise ValueError('point coordinates in m are outside supported range')
-    tensors = {mid: _material_tensor(record) for mid, record in mesh.materials.items()}
+    tensors = (dict.fromkeys(mesh.materials, mesh.elastic_tensor_pa)
+               if isinstance(mesh, _HomogeneousStaticElasticMesh) else
+               {mid: _material_tensor(record) for mid, record in mesh.materials.items()})
     for k, (tet, mid) in enumerate(zip(mesh.tetrahedra, mesh.material_ids)):
         gradients, volume = _shape_gradients_and_volume_m(x, tet, k)
         b = _strain_matrix(gradients)
@@ -728,6 +785,16 @@ def _prescribed_element_response(mesh, u):
         internal[tet] += force
         # Independent of assembled K. Sum volumetric/deviatoric squares,
         # avoiding cancellation for the supported negative Poisson ratios.
+        if isinstance(mesh, _HomogeneousStaticElasticMesh):
+            factor_strain = _field_dot(mesh.elastic_factor, engineering)
+            for amplitude in factor_strain:
+                if amplitude:
+                    a, e = math.frexp(float(amplitude))
+                    v, f = math.frexp(float(volume))
+                    terms.append(float(_checked_normal_rescale(
+                        np.array([a*a*v]), 1., 2*e+f-1,
+                        'prescribed anisotropic strain energy')[0]))
+            continue
         mu = float(c[3, 3])
         material = mesh.materials[int(mesh.material_ids[row])]
         kappa = material['young_modulus_pa'] / (3.*(1.-2.*material['poisson_ratio']))
@@ -816,6 +883,8 @@ def _prescribed_solve(mesh, k, force, fixed, values, plan, *, iterative_factor=N
             raise ValueError('Tet4 prescribed energy and half external work do not agree')
         return u, internal, energy, half_work, element_checked, relative
 
+    if isinstance(mesh, _HomogeneousStaticElasticMesh):
+        return certify(_prescribed_element_response(mesh, displacement))
     if recovery is not None:
         return certify(recovery(mesh, displacement))
     from ._tet4_recovery import guarded_banded_response
@@ -865,8 +934,16 @@ def solve_static_tet4(bundle: Tet4Bundle, *, forces_by_id: Mapping,
                       fixed_dofs_by_id: Mapping,
                       return_cell_fields: bool = False,
                       prescribed_displacements_m_by_id: Mapping | None = None,
-                      solver: str = "banded") -> Tet4StaticResult:
-    """Solve first-order isotropic static elasticity with Cartesian displacement constraints.
+                      solver: str = "banded",
+                      material_override: Material | None = None) -> Tet4StaticResult:
+    """Solve first-order static elasticity with Cartesian displacement constraints.
+
+    Only the banded single-solve path accepts a homogeneous Material override.
+    Its stiffness_tensor in Pa uses order (xx, yy, zz, yz, xz, xy), with
+    engineering shear strain and physical shear stress, in global axes.
+    For one material tag it replaces only the elastic law, not the metadata.
+    The override is not serialized in the mesh bundle; the result includes
+    its detached stiffness tensor and ordering. Other solvers do not accept this argument.
 
     Supply nodal forces in N as three-component vectors keyed by stable node
     ID. Holds map stable node IDs to sequences of distinct 'x', 'y' or 'z'
@@ -896,9 +973,19 @@ def solve_static_tet4(bundle: Tet4Bundle, *, forces_by_id: Mapping,
     if not isinstance(solver, str) or solver not in ('banded','amg-cg'):
         raise ValueError('Tet4 static solver must be banded or amg-cg')
     if solver == 'amg-cg':
+        if material_override is not None:
+            raise ValueError('stiffness_tensor override is unavailable for amg-cg')
         return _solve_static_amg(bundle, forces_by_id, fixed_dofs_by_id,
                                  return_cell_fields, prescribed_displacements_m_by_id)
     mesh = _validate_static_mesh(bundle)
+    if material_override is not None:
+        mesh = _apply_homogeneous_static_material(mesh, material_override)
+        result = _solve_static_validated(mesh, forces_by_id, fixed_dofs_by_id,
+                                         return_cell_fields, prescribed_displacements_m_by_id)
+        inv = [0,1,2,4,5,3]
+        c = mesh.elastic_tensor_pa[np.ix_(inv,inv)]
+        owned = np.frombuffer(c.tobytes(), dtype=np.float64).reshape((6,6))
+        return Tet4HomogeneousTensorResult(**vars(result), stiffness_tensor_Pa=owned)
     return _solve_static_validated(mesh, forces_by_id, fixed_dofs_by_id,
                                    return_cell_fields, prescribed_displacements_m_by_id)
 

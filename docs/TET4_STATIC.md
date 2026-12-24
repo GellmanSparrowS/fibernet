@@ -656,3 +656,5 @@ refinement. The fixed-support force-case API uses these same
 iterative limits when explicitly selected. The coupled solvers keep their
 existing method and limits. The material-energy summary accepts static
 results with up to 200,000 cells when cell fields were requested.
+
+For homogeneous effective anisotropic stiffness from a fiber network, see [Effective material transfer](TET4_EFFECTIVE_MATERIAL.md).

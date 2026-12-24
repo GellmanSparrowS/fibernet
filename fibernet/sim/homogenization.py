@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: MIT
-"""Reference periodic-cell homogenization of axial fiber networks."""
+"""Reference periodic-cell homogenization of axial and welded fiber networks."""
 
 from dataclasses import dataclass
 
 import numpy as np
 
 from ._periodic_truss import periodic_truss_stiffness
+from ._periodic_frame import PeriodicFrameHomogenization, homogenize_periodic_frame
 from fibernet.units import LENGTH_FACTORS
 
-__all__ = ["PeriodicTrussHomogenization", "homogenize_periodic_truss"]
+__all__ = ["PeriodicTrussHomogenization", "homogenize_periodic_truss", "PeriodicFrameHomogenization", "homogenize_periodic_frame"]
 
 
 @dataclass(frozen=True)

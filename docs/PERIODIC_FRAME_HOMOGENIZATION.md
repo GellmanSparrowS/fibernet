@@ -1,0 +1,34 @@
+# Periodic welded-frame homogenization
+
+Use `fibernet.sim.homogenization.homogenize_periodic_frame` for the linear small-strain effective stiffness of 3D welded circular beam networks. It retains axial, bending and torsional energy, unlike the axial-only truss cell method.
+
+```python
+import numpy as np
+from fibernet.core.structure_graph import StructureGraph
+from fibernet.core.material import Material
+from fibernet.sim.homogenization import homogenize_periodic_frame
+
+g = StructureGraph(dimension=3, tolerance=1e-12)
+root = g.add_node((0, 0, 0))
+image_shift = {}
+for axis in np.eye(3):
+    middle = g.add_node(axis * 0.5)
+    a = g.add_edge(root, middle, radius=0.01)
+    b = g.add_edge(middle, root, radius=0.01, allow_parallel=True)
+    image_shift[b] = tuple(axis.astype(int))
+r = homogenize_periodic_frame(
+    g, [1, 1, 1], image_shift, length_unit="m",
+    material_override=Material(youngs_modulus=1e9, poissons_ratio=0.3),
+)
+print(r.voigt_order, r.stiffness)
+```
+
+The cell is a positive orthogonal length vector or a right-handed 3-by-3 matrix of lattice vectors as columns. Coordinates, radii, and cell lengths share the declared length unit. Each integer image shift translates the end node of that edge. Missing shifts are zero. Periodic translations and microrotations minimize elastic energy; nonwinding components carry no periodic effective stiffness.
+
+Use a graph edge's material, one Material override for the full network, or a mapping keyed by stable edge ID. The input graph stays unchanged. The default beam model is Euler–Bernoulli. Set `beam_model="timoshenko"` to include the circular-section transverse-shear approximation with coefficient 0.9.
+
+Results use engineering strains (xx, yy, zz, yz, xz, xy) and Pa. `stiffness` is the relaxed tensor; `affine_stiffness` suppresses microscopic fluctuations; `stress_stiffness` comes from the macroscopic virtual work. The force, moment, and energy consistency values are numerical diagnostics. The principal-mode resolution indicator is a conditioning-based estimate, **not** a certified error interval; weak eigenmodes below this indicator are not established.
+
+The exact kinematic rank predicts genuinely load-bearing strain directions for positive fully welded beams, separately from numerical resolution. For each connected component with physical winding span W, zero energy is equivalent to the symmetric macrostrain restricting to zero as a bilinear form on W. A component with winding dimension k contributes k(k+1)/2 independent constraints; disconnected components combine by the rank of the union, not by simply adding their ranks. This follows because zero beam strain requires one rigid infinitesimal rotation per component and cycle compatibility; a symmetric strain can match a skew rigid rotation on W exactly when its W-to-W block vanishes. The theorem does not apply to hinged trusses, damaged joints or geometric stiffness.
+
+The bounded implementation accepts 2500 edges/nodes, initial straight circular sections, isotropic material and the declared slenderness/conditioning domain. Explicitly subdivide curved members with an appropriate geometry model before use. This method is linear beam homogenization, not finite-strain, fracture, contact, or statistical RVE convergence.
