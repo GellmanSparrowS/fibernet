@@ -1,3 +1,9 @@
+## [4.92.6]
+
+### Added
+- Compute linear small-strain periodic welded-frame stiffness with Euler–Bernoulli or Timoshenko circular beams and exact winding-space kinematic rank.
+- Pass a homogeneous symmetric positive-definite elastic stiffness tensor to the existing banded Tet4 static solver in engineering Voigt order.
+
 ## [4.92.5]
 
 ### Added
