@@ -3597,7 +3597,7 @@
    "chunked_assembly",
    "factor_constructor"
   ],
-  "sha256": "1d8d3b6184f3ebcb79ddb49ae2add7ec693bdba6d42e7fb9fef017515e347703"
+  "sha256": "7d5ae3c51456ba572df22063110fde3ffa3d6fe7e1b2ee82cebf0dddcaaa405f"
  },
  "fibernet/sim/_tet4_recovery.py": {
   "purpose": "Guarded batched independent Tet4 reaction and strain-energy recovery.",
@@ -3606,7 +3606,7 @@
    "batched_response",
    "guarded_banded_response"
   ],
-  "sha256": "c6dd41dbb873e18f793f35bfc3b108a0e61d1f2e26c5a008c953d3f6eba18e81"
+  "sha256": "74a1462d308e5df67f5fd419cba6a92ab856f8480887e6ded995614f67451cab"
  },
  "fibernet/sim/_tet4_robin.py": {
   "purpose": "Consistent steady convection contributions on selected exterior Tet4 triangles.",
@@ -3666,7 +3666,7 @@
    "_position",
    "transport_graph_snapshot"
   ],
-  "sha256": "d08c4f6cb3464c74f941da5daf097c9c989eca76b4cabe91d108ca7d35baa6c7"
+  "sha256": "49333d3dbffd1a6d4b772728303852dbe89a75c5a2a7a6ee66a6bed30fb43a2e"
  },
  "fibernet/sim/_viscoelastic_fem.py": {
   "purpose": "History extension of BeamFrameFEM's existing 2-D sparse assembly.",
@@ -3971,7 +3971,7 @@
    "_periodic_sparse_component",
    "solve_periodic_linear_transport"
   ],
-  "sha256": "5ce28d5f1aa26dcb3e5e3ccb367d6f365f0d225b1930e42c496ca17cc6704128"
+  "sha256": "88a387289bb11712167016ecc4ff4922801f4e0760d236670c3ba27073a7ac87"
  },
  "fibernet/sim/nodal_controls.py": {
   "purpose": "Explicit stable-ID control preparation for existing row-based solvers.",
@@ -4116,7 +4116,7 @@
    "_halve_engineering_shear",
    "_tet4_cell_strain_energy"
   ],
-  "sha256": "4d194a5001ead75429ae49a7d17ca98bb1c82dfe9958f416dfd3f23613344133"
+  "sha256": "ffefe6e37395fda862515fbd36a8a440187e17234472f492395ea3613ec99dfb"
  },
  "fibernet/sim/tet4_conduction.py": {
   "purpose": "Bounded scalar P1 Tet4 steady conduction with volumetric sources, prescribed surface flux, and linear convection.",
@@ -7134,7 +7134,7 @@
    "compare",
    "SparsePeriodicTransport"
   ],
-  "sha256": "6d8499a88f7452a38d698e0730b00b930fdb39172b20e9f2ecb4e14987288702"
+  "sha256": "93cada26d851013687e6b3778e152ee2e90565e703eb90fa7b7bc8a5c8736ba4"
  },
  "tests/test_periodic_truss_homogenization.py": {
   "purpose": "test_periodic_truss_homogenization",
@@ -7978,7 +7978,7 @@
    "exact_face_forces",
    "TestHomogeneousTensor"
   ],
-  "sha256": "b713738709dc3421ab00023df5c09bea8835195e1cef92a0aeb7de9a5dfb3285"
+  "sha256": "043f9294228aaafa5e94156cee9d705c1b135e065bd89e72484c098a646493ab"
  },
  "tests/test_tet4_load_cases.py": {
   "purpose": "Verify per-case physics, validation and result ownership for ordered Tet4 load cases.",
@@ -8423,9 +8423,10 @@
    "test_stable_order_parallel_inactive_and_detached_results",
    "test_max_int64_ids_and_singleton_transport_remain_supported",
    "test_thermal_saved_temperature_binding_retains_exact_graph_fields",
-   "test_geometry_is_provenance_not_a_conductance_law"
+   "test_geometry_is_provenance_not_a_conductance_law",
+   "test_bulk_snapshot_detaches_and_preserves_binary64_bits"
   ],
-  "sha256": "04a83e6782d82dc9094bd1a0aeefbca215357e1b3e6ba35a18d92e41ecaeb6cd"
+  "sha256": "5878ac6468662d6212ed0e41463ad6ae1195cc5711ec1cfcee35894045d75ca0"
  },
  "tests/test_transport_roundoff.py": {
   "purpose": "Local representation contracts, not representative-network substitutes.",
@@ -8564,5 +8565,13 @@
    "test_trim_near_zigzag_peak_keeps_shared_endpoint_weld"
   ],
   "sha256": "83660a402e25f528f7c4eae522f4e65ac844b756e7799bcfe3db4a0a7c8420fd"
+ },
+ "tests/test_periodic_large_transport.py": {
+  "purpose": "Synthetic complete Graph above the old periodic transport node cap.",
+  "status": "active",
+  "symbols": [
+   "LargePeriodicTransport"
+  ],
+  "sha256": "8a119dbb0445d1e944356391bbe82337b7ba112c2a6aa18b6795137527d96188"
  }
 }
