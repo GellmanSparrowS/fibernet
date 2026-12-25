@@ -3552,6 +3552,7 @@
   "status": "active",
   "symbols": [
    "PeriodicFrameHomogenization",
+   "PeriodicFrameIterativeHomogenization",
    "PeriodicFrameThermoelastic",
    "PeriodicFrameViscoelastic",
    "_viscoelastic_laws",
@@ -3576,7 +3577,7 @@
    "homogenize_periodic_frame",
    "_homogenize_periodic_frame_impl"
   ],
-  "sha256": "b86d5d95a0a2a9242ef4a231eac769ed2a8d9d7a3fc449eebe99bec450f07718"
+  "sha256": "afd2a73e4d252dc642beda7fec567ecec7af2bbb01749c3d7296a5b2cad70ccf"
  },
  "fibernet/sim/_periodic_truss.py": {
   "purpose": "Dense reference cell calculation for linear, axial-only periodic trusses.",
@@ -3912,7 +3913,7 @@
    "PeriodicTrussHomogenization",
    "homogenize_periodic_truss"
   ],
-  "sha256": "327cb14b0ffae1cc042de0ad6b5322e80fe7f5edb6ff214174df2f76321e36be"
+  "sha256": "04e74536f07cfd91ca2bdfab2e057e16718c02eb097ba898f7d42a4e59f1daea"
  },
  "fibernet/sim/interlayer_fiber_contact.py": {
   "purpose": "Interlayer fiber contact by a smooth reference-length pair potential.",
@@ -3971,7 +3972,7 @@
    "_periodic_sparse_component",
    "solve_periodic_linear_transport"
   ],
-  "sha256": "88a387289bb11712167016ecc4ff4922801f4e0760d236670c3ba27073a7ac87"
+  "sha256": "359202abe1154b58c54e61e1520a8f6251b2e6637e168d1f7f444079da274141"
  },
  "fibernet/sim/nodal_controls.py": {
   "purpose": "Explicit stable-ID control preparation for existing row-based solvers.",
@@ -4496,7 +4497,7 @@
   "purpose": "FiberNet Version Information",
   "status": "active",
   "symbols": [],
-  "sha256": "8ae2ac01d3c8ed356ae5d399e753688215e8bca74d7d1938483a4b7980028446"
+  "sha256": "fb63bec82090a00dfe5d0d5ad8cfa6bd2642f6732810accf88cbbed69bd79a5b"
  },
  "fibernet/visualization.py": {
   "purpose": "Visualization Module for Fiber Networks",
@@ -4920,7 +4921,7 @@
   "symbols": [
    "ReleaseWheelSmoke"
   ],
-  "sha256": "95f61d526414fbc0ce1642cce1aa738deca30bdbf94693201dc6d64e311cb41c"
+  "sha256": "e0ebc137c02bdf33a66d27783d7b1fa4b8119b6ff09e08b46b50268519f8491e"
  },
  "scripts/smoke_stokes_browser.py": {
   "purpose": "Exercise installed native pressure solve, VTU writer and local browser.",
@@ -8573,5 +8574,51 @@
    "LargePeriodicTransport"
   ],
   "sha256": "8a119dbb0445d1e944356391bbe82337b7ba112c2a6aa18b6795137527d96188"
+ },
+ "examples/large_periodic_linear_transport.py": {
+  "purpose": "Analytic conductivity benchmark on a large heterogeneous periodic graph.",
+  "status": "active",
+  "symbols": [
+   "run"
+  ],
+  "sha256": "2581e8f0fef9c6d1ddaa76f7bff5d5e1b15927aa9d3eeb0bef84ef710a7df137"
+ },
+ "tests/test_million_transport_benchmark.py": {
+  "purpose": "Analytic reference for the larger periodic transport resource envelope.",
+  "status": "active",
+  "symbols": [
+   "test_heterogeneous_periodic_analytic_reference",
+   "test_benchmark_refuses_unbounded_inputs"
+  ],
+  "sha256": "2f4821ff3dd6dd6c522593ca5c92a22ae3c5edd21da64e00a933767d67a245a8"
+ },
+ "fibernet/sim/_periodic_frame_amg.py": {
+  "purpose": "Bounded optional full-rank periodic beam AMG with independent dual checks.",
+  "status": "active",
+  "symbols": [
+   "require_amg",
+   "_directional_equilibrium",
+   "_dual_response",
+   "solve_amg"
+  ],
+  "sha256": "400016993c920b6944d305b3a50ad1a7b679cad2d302b8fcdf5615d03de5549c"
+ },
+ "examples/large_periodic_frame_homogenization.py": {
+  "purpose": "Small-strain homogenization of a large heterogeneous skew welded cell.",
+  "status": "active",
+  "symbols": [
+   "run"
+  ],
+  "sha256": "09f1f9c418bd6bd839535e9131b65608d5637f0b62942bfcc192f86f283b52db"
+ },
+ "tests/test_periodic_frame_amg.py": {
+  "purpose": "Bounded optional periodic frame AMG: same owner and exact graph identity.",
+  "status": "active",
+  "symbols": [
+   "fixture",
+   "PeriodicFrameAMG",
+   "test_amg_near_null_modes_respect_fixed_gauge"
+  ],
+  "sha256": "7ddc28c10470abe838ada92f09e8cc96f4e5e9056abd0b6b38ab1d92ad36cc62"
  }
 }

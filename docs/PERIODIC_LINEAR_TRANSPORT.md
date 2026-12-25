@@ -19,16 +19,22 @@ The solver does not infer material conductivity, contact or piezoresistivity.
 Positive-conductance components are independently gauged. Components with zero
 winding contribute exact zero. Parallel edges and stable IDs are retained.
 Components through 128 nodes and 512 edges use the dense reference; larger
-components use preconditioned sparse CG. Graph bounds: 125,000 nodes and 425,000
-edges. Larger graphs use a breadth-first integer gauge to limit unnecessary
+components use preconditioned sparse CG. Graph bounds: 288,000 nodes and 1,050,000 edges. Larger graphs use a breadth-first integer gauge to limit unnecessary
 cycle-lift cancellation; physical edge currents and tensors are gauge invariant. Conductance contrast above 1e12 (dense) or 1e4 (sparse) rejects, as do
 non-convergence and unresolved current, energy or lattice/physical response
 directions. Sparse current-balance and tree-routed energy checks are numerical
 diagnostics, not rigorous floating-point error certificates.
-The admission bounds are not a guarantee of convergence for every topology.
+The admission bounds are not a guarantee of convergence or memory use for every topology.
 A synthetic irregular 125,000-node / 425,000-edge 3D cell completed in 9.7 s
 with about 1.1 GB peak process memory on a single CPU thread, including Graph
-storage. See the function docstring and [analytical tests](../tests/test_periodic_linear_transport.py).
+storage. A 64³ periodic lattice with 1,048,576 fibers, spatially varying
+conductances along invariant directions and an independently known full
+conductivity tensor, completed in about 21 s and 2.5 GiB including graph storage.
+An irregular 287,496-node / 1,046,009-edge synthetic graph with heterogeneous
+conductance completed in about 23 s with independently checked current balance
+and Joule energy. Run `python examples/large_periodic_linear_transport.py --side 64` for that
+analytic scale benchmark, or omit the argument for a smaller case.
+See the function docstring and [analytical tests](../tests/test_periodic_linear_transport.py).
 
 ## Transfer the electrical tensor to a solid
 

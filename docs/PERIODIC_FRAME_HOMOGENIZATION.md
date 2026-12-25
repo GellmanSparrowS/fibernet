@@ -31,7 +31,29 @@ Results use engineering strains (xx, yy, zz, yz, xz, xy) and Pa. `stiffness` is 
 
 The exact kinematic rank predicts genuinely load-bearing strain directions for positive fully welded beams, separately from numerical resolution. For each connected component with physical winding span W, zero energy is equivalent to the symmetric macrostrain restricting to zero as a bilinear form on W. A component with winding dimension k contributes k(k+1)/2 independent constraints; disconnected components combine by the rank of the union, not by simply adding their ranks. This follows because zero beam strain requires one rigid infinitesimal rotation per component and cycle compatibility; a symmetric strain can match a skew rigid rotation on W exactly when its W-to-W block vanishes. The theorem does not apply to hinged trusses, damaged joints or geometric stiffness.
 
-The bounded implementation accepts 2500 edges/nodes, initial straight circular sections, isotropic material and the declared slenderness/conditioning domain. Explicitly subdivide curved members with an appropriate geometry model before use. This method is linear beam homogenization, not finite-strain, fracture, contact, or statistical RVE convergence.
+The default direct implementation accepts 2500 edges/nodes, initial straight circular sections, isotropic material and the declared slenderness/conditioning domain. Explicitly subdivide curved members with an appropriate geometry model before use. This method is linear beam homogenization, not finite-strain, fracture, contact, or statistical RVE convergence.
+
+
+### Large linear periodic cells
+
+Install `fibernet[solid-iterative]` and pass `solver="amg-cg"` to the same
+mechanical homogenization function. The optional path admits up to 22,000 nodes
+and 113,000 circular straight beams in a single, fully winding connected cell.
+It reuses the original beam compatibility operator and checks equilibrium
+and all six strain-energy directions with a separate equilibrated dual
+construction. Unresolved weak directions, extreme material/length contrast,
+and non-convergence reject rather than return a tensor.
+
+The iterative result has no direct factor condition estimate or associated
+roundoff indicator; these fields are None, with numerical primal/dual energy
+and iteration diagnostics instead. These are not rigorous error intervals
+or pointwise displacement certificates. Thermal and time-dependent models
+continue to use the direct path.
+
+`python examples/large_periodic_frame_homogenization.py --side 18` runs a
+synthetic heterogeneous skew-cell example with about 30,000 fibers. Use `--side 28` for approximately 112,000
+fibers; the measured six-direction case took about 61 s and 1.2 GiB on
+a single CPU thread. Resource limits are not a convergence or memory guarantee.
 
 
 ## Uniform-temperature thermoelasticity

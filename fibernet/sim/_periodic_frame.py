@@ -15,7 +15,7 @@ from fibernet.core.structure_graph import StructureGraph
 from fibernet.sim.fracture._beam import circular_properties, element_stiffness
 from fibernet.units import LENGTH_FACTORS
 
-__all__ = ["PeriodicFrameHomogenization", "PeriodicFrameThermoelastic", "PeriodicFrameViscoelastic", "PeriodicFrameRelaxation", "PeriodicFrameCreep", "homogenize_periodic_creep_frame", "homogenize_periodic_relaxation_frame", "homogenize_periodic_frame", "homogenize_periodic_viscoelastic_frame"]
+__all__ = ["PeriodicFrameHomogenization", "PeriodicFrameIterativeHomogenization", "PeriodicFrameThermoelastic", "PeriodicFrameViscoelastic", "PeriodicFrameRelaxation", "PeriodicFrameCreep", "homogenize_periodic_creep_frame", "homogenize_periodic_relaxation_frame", "homogenize_periodic_frame", "homogenize_periodic_viscoelastic_frame"]
 _ORDER = ("xx","yy","zz","yz","xz","xy")
 _I = np.eye(3)
 _O = np.zeros((3,3))
@@ -42,6 +42,25 @@ class PeriodicFrameHomogenization:
     fluctuation_node_ids: tuple[int, ...] = ()
     translation_fluctuation_m: Optional[np.ndarray] = None
     rotation_fluctuation_rad: Optional[np.ndarray] = None
+
+@dataclass(frozen=True)
+class PeriodicFrameIterativeHomogenization(PeriodicFrameHomogenization):
+    """Full-rank linear mechanical AMG result.
+
+    Direct-only condition and roundoff-indicator fields are None. The
+    primal/dual checks are numerical diagnostics, not rigorous error bounds.
+    """
+    scaled_normal_condition_estimate: Optional[float]
+    principal_mode_roundoff_indicator_Pa: Optional[float]
+    principal_modes_above_indicator: Optional[int]
+    solver: str = "amg-cg"
+    resolved_principal_modes: int = 6
+    iterations: tuple[int, ...] = ()
+    dual_equilibrium_force_relative: float = 0.
+    dual_equilibrium_moment_relative: float = 0.
+    dual_energy_gap_relative: float = 0.
+    dual_energy_identity_relative: float = 0.
+
 
 @dataclass(frozen=True)
 class PeriodicFrameThermoelastic:
@@ -750,7 +769,7 @@ def _rank_rows_from_winding(basis,cell):
 def _readonly(a):
     return np.frombuffer(a.tobytes(),dtype=a.dtype).reshape(a.shape)
 
-def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material_override=None, beam_model="euler_bernoulli", thermal_expansion_per_K_by_edge_id=None):
+def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material_override=None, beam_model="euler_bernoulli", thermal_expansion_per_K_by_edge_id=None, solver="direct"):
     """Homogenize straight, fully welded isotropic circular beams at small strain.
 
     Cell is three positive orthogonal lengths or a right-handed 3×3 matrix with
@@ -776,6 +795,17 @@ def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material
     kinematic_stiffness_rank is exact for positive, fully welded linear beam
     energies; it need not equal the count of numerically resolved modes.
 
+    solver="direct" is the unchanged reference (2500 nodes/edges).
+    solver="amg-cg" uses the optional solid-iterative dependency for a
+    single connected full-winding mechanical cell (22000 nodes / 113000
+    edges), with numerical primal and independent routed-dual diagnostics.
+    It does not estimate a normal-matrix condition number; the direct-only
+    condition and roundoff fields are None. It rejects unresolved directions,
+    radius/length below 0.002, length or modulus contrast above 1000, and
+    effective principal energies below 1e-5 of the affine tensor norm.
+    It does not support temperature or time-dependent homogenization.
+    The dual evidence is not a rigorous floating-point certificate.
+
     A complete thermal_expansion_per_K_by_edge_id map opts into uniform
     prescribed temperature and returns typed thermoelastic coefficients.
     CTE is axial, signed and in 1/K. Energy coefficients multiply DeltaT²,
@@ -794,18 +824,27 @@ def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material
     """
     return _homogenize_periodic_frame_impl(graph, cell, image_shift,
         length_unit=length_unit, material_override=material_override,
-        beam_model=beam_model, thermal_expansion_per_K_by_edge_id=thermal_expansion_per_K_by_edge_id)
+        beam_model=beam_model, thermal_expansion_per_K_by_edge_id=thermal_expansion_per_K_by_edge_id, solver=solver)
 
 
 def _homogenize_periodic_frame_impl(graph, cell, image_shift, *, length_unit,
-        material_override, beam_model, thermal_expansion_per_K_by_edge_id, harmonic=None, relaxation=None):
+        material_override, beam_model, thermal_expansion_per_K_by_edge_id, harmonic=None, relaxation=None, solver="direct"):
     if not isinstance(beam_model,str) or beam_model not in ("euler_bernoulli","timoshenko"):
         raise ValueError("unsupported beam_model")
     if not isinstance(graph,StructureGraph) or graph.dimension != 3:
         raise ValueError("expected a three-dimensional StructureGraph")
     if not isinstance(length_unit,str) or length_unit not in LENGTH_FACTORS:
         raise ValueError("explicit supported length_unit required")
-    if not 1<=len(graph.edges)<=2500 or not 1<=len(graph.nodes)<=2500:
+    if not isinstance(solver,str) or solver not in ("direct","amg-cg"):
+        raise ValueError("periodic frame solver must be direct or amg-cg")
+    if solver=="amg-cg":
+        if thermal_expansion_per_K_by_edge_id is not None or harmonic is not None or relaxation is not None:
+            raise ValueError("amg-cg supports only linear mechanical periodic homogenization")
+        from ._periodic_frame_amg import _MAX_NODES,_MAX_EDGES,require_amg
+        if not 1<=len(graph.edges)<=_MAX_EDGES or not 1<=len(graph.nodes)<=_MAX_NODES:
+            raise ValueError("iterative periodic frame size exceeds supported range")
+        require_amg()
+    elif not 1<=len(graph.edges)<=2500 or not 1<=len(graph.nodes)<=2500:
         raise ValueError("periodic frame size exceeds supported range")
     raw=np.asarray(cell, dtype=object)
     if raw.shape not in ((3,), (3,3)) or not all(_finite_real(x) for x in raw.flat):
@@ -909,6 +948,15 @@ def _homogenize_periodic_frame_impl(graph, cell, image_shift, *, length_unit,
             if rank==1:
                 v=[sum(x*y for x,y in zip(row,basis[0])) for row in c_exact]
                 gauge.add(r+3+max(range(3),key=lambda a:abs(v[a])))
+    if solver=="amg-cg":
+        if len(strain_pivots)!=6 or gauge!={0,1,2} or ignored:
+            raise ValueError("amg-cg requires one connected full-winding periodic cell")
+        lengths=np.array([np.linalg.norm(d) for i,j,d,section,key in prepared])
+        radii=np.sqrt(np.array([section["A"] for i,j,d,section,key in prepared])/np.pi)
+        moduli=np.array([(section["E"],section["G"]) for i,j,d,section,key in prepared])
+        if (np.any(radii/lengths<.002) or lengths.max()/lengths.min()>1000. or
+                np.any(moduli.max(axis=0)/moduli.min(axis=0)>1000.)):
+            raise ValueError("iterative periodic frame length, slenderness or material contrast outside supported range")
     if relaxation is not None:
         # Contractible components have no effective states. Count only
         # winding members, before any beam compatibility or dense state
@@ -971,6 +1019,10 @@ def _homogenize_periodic_frame_impl(graph, cell, image_shift, *, length_unit,
         return _harmonic_periodic_result(B,G,keep,volume,harmonic_edges,harmonic,len(strain_pivots),ignored)
     if relaxation is not None:
         return _relaxation_periodic_result(B,G,keep,volume,harmonic_edges,relaxation,len(strain_pivots),ignored)
+    if solver=="amg-cg":
+        from ._periodic_frame_amg import solve_amg
+        del rr,cc,vv,blocks
+        return solve_amg(B,G,keep,volume,affine_sum,prepared,ids,rows,shifts,h,beam_model)
     B0=B[:,keep]
     A,lu,cond,norm=_factor_residual(B0)
     try:

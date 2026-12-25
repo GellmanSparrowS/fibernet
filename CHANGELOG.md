@@ -1,3 +1,10 @@
+## [4.92.8]
+
+### Added
+- Periodic welded-frame thermoelasticity, harmonic viscoelasticity, relaxation and creep.
+- Sparse periodic network transport and optional AMG-CG homogenization for large, fully winding welded 3D cells.
+- Homogeneous anisotropic effective stiffness support in the iterative Tet4 static solver.
+
 ## [4.92.7]
 
 ### Added

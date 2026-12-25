@@ -429,8 +429,8 @@ def _periodic_winding_rank(rows):
 
 _PERIODIC_DENSE_NODES = 128
 _PERIODIC_DENSE_EDGES = 512
-_PERIODIC_MAX_NODES = 125000
-_PERIODIC_MAX_EDGES = 425000
+_PERIODIC_MAX_NODES = 288000
+_PERIODIC_MAX_EDGES = 1050000
 _PERIODIC_CG_MAXITER = 2000
 _PERIODIC_SPARSE_MAX_CONTRAST = 1e4
 
@@ -509,8 +509,8 @@ def solve_periodic_linear_transport(graph, cell, image_shift, conductance_S, *, 
     Up to 128 nodes and 512 edges per component use weighted dense
     least squares (relative SVD cutoff 1e-10). Larger components use
     preconditioned sparse CG and current/energy diagnostics; unresolved
-    iterations and directions reject. The graph is bounded to 125000 nodes and
-    425000 edges. The winding-component conductance contrast limits are
+    iterations and directions reject. The graph is bounded to 288000 nodes and
+    1050000 edges. The winding-component conductance contrast limits are
     1e12 (dense) and 1e4 (sparse); beyond these limits the solver rejects
     rather than silently dropping small conducting paths. Positive conductance
     must be in 1e-100..1e100 S and the largest cell entry in 1e-12..1e6 m.
@@ -520,7 +520,7 @@ def solve_periodic_linear_transport(graph, cell, image_shift, conductance_S, *, 
     It is not a contact, piezoresistive, or mechanical model.
     """
     if not isinstance(graph, StructureGraph) or graph.dimension != 3 or not 1 <= len(graph.nodes) <= _PERIODIC_MAX_NODES or len(graph.edges)>_PERIODIC_MAX_EDGES:
-        raise ValueError("expected bounded 3D graph (125000 nodes / 425000 edges)")
+        raise ValueError("expected bounded 3D graph (288000 nodes / 1050000 edges)")
     if not isinstance(length_unit,str) or length_unit not in LENGTH_FACTORS:
         raise ValueError("explicit length unit required")
     if np.ma.isMaskedArray(cell) or (isinstance(cell,(list,tuple)) and any(np.ma.isMaskedArray(r) for r in cell)):
