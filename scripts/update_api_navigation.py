@@ -217,11 +217,16 @@ def source_reference_keys(data, l):
     return {node["id"]: f"api-{l}-s{i}" for i, node in enumerate(data["nodes"], 1)}
 
 
+def entry_reference_keys(data, l):
+    return {node["id"]: f"{l[0]}{i}" for i, node in enumerate(data["nodes"], 1)}
+
+
 def handoff_list(data, l):
     """Complete linear alternative: one row per existing directed dataflow edge."""
     zh = l == 'zh'
     nodes, handoffs, _, ownership = relationships(data)
     source_keys = source_reference_keys(data, l)
+    entry_keys = entry_reference_keys(data, l)
     summary = f'完整数据传递表 · {len(handoffs)} 条' if zh else f'All documented handoffs · {len(handoffs)} relations'
     rows = ['<details>', f'<summary>{summary}</summary>', '',
             ('dataflow 由调用方衔接，非自动转换或运行时调用；源码列链接到两端声明。' if zh else
@@ -231,7 +236,7 @@ def handoff_list(data, l):
             '| --- | --- | --- | --- |']
     def node_link(node_id):
         node = nodes[node_id]
-        return f'[`{node["namespace"]}`]({entry_href(node_id, l)})'
+        return f'[`{node["namespace"]}`][{entry_keys[node_id]}]'
     used = set()
     for edge in handoffs:
         source, target = edge['source'], edge['target']
@@ -245,6 +250,8 @@ def handoff_list(data, l):
         rows.append(f'- {node_link(edge["source"])} → {node_link(edge["target"])} — {text(edge["label"], l)}')
     rows += ['', ('下方按流程分组，非类继承。' if zh else
                   'Groups are workflows, not inheritance.'), '']
+    for node_id, key in entry_keys.items():
+        rows.append(f'[{key}]: {entry_href(node_id, l)}')
     for node_id in sorted(used):
         rows.append(f'[{source_keys[node_id]}]: {nodes[node_id]["sourceUrl"]}')
     return '\n'.join(rows + ['', '</details>', ''])
@@ -252,6 +259,7 @@ def handoff_list(data, l):
 def section(data, l):
     zh=l=='zh';s=[]
     source_keys = source_reference_keys(data, l)
+    entry_keys = entry_reference_keys(data, l)
     refs = {}
     def link(kind, url, label):
         ref = refs.setdefault((kind, url), f'api-{l}-{kind}-{len(refs)+1}')
@@ -275,7 +283,7 @@ def section(data, l):
                 for edge in links:
                     other=next(x for x in data['nodes'] if x['id']==(edge['target'] if edge['source']==n['id'] else edge['source']))
                     direction='→' if edge['source']==n['id'] else '←'
-                    s += [f'- {direction} [`{other["label"]}`]({entry_href(other["id"], l)})']
+                    s += [f'- {direction} [`{other["label"]}`][{entry_keys[other["id"]]}]']
                 s += ['','</details>','']
             source_label = "源码" if zh else "Source"
             source_link = (f'[{source_label}][{source_keys[n["id"]]}]' if links else
@@ -288,7 +296,7 @@ def section(data, l):
                 refs_line += ' · ' + link('doc', docs, "文档" if zh else "Documentation")
             s += [refs_line, '', '</details>', '']
         s += ['</details>','']
-    s += [('关系链接指向本语言条目；若目标折叠，请展开对应分组。数据衔接由调用方完成。' if zh else 'Links target entries in this language. Expand hidden destinations; the caller supplies handoffs.'),'']
+    s += [('关系链接指向本语言条目。完整表列出每条传递契约；数据衔接由调用方完成。' if zh else 'Links target entries in this language. The full table gives each handoff contract; callers manage the handoffs.'),'']
     s += [f'[{ref}]: {url}' for (_, url), ref in refs.items()] + ['']
     return '\n'.join(s)
 

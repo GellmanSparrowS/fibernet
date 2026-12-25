@@ -5,15 +5,17 @@ from dataclasses import dataclass
 from fractions import Fraction
 import math
 from numbers import Integral, Real
+from typing import Optional
 import numpy as np
 from scipy.sparse import coo_matrix, diags
 from scipy.sparse.linalg import LinearOperator, onenormest, splu
 from fibernet.core.material import Material
+from fibernet.core.viscoelastic import LinearViscoelasticMaterial
 from fibernet.core.structure_graph import StructureGraph
 from fibernet.sim.fracture._beam import circular_properties, element_stiffness
 from fibernet.units import LENGTH_FACTORS
 
-__all__ = ["PeriodicFrameHomogenization", "homogenize_periodic_frame"]
+__all__ = ["PeriodicFrameHomogenization", "PeriodicFrameThermoelastic", "PeriodicFrameViscoelastic", "PeriodicFrameRelaxation", "PeriodicFrameCreep", "homogenize_periodic_creep_frame", "homogenize_periodic_relaxation_frame", "homogenize_periodic_frame", "homogenize_periodic_viscoelastic_frame"]
 _ORDER = ("xx","yy","zz","yz","xz","xy")
 _I = np.eye(3)
 _O = np.zeros((3,3))
@@ -37,6 +39,671 @@ class PeriodicFrameHomogenization:
     ignored_nonwinding_components: int
     beam_model: str
     kinematic_stiffness_rank: int
+    fluctuation_node_ids: tuple[int, ...] = ()
+    translation_fluctuation_m: Optional[np.ndarray] = None
+    rotation_fluctuation_rad: Optional[np.ndarray] = None
+
+@dataclass(frozen=True)
+class PeriodicFrameThermoelastic:
+    """Uniform-temperature effective mechanical coefficients in engineering Voigt order.
+
+    Energy density is 0.5*e.T@C@e + e.T@s*dT + Q*dT**2, where C is
+    mechanical.stiffness, s is constrained_stress_Pa_per_K, and Q is
+    constrained_energy_density_J_per_m3_per_K2. The free expansion vector
+    and stress-free mismatch energy are returned only for resolved full
+    mechanical rank. The nonwinding energy is included in Q and, when
+    available, the stress-free mismatch coefficient. None implies that a
+    unique full stress-free expansion was not established, not zero energy.
+    """
+    mechanical: PeriodicFrameHomogenization
+    constrained_stress_Pa_per_K: np.ndarray
+    constrained_energy_density_J_per_m3_per_K2: float
+    stress_free_expansion_per_K: Optional[np.ndarray]
+    stress_free_internal_energy_density_J_per_m3_per_K2: Optional[float]
+    thermal_equilibrium_relative: float
+    thermal_energy_conjugacy_relative: float
+    nonwinding_internal_energy_density_J_per_m3_per_K2: float
+    constrained_translation_fluctuation_m_per_K: Optional[np.ndarray] = None
+    constrained_rotation_fluctuation_rad_per_K: Optional[np.ndarray] = None
+    stress_free_translation_fluctuation_m_per_K: Optional[np.ndarray] = None
+    stress_free_rotation_fluctuation_rad_per_K: Optional[np.ndarray] = None
+
+
+@dataclass(frozen=True)
+class PeriodicFrameViscoelastic:
+    """Quasistatic harmonic effective tensor (Pa), exp(+i omega t)."""
+    complex_stiffness_Pa: np.ndarray
+    storage_stiffness_Pa: np.ndarray
+    loss_stiffness_Pa: np.ndarray
+    angular_frequency_rad_per_s: float
+    voigt_order: tuple[str, ...]
+    cell_measure_SI: float
+    kinematic_stiffness_rank: int
+    equilibrium_force_relative: float
+    equilibrium_moment_relative: float
+    reciprocity_relative: float
+    energy_consistency_relative: float
+    scaled_normal_condition_estimate: float
+    storage_roundoff_indicator_Pa: float
+    loss_roundoff_indicator_Pa: float
+    ignored_nonwinding_components: int
+
+
+_HARMONIC_E_REF = 1e7
+_HARMONIC_CONTRAST_LIMIT = 1e6
+
+
+def _viscoelastic_laws(graph,viscoelastic_material):
+    edges = set(graph.edges)
+    if isinstance(viscoelastic_material, LinearViscoelasticMaterial):
+        laws = dict.fromkeys(edges, viscoelastic_material)
+    elif isinstance(viscoelastic_material, Mapping) and len(viscoelastic_material) == len(edges):
+        laws = {}
+        for key, law in viscoelastic_material.items():
+            key = _id(key)
+            if key not in edges or key in laws:
+                raise ValueError("viscoelastic material map must use complete stable edge IDs")
+            laws[key] = law
+        if set(laws) != edges:
+            raise ValueError("viscoelastic material map must use complete stable edge IDs")
+    else:
+        raise ValueError("supply one linear viscoelastic material or a complete edge-ID map")
+    return laws
+
+
+def homogenize_periodic_viscoelastic_frame(graph, cell, image_shift, *, length_unit,
+        viscoelastic_material, angular_frequency_rad_per_s, poissons_ratio=.3,
+        beam_model="euler_bernoulli"):
+    """Homogenize a passive quasistatic harmonic welded circular-beam cell.
+
+    Supply one LinearViscoelasticMaterial or a complete stable edge-ID map.
+    A common real Poisson ratio is explicit: axial, bending and torsional
+    stiffness share the same complex Young-modulus factor. No inertia,
+    contact, finite strain, or independently relaxing shear/bulk modulus.
+    Output uses engineering Voigt xx,yy,zz,yz,xz,xy and exp(+i omega t).
+    Frequency is rad/s (including zero when storage remains positive).
+    Storage modulus must lie in 1e3..1e13 Pa and loss in 0..1e13 Pa;
+    nonzero loss must be at least 1e-12 times storage, and complex modulus
+    scale contrast on winding edges is bounded to 1e6. Near-null nonzero
+    storage modes, unresolved equilibrium or conditioning reject.
+    Numerical indicators and residuals are not certified error bounds.
+    Nonwinding components contribute exactly zero effective response.
+    """
+    if not isinstance(graph, StructureGraph) or graph.dimension != 3:
+        raise ValueError("expected a three-dimensional StructureGraph")
+    if not 1 <= len(graph.edges) <= 2500 or not 1 <= len(graph.nodes) <= 2500:
+        raise ValueError("periodic frame size exceeds supported range")
+    if not _finite_real(angular_frequency_rad_per_s) or angular_frequency_rad_per_s < 0:
+        raise ValueError("frequency must be finite nonnegative rad/s")
+    omega = float(angular_frequency_rad_per_s)
+    if not _finite_real(poissons_ratio) or not -.95 < poissons_ratio < .499:
+        raise ValueError("common real Poisson ratio outside supported range")
+    laws = _viscoelastic_laws(graph,viscoelastic_material)
+    weights = {}
+    for key, law in laws.items():
+        if not isinstance(law, LinearViscoelasticMaterial):
+            raise ValueError("linear viscoelastic material required")
+        z = law.complex_modulus(omega)
+        if not (1e3 <= z.real <= 1e13 and 0 <= z.imag <= 1e13):
+            raise ValueError("unsupported harmonic storage/loss modulus")
+        if 0 < z.imag < 1e-12*z.real:
+            raise ValueError("unresolved nonzero harmonic loss modulus")
+        weights[key] = z / _HARMONIC_E_REF
+    reference = Material(youngs_modulus=_HARMONIC_E_REF, poissons_ratio=float(poissons_ratio))
+    return _homogenize_periodic_frame_impl(
+        graph, cell, image_shift, length_unit=length_unit, material_override=reference,
+        beam_model=beam_model, thermal_expansion_per_K_by_edge_id=None,
+        harmonic=(omega,weights))
+
+
+def _harmonic_periodic_result(B, G, keep, volume, edge_ids, harmonic, exact_rank, ignored):
+    omega, weights = harmonic
+    if not edge_ids:
+        zero = _readonly(np.zeros((6,6)))
+        return PeriodicFrameViscoelastic(_readonly(zero.astype(complex)),zero,zero,
+            omega,_ORDER,volume,0,0.,0.,0.,0.,0.,0.,0.,ignored)
+    # Only winding components enter the effective response. The complete
+    # map is validated, but an ignored component must not alter this gate.
+    active = np.asarray([weights[k] for k in edge_ids],dtype=complex)
+    if np.max(abs(active))/np.min(active.real) > _HARMONIC_CONTRAST_LIMIT:
+        raise ValueError("harmonic modulus scale contrast outside supported range")
+    w = np.repeat(active,6)
+    B0 = B[:,keep]
+    norm = np.sqrt(np.asarray(B0.power(2).sum(axis=0)).ravel())
+    if not np.isfinite(norm).all() or np.any(norm <= 0):
+        raise ValueError("unresolved periodic harmonic compatibility")
+    A = (B0 @ diags(1/norm)).tocsc()
+    K = (A.T @ A.multiply(w[:,None])).tocsc()
+    rhs = -np.asarray(A.T @ (w[:,None]*G))
+    try:
+        lu = splu(K)
+        # Complex 1-norm estimate needs the Hermitian adjoint, not transpose.
+        inv = LinearOperator(K.shape,matvec=lu.solve,
+            rmatvec=lambda v:lu.solve(v,trans="H"),dtype=complex)
+        cond = float(onenormest(inv))*float(abs(K).sum(axis=0).max())
+        if not np.isfinite(cond) or cond > 1e10:
+            raise ValueError("ill-conditioned complex periodic normal equations")
+        W = lu.solve(rhs)
+    except RuntimeError as exc:
+        raise ValueError("unresolved periodic harmonic equilibrium") from exc
+    R = G + A @ W
+    p = w[:,None]*R
+    C = G.T @ p / volume
+    stored = R.conj().T @ (w.real[:,None]*R) / volume
+    lost = R.conj().T @ (w.imag[:,None]*R) / volume
+    if not all(np.isfinite(v).all() for v in (W,R,p,C,stored,lost)):
+        raise ValueError("nonfinite periodic harmonic response")
+    # The operator is complex symmetric, not Hermitian. Independent
+    # Hermitian quadratic forms recover real storage and positive loss.
+    storage = .5*(stored.real+stored.real.T)
+    loss = .5*(lost.real+lost.real.T)
+    scale = float(np.linalg.norm(C))
+    if scale <= 0 or not np.isfinite(scale):
+        raise ValueError("unresolved nonzero harmonic response")
+    reciprocity = float(np.linalg.norm(C-C.T)/scale)
+    identity = max(float(np.linalg.norm(C.real-stored))/scale,
+                   float(np.linalg.norm(C.imag-lost))/scale)
+    affine = G.T @ (abs(w)[:,None]*G) / volume
+    indicator = 256*np.finfo(float).eps*max(1.,cond)*float(np.linalg.norm(affine))
+    ev,V = np.linalg.eigh(storage)
+    resolved = ev > indicator
+    if ev[0] < -indicator or np.count_nonzero(resolved) != exact_rank:
+        raise ValueError("unresolved periodic harmonic storage directions")
+    if np.any(resolved):
+        Z = V[:,resolved]
+        lam = ev[resolved]
+        denom = np.sqrt(lam[:,None]*lam[None,:])
+        for err in (C-C.T,C.real-stored,C.imag-lost):
+            identity = max(identity,float(np.max(abs((Z.T@err@Z)/denom))))
+    # Loss can have a different rank. Reject numerical negative spectrum
+    # beyond the explicit indicator and unresolved positive loss directions
+    # are not certified by this diagnostic.
+    lv,LV = np.linalg.eigh(loss)
+    loss_indicator = 256*np.finfo(float).eps*max(1.,cond)*float(np.linalg.norm(G.T@(w.imag[:,None]*G)/volume))
+    if lv[0] < -loss_indicator:
+        raise ValueError("negative periodic harmonic loss spectrum")
+    if np.all(w.imag>0) and np.count_nonzero(lv>loss_indicator)!=exact_rank:
+        raise ValueError("unresolved periodic harmonic loss directions")
+    if np.any(lv>loss_indicator):
+        sel=lv>loss_indicator;Z=LV[:,sel];lam=lv[sel]
+        denom=np.sqrt(lam[:,None]*lam[None,:])
+        identity=max(identity,float(np.max(abs((Z.T@(C.imag-lost)@Z)/denom))))
+    # Include all physical DOFs, including eliminated gauges, and principal
+    # strain directions. A small scaled normal residual alone is insufficient.
+    directions = np.column_stack((p,p@V))
+    f = np.arange(B.shape[1])%6 < 3
+    def equilibrium(mask):
+        den = np.linalg.norm(B[:,mask].data)*np.linalg.norm(directions,axis=0)
+        num = np.linalg.norm(B[:,mask].T@directions,axis=0)
+        # Null modes use the same reference-scale floor as the real owner.
+        floor = np.linalg.norm(B[:,mask].data)*np.sqrt(max(0.,indicator*volume))*np.sqrt(max(abs(w)))
+        den = np.maximum(den,floor)
+        return float(np.max(np.divide(num,den,out=np.where(num==0,0.,np.inf),where=den>0)))
+    ef,em=equilibrium(f),equilibrium(~f)
+    if not np.isfinite([ef,em,reciprocity,identity,indicator,loss_indicator]).all() or max(ef,em,reciprocity,identity)>1e-8:
+        raise ValueError("unresolved harmonic equilibrium or energy consistency")
+    return PeriodicFrameViscoelastic(_readonly(storage+1j*loss),_readonly(storage),_readonly(loss),
+        omega,_ORDER,volume,exact_rank,ef,em,reciprocity,identity,cond,indicator,loss_indicator,ignored)
+
+
+@dataclass(frozen=True)
+class PeriodicFrameRelaxation:
+    """Effective quasistatic step-strain relaxation in engineering Voigt order (Pa)."""
+    times_s: np.ndarray
+    relaxation_stiffness_Pa: np.ndarray
+    instantaneous_stiffness_Pa: np.ndarray
+    equilibrium_stiffness_Pa: np.ndarray
+    voigt_order: tuple[str, ...]
+    cell_measure_SI: float
+    kinematic_stiffness_rank: int
+    equilibrium_force_relative: float
+    equilibrium_moment_relative: float
+    energy_consistency_relative: float
+    ignored_nonwinding_components: int
+
+
+@dataclass(frozen=True)
+class PeriodicFrameCreep:
+    """Quasistatic stress-step response; compliance acts only on the stated stress subspace."""
+    times_s: np.ndarray
+    stress_Pa: np.ndarray
+    strain: np.ndarray
+    creep_compliance_Pa_inverse: np.ndarray
+    instantaneous_compliance_Pa_inverse: np.ndarray
+    equilibrium_compliance_Pa_inverse: np.ndarray
+    admissible_stress_projector: np.ndarray
+    voigt_order: tuple[str, ...]
+    cell_measure_SI: float
+    kinematic_stiffness_rank: int
+    equilibrium_force_relative: float
+    equilibrium_moment_relative: float
+    energy_consistency_relative: float
+    ignored_nonwinding_components: int
+
+
+def homogenize_periodic_creep_frame(graph,cell,image_shift,*,length_unit,
+        viscoelastic_material,times_s,stress_Pa,poissons_ratio=.3,beam_model="euler_bernoulli"):
+    """Response to a constant infinitesimal macroscopic stress step (Pa).
+
+    Stress is a finite six-vector in world engineering Voigt order (physical
+    shear stress, engineering shear strain). The returned compliance is
+    restricted to the explicitly returned admissible stress projector; its
+    null directions are NOT zero-compliance physical loading modes.
+    Incompatible stress is rejected, not silently projected (numerical
+    membership tolerance 1e-10 relative). Nonzero stress must remain normal
+    on binary64 conversion; the overall strain and positive quadratic
+    response must remain normal and finite. A nonunique free strain is
+    represented by its orthogonal minimum-norm gauge. Same material, time,
+    graph/state limits as homogenize_periodic_relaxation_frame. Unresolved
+    near-rank directions reject; no inertia, contact, large strain or
+    general load history. It is the caller's responsibility to choose an
+    amplitude within the linear response domain.
+    """
+    if not isinstance(stress_Pa,(list,tuple,np.ndarray)) or np.ma.isMaskedArray(stress_Pa):
+        raise ValueError("expected finite six-component stress in Pa")
+    if isinstance(stress_Pa,np.ndarray) and stress_Pa.ndim!=1:
+        raise ValueError("expected finite six-component stress in Pa")
+    if len(stress_Pa)!=6 or not all(_finite_real(x) for x in stress_Pa):
+        raise ValueError("expected finite six-component stress in Pa")
+    stress=np.asarray(stress_Pa,float)
+    # Check original values before binary64 conversion can erase a nonzero
+    # incompatible stress (e.g. an extended-precision value below binary64 range). Subnormal
+    # binary64 applied stresses are outside the resolved numerical domain.
+    tiny=np.finfo(float).tiny
+    if any(raw!=0 and (value==0 or abs(value)<tiny) for raw,value in zip(stress_Pa,stress)):
+        raise ValueError("nonzero stress outside representable binary64 normal range")
+    return _periodic_time_frame(graph,cell,image_shift,length_unit=length_unit,
+        viscoelastic_material=viscoelastic_material,times_s=times_s,poissons_ratio=poissons_ratio,
+        beam_model=beam_model,stress=stress)
+
+
+def homogenize_periodic_relaxation_frame(graph,cell,image_shift,*,length_unit,
+        viscoelastic_material,times_s,poissons_ratio=.3,beam_model="euler_bernoulli"):
+    """Effective relaxation tensors after a prescribed infinitesimal strain step.
+
+    One linear viscoelastic material or complete edge-ID mapping. Each law
+    is elastic or has Maxwell branches plus a positive equilibrium spring.
+    No parallel dashpot, inertia, finite strain, temperature or contact.
+    Common real Poisson ratio; all beam stiffness terms scale together.
+    Up to 256 nodes/edges, at most 1536 active winding branch states
+    (six per local Maxwell branch), and 1..128
+    strictly increasing times in 0..1e12 s. Modulus endpoints 1e3..1e13 Pa,
+    relaxed ratio >=1e-4, nonzero branch fraction >=1e-8, branch time
+    1e-9..1e9 s; winding modulus contrast <=1e6. Unresolved mechanical or
+    relaxation modes reject. Outputs do not identify individual hidden
+    relaxation modes or certify numerical error bounds.
+    """
+    return _periodic_time_frame(graph,cell,image_shift,length_unit=length_unit,
+        viscoelastic_material=viscoelastic_material,times_s=times_s,
+        poissons_ratio=poissons_ratio,beam_model=beam_model,stress=None)
+
+
+def _periodic_time_frame(graph,cell,image_shift,*,length_unit,viscoelastic_material,
+        times_s,poissons_ratio,beam_model,stress):
+    if not isinstance(graph,StructureGraph) or graph.dimension!=3:
+        raise ValueError("expected a three-dimensional StructureGraph")
+    if not 1<=len(graph.edges)<=256 or not 1<=len(graph.nodes)<=256:
+        raise ValueError("periodic relaxation dense-state graph limit (256 nodes/edges)")
+    if not isinstance(times_s,(list,tuple,np.ndarray)) or np.ma.isMaskedArray(times_s):
+        raise ValueError("expected 1..128 strictly increasing relaxation times")
+    if isinstance(times_s,np.ndarray) and times_s.ndim!=1:
+        raise ValueError("expected one-dimensional relaxation times")
+    if not 1<=len(times_s)<=128 or not all(_finite_real(t) for t in times_s):
+        raise ValueError("expected 1..128 finite relaxation times")
+    times=np.asarray(times_s,float)
+    if times[0]<0 or times[-1]>1e12 or np.any(np.diff(times)<=0):
+        raise ValueError("relaxation times must strictly increase in 0..1e12 s")
+    if not _finite_real(poissons_ratio) or not -.95<poissons_ratio<.499:
+        raise ValueError("common real Poisson ratio outside supported range")
+    laws=_viscoelastic_laws(graph,viscoelastic_material)
+    reference={};parameters={}
+    for key,law in laws.items():
+        if (not isinstance(law,LinearViscoelasticMaterial) or law.parallel_viscosity
+                or len(law.branches)>256):
+            raise ValueError("relaxation requires elastic or bounded Maxwell branches without parallel dashpot")
+        E=law.instantaneous_spring_modulus
+        if not 1e3<=law.equilibrium_modulus<=E<=1e13:
+            raise ValueError("unsupported relaxation modulus endpoints")
+        ratio=law.equilibrium_modulus/E
+        if ratio<1e-4:
+            raise ValueError("unsupported relaxation modulus ratio")
+        branches=[]
+        for branch,tau in law.branches:
+            fraction=branch/E
+            if not 1e-8<=fraction or not 1e-9<=tau<=1e9:
+                raise ValueError("unsupported relaxation branch fraction or time")
+            branches.append((fraction,tau))
+        # Preserve complementary energy factors without silently renormalizing
+        # local material inputs.
+        if abs(math.fsum(x[0] for x in branches)+ratio-1)>8*np.finfo(float).eps:
+            raise ValueError("unresolved relaxation modulus fractions")
+        reference[key]=Material(youngs_modulus=E,poissons_ratio=float(poissons_ratio))
+        parameters[key]=(ratio,tuple(branches),E)
+    return _homogenize_periodic_frame_impl(graph,cell,image_shift,length_unit=length_unit,
+        material_override=reference,beam_model=beam_model,
+        thermal_expansion_per_K_by_edge_id=None,relaxation=(times,parameters) if stress is None else (times,parameters,stress))
+
+
+def _relaxation_periodic_result(B,G,keep,volume,edge_ids,relaxation,rank,ignored):
+    from scipy.linalg import qr,svdvals
+    times,params=relaxation[:2]
+    stress=relaxation[2] if len(relaxation)==3 else None
+    if not edge_ids:
+        z=_readonly(np.zeros((6,6)))
+        if stress is not None:
+            if np.any(stress):raise ValueError("stress outside admissible periodic subspace")
+            return PeriodicFrameCreep(_readonly(times),_readonly(stress),_readonly(np.zeros((len(times),6))),
+                _readonly(np.zeros((len(times),6,6))),z,z,z,_ORDER,volume,0,0.,0.,0.,ignored)
+        return PeriodicFrameRelaxation(_readonly(times),_readonly(np.zeros((len(times),6,6))),z,z,
+            _ORDER,volume,0,0.,0.,0.,ignored)
+    values=np.asarray([(params[k][0],params[k][2]) for k in edge_ids])
+    if np.max(values[:,1])/np.min(values[:,1]*values[:,0])>_HARMONIC_CONTRAST_LIMIT:
+        raise ValueError("relaxation modulus contrast outside supported range")
+    ratio=np.repeat(values[:,0],6)
+    state_count=6*sum(len(params[k][1]) for k in edge_ids)
+    if state_count>1536:
+        raise ValueError("periodic relaxation active branch state limit (1536)")
+    # An implicit gather/scatter L[r,j]=sqrt(a_j) maps each branch's
+    # six state coordinates into the corresponding physical root rows.
+    branch_rows=[];branch=[];tau=[]
+    for i,k in enumerate(edge_ids):
+        for fraction,local_tau in params[k][1]:
+            branch_rows.extend(range(6*i,6*i+6))
+            branch.extend([fraction]*6);tau.extend([local_tau]*6)
+    branch_rows=np.asarray(branch_rows,dtype=int)
+    branch=np.asarray(branch,float);tau=np.asarray(tau,float)
+    # Defensive dimension gate in addition to the public source-graph
+    # bound, before any dense compatibility or state allocation. Dense
+    # spectral/QR work may hold several matrices of this maximum shape.
+    if (B.shape[0]>1536 or B.shape[1]>1536 or len(keep)>1536 or
+            G.shape!=(B.shape[0],6) or len(edge_ids)*6!=B.shape[0]):
+        raise ValueError("periodic relaxation dense-state coordinate limit")
+    # Both static endpoints use the same compatibility matrix and gauge.
+    # Orthogonal projection rather than a new geometry or beam assembler.
+    A=B[:,keep].toarray()
+    def project(weight):
+        M=weight[:,None]*A
+        norm=np.linalg.norm(M,axis=0)
+        if not np.isfinite(norm).all() or np.any(norm<=0):
+            raise ValueError("unresolved periodic relaxation compatibility")
+        Q,T=qr(M/norm,mode="economic")
+        sv=svdvals(T)
+        if sv[-1]<=0 or (sv[0]/sv[-1])**2>1e10:
+            raise ValueError("ill-conditioned periodic relaxation projection")
+        R=weight[:,None]*G
+        R=R-Q@(Q.T@R)
+        return Q,R,(sv[0]/sv[-1])**2
+    Q,R0,cond0=project(np.ones(len(G)))
+    C0=R0.T@R0/volume
+    if np.any(branch):
+        factor=np.sqrt(ratio)
+        _,Ri,condi=project(factor)
+        Ci=Ri.T@Ri/volume
+        p_inf=factor[:,None]*Ri
+    else:
+        Ci=C0.copy();p_inf=R0;condi=cond0;Ri=R0
+    cond=max(cond0,condi)
+    affine=G.T@G/volume
+    indicator=256*np.finfo(float).eps*max(1.,cond)*float(np.linalg.norm(affine))
+    if not np.isfinite(indicator):raise ValueError("unresolved relaxation indicator")
+    for C in (C0,Ci):
+        ev=np.linalg.eigvalsh(C)
+        if ev[0]<-indicator or np.count_nonzero(ev>indicator)!=rank:
+            raise ValueError("unresolved periodic relaxation storage directions")
+    if stress is not None:
+        return _creep_periodic_result(B,G,volume,rank,ignored,times,stress,
+            ratio,branch_rows,branch,tau,Q,R0,Ri,indicator)
+    if np.linalg.norm(C0)<=0.:raise ValueError("unresolved nonzero relaxation tensor")
+    scale=float(np.linalg.norm(C0))
+    energy=0.;ef=0.;em=0.
+    orientations=np.linalg.eigh(Ci)[1]
+    f=np.arange(B.shape[1])%6<3
+    def check(p,C):
+        nonlocal energy,ef,em
+        work=G.T@p/volume
+        err=work-C
+        lam,V=np.linalg.eigh(Ci);ok=lam>indicator
+        energy=max(energy,float(np.linalg.norm(err)/scale))
+        if np.any(ok):
+            U=V[:,ok];den=np.sqrt(lam[ok,None]*lam[None,ok])
+            energy=max(energy,float(np.max(abs((U.T@err@U)/den))))
+        directions=np.column_stack((p,p@orientations))
+        def eq(mask):
+            norm=np.linalg.norm(B[:,mask].data)
+            den=norm*np.maximum(np.linalg.norm(directions,axis=0),np.sqrt(max(0.,indicator*volume)))
+            num=np.linalg.norm(B[:,mask].T@directions,axis=0)
+            return float(np.max(np.divide(num,den,out=np.where(num==0,0.,np.inf),where=den>0)))
+        ef=max(ef,eq(f));em=max(em,eq(~f))
+    check(R0,C0);check(p_inf,Ci)
+    out=np.empty((len(times),6,6))
+    if state_count:
+        root=np.sqrt(branch); D=1/np.sqrt(tau)
+        X=(root*D)[:,None]*Q[branch_rows]
+        # H=T^-1/2 (I-L.T P L) T^-1/2, with implicit L.
+        # Distinct branches may map to the same root row; elastic rows
+        # have no internal state.
+        H=np.diag(D*D)-X@X.T
+        lam,U=np.linalg.eigh(H)
+        if (lam[0]<=0 or lam[-1]/lam[0]>1e10 or
+                lam[0]<np.min(ratio)/np.max(tau)*(1-1e-8)):
+            raise ValueError("unresolved periodic relaxation state conditioning")
+        J=(D*root)[:,None]*R0[branch_rows]
+        coeff=U.T@J
+        modal=coeff/np.sqrt(lam[:,None]*volume)
+        drop=modal.T@modal
+        err=C0-Ci-drop
+        drop_norm=float(np.linalg.norm(drop))
+        if drop_norm<=indicator or np.linalg.norm(err)>1e-8*drop_norm:
+            raise ValueError("unresolved relaxation decrement")
+        energy=max(energy,float(np.linalg.norm(err)/scale))
+        V=np.linalg.eigh(Ci)[1];ev=np.linalg.eigvalsh(Ci);ok=ev>indicator
+        if np.any(ok):
+            V=V[:,ok];den=np.sqrt(ev[ok,None]*ev[None,ok])
+            energy=max(energy,float(np.max(abs((V.T@err@V)/den))))
+        # Compare selected transient stresses directly with the spectral
+        # tensor, including equilibrium at eliminated gauge DOFs.
+        samples={0,len(times)//2,len(times)-1}
+        for i,t in enumerate(times):
+            decay=np.exp(-t*lam)
+            weighted=np.sqrt(decay)[:,None]*modal
+            out[i]=C0 if t==0 else Ci+weighted.T@weighted
+            if i in samples:
+                y=U@((-np.expm1(-t*lam)/lam)[:,None]*coeff)
+                v=np.zeros_like(R0);contribution=(root*D)[:,None]*y
+                if len(np.unique(branch_rows))==state_count:
+                    v[branch_rows]=contribution
+                else:
+                    np.add.at(v,branch_rows,contribution)
+                p=R0-v+Q@(Q.T@v)
+                check(p,out[i])
+    else:
+        out[:]=C0
+    if not (np.isfinite(out).all() and np.isfinite([energy,ef,em]).all()) or max(energy,ef,em)>1e-8:
+        raise ValueError("unresolved periodic relaxation equilibrium or energy consistency")
+    if (not np.array_equal(out,out.transpose(0,2,1)) or
+            np.min(np.linalg.eigvalsh(out)) < -indicator or
+            (len(out)>1 and np.min(np.linalg.eigvalsh(out[:-1]-out[1:])) < -indicator)):
+        raise ValueError("unresolved periodic relaxation reciprocity or monotone energy")
+    return PeriodicFrameRelaxation(_readonly(times),_readonly(out),_readonly(C0),_readonly(Ci),
+        _ORDER,volume,rank,ef,em,energy,ignored)
+
+
+def _creep_periodic_result(B,G,volume,rank,ignored,times,stress,
+        ratio,rows,branch,tau,Q,R0,Ri,indicator):
+    from scipy.linalg import svd
+    # Normalize root coordinates by sqrt(volume), so stress and compliance
+    # have physical Pa and Pa^-1 units independently of cell size.
+    vroot=np.sqrt(volume)
+    R0=R0/vroot;Ri=Ri/vroot; G=G/vroot
+    F,d,Vh=svd(R0,full_matrices=False)
+    _,di,Vhi=svd(Ri,full_matrices=False)
+    cutoff=np.sqrt(indicator)
+    # Known exact topological rank is established upstream. Refuse a
+    # band around the numerical cutoff, even when eigenvalue count agrees.
+    if (rank<=0 or d[rank-1]<=2*cutoff or di[rank-1]<=2*cutoff or
+        (rank<6 and (d[rank]>=.5*cutoff or di[rank]>=.5*cutoff))):
+        raise ValueError("uncertain periodic creep stress rank")
+    F=F[:,:rank];Z=Vh[:rank].T;Zi=Vhi[:rank].T
+    P=Z@Z.T
+    if np.linalg.norm(Zi@Zi.T-P)>1e-8:
+        raise ValueError("inconsistent periodic creep endpoint stress support")
+    size=float(np.max(abs(stress)))
+    if size and np.linalg.norm(stress/size-P@(stress/size))>1e-10*np.linalg.norm(stress/size):
+        raise ValueError("stress outside admissible periodic subspace")
+    # Unit generalized loads on every resolved physical direction; all
+    # residuals are checked columnwise, including weak directions.
+    # Work in reduced coordinates so extreme directional contrasts do not
+    # hide under a full-tensor normalization.
+    D0=np.diag(1/d[:rank]**2)
+    S=F/d[:rank]  # physical root under unit admissible stress
+    Dinf=(Z.T@Zi/di[:rank]**2)@(Zi.T@Z)
+    Qc=np.column_stack((Q,F))
+    # Independent fully relaxed endpoint from physical weighted roots.
+    if not np.isfinite(Dinf).all() or np.linalg.eigvalsh(Dinf)[0]<=0:
+        raise ValueError("unresolved periodic creep compliance")
+    # Relative checks on energy-conjugate scaled compliance.
+    w,V=np.linalg.eigh(Dinf)
+    invroot=V/np.sqrt(w)
+    def mismatch(A,B):
+        return float(np.linalg.norm(invroot.T@(A-B)@invroot))
+    energy=0.;ef=0.;em=0.
+    f=np.arange(B.shape[1])%6<3
+    def check(p,R):
+        nonlocal energy,ef,em
+        def eq(mask):
+            norm=np.linalg.norm(B[:,mask].data)
+            num=np.linalg.norm(B[:,mask].T@p,axis=0)
+            den=norm*np.linalg.norm(p,axis=0)
+            return float(np.max(np.divide(num,den,out=np.where(num==0,0.,np.inf),where=den>0)))
+        ef=max(ef,eq(f));em=max(em,eq(~f))
+        # G^T p = prescribed Z, while elastic strain follows from the
+        # component in instantaneous admissible root coordinates.
+        energy=max(energy,float(np.max(np.linalg.norm(G.T@p-Z,axis=0))))
+    check(S,S)
+    out=np.empty((len(times),rank,rank))
+    if len(branch):
+        root=np.sqrt(branch);D=1/np.sqrt(tau)
+        X=(root*D)[:,None]*Qc[rows]
+        H=np.diag(D*D)-X@X.T
+        lam,U=np.linalg.eigh(H)
+        if (lam[0]<=0 or lam[-1]/lam[0]>1e10 or
+                lam[0]<np.min(ratio)/np.max(tau)*(1-1e-8)):
+            raise ValueError("unresolved periodic creep state conditioning")
+        J=(root*D)[:,None]*S[rows]
+        coeff=U.T@J
+        modal=coeff/np.sqrt(lam[:,None])
+        increment=modal.T@modal
+        if not np.isfinite(increment).all() or mismatch(D0+increment,Dinf)>1e-8:
+            raise ValueError("unresolved periodic creep endpoint")
+        if np.linalg.norm(increment)<=256*np.finfo(float).eps*np.linalg.norm(D0):
+            raise ValueError("unresolved creep increment")
+        samples={0,len(times)//2,len(times)-1}
+        for i,t in enumerate(times):
+            grow=-np.expm1(-t*lam)
+            weighted=np.sqrt(grow)[:,None]*modal
+            out[i]=D0+weighted.T@weighted
+            if i in samples:
+                y=U@((grow/lam)[:,None]*coeff)
+                v=np.zeros_like(S)
+                np.add.at(v,rows,(root*D)[:,None]*y)
+                R=S+Qc@(Qc.T@v)
+                p=R-v
+                check(p,R)
+                energy=max(energy,mismatch(S.T@R,out[i]))
+                # Instantaneous power balance and local dissipation in the
+                # original viscous states (all resolved stress columns).
+                q=y*(D/root)[:,None] # original branch viscous strain
+                qdot=(R[rows]-q)/tau[:,None]
+                vd=np.zeros_like(S);np.add.at(vd,rows,branch[:,None]*qdot)
+                rd=Qc@(Qc.T@vd)
+                storage=np.sum(ratio[:,None]*R*rd,axis=0)+np.sum(branch[:,None]*(R[rows]-q)*(rd[rows]-qdot),axis=0)
+                diss=np.sum((branch/tau)[:,None]*(R[rows]-q)**2,axis=0)
+                power=np.diag(S.T@vd)
+                scale=np.maximum.reduce([abs(power),abs(storage),diss,np.full_like(diss,np.finfo(float).tiny)])
+                # Near complete relaxation, subtraction in qdot is noisy;
+                # require absolute error relative to a local initial-rate scale.
+                floor=np.max(1/tau)*np.diag(Dinf)*1e-10
+                energy=max(energy,float(np.max(abs(power-storage-diss)/np.maximum(scale,floor))))
+    else:
+        out[:]=D0
+        energy=max(energy,mismatch(D0,Dinf))
+    if not np.isfinite(out).all() or not np.isfinite([ef,em,energy]).all() or max(ef,em,energy)>1e-8:
+        raise ValueError("unresolved periodic creep equilibrium or energy consistency")
+    tol=256*np.finfo(float).eps*np.linalg.norm(Dinf)
+    if len(out)>1 and np.min(np.linalg.eigvalsh(out[1:]-out[:-1]))<-tol:
+        raise ValueError("unresolved periodic creep monotonicity")
+    # Construct symmetric compliance by explicitly mirroring the computed
+    # reduced Gram matrices; do not use numerical full-matrix pseudoinverse.
+    def lift(A):
+        M=Z@A@Z.T
+        return .5*(M+M.swapaxes(-1,-2))
+    full=lift(out);Dzero=lift(D0);Deq=lift(Dinf)
+    full[0]=Dzero if times[0]==0 else full[0]
+    with np.errstate(over="ignore",under="ignore",invalid="ignore"):
+        strain=full@stress
+        # This positive quadratic stress-compliance response is a
+        # representability check, not the evolving stored free energy.
+        work=strain@(.5*stress)
+    if not np.isfinite(strain).all() or not np.isfinite(full).all():
+        raise ValueError("nonfinite periodic creep response")
+    if size and (np.any(np.max(abs(strain),axis=1)<np.finfo(float).tiny) or
+            not np.isfinite(work).all() or np.any(work<np.finfo(float).tiny)):
+        raise ValueError("unresolved nonzero periodic creep strain or quadratic response")
+    return PeriodicFrameCreep(_readonly(times),_readonly(stress),_readonly(strain),_readonly(full),
+        _readonly(Dzero),_readonly(Deq),_readonly(P),_ORDER,volume,rank,ef,em,energy,ignored)
+
+
+def _factor_residual(B0):
+    norm=np.sqrt(np.asarray(B0.power(2).sum(axis=0)).ravel())
+    if not np.isfinite(norm).all() or np.any(norm<=0):
+        raise ValueError("unresolved periodic frame compatibility")
+    A=(B0@diags(1/norm)).tocsc()
+    K=(A.T@A).tocsc()
+    try:
+        lu=splu(K)
+    except RuntimeError as exc:
+        raise ValueError("unresolved periodic frame equilibrium") from exc
+    inv=LinearOperator(K.shape,matvec=lu.solve,rmatvec=lambda v:lu.solve(v,trans="T"))
+    cond=float(onenormest(inv))*float(abs(K).sum(axis=0).max())
+    if not np.isfinite(cond) or cond>1e10:
+        raise ValueError("ill-conditioned scaled normal equations")
+    return A,lu,cond,norm
+
+
+def _internal_thermal_component(items, alpha):
+    """Project one contractible component; remove all six root DOFs."""
+    a0=alpha[items[0][-1]]
+    scale=max(abs(alpha[k]-a0) for *_,k in items)
+    ids=sorted({j for i,j,*_ in items}|{i for i,j,*_ in items})
+    if scale==0 or len(items)==len(ids)-1:
+        return 0.,0.,0. # identical CTE or connected tree: exact compatibility
+    rows={i:k for k,i in enumerate(ids)}
+    ir=[];jc=[];vv=[];GG=[];tt=[]
+    for b,(i,j,d,L,T,Q,k) in enumerate(items):
+        r,c=np.nonzero(T)
+        dof=np.r_[6*rows[i]+np.arange(6),6*rows[j]+np.arange(6)]
+        ir.extend(r+6*b);jc.extend(dof[c]);vv.extend(T[r,c])
+        GG.append(Q)
+        tt.append(L@np.r_[d*((a0-alpha[k])/scale),0.,0.,0.])
+    B=coo_matrix((vv,(ir,jc)),shape=(6*len(items),6*len(ids))).tocsc()
+    G=np.vstack(GG); t=np.concatenate(tt)
+    A,lu,cond,_=_factor_residual(B[:,6:])
+    rt=t+A@lu.solve(-np.asarray(A.T@t))
+    # Physically check all nodal forces/moments, even at gauge, plus zero
+    # homogenized mechanical stress on all strain directions.
+    d=max(np.linalg.norm(rt),np.linalg.norm(t)*np.sqrt(256*np.finfo(float).eps*max(1.,cond)))
+    def relative(num,den):return float(num/den) if den else (0. if num==0 else np.inf)
+    f=(np.arange(B.shape[1])%6)<3;eq=0.
+    for k in (f,~f):
+        M=B[:,k];eq=max(eq,relative(np.linalg.norm(M.T@rt),np.linalg.norm(M.data)*d))
+    energy=float(rt@rt)
+    hm=max(relative(np.linalg.norm(G.T@rt),np.linalg.norm(G)*d),
+           relative(abs(energy-t@rt),np.linalg.norm(t)*d))
+    energy=0.5*energy*scale**2
+    if not np.isfinite([eq,hm,energy]).all() or max(eq,hm)>1e-8:
+        raise ValueError("unresolved nonwinding thermal mismatch energy")
+    return energy,eq,hm
+
 
 def _id(x):
     if not isinstance(x, Integral) or isinstance(x, (bool,np.bool_)):
@@ -83,7 +750,7 @@ def _rank_rows_from_winding(basis,cell):
 def _readonly(a):
     return np.frombuffer(a.tobytes(),dtype=a.dtype).reshape(a.shape)
 
-def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material_override=None, beam_model="euler_bernoulli"):
+def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material_override=None, beam_model="euler_bernoulli", thermal_expansion_per_K_by_edge_id=None):
     """Homogenize straight, fully welded isotropic circular beams at small strain.
 
     Cell is three positive orthogonal lengths or a right-handed 3×3 matrix with
@@ -97,12 +764,41 @@ def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material
     Choose beam_model='timoshenko' for the circular Timoshenko approximation
     with shear coefficient 0.9. Both are small-strain beam theories.
     Periodic translations and microrotations relax under symmetric macrostrain,
-    with no imposed macro curvature. Nonwinding components contribute zero.
+    with no imposed macro curvature. Nonwinding components contribute zero
+    relaxed effective stiffness (they may contribute to the affine estimate).
     Numerical checks guard the equilibrated result, not material calibration,
     statistical RVE convergence, or a certified weak-direction error bound.
+    Translation and rotation fluctuations (nodes, 3, 6) are derivatives
+    in metres and radians per unit engineering macrostrain. Rows are sorted
+    by exact stable node ID and include only winding components. The lowest-ID
+    node of each component fixes translation; rank-one components also have
+    one fixed rotation component. Add affine motion separately.
     kinematic_stiffness_rank is exact for positive, fully welded linear beam
     energies; it need not equal the count of numerically resolved modes.
+
+    A complete thermal_expansion_per_K_by_edge_id map opts into uniform
+    prescribed temperature and returns typed thermoelastic coefficients.
+    CTE is axial, signed and in 1/K. Energy coefficients multiply DeltaT²,
+    not DeltaT²/2; they describe mechanical energy, not heat capacity.
+    Stress-free coefficients are None if any mechanical mode is unresolved.
+    Contractible components contribute no effective stress or stiffness.
+    In thermal mode any stored internal mismatch energy from their closed
+    loops is computed separately without changing the mechanical matrix.
+    The temperature fluctuation arrays (nodes, 3) use the same winding IDs
+    and gauge, in metres/K and radians/K at zero imposed macrostrain; combine
+    with the mechanical columns for any prescribed engineering macrostrain.
+    Stress-free fields are available only with resolved full stiffness rank
+    and are evaluated about the centered thermal reference to avoid
+    cancellation of a large uniform expansion. They are infinitesimal
+    responses, not a thermal conduction solve.
     """
+    return _homogenize_periodic_frame_impl(graph, cell, image_shift,
+        length_unit=length_unit, material_override=material_override,
+        beam_model=beam_model, thermal_expansion_per_K_by_edge_id=thermal_expansion_per_K_by_edge_id)
+
+
+def _homogenize_periodic_frame_impl(graph, cell, image_shift, *, length_unit,
+        material_override, beam_model, thermal_expansion_per_K_by_edge_id, harmonic=None, relaxation=None):
     if not isinstance(beam_model,str) or beam_model not in ("euler_bernoulli","timoshenko"):
         raise ValueError("unsupported beam_model")
     if not isinstance(graph,StructureGraph) or graph.dimension != 3:
@@ -126,6 +822,24 @@ def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material
         raise ValueError("right-handed, numerically resolved bounded 3D cell required")
     if not isinstance(image_shift,Mapping):raise TypeError("image_shift must be an edge-ID mapping")
     edges=set(graph.edges); shifts={}
+    thermal=thermal_expansion_per_K_by_edge_id is not None
+    alpha={}
+    if thermal:
+        amap=thermal_expansion_per_K_by_edge_id
+        if not isinstance(amap,Mapping) or len(amap)!=len(edges):
+            raise ValueError("thermal expansion requires a complete edge-ID mapping")
+        for key,value in amap.items():
+            key=_id(key)
+            if key not in edges or not _finite_real(value) or abs(value)>1e-2:
+                raise ValueError("thermal expansion needs finite supported 1/K coefficients by edge ID")
+            value=float(value)
+            if value!=0 and abs(value)<1e-15:
+                raise ValueError("thermal expansion coefficient below supported nonzero scale")
+            alpha[key]=value
+        if set(alpha)!=edges:
+            raise ValueError("thermal expansion requires a complete edge-ID mapping")
+
+
     for key,v in image_shift.items():
         key=_id(key)
         if key not in edges:raise ValueError("unknown shifted edge ID")
@@ -169,8 +883,8 @@ def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material
             raise ValueError("material outside supported isotropic range")
         if not np.isclose(G,E/(2*(1+nu)),rtol=1e-10,atol=0):
             raise ValueError("inconsistent isotropic shear modulus")
-        prepared.append((i,j,d,circular_properties(radius,float(E),float(nu))))
-    comp={}; gauge=set(); ignored=0; strain_pivots={}
+        prepared.append((i,j,d,circular_properties(radius,float(E),float(nu)),key))
+    comp={}; roots={}; gauge=set(); ignored=0; strain_pivots={}
     # Exact integer winding from a spanning-tree lift. Rank-one components
     # retain one free common rigid rotation; pin one nonzero axis component.
     for root in ids:
@@ -187,6 +901,7 @@ def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material
         comp.update({k:rank for k in lift})
         r=6*rows[root]
         if rank==0:
+            if thermal: roots.update(dict.fromkeys(lift,root))
             ignored+=1
             gauge.update(6*rows[k]+a for k in lift for a in range(6))
         else:
@@ -194,8 +909,21 @@ def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material
             if rank==1:
                 v=[sum(x*y for x,y in zip(row,basis[0])) for row in c_exact]
                 gauge.add(r+3+max(range(3),key=lambda a:abs(v[a])))
+    if relaxation is not None:
+        # Contractible components have no effective states. Count only
+        # winding members, before any beam compatibility or dense state
+        # allocation; the source graph already has its own size gate.
+        branch_count=sum(len(relaxation[1][key][1]) for i,j,d,section,key in prepared if comp[i]!=0)
+        if 6*branch_count>1536:
+            raise ValueError("periodic relaxation active branch state limit (1536)")
     rr=[];cc=[];vv=[];blocks=[]; affine_sum=np.zeros((6,6))
-    for i,j,d,section in prepared:
+    Tb=[]; thermal_blocks={}; harmonic_edges=[]
+    if thermal:
+        winding=[key for i,j,d,section,key in prepared if comp[i]!=0]
+        a0=alpha[min(winding)] if winding else 0.
+        ascale=max((abs(alpha[k]-a0) for k in winding),default=0.)
+        theta_ref=np.array([a0,a0,a0,0.,0.,0.])
+    for i,j,d,section,key in prepared:
         K=element_stiffness(np.zeros(3),d,section,model=beam_model,kappa=.9)[6:,6:]
         try:L=np.linalg.cholesky(.5*(K+K.T)).T
         except np.linalg.LinAlgError as exc:raise ValueError("edge section energy is not numerically resolved") from exc
@@ -207,28 +935,45 @@ def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material
             if a!=b:G[b,k]=.5*d[a]
         Q=L@G
         affine_sum+=Q.T@Q
-        if comp[i]==0:continue
+        if comp[i]==0:
+            if thermal:
+                thermal_blocks.setdefault(roots[i],[]).append((i,j,d,L,L@P,Q,key))
+            continue
+        if thermal and ascale:
+            eigen=np.r_[d*((a0-alpha[key])/ascale),0.,0.,0.]
+            Tb.append(L@eigen)
         T=L@P; r,cj=np.nonzero(T)
         dof=np.r_[6*rows[i]+np.arange(6),6*rows[j]+np.arange(6)]
         rr.extend((r+6*len(blocks)).tolist()); cc.extend(dof[cj].tolist()); vv.extend(T[r,cj].tolist())
         blocks.append(Q)
+        if harmonic is not None or relaxation is not None:harmonic_edges.append(key)
     if not np.isfinite(affine_sum).all():raise ValueError("nonfinite affine cell energy")
+    def checklocals():
+        terms=[_internal_thermal_component(items,alpha) for items in thermal_blocks.values()]
+        nonwind=math.fsum(a for a,b,c in terms)/volume
+        if not np.isfinite(nonwind):
+            raise ValueError("nonfinite nonwinding mismatch energy")
+        return nonwind,max((b for a,b,c in terms),default=0.),max((c for a,b,c in terms),default=0.)
     if not blocks:
+        if harmonic is not None:
+            return _harmonic_periodic_result(None,None,None,volume,[],harmonic,0,ignored)
+        if relaxation is not None:
+            return _relaxation_periodic_result(None,None,None,volume,[],relaxation,0,ignored)
         z=_readonly(np.zeros((6,6)))
-        return PeriodicFrameHomogenization(z,_readonly(affine_sum/volume),z,_ORDER,"Pa",volume,0.,0.,0.,0.,0.,0,ignored,beam_model,0)
+        mechanical=PeriodicFrameHomogenization(z,_readonly(affine_sum/volume),z,_ORDER,"Pa",volume,0.,0.,0.,0.,0.,0,ignored,beam_model,0,(),_readonly(np.zeros((0,3,6))),_readonly(np.zeros((0,3,6))))
+        if not thermal:return mechanical
+        nonwind,neq,nhm=checklocals()
+        return PeriodicFrameThermoelastic(mechanical,_readonly(np.zeros(6)),nonwind,None,None,neq,nhm,nonwind,_readonly(np.zeros((0,3))),_readonly(np.zeros((0,3))))
     B=coo_matrix((vv,(rr,cc)),shape=(6*len(blocks),6*len(ids))).tocsc()
     G=np.vstack(blocks)
     keep=np.array([i for i in range(B.shape[1]) if i not in gauge],dtype=int)
+    if harmonic is not None:
+        return _harmonic_periodic_result(B,G,keep,volume,harmonic_edges,harmonic,len(strain_pivots),ignored)
+    if relaxation is not None:
+        return _relaxation_periodic_result(B,G,keep,volume,harmonic_edges,relaxation,len(strain_pivots),ignored)
     B0=B[:,keep]
-    norm=np.sqrt(np.asarray(B0.power(2).sum(axis=0)).ravel())
-    if not np.isfinite(norm).all() or np.any(norm<=0):
-        raise ValueError("unresolved periodic frame compatibility")
-    A=(B0@diags(1/norm)).tocsc(); K=(A.T@A).tocsc()
+    A,lu,cond,norm=_factor_residual(B0)
     try:
-        lu=splu(K)
-        inv=LinearOperator(K.shape,matvec=lu.solve,rmatvec=lambda v:lu.solve(v,trans="T"))
-        cond=float(onenormest(inv))*float(abs(K).sum(axis=0).max())
-        if not np.isfinite(cond) or cond>1e10:raise ValueError("ill-conditioned scaled normal equations")
         W=lu.solve(-np.asarray(A.T@G))
     except RuntimeError as exc:raise ValueError("unresolved periodic frame equilibrium") from exc
     if not np.isfinite(W).all():raise ValueError("nonfinite micro solution")
@@ -260,6 +1005,109 @@ def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material
         hm=max(hm,float(np.max(abs(err/scale))))
     if not np.isfinite([ef,em,hm,indicator]).all() or max(ef,em,hm)>1e-8:
         raise ValueError("periodic equilibrium or resolved energy consistency not resolved")
-    return PeriodicFrameHomogenization(
+    # Undo the existing diagonal equilibrium scaling. Rotations were
+    # represented as h*theta in the beam compatibility matrix.
+    fluctuation=np.zeros((B.shape[1],6))
+    fluctuation[keep]=W/norm[:,None]
+    fluctuation=fluctuation.reshape(len(ids),6,6)
+    winding_mask=np.array([comp[i]>0 for i in ids],dtype=bool)
+    translation=fluctuation[winding_mask,:3,:]
+    rotation=fluctuation[winding_mask,3:,:]/h
+    if not (np.isfinite(translation).all() and np.isfinite(rotation).all()):
+        raise ValueError("unresolved periodic displacement fluctuation")
+    mechanical=PeriodicFrameHomogenization(
         _readonly(C),_readonly(Aff),_readonly(S),_ORDER,"Pa",volume,
-        ef,em,hm,cond,float(indicator),int(np.count_nonzero(resolved)),ignored,beam_model,exact_rank)
+        ef,em,hm,cond,float(indicator),int(np.count_nonzero(resolved)),ignored,beam_model,exact_rank,
+        tuple(i for i,a in zip(ids,winding_mask) if a),_readonly(translation),_readonly(rotation))
+    if not thermal:
+        return mechanical
+    # Mechanical columns and their solve above are unmodified. Reuse the
+    # existing equilibrated scaled normal matrix factor for one more RHS.
+    Wt=np.zeros(W.shape[0])
+    if ascale:
+        thermal_aff=np.concatenate(Tb)
+        if np.any(thermal_aff):
+            Wt=lu.solve(-np.asarray(A.T@thermal_aff))
+            rt=thermal_aff+A@Wt
+        else:
+            rt=thermal_aff
+        r_con=ascale*rt-R@theta_ref
+        g_con=ascale*thermal_aff-G@theta_ref
+    else:
+        r_con=-R@theta_ref
+        g_con=-G@theta_ref
+    hs=R.T@r_con/volume
+    constrained=float(r_con@r_con)/(2*volume)
+    scalar_scale=float(np.linalg.norm(g_con))
+    if ascale:
+        scalar_scale=max(scalar_scale,ascale*np.linalg.norm(thermal_aff))
+    floor=scalar_scale*np.sqrt(256*np.finfo(float).eps*max(1.,cond))
+    response=max(floor,np.linalg.norm(r_con))
+    def eq_check(component):
+        M=B[:,component]
+        div=np.linalg.norm(M.data)*response
+        num=np.linalg.norm(M.T@r_con)
+        return float(num/div) if div else (0. if num==0 else np.inf)
+    teq=max(eq_check(f),eq_check(~f))
+    if ascale:
+        # Check mismatch separately: a large uniform part must not mask
+        # bad equilibrium on the much smaller nonuniform thermal response.
+        dnorm=max(np.linalg.norm(rt),np.linalg.norm(thermal_aff)*
+                  np.sqrt(256*np.finfo(float).eps*max(1.,cond)))
+        for component in (f,~f):
+            M=B[:,component]
+            d=np.linalg.norm(M.data)*dnorm
+            n=np.linalg.norm(M.T@rt)
+            teq=max(teq,float(n/d) if d else (0. if n==0 else np.inf))
+    v_mech=float(np.linalg.norm(G))*response/volume
+    v_therm=scalar_scale*response/volume
+    ds=np.linalg.norm(hs-G.T@r_con/volume)
+    de=abs(2*constrained-g_con@r_con/volume)
+    if (v_mech==0 and ds!=0) or (v_therm==0 and de!=0):
+        raise ValueError("unresolved thermal conjugacy")
+    thm=max(float(ds/v_mech) if v_mech else 0.,float(de/v_therm) if v_therm else 0.)
+    alpha_free=None; free=None; free_scaled=None
+    if exact_rank==6 and np.all(resolved):
+        if ascale:
+            # Minimize in the centered projection. SVD solve avoids
+            # squaring the condition of R and energy uses residual norm,
+            # never subtracting two almost equivalent thermal terms.
+            from scipy.linalg import lstsq
+            du,_,rank,_=lstsq(R,-rt,lapack_driver="gelsd",cond=None)
+            if rank!=6:raise ValueError("unresolved stress-free expansion")
+            rq=rt+R@du
+            free=float(rq@rq)*(ascale*ascale)/(2*volume)
+            # Macro-stress recovery verifies actual relaxed energy minimizer.
+            den=np.linalg.norm(R)*max(np.linalg.norm(rt),np.linalg.norm(rq))
+            if den and np.linalg.norm(R.T@rq)>1e-10*den:raise ValueError("unresolved zero macro stress")
+            alpha_free=theta_ref+ascale*du
+            free_scaled=ascale*(Wt+W@du)
+        else:
+            free=0.; alpha_free=theta_ref; free_scaled=np.zeros(W.shape[0])
+        alpha_free=_readonly(alpha_free)
+    if not np.isfinite([teq,thm,constrained,*hs]).all() or max(teq,thm)>1e-8:
+        raise ValueError("unresolved periodic thermal equilibrium or energy consistency")
+    if alpha_free is not None:
+        if not np.isfinite(alpha_free).all() or not np.isfinite(free):
+            raise ValueError("nonfinite stress-free thermoelastic result")
+        if free>constrained+1e-8*max(free,constrained):
+            raise ValueError("unresolved thermal energy ordering")
+    nonwind,neq,nhm=checklocals()
+    constrained+=nonwind
+    if free is not None:free+=nonwind
+    if not np.isfinite(constrained) or (free is not None and not np.isfinite(free)):
+        raise ValueError("nonfinite combined thermal mismatch energy")
+    # The zero-macrostrain thermal residual is g_con + A times this
+    # scaled combination, including the uniform thermal reference part.
+    thermal_scaled=ascale*Wt-W@theta_ref
+    def unpack_thermal(scaled):
+        if scaled is None:return None,None
+        thermal_field=np.zeros(B.shape[1])
+        thermal_field[keep]=scaled/norm
+        thermal_field=thermal_field.reshape(len(ids),6)[winding_mask]
+        translation=thermal_field[:,:3]; rotation=thermal_field[:,3:]/h
+        if not (np.isfinite(translation).all() and np.isfinite(rotation).all()):
+            raise ValueError("unresolved periodic thermal fluctuation")
+        return _readonly(translation),_readonly(rotation)
+    return PeriodicFrameThermoelastic(mechanical,_readonly(hs),constrained,alpha_free,free,max(teq,neq),max(thm,nhm),nonwind,
+        *unpack_thermal(thermal_scaled),*unpack_thermal(free_scaled))

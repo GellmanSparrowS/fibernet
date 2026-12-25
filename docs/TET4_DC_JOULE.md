@@ -1,9 +1,12 @@
 # Experimental solid DC and one-way Joule heating
 
 Use `solve_dc_tet4` from `fibernet.sim.tet4_dc` for a bounded steady scalar
-potential solve on a Tet4 solid. Provide isotropic electrical conductivity
-in S/m by stable material ID and signed electrode potential in volts by
-stable node ID. Include every node of each prescribed electrode patch.
+potential solve on a Tet4 solid. Supply scalar conductivity or an exactly
+symmetric positive-definite 3×3 tensor in global axes (S/m) by stable material
+ID, and signed electrode potential in volts by stable node ID. Tensor
+eigenvalues must be in 1e-6..1e6 S/m with ratio below 1e10; rank-deficient
+tensors are rejected, not regularized. The same map is accepted by the
+terminal DC solver and one-way Joule transfer. Include every node of each prescribed electrode patch.
 Other exterior faces are insulated in the weak sense. Every connected
 component needs at least one prescribed electrode node; a component with
 only one prescribed potential level is passive, with exactly zero current
@@ -35,7 +38,7 @@ represented electrode voltages if they would become indistinguishable.
 The same-call wrapper snapshots one validated mesh internally and uses it
 for both phases; changing the original mesh between the two computations
 does not change the transfer. Do not modify input arrays while they are
-being snapshotted. Each cell receives the density `q_J = σ |grad V|²` by stable
+being snapshotted. Each cell receives the density `q_J = grad V · σ grad V` by stable
 cell ID on that same mesh. The wrapper checks cellwise and nodal power
 transfer and rejects loads outside the thermal numerical envelope or
 unresolved nodal power contributions. It does not accept an external

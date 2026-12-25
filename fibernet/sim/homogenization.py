@@ -6,10 +6,12 @@ from dataclasses import dataclass
 import numpy as np
 
 from ._periodic_truss import periodic_truss_stiffness
-from ._periodic_frame import PeriodicFrameHomogenization, homogenize_periodic_frame
+from ._periodic_frame import (PeriodicFrameHomogenization, PeriodicFrameThermoelastic,
+    PeriodicFrameViscoelastic, PeriodicFrameRelaxation, PeriodicFrameCreep, homogenize_periodic_creep_frame, homogenize_periodic_frame,
+    homogenize_periodic_viscoelastic_frame, homogenize_periodic_relaxation_frame)
 from fibernet.units import LENGTH_FACTORS
 
-__all__ = ["PeriodicTrussHomogenization", "homogenize_periodic_truss", "PeriodicFrameHomogenization", "homogenize_periodic_frame"]
+__all__ = ["PeriodicTrussHomogenization", "homogenize_periodic_truss", "PeriodicFrameHomogenization", "PeriodicFrameThermoelastic", "PeriodicFrameViscoelastic", "PeriodicFrameRelaxation", "PeriodicFrameCreep", "homogenize_periodic_creep_frame", "homogenize_periodic_relaxation_frame", "homogenize_periodic_viscoelastic_frame", "homogenize_periodic_frame"]
 
 
 @dataclass(frozen=True)

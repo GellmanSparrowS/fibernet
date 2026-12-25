@@ -32,3 +32,158 @@ Results use engineering strains (xx, yy, zz, yz, xz, xy) and Pa. `stiffness` is 
 The exact kinematic rank predicts genuinely load-bearing strain directions for positive fully welded beams, separately from numerical resolution. For each connected component with physical winding span W, zero energy is equivalent to the symmetric macrostrain restricting to zero as a bilinear form on W. A component with winding dimension k contributes k(k+1)/2 independent constraints; disconnected components combine by the rank of the union, not by simply adding their ranks. This follows because zero beam strain requires one rigid infinitesimal rotation per component and cycle compatibility; a symmetric strain can match a skew rigid rotation on W exactly when its W-to-W block vanishes. The theorem does not apply to hinged trusses, damaged joints or geometric stiffness.
 
 The bounded implementation accepts 2500 edges/nodes, initial straight circular sections, isotropic material and the declared slenderness/conditioning domain. Explicitly subdivide curved members with an appropriate geometry model before use. This method is linear beam homogenization, not finite-strain, fracture, contact, or statistical RVE convergence.
+
+
+## Uniform-temperature thermoelasticity
+
+Supply a complete signed axial thermal expansion mapping, in 1/K, to use the
+same cell with a prescribed uniform temperature increment:
+
+```python
+thermal = homogenize_periodic_frame(
+    g, [1, 1, 1], image_shift, length_unit="m",
+    material_override=Material(youngs_modulus=1e9, poissons_ratio=0.3),
+    thermal_expansion_per_K_by_edge_id={eid: 20e-6 for eid in g.edges},
+)
+print(thermal.stress_free_expansion_per_K)
+```
+
+For engineering strain **e**, the relaxed elastic energy density is
+`0.5 e.T C e + e.T s ΔT + Q ΔT²`. The result supplies the elastic tensor
+`mechanical.stiffness`, constrained stress coefficient `s` (Pa/K), and
+constrained elastic energy coefficient `Q` (J/m³/K²). A resolved, full-rank
+cell also gives the stress-free expansion vector in the same Voigt order and
+its residual internal mechanical energy coefficient. Heterogeneous thermal
+expansion can store elastic energy even at zero macroscopic stress.
+
+Contractible closed components contribute internal mismatch energy but no
+relaxed effective stress or stiffness. Rank-deficient cells report constrained
+coefficients; stress-free fields are `None` rather than an arbitrary
+pseudoinverse solution. This computes prescribed-temperature mechanical
+response, not conduction, heat capacity, or thermal feedback.
+
+The mechanical result's `fluctuation_node_ids` identifies rows in
+`translation_fluctuation_m` and `rotation_fluctuation_rad` (nodes × 3 × 6).
+These are derivatives per unit engineering macrostrain, not total displacement.
+Add affine cell motion and use the original edge image shifts. Winding
+components use a fixed translation gauge; rank-one components also fix a rotation.
+
+In thermal mode, `constrained_translation_fluctuation_m_per_K` and
+`constrained_rotation_fluctuation_rad_per_K` use the same rows and gauge at
+zero imposed macrostrain. The corresponding `stress_free_...` fields give
+the relaxed response when full stiffness rank is resolved; otherwise they are
+None. The free fields are computed relative to the centered thermal expansion
+to preserve small heterogeneous responses. Nonwinding components are omitted
+from these fields, but their internal mismatch energy remains accounted for.
+
+## Quasistatic harmonic viscoelasticity
+
+Use the same periodic graph, shifts, welded circular beam geometry and an
+explicit, common real Poisson ratio. The frequency-domain owner applies
+the complex Young-modulus factor to axial, bending and torsional
+stiffness alike; it does not model separately relaxing shear/bulk
+moduli or inertial waves.
+
+```python
+from fibernet.core.viscoelastic import LinearViscoelasticMaterial
+from fibernet.sim.homogenization import homogenize_periodic_viscoelastic_frame
+
+law = LinearViscoelasticMaterial(2e6, ((8e6, 0.1),))  # Pa, s
+harmonic = homogenize_periodic_viscoelastic_frame(
+    graph, cell, image_shift, length_unit="m",
+    viscoelastic_material=law, angular_frequency_rad_per_s=2.0,
+    poissons_ratio=0.3,
+)
+C_storage = harmonic.storage_stiffness_Pa
+C_loss = harmonic.loss_stiffness_Pa
+```
+
+Alternatively pass a complete stable edge-ID material map in
+`viscoelastic_material`. The six engineering-Voigt directions and units
+are unchanged. For strain phasor e, stress is C*e; cycle dissipation
+density is π eᴴ C_loss e (exp(+iωt) convention).
+The complex tensor is symmetric, not Hermitian. Nonwinding components
+have zero effective response, and their material values do not affect
+the winding contrast gate. A uniform law scales the full static tensor.
+Storage must be 1e3–1e13 Pa, loss 0–1e13 Pa (a nonzero loss must be at
+least 1e-12 times storage); winding modulus scale contrast ≤1e6.
+Zero frequency is admitted only with positive resolved storage.
+Unresolved stiffness directions, nonfinite/ill-conditioned response,
+and failed force, moment or energy consistency checks reject rather
+than regularize. Reported indicators are numerical diagnostics, not
+rigorous error certificates. This is a linear small-strain harmonic
+model, not a time-integration, nonlinear or thermally coupled solver.
+
+## Step-strain relaxation
+
+For time histories, use the bounded `homogenize_periodic_relaxation_frame`:
+it evaluates effective stiffness after an infinitesimal engineering strain
+step. Its output is a relaxation tensor at each supplied time, not a
+general load-history integrator.
+
+```python
+from fibernet.sim.homogenization import homogenize_periodic_relaxation_frame
+
+relaxation = homogenize_periodic_relaxation_frame(
+    graph, cell, image_shift, length_unit="m",
+    viscoelastic_material=law, times_s=[0.0, 0.1, 1.0, 10.0],
+    poissons_ratio=0.3,
+)
+C_t = relaxation.relaxation_stiffness_Pa  # time × 6 × 6
+```
+
+Use the same material mapping and common real Poisson ratio as the
+harmonic solver. The time-domain reference admits an elastic law or
+multiple Maxwell branches with positive equilibrium spring; parallel
+dashpots are not supported. The branch count enters the dense-state
+budget as six coordinates per branch on winding members. The instantaneous and
+equilibrium stiffness tensors are returned separately. At t=0 the
+sample is exactly the returned instantaneous tensor. Nonwinding
+components contribute zero. Times are strictly increasing (no duplicates),
+1–128 samples in 0–1e12 s. The source graph has at most 256 nodes and
+256 edges; compatibility and active winding branch state matrices are
+bounded to 1536 rows and columns (about 19 MB per full float64 matrix,
+several such matrices during eigensolve/QR). For example, 108 edges
+with two branches each use 1296 states, and with three branches exceed
+this bounded reference. Nonwinding states do not enter the cap. Modulus endpoints are 1e3–1e13 Pa, relaxed fraction
+≥1e-4, nonzero branch fraction ≥1e-8, branch time 1e-9–1e9 s, winding
+modulus contrast ≤1e6. Unresolved projection, state conditioning or
+energy consistency reject. An active local branch can be invisible in the
+effective tensor (for example a free pendant attached to an elastic winding
+backbone); the reference rejects a decrement at its resolution indicator
+rather than clamping a weak or unresolved branch to zero. These are bounded
+numerical checks, not certified error intervals. Internal relaxation modes are not exposed
+as fitted material parameters.
+
+## Step-stress creep
+
+Use `homogenize_periodic_creep_frame` for an infinitesimal, constant
+macroscopic stress step, not the inverse of the time-sampled relaxation
+tensor. Supply a six-component world stress in Pa (physical shear stress,
+engineering shear strain). The result reports strain at each sample and
+instantaneous, equilibrium and sampled compliance (Pa⁻¹).
+
+```python
+from fibernet.sim.homogenization import homogenize_periodic_creep_frame
+
+creep = homogenize_periodic_creep_frame(
+    graph, cell, image_shift, length_unit="m",
+    viscoelastic_material=law, times_s=[0.0, 0.1, 1.0, 10.0],
+    stress_Pa=[1.0, 0.0, 0.0, 0.0, 0.0],
+)
+strain = creep.strain
+```
+
+The same material, units, source graph and active state limits apply.
+The response is linear; the caller chooses a sufficiently small stress.
+For a rank-deficient cell, only the returned `admissible_stress_projector`
+defines the resolved stress domain. An incompatible stress (relative
+membership residual greater than 1e-10) rejects instead of being projected.
+Nonzero applied stress must survive conversion to normal binary64 values,
+and the overall strain and positive quadratic response must remain normal and finite.
+The strain is the orthogonal minimum-norm representative; null compliance
+directions do not mean infinitely stiff physical modes. Uncertain stress
+rank or inconsistent endpoint support rejects. Equilibrium, reciprocity,
+passive retardation and energy consistency are checked numerically, not
+certified. The result does not describe general loading histories, inertia,
+large strains, damage or contact.
