@@ -1,3 +1,9 @@
+## [4.92.7]
+
+### Added
+- Accept smoothly curved reference fibers in the optional geometrically exact welded 3D frame.
+- Support mixed force and prescribed-translation loading, per-edge section energy and resultants, and optional tangent-sign diagnostics.
+
 ## [4.92.6]
 
 ### Added
