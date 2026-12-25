@@ -91,6 +91,33 @@ class SparsePeriodicTransport(unittest.TestCase):
                     np.testing.assert_array_equal(a.edge_current_A_per_lattice_V[:,rank:],0.)
                 self.assertFalse(np.any(a.edge_current_A_per_lattice_V[-2:]))
 
+    def test_large_graph_breadth_first_gauge_against_harmonic_oracle(self):
+        # Actual graph exceeds the previous 8000-node cap. Three-dimensional
+        # layered material, independently known series/parallel conductance.
+        n=21;N=n**3
+        xyz=np.indices((n,n,n)).reshape(3,-1).T
+        node_ids=2**54+3*np.arange(N,dtype=np.int64)
+        layer=np.random.default_rng(67).uniform(.2,1.,(3,n))
+        rows=np.arange(N).reshape((n,n,n))
+        e=[];shifts={};material={}
+        for k in range(3):
+            ends=np.roll(rows,-1,axis=k).ravel()
+            for a,b in enumerate(ends):
+                eid=2**55+3*(k*N+a)
+                e.append(dict(id=eid,node_i=int(node_ids[a]),node_j=int(node_ids[b]),radius=.01))
+                shift=[0,0,0];shift[k]=int(xyz[a,k]==n-1)
+                if any(shift):shifts[eid]=shift
+                material[eid]=float(layer[k,xyz[a,k]])
+        graph=StructureGraph.from_dict(dict(dimension=3,
+            nodes=(dict(id=int(k),position=v/n) for k,v in zip(node_ids,xyz)),edges=e))
+        A=np.array([[1.,.12,.08],[0.,1.1,.15],[0.,0.,.9]])
+        got=owner.solve_periodic_linear_transport(graph,A,shifts,material,length_unit="m")
+        expected=np.diag(n*n/np.sum(1/layer,axis=1))
+        self.assertEqual(got.winding_rank,3)
+        self.assertEqual(got.edge_ids,tuple(material))
+        np.testing.assert_allclose(got.lattice_conductance_S,expected,rtol=1e-9,atol=1e-10)
+        np.testing.assert_allclose(got.conductivity_S_per_m,A@expected@A.T/np.linalg.det(A),rtol=1e-9,atol=1e-10)
+
     def test_sparse_weak_direction_and_cap_reject(self):
         ids=[2**54+4,2**54+7]
         edges=[2**55+4+3*k for k in range(4)]

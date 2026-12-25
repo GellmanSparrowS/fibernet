@@ -7,11 +7,19 @@ Radii, curves and materials are not inferred as conductance or capacity.
 import numpy as np
 
 
+_MAX_ID = int(np.iinfo(np.int64).max)
+_FLOAT64 = np.dtype(np.float64)
+
+
 def _identifier(value, label):
+    # Most graph IDs are genuine Python integers. Keep the original strict
+    # handling of non-Python integer scalar types below.
+    if type(value) is int and 0 <= value <= _MAX_ID:
+        return value
     if (
         isinstance(value, (bool, np.bool_))
         or not isinstance(value, (int, np.integer))
-        or not 0 <= value <= np.iinfo(np.int64).max
+        or not 0 <= value <= _MAX_ID
     ):
         raise ValueError(f"{label} must be a nonnegative integer ID fitting int64")
     return int(value)
@@ -64,12 +72,29 @@ def transport_graph_snapshot(graph):
     edge_ids = [_identifier(k, "edge ID") for k in graph.edges]
     if not node_ids:
         raise ValueError("transport requires a nonempty node set")
-    positions = []
-    for nid in node_ids:
+    # The ordinary StructureGraph produces detached float64 vectors and
+    # Python integer record IDs. Copy these into one owned array and check
+    # finiteness in bulk. For every other input, retain the scalar admission
+    # and its first-error order, including masks and extended precision.
+    positions = np.empty((len(node_ids), 3), dtype=np.float64)
+    fast = True
+    for k, nid in enumerate(node_ids):
         node = graph.nodes[nid]
-        if _identifier(node.node_id, "node record ID") != nid:
-            raise ValueError("node record ID must agree with its dictionary key")
-        positions.append(_position(node.position, f"node {nid} position"))
+        value = node.position
+        if (type(node.node_id) is not int or node.node_id != nid or
+                type(value) is not np.ndarray or value.dtype != _FLOAT64 or
+                value.shape != (3,)):
+            fast = False
+            break
+        positions[k] = value
+    if not fast or not np.isfinite(positions).all():
+        positions = []
+        for nid in node_ids:
+            node = graph.nodes[nid]
+            if _identifier(node.node_id, "node record ID") != nid:
+                raise ValueError("node record ID must agree with its dictionary key")
+            positions.append(_position(node.position, f"node {nid} position"))
+        positions = np.array(positions, dtype=np.float64)
     rows = set(node_ids)
     endpoints = []
     for eid in edge_ids:
@@ -81,4 +106,4 @@ def transport_graph_snapshot(graph):
         if a not in rows or b not in rows or a == b:
             raise ValueError("each edge needs two distinct existing endpoint IDs")
         endpoints.append((a, b))
-    return node_ids, edge_ids, np.array(positions, dtype=np.float64), endpoints
+    return node_ids, edge_ids, positions, endpoints

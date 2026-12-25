@@ -212,3 +212,23 @@ def test_geometry_is_provenance_not_a_conductance_law():
     moved = electrical(g)
     np.testing.assert_array_equal(moved.current_A, original.current_A)
     assert moved.provenance["input_sha256"] != original.provenance["input_sha256"]
+
+
+def test_bulk_snapshot_detaches_and_preserves_binary64_bits():
+    from fibernet.sim._transport_graph import transport_graph_snapshot
+    g=graph()
+    g.nodes[10].position=np.array([-0.,0.,0.])
+    g.nodes[30].position=np.array([1.,-3.,2.,-4.,3.,-5.])[::2]
+    nid,eid,p,ends=transport_graph_snapshot(g)
+    assert nid==[10,30,90] and eid==[7,2,81]
+    expected=np.stack([g.nodes[k].position for k in nid])
+    assert p.tobytes()==expected.tobytes()
+    p[0,0]=9.
+    assert np.signbit(g.nodes[10].position[0])
+    # One non-fast-path row must preserve the same results and first error.
+    g.nodes[90].position=[2.,0.,0.]
+    assert transport_graph_snapshot(g)[2].tobytes()==expected.tobytes()
+    g.nodes[10].position=np.array([np.nan,0.,0.])
+    g.nodes[90].node_id=0
+    with pytest.raises(ValueError,match="node 10 position"):
+        transport_graph_snapshot(g)

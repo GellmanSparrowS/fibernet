@@ -883,10 +883,10 @@ def _prescribed_solve(mesh, k, force, fixed, values, plan, *, iterative_factor=N
             raise ValueError('Tet4 prescribed energy and half external work do not agree')
         return u, internal, energy, half_work, element_checked, relative
 
-    if isinstance(mesh, _HomogeneousStaticElasticMesh):
-        return certify(_prescribed_element_response(mesh, displacement))
     if recovery is not None:
         return certify(recovery(mesh, displacement))
+    if isinstance(mesh, _HomogeneousStaticElasticMesh):
+        return certify(_prescribed_element_response(mesh, displacement))
     from ._tet4_recovery import guarded_banded_response
     try:
         candidate = guarded_banded_response(mesh, displacement)
@@ -938,12 +938,12 @@ def solve_static_tet4(bundle: Tet4Bundle, *, forces_by_id: Mapping,
                       material_override: Material | None = None) -> Tet4StaticResult:
     """Solve first-order static elasticity with Cartesian displacement constraints.
 
-    Only the banded single-solve path accepts a homogeneous Material override.
+    Both single-solve paths accept a homogeneous Material override.
     Its stiffness_tensor in Pa uses order (xx, yy, zz, yz, xz, xy), with
     engineering shear strain and physical shear stress, in global axes.
     For one material tag it replaces only the elastic law, not the metadata.
     The override is not serialized in the mesh bundle; the result includes
-    its detached stiffness tensor and ordering. Other solvers do not accept this argument.
+    its detached stiffness tensor and ordering. Multiple-load APIs do not accept this argument.
 
     Supply nodal forces in N as three-component vectors keyed by stable node
     ID. Holds map stable node IDs to sequences of distinct 'x', 'y' or 'z'
@@ -973,10 +973,9 @@ def solve_static_tet4(bundle: Tet4Bundle, *, forces_by_id: Mapping,
     if not isinstance(solver, str) or solver not in ('banded','amg-cg'):
         raise ValueError('Tet4 static solver must be banded or amg-cg')
     if solver == 'amg-cg':
-        if material_override is not None:
-            raise ValueError('stiffness_tensor override is unavailable for amg-cg')
         return _solve_static_amg(bundle, forces_by_id, fixed_dofs_by_id,
-                                 return_cell_fields, prescribed_displacements_m_by_id)
+                                 return_cell_fields, prescribed_displacements_m_by_id,
+                                 material_override=material_override)
     mesh = _validate_static_mesh(bundle)
     if material_override is not None:
         mesh = _apply_homogeneous_static_material(mesh, material_override)
@@ -1006,8 +1005,15 @@ def _assemble_amg_system(mesh, fixed, parent):
     from fibernet.sim._tet4_amg import IterativePlan, chunked_assembly, factor_constructor
     if _check_rigid_modes(mesh, fixed, parent=parent) != 1:
         raise ValueError('iterative Tet4 mechanics requires one face-connected solid')
-    if any(not (1e3 <= m['young_modulus_pa'] <= 1e13 and -.95 <= m['poisson_ratio'] <= .495)
-           for m in mesh.materials.values()):
+    if isinstance(mesh,_HomogeneousStaticElasticMesh):
+        # The actual elastic law is the resolved SPD tensor, not the retained
+        # material-tag metadata. Diagonal scaling removes overall magnitude;
+        # bound the physical scale while preserving the common SPD guard.
+        eigen=np.linalg.eigvalsh(mesh.elastic_tensor_pa)
+        if not 1e-3<=eigen[0]<=eigen[-1]<=1e13:
+            raise ValueError('stiffness_tensor outside iterative Tet4 mechanics range')
+    elif any(not (1e3 <= m['young_modulus_pa'] <= 1e13 and -.95 <= m['poisson_ratio'] <= .495)
+             for m in mesh.materials.values()):
         raise ValueError('material is outside the iterative Tet4 mechanics range')
     plan = IterativePlan(np.flatnonzero(~fixed.ravel()))
     try:
@@ -1019,14 +1025,25 @@ def _assemble_amg_system(mesh, fixed, parent):
     return plan, stiffness, factor
 
 
-def _solve_static_amg(bundle, forces, fixed_axes, return_cell_fields, prescribed):
+def _solve_static_amg(bundle, forces, fixed_axes, return_cell_fields, prescribed, *, material_override=None):
     from fibernet.sim._tet4_amg import batched_response
     mesh, parent = _owned_amg_mesh(bundle)
+    if material_override is not None:
+        mesh=_apply_homogeneous_static_material(mesh,material_override)
     force, fixed, imposed = _loads_and_constraints(mesh, forces, fixed_axes, prescribed)
+    # The new tensor path independently recovers cell energy and forces even
+    # for zero-displacement held axes (no separate supplied motion).
+    if material_override is not None and imposed is None:
+        imposed=np.zeros(force.size)
     plan, stiffness, factor = _assemble_amg_system(mesh, fixed, parent)
-    return _solve_assembled_static(
+    result=_solve_assembled_static(
         mesh, force, fixed, imposed, return_cell_fields, plan, stiffness,
         iteration_options={'iterative_factor': factor, 'recovery': batched_response})
+    if material_override is not None:
+        inv=[0,1,2,4,5,3];c=mesh.elastic_tensor_pa[np.ix_(inv,inv)]
+        owned=np.frombuffer(c.tobytes(),dtype=np.float64).reshape((6,6))
+        return Tet4HomogeneousTensorResult(**vars(result), stiffness_tensor_Pa=owned)
+    return result
 
 
 def _owned_static_mesh(bundle):

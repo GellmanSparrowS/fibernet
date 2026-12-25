@@ -7,6 +7,7 @@ on:
       - 'fibernet/sim/tet4*.py'
       - 'fibernet/sim/_tet4*.py'
       - tests/test_tet4_modal.py
+      - tests/test_tet4_homogeneous_tensor.py
       - .github/workflows/tet4-python314.yml
   push:
     branches: [main]
@@ -15,6 +16,7 @@ on:
       - 'fibernet/sim/tet4*.py'
       - 'fibernet/sim/_tet4*.py'
       - tests/test_tet4_modal.py
+      - tests/test_tet4_homogeneous_tensor.py
       - .github/workflows/tet4-python314.yml
 
 permissions:
@@ -48,4 +50,4 @@ jobs:
           python -I -c "import pyamg; from importlib.metadata import version; assert version('pyamg') == pyamg.__version__ == '5.4.1'"
       - name: Run the installed modal solver
         run: |
-          python -I -c "from pathlib import Path; import subprocess,sys,tempfile,shutil; d=tempfile.TemporaryDirectory(); folder=Path(d.name); shutil.copy('tests/test_tet4_modal.py', folder); subprocess.run([sys.executable,'-I','-m','pytest','-q','test_tet4_modal.py'],cwd=folder,check=True)"
+          python -I -c "from pathlib import Path; import subprocess,sys,tempfile,shutil; d=tempfile.TemporaryDirectory(); folder=Path(d.name); shutil.copy('tests/test_tet4_modal.py', folder); shutil.copy('tests/test_tet4_homogeneous_tensor.py', folder); subprocess.run([sys.executable,'-I','-m','pytest','-q','test_tet4_modal.py','test_tet4_homogeneous_tensor.py'],cwd=folder,check=True)"

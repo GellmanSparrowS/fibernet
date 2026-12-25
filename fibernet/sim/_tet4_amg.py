@@ -89,7 +89,8 @@ def chunked_assembly(mesh):
         raise ValueError('point coordinates in m are outside supported range')
     allow_fast = np.max(np.abs(x), initial=0.) <= 10.
     ids, material = np.unique(mesh.material_ids, return_inverse=True)
-    tensors = np.stack([core._material_tensor(mesh.materials[int(k)]) for k in ids])
+    tensors=(mesh.elastic_tensor_pa[None] if isinstance(mesh,core._HomogeneousStaticElasticMesh)
+             else np.stack([core._material_tensor(mesh.materials[int(k)]) for k in ids]))
     stiffness = sparse.csr_matrix((n, n), dtype=np.float64)
     for start in range(0, len(mesh.tetrahedra), _ASSEMBLY_BATCH):
         window = slice(start, start + _ASSEMBLY_BATCH)

@@ -19,13 +19,16 @@ The solver does not infer material conductivity, contact or piezoresistivity.
 Positive-conductance components are independently gauged. Components with zero
 winding contribute exact zero. Parallel edges and stable IDs are retained.
 Components through 128 nodes and 512 edges use the dense reference; larger
-components use preconditioned sparse CG. Graph bounds: 8000 nodes and 32768
-edges. Conductance contrast above 1e12 (dense) or 1e4 (sparse) rejects, as do
+components use preconditioned sparse CG. Graph bounds: 125,000 nodes and 425,000
+edges. Larger graphs use a breadth-first integer gauge to limit unnecessary
+cycle-lift cancellation; physical edge currents and tensors are gauge invariant. Conductance contrast above 1e12 (dense) or 1e4 (sparse) rejects, as do
 non-convergence and unresolved current, energy or lattice/physical response
 directions. Sparse current-balance and tree-routed energy checks are numerical
 diagnostics, not rigorous floating-point error certificates.
-See the function docstring for numerical limits and
-[analytical tests](../tests/test_periodic_linear_transport.py).
+The admission bounds are not a guarantee of convergence for every topology.
+A synthetic irregular 125,000-node / 425,000-edge 3D cell completed in 9.7 s
+with about 1.1 GB peak process memory on a single CPU thread, including Graph
+storage. See the function docstring and [analytical tests](../tests/test_periodic_linear_transport.py).
 
 ## Transfer the electrical tensor to a solid
 
