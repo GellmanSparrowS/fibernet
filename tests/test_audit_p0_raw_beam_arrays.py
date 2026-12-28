@@ -148,3 +148,15 @@ def test_integer_2d_builder_and_incremental_positions_use_safe_float():
     ref = fem.solve_2d_nonlinear(edges, pos.astype(float), radii, **kw)
     np.testing.assert_allclose(raw['u'], ref['u'], atol=1e-14)
     np.testing.assert_allclose(raw['sigma_axial'], ref['sigma_axial'], atol=1e-14)
+
+
+@pytest.mark.parametrize('dim', [2, 3])
+def test_mixed_integer_float_coordinates_cannot_hide_precision_loss(dim):
+    edges, pos, radii, forces = bar(dim)
+    solve = getattr(BeamFrameFEM(E=E), f'solve_{dim}d')
+    x = [[2**54+1] + [0.]*(dim-1), [float(2**54+4)] + [0.]*(dim-1)]
+    with pytest.raises(ValueError, match='exactly in float64'):
+        solve(edges, x, radii, forces=forces, fixed_nodes=[0], damping=0)
+    x[0][0] = 2**54
+    raw = solve(edges, x, radii, forces=forces, fixed_nodes=[0], damping=0)
+    assert raw['u'][1, 0] == pytest.approx(4/EA)

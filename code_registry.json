@@ -2578,7 +2578,7 @@
    "_beam_resultant_contract",
    "BeamFrameFEM"
   ],
-  "sha256": "50d3615a3b938eea871cb8118f1d13111d25f298f70986d1db3082accf668372"
+  "sha256": "1275c798fa2fa021e025f423add8b98c1e8e69dab87c73a15fe550a1174e0aab"
  },
  "fibernet/ml/beam_frame_fem_sparse.py": {
   "purpose": "Sparse Beam Frame FEM for large-scale fiber networks",
@@ -8895,9 +8895,10 @@
    "test_invalid_raw_arrays_rejected_before_assembly",
    "test_exact_large_integer_coordinates_and_empty_force",
    "test_cpu_torch_uint16_raw_reversal",
-   "test_integer_2d_builder_and_incremental_positions_use_safe_float"
+   "test_integer_2d_builder_and_incremental_positions_use_safe_float",
+   "test_mixed_integer_float_coordinates_cannot_hide_precision_loss"
   ],
-  "sha256": "696c99e9762375feb4bec3fd3b922febeddbf6204bd5ff9bc3583eb2e5d246df"
+  "sha256": "6b9779ec2df182308788de30da17762d7c5984a0d0c09a5242db006eca95ea35"
  },
  "tests/test_periodic_cell_mask_contract.py": {
   "purpose": "Missing periodic dimensions may not become known volumes and moduli.",

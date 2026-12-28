@@ -51,6 +51,14 @@ def _beam_float_array(value, name, *, exact=False):
             raise ValueError(f'{name} cannot be represented exactly in float64')
     if not np.isfinite(out).all() or np.any((out == 0) & (array != 0)):
         raise ValueError(f'{name} must be finite and representable in float64')
+    # A heterogeneous Python sequence can already lose an integer during
+    # np.asarray promotion. Inspect the original scalars only in that case,
+    # and avoid object boxing for ordinary arrays or safely sized values.
+    if (exact and isinstance(value, (tuple, list)) and array.dtype.kind == 'f'
+            and np.any(np.abs(out) >= 2**53)):
+        for original, converted in zip(np.asarray(value, dtype=object).flat, out.flat):
+            if isinstance(original, Integral) and int(original) != int(converted):
+                raise ValueError(f'{name} cannot be represented exactly in float64')
     return out
 
 
