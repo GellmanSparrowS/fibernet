@@ -18,6 +18,10 @@ def fixture(n=100):
     A = sparse.random(n, n, density=.08, format="csr", random_state=rng,
                       data_rvs=lambda m: rng.normal(size=m))
     A = (A + A.T + sparse.eye(n)).tocsr()
+    # SciPy sparse addition need not preserve sorted/canonical CSR across
+    # versions. The fast-path fixture must explicitly satisfy its contract.
+    A.sum_duplicates()
+    A.sort_indices()
     force = rng.normal(size=n)
     prescribed = {int(i): float(rng.normal()) for i in rng.permutation(n)}
     return A, force, prescribed
@@ -26,6 +30,12 @@ def fixture(n=100):
 def test_ordered_sparse_lifting_without_dense_columns(monkeypatch):
     A, force, prescribed = fixture()
     expected = legacy(A, force, prescribed)
+    assert A.has_canonical_format and A.dtype == force.dtype == np.dtype(np.float64)
+    from fibernet.sim._roundoff import _require_gradual_underflow
+    _require_gradual_underflow()
+    one = np.float64(1.0)
+    eps = np.float64(np.finfo(np.float64).eps)
+    assert np.add(one, eps / 2) == one and np.subtract(one, eps / 4) == one
 
     def forbidden(*args, **kwargs):
         raise AssertionError("large canonical prescribed RHS must not densify columns")
@@ -37,7 +47,7 @@ def test_ordered_sparse_lifting_without_dense_columns(monkeypatch):
     np.testing.assert_array_equal(np.signbit(actual), np.signbit(expected))
 
 
-@pytest.mark.parametrize("kind", ["small", "zero", "negative_zero", "noncanonical", "subnormal"])
+@pytest.mark.parametrize("kind", ["small", "zero", "negative_zero", "noncanonical", "unsorted", "subnormal"])
 def test_prescribed_rhs_retains_order_and_legacy_special_cases(kind):
     A, force, prescribed = fixture()
     if kind == "small":
@@ -49,6 +59,13 @@ def test_prescribed_rhs_retains_order_and_legacy_special_cases(kind):
     elif kind == "subnormal":
         force[::2] = 0.0
         prescribed = {k: np.nextafter(0., 1.) * (-1 if k % 2 else 1) for k in prescribed}
+    elif kind == "unsorted":
+        A = A.copy()
+        for start, stop in zip(A.indptr[:-1], A.indptr[1:]):
+            A.data[start:stop] = A.data[start:stop][::-1]
+            A.indices[start:stop] = A.indices[start:stop][::-1]
+        A.has_sorted_indices = False
+        A.has_canonical_format = False
     elif kind == "noncanonical":
         A = sparse.csr_matrix((np.array([1., -1., 2.]), np.array([0, 0, 1]),
                               np.r_[0, 3, np.full(A.shape[0]-1, 3)]), shape=A.shape)
