@@ -8912,5 +8912,37 @@
    "test_truss_2d_mask_contract"
   ],
   "sha256": "7d6bcb27d50f5a521fcc4c31179740afca74c7331932043492267bb519368555"
+ },
+ "tests/geometry_policy/support.py": {
+  "purpose": "Provider-free AST support. No installed FiberNet module is imported.",
+  "status": "active",
+  "symbols": [
+   "FakeBool",
+   "FakeInteger",
+   "FakeFloating",
+   "isolated_builtins",
+   "graph",
+   "StripPackageImports",
+   "definition",
+   "load_functions"
+  ],
+  "sha256": "3c3ab51b29dbad577a370268da08779359d6a2e3dd04478cc9a5457d06a7cebb"
+ },
+ "tests/geometry_policy/test_dispatch_policy.py": {
+  "purpose": "Caller geometry policy with inert constructors and result assembly.",
+  "status": "active",
+  "symbols": [
+   "DispatchPolicy",
+   "DirectPolicy"
+  ],
+  "sha256": "1e320557e3eb90ecbe1eca2fe390f5d0a92f65261c3b13c878e15f48107dd6dd"
+ },
+ "tests/geometry_policy/test_streaming_policy.py": {
+  "purpose": "Production batch control flow and CSV checkpoint I/O, inert graph/engine.",
+  "status": "active",
+  "symbols": [
+   "BatchPolicy"
+  ],
+  "sha256": "dc5bf308b07fc1d0722871c965ac9684834dd9257d8545d4182072a79f904af8"
  }
 }
