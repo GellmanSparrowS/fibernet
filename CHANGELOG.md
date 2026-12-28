@@ -1,3 +1,11 @@
+## [4.92.10]
+
+### Added
+- Optional AMG-CG solver for finite electrical networks using the existing linear transport interface and optional solid-iterative dependency.
+
+### Improved
+- Vectorized electrical roundoff diagnostics for well-scaled sparse networks; direct solver behavior remains unchanged.
+
 ## [4.92.9]
 
 ### Fixed

@@ -786,20 +786,20 @@
         "zh": "电传输"
       },
       "description": {
-        "en": "Solve the resistor network with explicit edge conductance and voltage boundaries.",
-        "zh": "用显式边电导与电压边界求解电阻网络。"
+        "en": "Solve a passive resistor network with explicit edge conductances and voltage boundaries; sparse direct by default, optional AMG-CG for large networks.",
+        "zh": "用显式边电导和电压边界求解电阻网络；默认稀疏直接法，大网络可选 AMG-CG。"
       },
       "input": {
-        "en": "Graph, conductance_S by edge ID, node voltages, length_unit.",
-        "zh": "图、按边 ID 给出的 conductance_S、节点电压、length_unit。"
+        "en": "Graph, conductance_S by edge ID, node voltages, length_unit, optional solver.",
+        "zh": "图、按边 ID 给出的 conductance_S、节点电压、length_unit、可选 solver。"
       },
       "output": {
         "en": "LinearTransportResult with ID-aligned voltages, currents and power.",
         "zh": "含 ID 对齐电压、电流和功率的 LinearTransportResult。"
       },
       "caveat": {
-        "en": "Conductance is supplied in S, not inferred from conductivity S/m; floating components reject.",
-        "zh": "输入是 S 单位的边电导，不从 S/m 电导率推断；浮置分量会被拒绝。"
+        "en": "Conductance is supplied in S (not inferred from S/m); floating components reject. AMG-CG requires the solid-iterative extra and bounded resources.",
+        "zh": "输入边电导单位为 S，不从 S/m 推断；浮置分量拒绝。AMG-CG 需要 solid-iterative 可选依赖，且有资源上限。"
       },
       "docsPath": "docs/ONE_WAY_JOULE_HEATING.md",
       "availability": "source_documented_not_runtime_certified",
@@ -4433,5 +4433,5 @@
       "automatic": false
     }
   ],
-  "sourceCommit": "e1e5fb17d64392eceb5531866726972c80cee3dc"
+  "sourceCommit": "3f9c8f4da896a970de2e7dda54e73cd220322033"
 }

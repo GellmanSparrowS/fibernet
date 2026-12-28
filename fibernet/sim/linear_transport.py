@@ -163,8 +163,13 @@ class LinearTransportResult:
 
 def solve_linear_transport(graph, conductance_S, dirichlet_voltage_V, *,
                            length_unit, model_metadata=None, rtol=1e-10,
-                           current_atol_A=0.0, power_atol_W=0.0):
-    """Solve a supplied resistor network using SciPy's sparse direct solver.
+                           current_atol_A=0.0, power_atol_W=0.0, solver="direct"):
+    """Solve a supplied resistor network with fixed nodal voltages.
+
+    The default ``solver="direct"`` preserves the SciPy sparse direct path.
+    ``solver="amg-cg"`` uses optional PyAMG with bounded resources and
+    additional component energy/KCL diagnostics; it is not a pointwise error
+    certificate. The same existing current and power checks apply.
 
     ``conductance_S`` maps every stable edge ID to a finite nonnegative value.
     Zero means inactive, and still has an output row with exactly zero current.
@@ -190,6 +195,13 @@ def solve_linear_transport(graph, conductance_S, dirichlet_voltage_V, *,
     """
     if not isinstance(length_unit, str) or length_unit not in {'m', 'cm', 'mm', 'um', 'nm'}:
         raise ValueError('declare geometry length_unit: m, cm, mm, um or nm')
+    if not isinstance(solver, str) or solver not in ("direct", "amg-cg"):
+        raise ValueError("finite transport solver must be direct or amg-cg")
+    accelerated = solver == "amg-cg"
+    if accelerated:
+        from . import _finite_transport_amg as amg
+        if isinstance(graph, StructureGraph):
+            amg.admit_size(len(graph.nodes), len(graph.edges))
     rtol = _number(rtol, 'rtol', True)
     current_atol_A = _number(current_atol_A, 'current_atol_A', True)
     power_atol_W = _number(power_atol_W, 'power_atol_W', True)
@@ -232,6 +244,8 @@ def solve_linear_transport(graph, conductance_S, dirichlet_voltage_V, *,
     prescribed = {nid: _voltage_as_binary64(value, identity, nid)
                   for nid, (value, identity) in supplied_voltages.items()}
     n, e = len(node_ids), len(edge_ids)
+    if accelerated:
+        amg.admit(n, g)
     active_edge_rows = np.flatnonzero(g > 0)
     active = conn[active_edge_rows]
     adjacency = coo_matrix((np.ones(len(active)),
@@ -250,6 +264,9 @@ def solve_linear_transport(graph, conductance_S, dirichlet_voltage_V, *,
     is_fixed = np.zeros(n, dtype=bool)
     is_fixed[[rows[nid] for nid in prescribed]] = True
     free = np.flatnonzero(~is_fixed)
+    provider = amg.require_amg() if accelerated else None
+    solve_diagnostics = []
+    exact_constant_components = all_fixed_components = 0
     v = np.zeros(n, dtype=np.float64)
     for nid, value in prescribed.items(): v[rows[nid]] = value
     # Independent components are solved independently. A component with one
@@ -267,10 +284,12 @@ def solve_linear_transport(graph, conductance_S, dirichlet_voltage_V, *,
         component_fixed = members[held]
         component_free = members[~held]
         if not len(component_free):
+            all_fixed_components += 1
             continue
         values = v[component_fixed]
         if np.all(values == values[0]):
             v[component_free] = values[0]
+            exact_constant_components += 1
             continue
         # A local reference avoids solving for a common-mode offset. Keep
         # zero in the interval when endpoints straddle it, avoiding overflow
@@ -283,8 +302,14 @@ def solve_linear_transport(graph, conductance_S, dirichlet_voltage_V, *,
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter('error', MatrixRankWarning)
-                free_voltage = spsolve(
-                    L[component_free, :][:, component_free], rhs, use_umfpack=False)
+                system = L[component_free, :][:, component_free]
+                if accelerated:
+                    free_voltage, diagnostics = amg.solve(system, rhs, provider)
+                    solve_diagnostics.append(dict(
+                        component_representative_id=int(node_ids[members[0]]),
+                        **diagnostics))
+                else:
+                    free_voltage = spsolve(system, rhs, use_umfpack=False)
         except (MatrixRankWarning, RuntimeError, ValueError) as exc:
             raise TransportSolveError('sparse transport solve failed') from exc
         with np.errstate(over='ignore', invalid='ignore'):
@@ -321,28 +346,39 @@ def solve_linear_transport(graph, conductance_S, dirichlet_voltage_V, *,
     # absolute voltages. This is an engineering margin, not a forward error
     # bound. Account separately for evaluation on the returned float fields.
     try:
-        edge_evaluation = [upper_sum([upper_product(float(g[j]), evaluation_ulp(dv[j])),
-                                     evaluation_ulp(q[j])]) if g[j] else 0.0 for j in range(e)]
-        node_limits = np.zeros(n)
-        solve_allowance = np.zeros(n)
-        evaluation_allowance = np.zeros(n)
-        u = np.finfo(float).eps / 2
-        incident_rows = [[] for _ in range(n)]
-        for j, (a, b) in enumerate(conn):
-            incident_rows[a].append(j); incident_rows[b].append(j)
-        for i, incident in enumerate(incident_rows):
-            local_scale = upper_sum(upper_product(float(g[j]), upper_sum([abs(float(v[a])), abs(float(v[b]))]))
-                                    for j in incident for a, b in [conn[j]])
-            solve_allowance[i] = upper_product(32*np.finfo(float).eps, local_scale)
-            ku = upper_product(len(incident), u)
-            if ku >= 1:
-                raise ArithmeticError('nodal accumulation budget is not representable')
-            gamma = math.nextafter(ku/math.nextafter(1-ku, -math.inf), math.inf) if ku else 0.0
-            current_scale = upper_sum(abs(float(q[j])) for j in incident)
-            evaluation_allowance[i] = upper_sum([upper_sum(edge_evaluation[j] for j in incident),
-                upper_product(gamma, current_scale)])
-            node_limits[i] = upper_sum([current_atol_A, upper_product(rtol, current_scale),
-                                       solve_allowance[i], evaluation_allowance[i]])
+        budgets = None
+        if e >= 16384:
+            from ._transport_roundoff import finite_roundoff_budgets
+            try:
+                budgets = finite_roundoff_budgets(conn, g, v, dv, q, rtol, current_atol_A)
+            except ArithmeticError:
+                # Preserve the original validator and its precise error behavior.
+                budgets = None
+        if budgets is not None:
+            node_limits, solve_allowance, evaluation_allowance = budgets
+        else:
+            edge_evaluation = [upper_sum([upper_product(float(g[j]), evaluation_ulp(dv[j])),
+                                         evaluation_ulp(q[j])]) if g[j] else 0.0 for j in range(e)]
+            node_limits = np.zeros(n)
+            solve_allowance = np.zeros(n)
+            evaluation_allowance = np.zeros(n)
+            u = np.finfo(float).eps / 2
+            incident_rows = [[] for _ in range(n)]
+            for j, (a, b) in enumerate(conn):
+                incident_rows[a].append(j); incident_rows[b].append(j)
+            for i, incident in enumerate(incident_rows):
+                local_scale = upper_sum(upper_product(float(g[j]), upper_sum([abs(float(v[a])), abs(float(v[b]))]))
+                                        for j in incident for a, b in [conn[j]])
+                solve_allowance[i] = upper_product(32*np.finfo(float).eps, local_scale)
+                ku = upper_product(len(incident), u)
+                if ku >= 1:
+                    raise ArithmeticError('nodal accumulation budget is not representable')
+                gamma = math.nextafter(ku/math.nextafter(1-ku, -math.inf), math.inf) if ku else 0.0
+                current_scale = upper_sum(abs(float(q[j])) for j in incident)
+                evaluation_allowance[i] = upper_sum([upper_sum(edge_evaluation[j] for j in incident),
+                    upper_product(gamma, current_scale)])
+                node_limits[i] = upper_sum([current_atol_A, upper_product(rtol, current_scale),
+                                           solve_allowance[i], evaluation_allowance[i]])
     except _SubnormalRoundoffError as exc:
         raise TransportSolveError(str(exc)) from exc
     except ArithmeticError as exc:
@@ -396,6 +432,16 @@ def solve_linear_transport(graph, conductance_S, dirichlet_voltage_V, *,
                                            roundoff_coordinates='absolute returned voltage',
                                            roundoff_scope='engineering backward-residual margin; not forward accuracy'),
                       model_metadata=meta)
+    if accelerated:
+        try:
+            dual = amg.dual_diagnostics(conn, g, v, q, edge_power, injection, is_fixed,
+                                       labels, node_limits, component_count)
+        except ValueError as exc:
+            raise TransportSolveError(str(exc)) from exc
+        provenance["solver"] = "component-local PyAMG-CG, exact constant and direct small-block paths"
+        provenance["iterative_diagnostics"] = dict(
+            components=solve_diagnostics, exact_constant_components=exact_constant_components,
+            all_fixed_components=all_fixed_components, dual=dual)
     return LinearTransportResult(
         _readonly(node_ids, np.int64), _readonly(edge_ids, np.int64),
         _readonly(endpoints, np.int64).reshape(-1, 2), _readonly(g), _readonly(v),
