@@ -26,7 +26,8 @@ H['_validate_geometry_policy'] = H['validate_geometry_policy']
 
 class FakeBool: pass
 class FakeInteger(int): pass
-NP = types.SimpleNamespace(bool_=FakeBool, integer=FakeInteger, isfinite=math.isfinite)
+class FakeFloating(float): pass
+NP = types.SimpleNamespace(bool_=FakeBool, integer=FakeInteger, floating=FakeFloating, isfinite=math.isfinite)
 
 PROVIDER_ROOTS = frozenset(('fibernet', 'numpy', 'taichi', 'networkx', 'scipy',
                           'gym', 'gymnasium', 'torch', 'tensorflow', 'jax',
