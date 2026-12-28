@@ -262,9 +262,29 @@ def _result_detail_span(raw):
     return method.lineno, method.end_lineno
 
 
+@lru_cache(maxsize=256)
+def _sha256_hex(raw):
+    """Hash exact immutable bytes, never file paths or mutable AST objects."""
+    return hashlib.sha256(raw).hexdigest()
+
+
+@lru_cache(maxsize=256)
+def _replace_unique_bytes(raw, before, after, error):
+    """Locate exactly one hunk and construct an immutable replacement."""
+    if not before or raw.count(before) != 1:
+        raise AssertionError(error)
+    return raw.replace(before, after, 1)
+
+
+@lru_cache(maxsize=4)
+def _identity_source_bytes(raw, method, start, end):
+    lines = raw.splitlines(keepends=True)
+    return b''.join(lines[:start-1]) + method + b''.join(lines[end:])
+
+
 def reviewed_result_identity_method():
     raw = (ROOT/'tests/fixtures/result_identity_contract_v1/compute_detailed.py.txt').read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == RESULT_IDENTITY_METHOD_PIN, 'reviewed result identity method fixture changed'
+    assert _sha256_hex(raw) == RESULT_IDENTITY_METHOD_PIN, 'reviewed result identity method fixture changed'
     return raw
 
 
@@ -272,16 +292,14 @@ def reviewed_result_identity_source():
     """Reconstruct only the approved method and two field-comment changes."""
     raw = public_baseline('fibernet/sim/accelerated.py').read_bytes()
     start, end = _result_detail_span(raw)
-    lines = raw.splitlines(keepends=True)
-    approved = b''.join(lines[:start-1]) + reviewed_result_identity_method() + b''.join(lines[end:])
+    approved = _identity_source_bytes(raw, reviewed_result_identity_method(), start, end)
     for before, after in (
         (b'    edge_forces: np.ndarray = None       # per-edge axial force magnitude\n',
          b'    edge_forces: np.ndarray = None       # signed per-edge axial force\n'),
         (b'    max_force: float = 0.0              # maximum edge force\n',
          b'    max_force: float = 0.0              # maximum absolute axial edge force\n'),
     ):
-        assert approved.count(before) == 1, 'historical result field comment changed'
-        approved = approved.replace(before, after, 1)
+        approved = _replace_unique_bytes(approved, before, after, 'historical result field comment changed')
     return approved
 
 
@@ -292,16 +310,15 @@ SPRING_PROVENANCE_DELTA_PIN = '3654c03ab5b13c5773b5fa8aa665e50819006ddc6a6093aad
 
 def reviewed_spring_provenance_source():
     raw = (ROOT/'tests/fixtures/spring_coefficient_provenance_v1/accelerated_delta.json').read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == SPRING_PROVENANCE_DELTA_PIN, 'reviewed spring source delta changed'
+    assert _sha256_hex(raw) == SPRING_PROVENANCE_DELTA_PIN, 'reviewed spring source delta changed'
     delta = json.loads(raw)
     assert delta['schema'] == 'reviewed_spring_source_delta/1', 'unsupported spring source delta'
     source = reviewed_result_identity_source()
-    assert hashlib.sha256(source).hexdigest() == delta['base_sha256'], 'spring source delta base changed'
+    assert _sha256_hex(source) == delta['base_sha256'], 'spring source delta base changed'
     for hunk in delta['hunks']:
         before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
-        assert before and source.count(before) == 1, 'spring source delta is not uniquely located'
-        source = source.replace(before, after, 1)
-    assert hashlib.sha256(source).hexdigest() == delta['result_sha256'], 'spring source delta result changed'
+        source = _replace_unique_bytes(source, before, after, 'spring source delta is not uniquely located')
+    assert _sha256_hex(source) == delta['result_sha256'], 'spring source delta result changed'
     return source
 
 
@@ -310,24 +327,22 @@ RESULT_PROCESSING_DELTA_PIN = 'f9af4731055f6a07c1d691cf562998b5c69a1eafe89a4498c
 
 def candidate_result_processing_source(reverse=None):
     raw = (ROOT/'tests/fixtures/result_processing_v1/accelerated_delta.json').read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == RESULT_PROCESSING_DELTA_PIN, 'result processing delta changed'
+    assert _sha256_hex(raw) == RESULT_PROCESSING_DELTA_PIN, 'result processing delta changed'
     delta = json.loads(raw)
     assert delta['schema'] == 'candidate_result_processing_delta/1'
     source = reviewed_lammps_reference_source()
-    assert hashlib.sha256(source).hexdigest() == delta['base_sha256'], 'result processing base changed'
+    assert _sha256_hex(source) == delta['base_sha256'], 'result processing base changed'
     for hunk in delta['hunks']:
         before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
-        assert before and source.count(before) == 1, 'result processing delta not uniquely located'
-        source = source.replace(before, after, 1)
-    assert hashlib.sha256(source).hexdigest() == delta['result_sha256'], 'result processing source changed'
+        source = _replace_unique_bytes(source, before, after, 'result processing delta not uniquely located')
+    assert _sha256_hex(source) == delta['result_sha256'], 'result processing source changed'
     if reverse is None:
         return source
     if reverse != source:
         raise AssertionError('unreviewed result processing source')
     for hunk in reversed(delta['hunks']):
         before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
-        assert after and reverse.count(after) == 1, 'result processing inverse not uniquely located'
-        reverse = reverse.replace(after, before, 1)
+        reverse = _replace_unique_bytes(reverse, after, before, 'result processing inverse not uniquely located')
     assert reverse == reviewed_lammps_reference_source(), 'result processing inverse changed prior source'
     return reverse
 
@@ -337,24 +352,22 @@ COMPUTE_DETAILED_VALIDATION_DELTA_PIN = '825a92957ab57531433aa54a29a0101470b7808
 
 def candidate_compute_detailed_validation_source(reverse=None):
     raw = (ROOT/'tests/fixtures/compute_detailed_validation_v1/accelerated_delta.json').read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == COMPUTE_DETAILED_VALIDATION_DELTA_PIN, 'compute detailed validation delta changed'
+    assert _sha256_hex(raw) == COMPUTE_DETAILED_VALIDATION_DELTA_PIN, 'compute detailed validation delta changed'
     delta = json.loads(raw)
     assert delta['schema'] == 'candidate_compute_detailed_validation_delta/1'
     source = candidate_result_processing_source()
-    assert hashlib.sha256(source).hexdigest() == delta['base_sha256'], 'compute detailed validation base changed'
+    assert _sha256_hex(source) == delta['base_sha256'], 'compute detailed validation base changed'
     for hunk in delta['hunks']:
         before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
-        assert before and source.count(before) == 1, 'compute detailed validation delta not uniquely located'
-        source = source.replace(before, after, 1)
-    assert hashlib.sha256(source).hexdigest() == delta['result_sha256'], 'compute detailed validation source changed'
+        source = _replace_unique_bytes(source, before, after, 'compute detailed validation delta not uniquely located')
+    assert _sha256_hex(source) == delta['result_sha256'], 'compute detailed validation source changed'
     if reverse is None:
         return source
     if reverse != source:
         raise AssertionError('unreviewed compute detailed validation source')
     for hunk in reversed(delta['hunks']):
         before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
-        assert after and reverse.count(after) == 1, 'compute detailed validation inverse not uniquely located'
-        reverse = reverse.replace(after, before, 1)
+        reverse = _replace_unique_bytes(reverse, after, before, 'compute detailed validation inverse not uniquely located')
     assert reverse == candidate_result_processing_source(), 'compute detailed validation inverse changed prior source'
     return reverse
 
@@ -369,24 +382,22 @@ def reviewed_compute_detailed_validation_source(reverse=None):
     historical = candidate_compute_detailed_validation_source()
     assert candidate_compute_detailed_validation_source(reverse=historical) == candidate_result_processing_source()
     raw = (ROOT/'tests/fixtures/compute_detailed_validation_v1/accelerated_delta.json').read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == COMPUTE_DETAILED_VALIDATION_DELTA_PIN, 'compute detailed validation delta changed'
+    assert _sha256_hex(raw) == COMPUTE_DETAILED_VALIDATION_DELTA_PIN, 'compute detailed validation delta changed'
     delta = json.loads(raw)
     prior = reviewed_taichi_import_source()
-    assert hashlib.sha256(prior).hexdigest() == CURRENT_COMPUTE_DETAILED_BASE_SHA256, 'current detailed validation base changed'
+    assert _sha256_hex(prior) == CURRENT_COMPUTE_DETAILED_BASE_SHA256, 'current detailed validation base changed'
     source = prior
     for hunk in delta['hunks']:
         before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
-        assert before and source.count(before) == 1, 'current detailed validation delta not uniquely located'
-        source = source.replace(before, after, 1)
-    assert hashlib.sha256(source).hexdigest() == CURRENT_COMPUTE_DETAILED_RESULT_SHA256, 'current detailed validation source changed'
+        source = _replace_unique_bytes(source, before, after, 'current detailed validation delta not uniquely located')
+    assert _sha256_hex(source) == CURRENT_COMPUTE_DETAILED_RESULT_SHA256, 'current detailed validation source changed'
     if reverse is None:
         return source
     if reverse != source:
         raise AssertionError('unreviewed current detailed validation source')
     for hunk in reversed(delta['hunks']):
         before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
-        assert after and reverse.count(after) == 1, 'current detailed validation inverse not uniquely located'
-        reverse = reverse.replace(after, before, 1)
+        reverse = _replace_unique_bytes(reverse, after, before, 'current detailed validation inverse not uniquely located')
     assert reverse == prior, 'current detailed validation inverse changed prior source'
     return reverse
 
@@ -400,12 +411,13 @@ def normalize_result_identity_method(function):
     p0 = result_detail_method(reviewed_api_p0_source('fibernet/sim/accelerated.py'))
     p1 = result_detail_method(reviewed_api_p1_source('fibernet/sim/accelerated.py'))
     for reference in (p1, p0, validated, provenance, approved, historical):
-        prefix = copy.deepcopy(function)
-        suffix = prefix.body[len(reference.body):]
-        prefix.body = prefix.body[:len(reference.body)]
+        # Prefix comparison is read-only apart from replacing its body list;
+        # copy only that AST shell, then detach any retained output statements.
+        prefix = copy.copy(function)
+        prefix.body = function.body[:len(reference.body)]
         if canonical_ast(prefix) == canonical_ast(reference):
             normalized = copy.deepcopy(historical)
-            normalized.body.extend(suffix)
+            normalized.body.extend(copy.deepcopy(function.body[len(reference.body):]))
             return normalized
     raise AssertionError('unreviewed result identity method change')
 
@@ -415,7 +427,7 @@ EASY_STRETCH_RATIO_PIN = 'fe9cde78f9618555c22cdac2e63c1998c2af781c970596fc192d36
 
 def reviewed_easy_stretch_ratio_source():
     raw = (ROOT/'tests/fixtures/easy_stretch_ratio_v1/easy.py.txt').read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == EASY_STRETCH_RATIO_PIN, 'reviewed stretch ratio source changed'
+    assert _sha256_hex(raw) == EASY_STRETCH_RATIO_PIN, 'reviewed stretch ratio source changed'
     return raw
 
 
@@ -425,19 +437,19 @@ EASY_RL_FAILURE_PIN = 'a2303068861cf198148c7cb1f6eb78f46aa35f3f8eb648fa1d72c85d4
 
 def reviewed_easy_rl_failure_source():
     raw = (ROOT/'tests/fixtures/easy_rl_failure_v1/easy.py.txt').read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == EASY_RL_FAILURE_PIN, 'reviewed RL failure source changed'
+    assert _sha256_hex(raw) == EASY_RL_FAILURE_PIN, 'reviewed RL failure source changed'
     return raw
 
 
 def reviewed_nodal_controls_facade():
     raw = (ROOT/'tests/fixtures/optional_facades_v2/sim_nodal_controls.py.txt').read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == '268c34a2446a4ca46aab8c29c39053502f8d343f9b25a9f77ee2ddc66161ddc1', 'reviewed nodal controls facade changed'
+    assert _sha256_hex(raw) == '268c34a2446a4ca46aab8c29c39053502f8d343f9b25a9f77ee2ddc66161ddc1', 'reviewed nodal controls facade changed'
     return raw
 
 
 def reviewed_thermoelastic_facade():
     raw = (ROOT/'tests/fixtures/optional_facades_v2/sim_thermoelastic.py.txt').read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == 'a86c885e655b3833ba292bf89f76d481c849bc9c9f7a204d3d46896ac839c6aa', 'reviewed thermoelastic facade changed'
+    assert _sha256_hex(raw) == 'a86c885e655b3833ba292bf89f76d481c849bc9c9f7a204d3d46896ac839c6aa', 'reviewed thermoelastic facade changed'
     return raw
 
 
@@ -445,24 +457,23 @@ def reviewed_thermoelastic_facade():
 def reviewed_fiber_network_profile_facade(reverse=None):
     """Admit only the pinned profile exports, with an exact historical inverse."""
     raw = (ROOT/'tests/fixtures/optional_facades_v2/root_fiber_network_profile_delta.json').read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == 'c1d7e4c0825bad86bf19ed22d93ebefa3776f5682f0a8d1b71ba393c7b2c45be', 'reviewed FiberNetwork profile facade delta changed'
+    assert _sha256_hex(raw) == 'c1d7e4c0825bad86bf19ed22d93ebefa3776f5682f0a8d1b71ba393c7b2c45be', 'reviewed FiberNetwork profile facade delta changed'
     delta = json.loads(raw)
     assert delta['schema'] == 'reviewed_fiber_network_profile_facade_delta/1'
     assert delta['source'] == 'fibernet/__init__.py'
     assert delta['baseline_main'] == 'e6b9bd31aab88f861879e79e906aea4387686e6f'
     base = reviewed_facade('fibernet/__init__.py')
-    assert hashlib.sha256(base).hexdigest() == delta['base_sha256'], 'profile facade delta base changed'
+    assert _sha256_hex(base) == delta['base_sha256'], 'profile facade delta base changed'
     source = base if reverse is None else reverse
     if reverse is not None:
-        assert hashlib.sha256(source).hexdigest() == delta['result_sha256'], 'profile facade inverse input changed'
+        assert _sha256_hex(source) == delta['result_sha256'], 'profile facade inverse input changed'
     for hunk in (delta['hunks'] if reverse is None else reversed(delta['hunks'])):
         before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
         if reverse is not None:
             before, after = after, before
-        assert before and source.count(before) == 1, 'profile facade delta is not uniquely located'
-        source = source.replace(before, after, 1)
+        source = _replace_unique_bytes(source, before, after, 'profile facade delta is not uniquely located')
     digest = delta['result_sha256'] if reverse is None else delta['base_sha256']
-    assert hashlib.sha256(source).hexdigest() == digest, 'profile facade delta result changed'
+    assert _sha256_hex(source) == digest, 'profile facade delta result changed'
     if reverse is not None:
         assert source == base, 'profile facade inverse changed historical bytes'
     return source
@@ -471,24 +482,23 @@ def reviewed_fiber_network_profile_facade(reverse=None):
 def reviewed_octet_fcc_facade(reverse=None):
     """Admit only the pinned additive octet export; retain its exact inverse."""
     raw = (ROOT/'tests/fixtures/standard_octet_v1/root_facade_delta.json').read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == '56aa9fe12ce9fc46fc0f9b6a8243802e4aa0d79423034b20da4b7f21773d23e0', 'reviewed octet FCC facade delta changed'
+    assert _sha256_hex(raw) == '56aa9fe12ce9fc46fc0f9b6a8243802e4aa0d79423034b20da4b7f21773d23e0', 'reviewed octet FCC facade delta changed'
     delta = json.loads(raw)
     assert delta['schema'] == 'reviewed_octet_fcc_facade_delta/1'
     assert delta['source'] == 'fibernet/__init__.py'
     assert delta['baseline_main'] == '1a5e69c031810126a56e2a87a25a70748ba4c4bf'
     base = reviewed_fiber_network_profile_facade()
-    assert hashlib.sha256(base).hexdigest() == delta['base_sha256'], 'octet facade delta base changed'
+    assert _sha256_hex(base) == delta['base_sha256'], 'octet facade delta base changed'
     source = base if reverse is None else reverse
     if reverse is not None:
-        assert hashlib.sha256(source).hexdigest() == delta['result_sha256'], 'octet facade inverse input changed'
+        assert _sha256_hex(source) == delta['result_sha256'], 'octet facade inverse input changed'
     for hunk in (delta['hunks'] if reverse is None else reversed(delta['hunks'])):
         before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
         if reverse is not None:
             before, after = after, before
-        assert before and source.count(before) == 1, 'octet facade delta is not uniquely located'
-        source = source.replace(before, after, 1)
+        source = _replace_unique_bytes(source, before, after, 'octet facade delta is not uniquely located')
     digest = delta['result_sha256'] if reverse is None else delta['base_sha256']
-    assert hashlib.sha256(source).hexdigest() == digest, 'octet facade delta result changed'
+    assert _sha256_hex(source) == digest, 'octet facade delta result changed'
     if reverse is not None:
         assert source == base, 'octet facade inverse changed historical bytes'
     return source
@@ -497,24 +507,23 @@ def reviewed_octet_fcc_facade(reverse=None):
 def reviewed_lammps_capability_facade(reverse=None):
     """Admit only the pinned lazy alias delta, with an exact historical inverse."""
     raw = (ROOT/'tests/fixtures/optional_facades_v2/sim_lammps_capabilities_delta.json').read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == 'f0a9e038e15e8eec98c74096bb0d5262147ee71d27e9ed235fdff66537790ba7', 'reviewed LAMMPS facade delta changed'
+    assert _sha256_hex(raw) == 'f0a9e038e15e8eec98c74096bb0d5262147ee71d27e9ed235fdff66537790ba7', 'reviewed LAMMPS facade delta changed'
     delta = json.loads(raw)
     assert delta['schema'] == 'reviewed_lammps_capability_facade_delta/1'
     assert delta['source'] == 'fibernet/sim/__init__.py'
     assert delta['baseline_main'] == 'cfb220026e906c34e68ec41f784a65abe3524291'
     base = reviewed_thermoelastic_facade()
-    assert hashlib.sha256(base).hexdigest() == delta['base_sha256'], 'LAMMPS facade delta base changed'
+    assert _sha256_hex(base) == delta['base_sha256'], 'LAMMPS facade delta base changed'
     source = base if reverse is None else reverse
     if reverse is not None:
-        assert hashlib.sha256(source).hexdigest() == delta['result_sha256'], 'LAMMPS facade inverse input changed'
+        assert _sha256_hex(source) == delta['result_sha256'], 'LAMMPS facade inverse input changed'
     for hunk in (delta['hunks'] if reverse is None else reversed(delta['hunks'])):
         before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
         if reverse is not None:
             before, after = after, before
-        assert before and source.count(before) == 1, 'LAMMPS facade delta is not uniquely located'
-        source = source.replace(before, after, 1)
+        source = _replace_unique_bytes(source, before, after, 'LAMMPS facade delta is not uniquely located')
     digest = delta['result_sha256'] if reverse is None else delta['base_sha256']
-    assert hashlib.sha256(source).hexdigest() == digest, 'LAMMPS facade delta result changed'
+    assert _sha256_hex(source) == digest, 'LAMMPS facade delta result changed'
     if reverse is not None:
         assert source == base, 'LAMMPS facade inverse changed historical bytes'
     return source
@@ -523,24 +532,23 @@ def reviewed_lammps_capability_facade(reverse=None):
 def reviewed_archived_ge_facade(reverse=None):
     """Admit only the pinned lazy alias delta, with an exact historical inverse."""
     raw = (ROOT/'tests/fixtures/optional_facades_v2/sim_archived_ge_delta.json').read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == '2fa6da528f3d52363d6ce94708f54d8788bfc2bcba45d964a599437216e51adf', 'reviewed archived GE facade delta changed'
+    assert _sha256_hex(raw) == '2fa6da528f3d52363d6ce94708f54d8788bfc2bcba45d964a599437216e51adf', 'reviewed archived GE facade delta changed'
     delta = json.loads(raw)
     assert delta['schema'] == 'reviewed_archived_ge_facade_delta/1'
     assert delta['source'] == 'fibernet/sim/__init__.py'
     assert delta['baseline_main'] == 'ef6a83ddb72021295c126610d21f96113de4a218'
     base = reviewed_lammps_capability_facade()
-    assert hashlib.sha256(base).hexdigest() == delta['base_sha256'], 'archived GE facade delta base changed'
+    assert _sha256_hex(base) == delta['base_sha256'], 'archived GE facade delta base changed'
     source = base if reverse is None else reverse
     if reverse is not None:
-        assert hashlib.sha256(source).hexdigest() == delta['result_sha256'], 'archived GE facade inverse input changed'
+        assert _sha256_hex(source) == delta['result_sha256'], 'archived GE facade inverse input changed'
     for hunk in (delta['hunks'] if reverse is None else reversed(delta['hunks'])):
         before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
         if reverse is not None:
             before, after = after, before
-        assert before and source.count(before) == 1, 'archived GE facade delta is not uniquely located'
-        source = source.replace(before, after, 1)
+        source = _replace_unique_bytes(source, before, after, 'archived GE facade delta is not uniquely located')
     digest = delta['result_sha256'] if reverse is None else delta['base_sha256']
-    assert hashlib.sha256(source).hexdigest() == digest, 'archived GE facade delta result changed'
+    assert _sha256_hex(source) == digest, 'archived GE facade delta result changed'
     if reverse is not None:
         assert source == base, 'archived GE facade inverse changed historical bytes'
     return source
@@ -549,24 +557,23 @@ def reviewed_archived_ge_facade(reverse=None):
 def reviewed_easy_show_source(reverse=None):
     """Admit only the pinned show/import delta, with an exact historical inverse."""
     raw = (ROOT/'tests/fixtures/easy_show_dimension_v1/easy_delta.json').read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == 'f7f619fb7982682a6a2998db83e909a0531f2ea7d48ac3e1c450dbd3f2bcb2c8', 'reviewed dimension-aware show source delta changed'
+    assert _sha256_hex(raw) == 'f7f619fb7982682a6a2998db83e909a0531f2ea7d48ac3e1c450dbd3f2bcb2c8', 'reviewed dimension-aware show source delta changed'
     delta = json.loads(raw)
     assert delta['schema'] == 'reviewed_easy_show_source_delta/1'
     assert delta['source'] == 'fibernet/easy.py'
     assert delta['baseline_main'] == 'a39cc3b0806abe2978f3c7e6ad6ad87aff87c2d3'
     base = reviewed_taichi_geometry_source('fibernet/easy.py')
-    assert hashlib.sha256(base).hexdigest() == delta['base_sha256'], 'dimension-aware show source delta base changed'
+    assert _sha256_hex(base) == delta['base_sha256'], 'dimension-aware show source delta base changed'
     source = base if reverse is None else reverse
     if reverse is not None:
-        assert hashlib.sha256(source).hexdigest() == delta['result_sha256'], 'dimension-aware show source inverse input changed'
+        assert _sha256_hex(source) == delta['result_sha256'], 'dimension-aware show source inverse input changed'
     for hunk in (delta['hunks'] if reverse is None else reversed(delta['hunks'])):
         before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
         if reverse is not None:
             before, after = after, before
-        assert before and source.count(before) == 1, 'dimension-aware show source delta is not uniquely located'
-        source = source.replace(before, after, 1)
+        source = _replace_unique_bytes(source, before, after, 'dimension-aware show source delta is not uniquely located')
     digest = delta['result_sha256'] if reverse is None else delta['base_sha256']
-    assert hashlib.sha256(source).hexdigest() == digest, 'dimension-aware show source delta result changed'
+    assert _sha256_hex(source) == digest, 'dimension-aware show source delta result changed'
     if reverse is not None:
         assert source == base, 'dimension-aware show source inverse changed historical bytes'
     return source
@@ -575,24 +582,23 @@ def reviewed_easy_show_source(reverse=None):
 def reviewed_easy_batch_report_source(reverse=None):
     """Admit only the pinned batch report delta, with an exact historical inverse."""
     raw = (ROOT/'tests/fixtures/easy_batch_report_v1/easy_delta.json').read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == '21479533442333ce88a5a4a19bbcb55627f747bce7828fd12714e0d765bb2383', 'reviewed batch report source delta changed'
+    assert _sha256_hex(raw) == '21479533442333ce88a5a4a19bbcb55627f747bce7828fd12714e0d765bb2383', 'reviewed batch report source delta changed'
     delta = json.loads(raw)
     assert delta['schema'] == 'reviewed_easy_batch_report_source_delta/1'
     assert delta['source'] == 'fibernet/easy.py'
     assert delta['baseline_main'] == '427c98bed8ce98bb78bd2bf05d63cd5d7585d373'
     base = reviewed_easy_show_source()
-    assert hashlib.sha256(base).hexdigest() == delta['base_sha256'], 'batch report source delta base changed'
+    assert _sha256_hex(base) == delta['base_sha256'], 'batch report source delta base changed'
     source = base if reverse is None else reverse
     if reverse is not None:
-        assert hashlib.sha256(source).hexdigest() == delta['result_sha256'], 'batch report source inverse input changed'
+        assert _sha256_hex(source) == delta['result_sha256'], 'batch report source inverse input changed'
     for hunk in (delta['hunks'] if reverse is None else reversed(delta['hunks'])):
         before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
         if reverse is not None:
             before, after = after, before
-        assert before and source.count(before) == 1, 'batch report source delta is not uniquely located'
-        source = source.replace(before, after, 1)
+        source = _replace_unique_bytes(source, before, after, 'batch report source delta is not uniquely located')
     digest = delta['result_sha256'] if reverse is None else delta['base_sha256']
-    assert hashlib.sha256(source).hexdigest() == digest, 'batch report source delta result changed'
+    assert _sha256_hex(source) == digest, 'batch report source delta result changed'
     if reverse is not None:
         assert source == base, 'batch report source inverse changed historical bytes'
     return source
@@ -601,24 +607,23 @@ def reviewed_easy_batch_report_source(reverse=None):
 def reviewed_native_io_source(reverse=None):
     """Admit only the pinned native IO/import delta, with an exact historical inverse."""
     raw = (ROOT/'tests/fixtures/native_io_dispatch_v1/api_delta.json').read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == '68455aeb2e1f3a0b3f55c123e7c8ca192f5503444bd98e9a1b5851654b485f9d', 'reviewed native IO source delta changed'
+    assert _sha256_hex(raw) == '68455aeb2e1f3a0b3f55c123e7c8ca192f5503444bd98e9a1b5851654b485f9d', 'reviewed native IO source delta changed'
     delta = json.loads(raw)
     assert delta['schema'] == 'reviewed_native_io_source_delta/1'
     assert delta['source'] == 'fibernet/api.py'
     assert delta['baseline_main'] == 'a39cc3b0806abe2978f3c7e6ad6ad87aff87c2d3'
     base = public_baseline('fibernet/api.py').read_bytes()
-    assert hashlib.sha256(base).hexdigest() == delta['base_sha256'], 'native IO source delta base changed'
+    assert _sha256_hex(base) == delta['base_sha256'], 'native IO source delta base changed'
     source = base if reverse is None else reverse
     if reverse is not None:
-        assert hashlib.sha256(source).hexdigest() == delta['result_sha256'], 'native IO source inverse input changed'
+        assert _sha256_hex(source) == delta['result_sha256'], 'native IO source inverse input changed'
     for hunk in (delta['hunks'] if reverse is None else reversed(delta['hunks'])):
         before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
         if reverse is not None:
             before, after = after, before
-        assert before and source.count(before) == 1, 'native IO source delta is not uniquely located'
-        source = source.replace(before, after, 1)
+        source = _replace_unique_bytes(source, before, after, 'native IO source delta is not uniquely located')
     digest = delta['result_sha256'] if reverse is None else delta['base_sha256']
-    assert hashlib.sha256(source).hexdigest() == digest, 'native IO source delta result changed'
+    assert _sha256_hex(source) == digest, 'native IO source delta result changed'
     if reverse is not None:
         assert source == base, 'native IO source inverse changed historical bytes'
     return source
@@ -627,24 +632,23 @@ def reviewed_native_io_source(reverse=None):
 def reviewed_legacy_analysis_source(reverse=None):
     """Admit only the pinned legacy summary delta, with an exact historical inverse."""
     raw = (ROOT/'tests/fixtures/legacy_analysis_v1/api_delta.json').read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == 'b15343961605399630fb5acc5f8b988b32f1d4449684d87ef78fb68de3384662', 'reviewed legacy summary source delta changed'
+    assert _sha256_hex(raw) == 'b15343961605399630fb5acc5f8b988b32f1d4449684d87ef78fb68de3384662', 'reviewed legacy summary source delta changed'
     delta = json.loads(raw)
     assert delta['schema'] == 'reviewed_legacy_analysis_source_delta/1'
     assert delta['source'] == 'fibernet/api.py'
     assert delta['baseline_main'] == '59a160f7959144656dd8b2b249faf80cf5395c5f'
     base = reviewed_native_io_source()
-    assert hashlib.sha256(base).hexdigest() == delta['base_sha256'], 'legacy summary source delta base changed'
+    assert _sha256_hex(base) == delta['base_sha256'], 'legacy summary source delta base changed'
     source = base if reverse is None else reverse
     if reverse is not None:
-        assert hashlib.sha256(source).hexdigest() == delta['result_sha256'], 'legacy summary source inverse input changed'
+        assert _sha256_hex(source) == delta['result_sha256'], 'legacy summary source inverse input changed'
     for hunk in (delta['hunks'] if reverse is None else reversed(delta['hunks'])):
         before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
         if reverse is not None:
             before, after = after, before
-        assert before and source.count(before) == 1, 'legacy summary source delta is not uniquely located'
-        source = source.replace(before, after, 1)
+        source = _replace_unique_bytes(source, before, after, 'legacy summary source delta is not uniquely located')
     digest = delta['result_sha256'] if reverse is None else delta['base_sha256']
-    assert hashlib.sha256(source).hexdigest() == digest, 'legacy summary source delta result changed'
+    assert _sha256_hex(source) == digest, 'legacy summary source delta result changed'
     if reverse is not None:
         assert source == base, 'legacy summary source inverse changed historical bytes'
     return source
@@ -663,19 +667,18 @@ def reviewed_taichi_geometry_source(relative):
         raise ValueError('unknown geometry source contract')
     name, digest = TAICHI_GEOMETRY_SOURCE_PINS[relative]
     raw = (ROOT/'tests/fixtures/taichi_geometry_policy_v1'/name).read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == digest, 'reviewed geometry source delta changed'
+    assert _sha256_hex(raw) == digest, 'reviewed geometry source delta changed'
     delta = json.loads(raw)
     assert delta['schema'] == 'reviewed_taichi_geometry_source_delta/1', 'unsupported geometry source delta'
     assert delta['source'] == relative, 'geometry source delta target changed'
     assert delta['baseline_main'] == '30f29eb4c574a25b7d15b8540ad2d98b9cbcef36', 'geometry source baseline changed'
     source = (reviewed_easy_rl_failure_source() if relative == 'fibernet/easy.py'
               else reviewed_spring_provenance_source())
-    assert hashlib.sha256(source).hexdigest() == delta['base_sha256'], 'geometry source delta base changed'
+    assert _sha256_hex(source) == delta['base_sha256'], 'geometry source delta base changed'
     for hunk in delta['hunks']:
         before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
-        assert before and source.count(before) == 1, 'geometry source delta is not uniquely located'
-        source = source.replace(before, after, 1)
-    assert hashlib.sha256(source).hexdigest() == delta['result_sha256'], 'geometry source delta result changed'
+        source = _replace_unique_bytes(source, before, after, 'geometry source delta is not uniquely located')
+    assert _sha256_hex(source) == delta['result_sha256'], 'geometry source delta result changed'
     return source
 
 
@@ -685,17 +688,17 @@ SAVED_ENERGY_DIAGNOSTICS_METHOD = '    def viscoelastic_energy_diagnostics(self)
 
 def reviewed_saved_energy_diagnostics_source():
     base = reviewed_taichi_geometry_source('fibernet/sim/accelerated.py')
-    assert hashlib.sha256(base).hexdigest() == '12ea0357e026a6b4713e55bf4d19a786f318da00617cfb4645a95bf27d3846ba', 'saved diagnostics baseline changed'
+    assert _sha256_hex(base) == '12ea0357e026a6b4713e55bf4d19a786f318da00617cfb4645a95bf27d3846ba', 'saved diagnostics baseline changed'
     anchor = b'    def to_dict(self, detailed: bool = False) -> Dict:\n'
     assert base.count(anchor) == 1, 'saved diagnostics insertion is not unique'
     result = base.replace(anchor, SAVED_ENERGY_DIAGNOSTICS_METHOD.encode('utf-8') + anchor, 1)
-    assert hashlib.sha256(result).hexdigest() == 'a5bdc54048c2012f4582c79e514b835c1967746276236d093b0d0ea353985e71', 'reviewed saved diagnostics source changed'
+    assert _sha256_hex(result) == 'a5bdc54048c2012f4582c79e514b835c1967746276236d093b0d0ea353985e71', 'reviewed saved diagnostics source changed'
     return result
 
 
 def lammps_metadata_source_delta():
     raw = (ROOT/'tests/fixtures/lammps_metadata_persistence_v1/accelerated_delta.json').read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == '80c3393734c3cf0081bb820c2a07ea6bbe61111ed02db6d713b394c4d9d46bca', 'reviewed LAMMPS metadata delta changed'
+    assert _sha256_hex(raw) == '80c3393734c3cf0081bb820c2a07ea6bbe61111ed02db6d713b394c4d9d46bca', 'reviewed LAMMPS metadata delta changed'
     delta = json.loads(raw)
     assert delta['schema'] == 'reviewed_lammps_metadata_source_delta/1'
     assert delta['source'] == 'fibernet/sim/accelerated.py'
@@ -707,22 +710,20 @@ def lammps_metadata_source_delta():
 def reviewed_lammps_metadata_source():
     delta = lammps_metadata_source_delta()
     source = reviewed_saved_energy_diagnostics_source()
-    assert hashlib.sha256(source).hexdigest() == delta['base_sha256'], 'LAMMPS metadata delta base changed'
+    assert _sha256_hex(source) == delta['base_sha256'], 'LAMMPS metadata delta base changed'
     for hunk in delta['hunks']:
         before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
-        assert before and source.count(before) == 1, 'LAMMPS metadata insertion is not unique'
-        source = source.replace(before, after, 1)
-    assert hashlib.sha256(source).hexdigest() == delta['result_sha256'], 'reviewed LAMMPS metadata source changed'
+        source = _replace_unique_bytes(source, before, after, 'LAMMPS metadata insertion is not unique')
+    assert _sha256_hex(source) == delta['result_sha256'], 'reviewed LAMMPS metadata source changed'
     return source
 
 
 def restore_reviewed_lammps_metadata_source(source):
     delta = lammps_metadata_source_delta()
-    assert hashlib.sha256(source).hexdigest() == delta['result_sha256'], 'unreviewed LAMMPS metadata source'
+    assert _sha256_hex(source) == delta['result_sha256'], 'unreviewed LAMMPS metadata source'
     for hunk in reversed(delta['hunks']):
         before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
-        assert after and source.count(after) == 1, 'LAMMPS metadata removal is not unique'
-        source = source.replace(after, before, 1)
+        source = _replace_unique_bytes(source, after, before, 'LAMMPS metadata removal is not unique')
     assert source == reviewed_saved_energy_diagnostics_source(), 'LAMMPS metadata inverse changed prior source'
     return source
 
@@ -734,18 +735,16 @@ _TAICHI_CONTROLS_AFTER = "        if explicit_mass or record_state or units is n
 
 def reviewed_taichi_controls_source(reverse=None):
     base = reviewed_lammps_metadata_source()
-    assert hashlib.sha256(base).hexdigest() == 'b77aaa7b37216174d97805b4529f1dbaec3d3099106f630221b60147124ccf82', 'controls baseline changed'
+    assert _sha256_hex(base) == 'b77aaa7b37216174d97805b4529f1dbaec3d3099106f630221b60147124ccf82', 'controls baseline changed'
     before = _TAICHI_CONTROLS_BEFORE.encode('utf-8')
     after = _TAICHI_CONTROLS_AFTER.encode('utf-8')
-    assert before and base.count(before) == 1, 'controls insertion is not unique'
-    current = base.replace(before, after, 1)
-    assert hashlib.sha256(current).hexdigest() == '59c8761ccef2840a4437aebbacece9e93c94f3f4f6a051d74c31c114381c4a65', 'reviewed controls source changed'
+    current = _replace_unique_bytes(base, before, after, 'controls insertion is not unique')
+    assert _sha256_hex(current) == '59c8761ccef2840a4437aebbacece9e93c94f3f4f6a051d74c31c114381c4a65', 'reviewed controls source changed'
     if reverse is None:
         return current
     if reverse != current:
         raise AssertionError('unreviewed controls source')
-    assert after and reverse.count(after) == 1, 'controls removal is not unique'
-    restored = reverse.replace(after, before, 1)
+    restored = _replace_unique_bytes(reverse, after, before, 'controls removal is not unique')
     assert restored == base, 'controls inverse changed prior source'
     return restored
 
@@ -772,13 +771,13 @@ LAMMPS_REFERENCE_METHOD_SHA256 = '749ae4b05c3945e04f6e65a29f4572fe07bb22a35030e2
 
 def reviewed_lammps_reference_source(reverse=None):
     method = LAMMPS_REFERENCE_METHOD.encode('utf-8')
-    assert hashlib.sha256(method).hexdigest() == LAMMPS_REFERENCE_METHOD_SHA256, 'reviewed reference method literal changed'
+    assert _sha256_hex(method) == LAMMPS_REFERENCE_METHOD_SHA256, 'reviewed reference method literal changed'
     anchor = b'    def viscoelastic_energy_diagnostics(self) -> Dict:'
     prior = reviewed_taichi_controls_source()
-    assert hashlib.sha256(prior).hexdigest() == LAMMPS_REFERENCE_PARENT_SHA256, 'reference delta parent changed'
+    assert _sha256_hex(prior) == LAMMPS_REFERENCE_PARENT_SHA256, 'reference delta parent changed'
     assert prior.count(anchor) == 1 and method not in prior, 'reference insertion is not unique'
     current = prior.replace(anchor, method + anchor, 1)
-    assert hashlib.sha256(current).hexdigest() == LAMMPS_REFERENCE_RESULT_SHA256, 'reviewed reference source changed'
+    assert _sha256_hex(current) == LAMMPS_REFERENCE_RESULT_SHA256, 'reviewed reference source changed'
     if reverse is None:
         return current
     if reverse != current:
@@ -999,18 +998,17 @@ _EASY_OPTIONAL_IMPORT_HUNKS = (
 def reviewed_easy_optional_import_source(reverse=None):
     """Admit one exact lazy-import delta and restore its exact historical base."""
     base = reviewed_easy_batch_report_source()
-    assert hashlib.sha256(base).hexdigest() == EASY_OPTIONAL_IMPORT_BASE_SHA256, 'optional-import base changed'
+    assert _sha256_hex(base) == EASY_OPTIONAL_IMPORT_BASE_SHA256, 'optional-import base changed'
     source = base if reverse is None else reverse
     if reverse is not None:
-        assert hashlib.sha256(source).hexdigest() == EASY_OPTIONAL_IMPORT_SHA256, 'unreviewed optional-import inverse input'
+        assert _sha256_hex(source) == EASY_OPTIONAL_IMPORT_SHA256, 'unreviewed optional-import inverse input'
     for before, after in (_EASY_OPTIONAL_IMPORT_HUNKS if reverse is None
                           else reversed(_EASY_OPTIONAL_IMPORT_HUNKS)):
         if reverse is not None:
             before, after = after, before
-        assert before and source.count(before) == 1, 'optional-import delta is not uniquely located'
-        source = source.replace(before, after, 1)
+        source = _replace_unique_bytes(source, before, after, 'optional-import delta is not uniquely located')
     expected = EASY_OPTIONAL_IMPORT_SHA256 if reverse is None else EASY_OPTIONAL_IMPORT_BASE_SHA256
-    assert hashlib.sha256(source).hexdigest() == expected, 'optional-import delta result changed'
+    assert _sha256_hex(source) == expected, 'optional-import delta result changed'
     if reverse is not None:
         assert source == base, 'optional-import inverse changed historical bytes'
     return source
@@ -1019,22 +1017,21 @@ def reviewed_easy_optional_import_source(reverse=None):
 # Exact reviewed PR108 additions, after (never instead of) the frozen lineages.
 def _reviewed_pr108_source_delta(relative, filename, fixture_pin, base, reverse=None):
     raw = (ROOT/'tests/fixtures/pr108_reviewed_source_v1'/filename).read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == fixture_pin, 'reviewed PR108 delta fixture changed'
+    assert _sha256_hex(raw) == fixture_pin, 'reviewed PR108 delta fixture changed'
     delta = json.loads(raw)
     assert delta['schema'] == 'reviewed_pr108_source_delta/1'
     assert delta['source'] == relative, 'reviewed PR108 delta source changed'
-    assert hashlib.sha256(base).hexdigest() == delta['base_sha256'], 'reviewed PR108 delta base changed'
+    assert _sha256_hex(base) == delta['base_sha256'], 'reviewed PR108 delta base changed'
     source = base if reverse is None else reverse
     if reverse is not None:
-        assert hashlib.sha256(source).hexdigest() == delta['result_sha256'], 'unreviewed PR108 inverse input'
+        assert _sha256_hex(source) == delta['result_sha256'], 'unreviewed PR108 inverse input'
     for hunk in (delta['hunks'] if reverse is None else reversed(delta['hunks'])):
         before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
         if reverse is not None:
             before, after = after, before
-        assert before and source.count(before) == 1, 'reviewed PR108 delta is not uniquely located'
-        source = source.replace(before, after, 1)
+        source = _replace_unique_bytes(source, before, after, 'reviewed PR108 delta is not uniquely located')
     expected = delta['result_sha256'] if reverse is None else delta['base_sha256']
-    assert hashlib.sha256(source).hexdigest() == expected, 'reviewed PR108 delta result changed'
+    assert _sha256_hex(source) == expected, 'reviewed PR108 delta result changed'
     if reverse is not None:
         assert source == base, 'reviewed PR108 inverse changed historical bytes'
     return source
@@ -1070,17 +1067,16 @@ _TAICHI_IMPORT_AFTER = 'except ModuleNotFoundError as exc:\n    if exc.name != "
 
 def reviewed_taichi_import_source(reverse=None):
     base = reviewed_mechanical_json_scalar_source()
-    assert hashlib.sha256(base).hexdigest() == TAICHI_IMPORT_BASE_SHA256, 'Taichi import base changed'
+    assert _sha256_hex(base) == TAICHI_IMPORT_BASE_SHA256, 'Taichi import base changed'
     source = base if reverse is None else reverse
     if reverse is not None:
-        assert hashlib.sha256(source).hexdigest() == TAICHI_IMPORT_RESULT_SHA256, 'unreviewed Taichi import inverse input'
+        assert _sha256_hex(source) == TAICHI_IMPORT_RESULT_SHA256, 'unreviewed Taichi import inverse input'
     before, after = _TAICHI_IMPORT_BEFORE.encode('utf-8'), _TAICHI_IMPORT_AFTER.encode('utf-8')
     if reverse is not None:
         before, after = after, before
-    assert before and source.count(before) == 1, 'Taichi import delta is not unique'
-    result = source.replace(before, after, 1)
+    result = _replace_unique_bytes(source, before, after, 'Taichi import delta is not unique')
     expected = TAICHI_IMPORT_RESULT_SHA256 if reverse is None else TAICHI_IMPORT_BASE_SHA256
-    assert hashlib.sha256(result).hexdigest() == expected, 'Taichi import result changed'
+    assert _sha256_hex(result) == expected, 'Taichi import result changed'
     if reverse is not None:
         assert result == base, 'Taichi import inverse changed historical bytes'
     return result
@@ -1093,29 +1089,28 @@ JSON_HELPER_SHA256 = '4dd0c0b493e950762525c80f5e0f1b5dd116b96d3c39b1d01b1342de46
 
 def reviewed_json_helper_source():
     raw = (ROOT/'fibernet/_json.py').read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == JSON_HELPER_SHA256, 'reviewed JSON helper source changed'
+    assert _sha256_hex(raw) == JSON_HELPER_SHA256, 'reviewed JSON helper source changed'
     return raw
 
 
 def _reviewed_release_input_delta(relative, filename, fixture_pin, base, reverse=None):
     raw = (ROOT/'tests/fixtures/release_input_contract_v1'/filename).read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == fixture_pin, 'reviewed release input delta fixture changed'
+    assert _sha256_hex(raw) == fixture_pin, 'reviewed release input delta fixture changed'
     delta = json.loads(raw)
     assert delta['schema'] == 'reviewed_release_input_source_delta/1'
     assert delta['source'] == relative, 'reviewed release input delta source changed'
-    assert hashlib.sha256(base).hexdigest() == delta['base_sha256'], 'reviewed release input delta base changed'
+    assert _sha256_hex(base) == delta['base_sha256'], 'reviewed release input delta base changed'
     reviewed_json_helper_source()
     source = base if reverse is None else reverse
     if reverse is not None:
-        assert hashlib.sha256(source).hexdigest() == delta['result_sha256'], 'unreviewed release input inverse input'
+        assert _sha256_hex(source) == delta['result_sha256'], 'unreviewed release input inverse input'
     for hunk in (delta['hunks'] if reverse is None else reversed(delta['hunks'])):
         before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
         if reverse is not None:
             before, after = after, before
-        assert before and source.count(before) == 1, 'reviewed release input delta is not uniquely located'
-        source = source.replace(before, after, 1)
+        source = _replace_unique_bytes(source, before, after, 'reviewed release input delta is not uniquely located')
     expected = delta['result_sha256'] if reverse is None else delta['base_sha256']
-    assert hashlib.sha256(source).hexdigest() == expected, 'reviewed release input delta result changed'
+    assert _sha256_hex(source) == expected, 'reviewed release input delta result changed'
     if reverse is not None:
         assert source == base, 'reviewed release input inverse changed historical bytes'
     return source
@@ -1226,22 +1221,21 @@ def reviewed_api_p0_source(relative, reverse=None):
     else:
         raise ValueError('unreviewed API P0 source path')
     raw = (ROOT/'tests/fixtures/api_p0_contract_v1'/filename).read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == fixture_pin, 'reviewed API P0 delta fixture changed'
+    assert _sha256_hex(raw) == fixture_pin, 'reviewed API P0 delta fixture changed'
     delta = json.loads(raw)
     assert delta['schema'] == 'reviewed_api_p0_source_delta/1'
     assert delta['source'] == relative
-    assert hashlib.sha256(prior).hexdigest() == delta['base_sha256'], 'reviewed API P0 base changed'
+    assert _sha256_hex(prior) == delta['base_sha256'], 'reviewed API P0 base changed'
     source = prior if reverse is None else reverse
     if reverse is not None:
-        assert hashlib.sha256(source).hexdigest() == delta['result_sha256'], 'unreviewed API P0 inverse input'
+        assert _sha256_hex(source) == delta['result_sha256'], 'unreviewed API P0 inverse input'
     for hunk in (delta['hunks'] if reverse is None else reversed(delta['hunks'])):
         before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
         if reverse is not None:
             before, after = after, before
-        assert before and source.count(before) == 1, 'reviewed API P0 delta is not uniquely located'
-        source = source.replace(before, after, 1)
+        source = _replace_unique_bytes(source, before, after, 'reviewed API P0 delta is not uniquely located')
     expected = delta['result_sha256'] if reverse is None else delta['base_sha256']
-    assert hashlib.sha256(source).hexdigest() == expected, 'reviewed API P0 delta result changed'
+    assert _sha256_hex(source) == expected, 'reviewed API P0 delta result changed'
     if reverse is not None:
         assert source == prior, 'reviewed API P0 inverse changed historical bytes'
     return source
@@ -1259,22 +1253,21 @@ def reviewed_api_p1_source(relative, reverse=None):
     else:
         raise ValueError('unreviewed API P1 source path')
     raw = (ROOT/'tests/fixtures/api_p1_contract_v1'/filename).read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == fixture_pin, 'reviewed API P1 delta fixture changed'
+    assert _sha256_hex(raw) == fixture_pin, 'reviewed API P1 delta fixture changed'
     delta = json.loads(raw)
     assert delta['schema'] == 'reviewed_api_p1_source_delta/1'
     assert delta['source'] == relative
-    assert hashlib.sha256(prior).hexdigest() == delta['base_sha256'], 'reviewed API P1 base changed'
+    assert _sha256_hex(prior) == delta['base_sha256'], 'reviewed API P1 base changed'
     source = prior if reverse is None else reverse
     if reverse is not None:
-        assert hashlib.sha256(source).hexdigest() == delta['result_sha256'], 'unreviewed API P1 inverse input'
+        assert _sha256_hex(source) == delta['result_sha256'], 'unreviewed API P1 inverse input'
     for hunk in (delta['hunks'] if reverse is None else reversed(delta['hunks'])):
         before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
         if reverse is not None:
             before, after = after, before
-        assert before and source.count(before) == 1, 'reviewed API P1 delta is not uniquely located'
-        source = source.replace(before, after, 1)
+        source = _replace_unique_bytes(source, before, after, 'reviewed API P1 delta is not uniquely located')
     expected = delta['result_sha256'] if reverse is None else delta['base_sha256']
-    assert hashlib.sha256(source).hexdigest() == expected, 'reviewed API P1 delta result changed'
+    assert _sha256_hex(source) == expected, 'reviewed API P1 delta result changed'
     if reverse is not None:
         assert source == prior, 'reviewed API P1 inverse changed historical bytes'
     return source
@@ -1287,22 +1280,21 @@ def reviewed_api_149_source(reverse=None):
     fixture_pin = 'b0889e8dd3faab1aab7a786e4758ddda6fac47f98fb3b8dc7eb4e5d174da1c04'
     prior = reviewed_api_p1_source(relative)
     raw = (ROOT/'tests/fixtures/api_149_contract_v1'/filename).read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == fixture_pin, 'reviewed API 149 delta fixture changed'
+    assert _sha256_hex(raw) == fixture_pin, 'reviewed API 149 delta fixture changed'
     delta = json.loads(raw)
     assert delta['schema'] == 'reviewed_api_149_source_delta/1'
     assert delta['source'] == relative
-    assert hashlib.sha256(prior).hexdigest() == delta['base_sha256'], 'reviewed API 149 base changed'
+    assert _sha256_hex(prior) == delta['base_sha256'], 'reviewed API 149 base changed'
     source = prior if reverse is None else reverse
     if reverse is not None:
-        assert hashlib.sha256(source).hexdigest() == delta['result_sha256'], 'unreviewed API 149 inverse input'
+        assert _sha256_hex(source) == delta['result_sha256'], 'unreviewed API 149 inverse input'
     for hunk in (delta['hunks'] if reverse is None else reversed(delta['hunks'])):
         before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
         if reverse is not None:
             before, after = after, before
-        assert before and source.count(before) == 1, 'reviewed API 149 delta is not uniquely located'
-        source = source.replace(before, after, 1)
+        source = _replace_unique_bytes(source, before, after, 'reviewed API 149 delta is not uniquely located')
     expected = delta['result_sha256'] if reverse is None else delta['base_sha256']
-    assert hashlib.sha256(source).hexdigest() == expected, 'reviewed API 149 delta result changed'
+    assert _sha256_hex(source) == expected, 'reviewed API 149 delta result changed'
     if reverse is not None:
         assert source == prior, 'reviewed API 149 inverse changed historical bytes'
     return source
@@ -1315,22 +1307,21 @@ def reviewed_api_018_source(reverse=None):
     fixture_pin = '0c49ba4b4f18a224a6c0846ccb5d5a33fe001e9577c86a236477e42b3d1e3aaf'
     prior = reviewed_api_149_source()
     raw = (ROOT/'tests/fixtures/api_018_contract_v1'/filename).read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == fixture_pin, 'reviewed API 018 delta fixture changed'
+    assert _sha256_hex(raw) == fixture_pin, 'reviewed API 018 delta fixture changed'
     delta = json.loads(raw)
     assert delta['schema'] == 'reviewed_api_018_source_delta/1'
     assert delta['source'] == relative
-    assert hashlib.sha256(prior).hexdigest() == delta['base_sha256'], 'reviewed API 018 base changed'
+    assert _sha256_hex(prior) == delta['base_sha256'], 'reviewed API 018 base changed'
     source = prior if reverse is None else reverse
     if reverse is not None:
-        assert hashlib.sha256(source).hexdigest() == delta['result_sha256'], 'unreviewed API 018 inverse input'
+        assert _sha256_hex(source) == delta['result_sha256'], 'unreviewed API 018 inverse input'
     for hunk in (delta['hunks'] if reverse is None else reversed(delta['hunks'])):
         before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
         if reverse is not None:
             before, after = after, before
-        assert before and source.count(before) == 1, 'reviewed API 018 delta is not uniquely located'
-        source = source.replace(before, after, 1)
+        source = _replace_unique_bytes(source, before, after, 'reviewed API 018 delta is not uniquely located')
     expected = delta['result_sha256'] if reverse is None else delta['base_sha256']
-    assert hashlib.sha256(source).hexdigest() == expected, 'reviewed API 018 delta result changed'
+    assert _sha256_hex(source) == expected, 'reviewed API 018 delta result changed'
     if reverse is not None:
         assert source == prior, 'reviewed API 018 inverse changed historical bytes'
     return source
@@ -2722,6 +2713,57 @@ class Api149SourceAdmission(unittest.TestCase):
         self.assertEqual((ROOT/'.gitattributes').read_text(encoding='utf-8').splitlines().count(rule), 1)
 
 
+class SourceByteCacheExactness(unittest.TestCase):
+    def test_cache_keys_require_exact_bytes_and_hunks(self):
+        self.assertEqual(_sha256_hex.cache_info().maxsize, 256)
+        self.assertEqual(_replace_unique_bytes.cache_info().maxsize, 256)
+        raw = bytes(bytearray(b'header\nold\nfooter\n'))
+        before, after = b'old', b'new'
+        expected = b'header\nnew\nfooter\n'
+        error = 'nonunique synthetic test hunk'
+        self.assertEqual(_sha256_hex(raw), hashlib.sha256(raw).hexdigest())
+        digest_hits = _sha256_hex.cache_info().hits
+        self.assertEqual(_sha256_hex(bytes(bytearray(raw))), hashlib.sha256(raw).hexdigest())
+        self.assertGreater(_sha256_hex.cache_info().hits, digest_hits)
+        changed = raw + b'#x'
+        self.assertNotEqual(_sha256_hex(changed), _sha256_hex(raw))
+        self.assertEqual(_sha256_hex(changed), hashlib.sha256(changed).hexdigest())
+
+        self.assertEqual(_replace_unique_bytes(raw, before, after, error), expected)
+        hunk_hits = _replace_unique_bytes.cache_info().hits
+        self.assertEqual(_replace_unique_bytes(bytes(bytearray(raw)), before, after, error), expected)
+        self.assertGreater(_replace_unique_bytes.cache_info().hits, hunk_hits)
+        self.assertEqual(_replace_unique_bytes(expected, after, before, error), raw)
+        self.assertEqual(_replace_unique_bytes(changed, before, after, error), expected+b'#x')
+        self.assertEqual(_replace_unique_bytes(raw, before, b'other', error),
+                         b'header\nother\nfooter\n')
+        for invalid in (raw + before, raw.replace(before, b'missing')):
+            with self.assertRaisesRegex(AssertionError, error):
+                _replace_unique_bytes(invalid, before, after, error)
+        self.assertEqual(_replace_unique_bytes(raw, before, after, error), expected)
+
+    def test_warm_latest_admission_still_rereads_prior_fixture(self):
+        relative = 'fibernet/sim/accelerated.py'
+        raw = SOURCE.read_bytes()
+        require_public_source(relative, raw)
+        fixture = ROOT/'tests/fixtures/api_149_contract_v1/accelerated_delta.json'
+        original = Path.read_bytes
+        touched = []
+        def changed_read(path):
+            content = original(path)
+            if path == fixture:
+                touched.append(path)
+                return content+b'\n'
+            return content
+        with patch.object(Path, 'read_bytes', changed_read):
+            with self.assertRaisesRegex(AssertionError, 'reviewed API 149 delta fixture changed'):
+                require_public_source(relative, raw)
+        self.assertTrue(touched)
+        require_public_source(relative, raw)
+        with self.assertRaises(AssertionError):
+            require_public_source(relative, raw+b'\n# changed after cache warmup\n')
+
+
 class Api018SourceAdmission(unittest.TestCase):
     relative = 'fibernet/sim/accelerated.py'
 
@@ -2886,8 +2928,11 @@ class SourceShape(unittest.TestCase):
         changed = copy.deepcopy(method)
         tail = ast.parse('unrelated_appended_statement = 17').body[0]
         changed.body.append(tail)
+        original = canonical_ast(changed)
         normalized = normalize_result_identity_method(changed)
+        self.assertEqual(canonical_ast(changed), original)
         self.assertEqual(canonical_ast(normalized.body[-1]), canonical_ast(tail))
+        self.assertIsNot(normalized.body[-1], tail)
         self.assertNotEqual(canonical_ast(normalize_result_identity_method(method)), canonical_ast(normalized))
         raw = SOURCE.read_bytes()
         appended = raw.replace(b'\n    def to_dict(', b'\n        unrelated_appended_statement = 17\n\n    def to_dict(', 1)

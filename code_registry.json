@@ -7707,6 +7707,9 @@
    "prior_sim_facade",
    "result_detail_method",
    "_result_detail_span",
+   "_sha256_hex",
+   "_replace_unique_bytes",
+   "_identity_source_bytes",
    "reviewed_result_identity_method",
    "reviewed_result_identity_source",
    "reviewed_spring_provenance_source",
@@ -7783,10 +7786,11 @@
    "ApiP0SourceAdmission",
    "ApiP1SourceAdmission",
    "Api149SourceAdmission",
+   "SourceByteCacheExactness",
    "Api018SourceAdmission",
    "SourceShape"
   ],
-  "sha256": "9d515098760a36e0292db214fe0553ce5baeefa153f87cc9d19433452eff7d2c"
+  "sha256": "36fc9704192fe179a424b11844010f52295db4ccc796fa304d0e698585c2479a"
  },
  "tests/test_taichi_isolated_bcc_example.py": {
   "purpose": "Provider-free tests of the standalone isolated BCC example.",
