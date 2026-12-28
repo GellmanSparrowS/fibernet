@@ -1,3 +1,9 @@
+## [4.92.11]
+
+### Improved
+- Use compact typed buffers for 3D beam stiffness assembly.
+- Reduce the cost of applying many prescribed beam displacements while preserving the original subtraction order and fallback behavior.
+
 ## [4.92.10]
 
 ### Added

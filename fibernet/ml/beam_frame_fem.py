@@ -20,6 +20,53 @@ from fibernet.core._nodal_moments import _validated_moment_components
 from fibernet.core._fem_row_identity import reference_digest, validate_prepared_rows
 
 
+def _ordered_prescribed_rhs(stiffness, force, prescribed):
+    """Apply Dirichlet lifting without repeatedly densifying sparse columns.
+
+    For ordinary canonical, finite sparse stiffness and binary64 loads, the
+    subtraction sequence for every affected row is unchanged. Keep the
+    original column route for unusual representations and signed-zero loads.
+    """
+    rhs = force.copy()
+    active = [(dof, val) for dof, val in prescribed.items() if val != 0.0]
+    if not active:
+        return rhs
+    if (
+        len(active) >= 16
+        and getattr(stiffness, 'format', None) == 'csr'
+        and stiffness.has_canonical_format
+        and stiffness.dtype == np.dtype(np.float64)
+        and rhs.dtype == np.dtype(np.float64)
+        and np.isfinite(stiffness.data).all()
+        and np.isfinite(rhs).all()
+        and not np.any((rhs == 0) & np.signbit(rhs))
+        and all(type(val) in (float, np.float64) and np.isfinite(val) for _, val in active)
+    ):
+        # Skipping implicit zero operations preserves the original sign bits
+        # only with gradual underflow and normal round-to-nearest arithmetic.
+        from fibernet.sim._roundoff import _require_gradual_underflow
+        try:
+            _require_gradual_underflow()
+            one = np.float64(1.0)
+            eps = np.float64(np.finfo(np.float64).eps)
+            nearest = (np.add(one, eps / 2) == one
+                       and np.subtract(one, eps / 4) == one)
+        except ArithmeticError:
+            nearest = False
+        if nearest:
+            columns = stiffness.tocsc()
+            for dof, val in active:
+                start, stop = columns.indptr[dof:dof + 2]
+                rows = columns.indices[start:stop]
+                rhs[rows] -= columns.data[start:stop] * val
+            return rhs
+    # Preserve the legacy ordering/IEEE special-value behavior outside the
+    # fast path; do not silently alter existing admitted raw inputs.
+    for dof, val in active:
+        rhs -= stiffness[:, dof].toarray().flatten() * val
+    return rhs
+
+
 def _reject_missing(value, name):
     """Never expose masked backing values through ndarray coercion."""
     if np.ma.isMaskedArray(value):
@@ -813,13 +860,8 @@ class BeamFrameFEM:
         all_dofs = np.arange(n_dof)
         free_dofs = np.setdiff1d(all_dofs, fixed_dofs)
         
-        f_modified = f_global.copy()
         K_damped = K + damping * sparse.eye(n_dof, format='csr')
-        
-        for dof, val in prescribed_dof_values.items():
-            if val != 0.0:
-                col = K_damped[:, dof].toarray().flatten()
-                f_modified -= col * val
+        f_modified = _ordered_prescribed_rhs(K_damped, f_global, prescribed_dof_values)
         
         # Slice one sparse axis at a time; Cartesian advanced indexing can
         # broadcast O(n_free**2) dense index arrays in SciPy.
@@ -1055,7 +1097,8 @@ class BeamFrameFEM:
     def _assemble_3d_physical_stiffness(self, edge_index, node_pos, radii,
                                         materials, edge_list, n_dof):
         """Assemble the physical 3-D operator, in the caller's retained edge order."""
-        rows, cols, vals = [], [], []
+        from array import array
+        rows, cols, vals = array("q"), array("q"), array("d")
 
         for e in edge_list:
             i, j = int(edge_index[0, e]), int(edge_index[1, e])
@@ -1098,13 +1141,14 @@ class BeamFrameFEM:
             if not np.isfinite(k_global).all():
                 raise ValueError('nonfinite 3-D transformed beam stiffness; check material and geometry scales')
 
-            dofs = list(range(6*i, 6*i+6)) + list(range(6*j, 6*j+6))
-            for a in range(12):
-                for b in range(12):
-                    if abs(k_global[a,b]) > 0:
-                        rows.append(dofs[a]); cols.append(dofs[b]); vals.append(k_global[a,b])
+            dofs = np.array(list(range(6*i, 6*i+6)) + list(range(6*j, 6*j+6)), dtype=np.int64)
+            a, b = np.nonzero(k_global)
+            rows.frombytes(dofs[a].tobytes()); cols.frombytes(dofs[b].tobytes())
+            vals.frombytes(k_global[a, b].tobytes())
 
-        K = sparse.coo_matrix((vals, (rows, cols)), shape=(n_dof, n_dof)).tocsr()
+        K = sparse.coo_matrix((np.frombuffer(vals, dtype=np.float64),
+                              (np.frombuffer(rows, dtype=np.int64),
+                               np.frombuffer(cols, dtype=np.int64))), shape=(n_dof, n_dof)).tocsr()
         if not np.isfinite(K.data).all():
             raise ValueError('nonfinite assembled 3-D stiffness; check material and geometry scales')
         return K
@@ -1203,10 +1247,7 @@ class BeamFrameFEM:
         fixed_dofs = np.array(sorted(fixed_dofs))
         free_dofs = np.setdiff1d(np.arange(n_dof), fixed_dofs)
         
-        f_modified = f_global.copy()
-        for dof, val in prescribed_dof_values.items():
-            if val != 0.0:
-                f_modified -= K_damped[:, dof].toarray().flatten() * val
+        f_modified = _ordered_prescribed_rhs(K_damped, f_global, prescribed_dof_values)
         
         # As in solve_2d, preserve sparse principal-submatrix extraction.
         K_reduced = K_damped[free_dofs, :][:, free_dofs]

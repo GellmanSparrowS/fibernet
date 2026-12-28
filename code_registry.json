@@ -2568,6 +2568,7 @@
   "purpose": "Beam Frame FEM - Corrected & Enhanced",
   "status": "active",
   "symbols": [
+   "_ordered_prescribed_rhs",
    "_reject_missing",
    "_beam_array",
    "_beam_float_array",
@@ -2578,7 +2579,7 @@
    "_beam_resultant_contract",
    "BeamFrameFEM"
   ],
-  "sha256": "db48070008b9adadf8ff4567b9cfab14fb97918a5abf2550def5a0413babcc24"
+  "sha256": "daee9b9265207adefdd189622e7fbde985fd038ed2ce1d50169ff64f7b5e6966"
  },
  "fibernet/ml/beam_frame_fem_sparse.py": {
   "purpose": "Sparse Beam Frame FEM for large-scale fiber networks",
@@ -4511,7 +4512,7 @@
   "purpose": "FiberNet Version Information",
   "status": "active",
   "symbols": [],
-  "sha256": "91b808daba856faf87fcbddaf8ed09ea0441d1ad0460580673535c4149645642"
+  "sha256": "cc8b72f838f9f7878fbba3078290e7287488bd5a0c92c2aa5ec741c6b92821f2"
  },
  "fibernet/visualization.py": {
   "purpose": "Visualization Module for Fiber Networks",
@@ -9111,5 +9112,28 @@
    "test_owner_fast_path_and_scalar_fallback"
   ],
   "sha256": "f7bf0b14b99c51c2bfbb8f30ea6113b00085fbbe66779db6e2c8af9944ba4404"
+ },
+ "tests/test_sparse_prescribed_rhs.py": {
+  "purpose": "Preserve nonzero displacement lifting while avoiding repeated densification.",
+  "status": "active",
+  "symbols": [
+   "legacy",
+   "fixture",
+   "test_ordered_sparse_lifting_without_dense_columns",
+   "test_prescribed_rhs_retains_order_and_legacy_special_cases",
+   "test_whole_network_raw_beam_result_parity"
+  ],
+  "sha256": "9711892adf146b513dce90b24b45898a3d92ae0c93495497807eb62f79b6b63f"
+ },
+ "tests/test_typed_coo_assembly.py": {
+  "purpose": "Exercise 3-D sparse assembly with zero, repeated and unordered edge rows.",
+  "status": "active",
+  "symbols": [
+   "_matrix",
+   "test_3d_assembly_retains_parallel_edges_and_caller_row_order",
+   "test_3d_assembly_empty_and_degenerate_rows",
+   "test_3d_single_axial_beam_stiffness_and_force_conservation"
+  ],
+  "sha256": "972b2cd67f30bcdeeef2bcf7f48859f4b635081c452634150d491eea05233320"
  }
 }
