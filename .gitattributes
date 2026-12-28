@@ -97,3 +97,4 @@ tests/fixtures/compute_detailed_validation_v1/accelerated_delta.json -text
 tests/fixtures/api_p0_contract_v1/*.json -text
 tests/fixtures/api_p1_contract_v1/*.json -text
 tests/fixtures/api_149_contract_v1/*.json -text
+tests/fixtures/api_018_contract_v1/*.json -text
