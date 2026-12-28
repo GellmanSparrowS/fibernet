@@ -14,7 +14,8 @@ from unittest.mock import patch
 import anyio
 import psutil
 import pytest
-from mcp import ClientSession, StdioServerParameters
+from mcp import ClientSession, StdioServerParameters, types as mt
+from mcp.shared.exceptions import McpError
 from mcp.client.stdio import stdio_client
 
 from fibernet.core.structure_graph import StructureGraph
@@ -308,8 +309,18 @@ def test_real_sdk_transport_timeout_cancellation_and_reaping(tmp_path,mode):
                         result=await session.call_tool('fibernet_solve_linear_transport',{'graph_id':gid,**args})
                         assert result.isError and result.structuredContent['error']['code']=='WORKER_TIMEOUT'
                     else:
+                        # The pinned SDK does not propagate local wait cancellation
+                        # to the server. Send cancellation for the actual in-flight
+                        # request and require its protocol cancellation response.
+                        request_id = session._request_id
                         async with anyio.create_task_group() as group:
-                            async def invoke():await session.call_tool('fibernet_solve_linear_transport',{'graph_id':gid,**args})
+                            async def invoke():
+                                try:
+                                    await session.call_tool('fibernet_solve_linear_transport',{'graph_id':gid,**args})
+                                except McpError as exc:
+                                    assert (exc.error.code, exc.error.message) == (0, "Request cancelled"), exc
+                                else:
+                                    raise AssertionError("expected server cancellation response")
                             group.start_soon(invoke)
                             with anyio.fail_after(5):
                                 while True:
@@ -317,7 +328,9 @@ def test_real_sdk_transport_timeout_cancellation_and_reaping(tmp_path,mode):
                                     if workers:break
                                     await anyio.sleep(.005)
                             if mode=='kill':os.kill(workers[0].pid,signal.SIGSTOP)
-                            group.cancel_scope.cancel()
+                            await session.send_notification(mt.ClientNotification(
+                                mt.CancelledNotification(params=mt.CancelledNotificationParams(
+                                    requestId=request_id, reason="transport test cancellation"))))
                         await anyio.sleep(.5)
                     assert not (await session.call_tool('fibernet_catalog',{})).isError
     anyio.run(run)
