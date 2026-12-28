@@ -203,8 +203,12 @@ def test_stretch_schedule_construction_without_taichi(monkeypatch, ramp_fraction
     """Inspect the public wrapper's schedule without replacing any kernel."""
     engine = object.__new__(TaichiEngine)
     graph, _ = _chain()
-    monkeypatch.setattr(engine, "dynamics", lambda graph, **kwargs: kwargs)
-    arguments = engine.stretch_test(
+    arguments = {}
+    def inspect_dynamics(graph, **kwargs):
+        arguments.update(kwargs)
+        return SimResult(displacements=np.zeros((graph.num_nodes, 3)))
+    monkeypatch.setattr(engine, "dynamics", inspect_dynamics)
+    result = engine.stretch_test(
         graph, target_stretch=1.1, num_steps=8, auto_steps=False,
         ramp_fraction=ramp_fraction,
     )
@@ -212,6 +216,10 @@ def test_stretch_schedule_construction_without_taichi(monkeypatch, ramp_fraction
         arguments["displacement_schedule"], graph.num_nodes, 3
     )
     ramp_steps = int(8 * ramp_fraction)
+    assert result.metadata["stretch_protocol"]["ramp_end_step"] == ramp_steps
+    assert result.metadata["stretch_protocol"]["num_steps"] == arguments["num_steps"]
+    assert result.metadata["stretch_protocol"]["dt"] == arguments["dt"]
+    assert result.metadata["stretch_protocol"]["loaded_node_ids"] == [2]
     for step in range(1, 9):
         fraction = min(step / ramp_steps, 1.0) if ramp_steps else 1.0
         np.testing.assert_allclose(

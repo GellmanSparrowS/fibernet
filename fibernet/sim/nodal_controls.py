@@ -54,19 +54,40 @@ class PreparedNodalControls:
         return {'fixed_nodes': list(self.fixed_rows),
                 'external_force': np.array(self.forces, dtype=float).reshape(-1, 3)}
 
-    def fem_kwargs(self, graph):
+    def fem_kwargs(self, graph, *, node_ids=None):
         """BeamFrameFEM row controls; moments are available only to solve_3d.
+
+        Defaults to graph insertion order, matching graph_to_fem_input.
+        Supply node_ids in actual geometry order (e.g. sorted(graph.nodes)
+        for graph.to_numpy). The returned forces bind the geometry row order;
+        raw FEM solves reject an observable mismatch before assembly.
 
         FEM fixed_nodes clamps rotations as well as translations. Taichi has no
         corresponding rotational DOFs. This helper does not equate those models.
         """
         self._check(graph)
-        controls = {'fixed_nodes': list(self.fixed_rows),
-                    'forces': np.array(self.forces, dtype=float).reshape(-1, self.dimension)}
+        from fibernet.core._fem_row_identity import BoundFEMForces
+        from .accelerated import _strict_state_ids
+        ids = self.node_ids
+        if node_ids is not None:
+            if isinstance(node_ids, (set, frozenset, Mapping)):
+                raise ValueError('node_ids must follow geometry row order')
+            ids = tuple(_strict_state_ids(list(node_ids), 'node_ids', nonnegative=True))
+            if set(ids) != set(self.node_ids):
+                raise ValueError('node_ids must exactly cover prepared graph nodes')
+        original_rows = {nid: i for i, nid in enumerate(self.node_ids)}
+        new_rows = {nid: i for i, nid in enumerate(ids)}
+        ordering = [original_rows[nid] for nid in ids]
+        fixed = [new_rows[self.node_ids[i]] for i in self.fixed_rows]
+        positions = np.asarray([graph.nodes[nid].position for nid in ids])[:, :self.dimension]
+        if len(np.unique(positions, axis=0)) != len(ids):
+            raise ValueError('prepared FEM controls require distinct projected node positions to verify geometry rows')
+        controls = {'fixed_nodes': fixed,
+                    'forces': BoundFEMForces(np.array(self.forces, dtype=float)[ordering], positions)}
         if self.moments is not None:
             if self.dimension != 3:
                 raise ValueError('applied nodal moments require dimension=3 controls')
-            controls['moments'] = np.array(self.moments, dtype=float).reshape(-1, 3)
+            controls['moments'] = np.array(self.moments, dtype=float)[ordering]
         return controls
 
     def to_dict(self):

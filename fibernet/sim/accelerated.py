@@ -686,8 +686,14 @@ class SimResult:
         Node and selected-edge records must match their strict integer graph
         keys. Geometric recomputation requires distinct reference endpoints
         for each selected edge; unselected edges are not validated.
-        Mapless historical results use graph insertion order for all nodes and
-        edges; no ID maps are inferred or added. Validate before changing any
+        Mapless historical results generally use insertion order. Graph-free
+        FEM results instead require a matching raw-reference fingerprint;
+        supply the original node_ids and selected edge_ids in metadata if the
+        graph was reordered. Its displacement-only state acquires absolute
+        coordinates and verified maps only after successful reconstruction.
+        Historical graph-free FEM exports without provenance require raw
+        reconversion; missing summary displacement is never reconstructed.
+        Validate before changing any
         fields. With stiffness=None, only geometric metrics are updated; force,
         energy and coefficient provenance remain unchanged. With explicit stiffness,
         current_metrics records the new metric model without replacing the
@@ -770,8 +776,34 @@ class SimResult:
             coefficients = _finite_real_array(stiffness, 'stiffness')
             spring_coefficients = _normalize_spring_stiffness(coefficients, n_edges)
 
+        # Newly converted graph-free FEM results retain displacement only.
+        # Reconstruct absolute coordinates iff the supplied graph's row
+        # geometry and connectivity match the producer fingerprint.
+        # Older files with no provenance are not guessed from equal arrays.
+        attach_reference = self.metadata.get('coordinate_status') == 'reference_required'
+        if (self.mode == 'fem_beam_frame' and not mapped_nodes
+                and self.metadata.get('energy_kind') == 'axial_stress_proxy'
+                and not attach_reference):
+            raise ValueError('historical FEM coordinate provenance is unavailable; reconvert the raw result with graph and row maps')
+        if attach_reference:
+            from fibernet.core._fem_row_identity import reference_digest
+            contract = self.metadata.get('beam_resultant_contract', {})
+            dim = contract.get('dimension')
+            if dim not in (2, 3):
+                raise ValueError('FEM reference dimension unavailable; convert with graph and row maps')
+            if displacements is None:
+                raise ValueError('FEM displacement unavailable; detailed result required')
+            expected = self.metadata.get('reference_geometry_digest')
+            if expected is None or reference_digest(pos_orig[:, :dim], elements) != expected:
+                raise ValueError('cannot confirm FEM geometry/edge row order; supply node_ids and edge_ids or convert again with graph')
+            if pos_def is not None:
+                raise ValueError('reference-required FEM result already contains absolute positions')
+            pos_def = pos_orig.copy()
+            pos_def[:, :displacements.shape[1]] += displacements
         # Commit together only after all identity, shape and arithmetic checks.
         updates = {'n_nodes': n_nodes, 'n_edges': n_edges}
+        if attach_reference:
+            updates['deformed_positions'] = pos_def
         try:
             with np.errstate(over='raise', invalid='raise', divide='raise'):
                 if pos_def is not None:
@@ -810,7 +842,9 @@ class SimResult:
             setattr(self, name, value)
         if 'edge_forces' in updates:
             self.metadata[_SPRING_PROVENANCE] = provenance
-
+        if attach_reference:
+            self.metadata.update(node_ids=list(node_ids), edge_ids=list(edge_ids),
+                                 coordinate_status='absolute')
         return self
 
     def lammps_displacement_relationship(self) -> Dict:
@@ -2020,13 +2054,15 @@ class TaichiEngine:
             damping controls use dynamics with dashpot/drag; this wrapper retains
             their historical defaults and does not reinterpret damping.
         num_steps : int, optional
-            Total simulation steps. If None and auto_steps=True, calculated from graph diameter
+            Total simulation steps. If None and auto_steps=True, calculated from
+            sampled graph paths and declared graph dimension (not absolute coordinates).
         save_interval : int
             Save trajectory every N steps
         ramp_fraction : float
             Fraction of total steps for ramp phase (default 0.2 = 20%)
         auto_steps : bool
-            Auto-calculate steps based on graph diameter if num_steps is None
+            Auto-calculate steps based on sampled graph paths and declared
+            dimension if num_steps is None.
         geometry_policy : str, keyword-only
             Strict default rejects nonempty edge-owned internal_points.
             Explicit "endpoint_chord" ignores them mechanically without
@@ -2035,7 +2071,8 @@ class TaichiEngine:
         Returns
         -------
         SimResult
-            Result with deformed_positions and trajectory
+            Result with deformed_positions, trajectory and stretch_protocol metadata
+            recording the actual ramp and boundary node IDs.
         """
         preflight_taichi_geometry(graph, geometry_policy=geometry_policy)
         _check_taichi_owner()
@@ -2050,12 +2087,14 @@ class TaichiEngine:
 
         import networkx as nx
 
-        pos, elements, _, _ = _graph_to_arrays(graph)
+        pos, elements, node_ids, _ = _graph_to_arrays(graph)
         bnd = _get_boundary_indices(pos)
         L_x = pos[:, 0].max() - pos[:, 0].min()
         target_disp = L_x * (target_stretch - 1)
 
-        # Auto-calculate steps based on graph diameter
+        # Auto-calculate steps based on graph diameter and declared dimension.
+        # Dimension is a property of the graph, not its position in space.
+        step_selection = 'explicit' if num_steps is not None else ('auto' if auto_steps else 'default')
         if num_steps is None and auto_steps:
             # Build graph to find diameter
             G = nx.Graph()
@@ -2074,8 +2113,9 @@ class TaichiEngine:
                     except:
                         pass
             
-            # 3D structures need more steps than 2D
-            is_3d = pos.shape[1] == 3 and pos[:, 2].max() > 1e-6
+            # Keep the existing 3D/2D formula, but use the declared graph
+            # dimension even for a planar 3D graph or a translated specimen.
+            is_3d = graph.dimension == 3
             
             # Formula: base + hops * per_hop, capped reasonably
             base_steps = 3000 if is_3d else 2000
@@ -2099,7 +2139,7 @@ class TaichiEngine:
 
         fixed = bnd["left"] + (bnd.get("bottom", [])[:1] if bnd.get("bottom") else [])
 
-        return self.dynamics(
+        result = self.dynamics(
             graph,
             fixed_nodes=fixed,
             displacement_schedule=schedule,
@@ -2111,6 +2151,20 @@ class TaichiEngine:
             max_nodes=max_nodes,
             geometry_policy=geometry_policy,
         )
+
+        # Preserve the actual generated loading protocol (no dense history).
+        result.metadata["stretch_protocol"] = {
+            "step_selection": step_selection,
+            "graph_dimension": int(graph.dimension),
+            "num_steps": int(num_steps),
+            "dt": 1e-5,
+            "ramp_end_step": int(ramp_steps),
+            "target_stretch": float(target_stretch),
+            "target_displacement": target.tolist(),
+            "fixed_node_ids": [int(node_ids[i]) for i in dict.fromkeys(fixed)],
+            "loaded_node_ids": [int(node_ids[i]) for i in bnd["right"]],
+        }
+        return result
 
     @staticmethod
     def _interpolate_schedule(schedule, step, total_steps):

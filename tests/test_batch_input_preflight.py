@@ -121,14 +121,15 @@ class BatchInputPreflightTests(unittest.TestCase):
 
     def test_tuple_mapping_subclass_and_duck_compatibility(self):
         self.run_batch((DictChild(), UserDict(), DuckConfig()))
-        self.assertEqual(len(self.generated), 3)
-        self.assertEqual(len(self.simulated), 3)
+        self.assertEqual(len(self.generated), 2)
+        self.assertEqual(len(self.simulated), 2)
         with self.output.open(newline='') as stream:
-            self.assertEqual([row['id'] for row in csv.DictReader(stream)], ['0', '1', '2'])
+            self.assertEqual([row['id'] for row in csv.DictReader(stream)], ['0', '1'])
 
-    def test_default_non_json_values_still_allowed(self):
-        self.run_batch([{'unused': object()}])
-        self.assertEqual(len(self.simulated), 1)
+    def test_default_unknown_keys_rejected_before_solve(self):
+        with self.assertRaisesRegex(RuntimeError, 'All batch'):
+            self.run_batch([{'unused': object()}])
+        self.assertEqual(len(self.simulated), 0)
         self.assertFalse(self.report.exists())
 
     def test_report_keeps_original_plain_dict_and_json_contract(self):

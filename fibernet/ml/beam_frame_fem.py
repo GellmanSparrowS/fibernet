@@ -17,6 +17,7 @@ import sys
 import warnings
 
 from fibernet.core._nodal_moments import _validated_moment_components
+from fibernet.core._fem_row_identity import reference_digest, validate_prepared_rows
 
 
 def _beam_resultant_contract(dimension, status='available'):
@@ -674,6 +675,7 @@ class BeamFrameFEM:
         if forces is None:
             forces = np.zeros((node_pos.shape[0], 2))
 
+        validate_prepared_rows(forces, node_pos)
         self._validate_force_shape(forces, node_pos.shape[0], 2)
         
         self._validate_nodes(node_pos.shape[0], fixed_nodes, prescribed_disp)
@@ -755,6 +757,7 @@ class BeamFrameFEM:
             'node_moment': node_moment, 'reactions': reactions,
             'edge_list': edge_list, 'K': K,
             'n_nodes': n_nodes, 'n_edges': len(edge_list),
+            'reference_geometry_digest': reference_digest(node_pos, np.asarray(edge_index)[:, edge_list].T),
             'beam_energy': self._linear_beam_energy(K, u_full, 2),
             **self._edge_material_record(materials, edge_list),
             'numerical_diagnostics': self._linear_numerical_diagnostics(
@@ -800,6 +803,9 @@ class BeamFrameFEM:
         
         n_nodes = node_pos.shape[0]
         self._validate_nodes(n_nodes, fixed_nodes, prescribed_disp)
+        validate_prepared_rows(forces, node_pos)
+        if getattr(forces, '_position_digest', None) is not None:
+            forces = np.asarray(forces)
         current_pos = node_pos.copy()
         total_u = np.zeros((n_nodes, 3))
         
@@ -865,6 +871,7 @@ class BeamFrameFEM:
             node_stress[i] = max(node_stress[i], sigma_total[idx])
             node_stress[j] = max(node_stress[j], sigma_total[idx])
         
+        result['reference_geometry_digest'] = reference_digest(node_pos, np.asarray(edge_index_np)[:, result['edge_list']].T)
         result['u'] = total_u
         result['u_total'] = total_u
         result['deformed_pos'] = current_pos
@@ -1054,6 +1061,7 @@ class BeamFrameFEM:
         if forces is None:
             forces = np.zeros((node_pos.shape[0], 3))
 
+        validate_prepared_rows(forces, node_pos)
         self._validate_force_shape(forces, node_pos.shape[0], 3)
         if moments is not None:
             moments = _validated_moment_components(moments, (node_pos.shape[0], 3))
@@ -1185,6 +1193,7 @@ class BeamFrameFEM:
             'beam_resultant_contract': _beam_resultant_contract(3),
             'edge_list': edge_list, 'K': K,
             'n_nodes': n_nodes, 'n_edges': len(edge_list),
+            'reference_geometry_digest': reference_digest(node_pos, np.asarray(edge_index)[:, edge_list].T),
             'beam_energy': self._linear_beam_energy(K, u_full, 3),
             **self._edge_material_record(materials, edge_list),
             'numerical_diagnostics': self._linear_numerical_diagnostics(
@@ -1485,7 +1494,11 @@ class BeamFrameFEM:
         graph : StructureGraph, optional
             Original graph for geometry and metadata. Without explicit maps,
             raw rows retain the legacy graph_to_fem_input / _graph_to_arrays
-            insertion-order assumption. Without graph, ID maps are omitted.
+            insertion-order assumption. New solver results bind the actual
+            ordered geometry and selected connectivity with a lightweight
+            fingerprint. Without graph, ID maps and absolute coordinates are
+            omitted; compute_detailed can resolve these using the matching
+            reference graph and row maps if needed.
         node_ids, edge_ids : ordered iterable of int, optional, keyword-only
             IDs in exact input row order, before deduplication. Sets and
             frozensets are not accepted. Supply both maps and graph together;
@@ -1493,8 +1506,9 @@ class BeamFrameFEM:
             edge_ids[fem_result['edge_list']]. For graph.to_numpy() inputs use
             sorted(graph.nodes) and list(graph.edges), respectively (and apply
             any input-row permutations to the maps too).
-            These maps assert caller provenance; they cannot verify that
-            arbitrary raw geometry, connectivity or materials match graph.
+            For new solver results the reference fingerprint detects row
+            geometry/connectivity mismatches. Legacy dictionaries lack this
+            capability, and neither path attests material identity.
         
         Returns
         -------
@@ -1600,8 +1614,16 @@ class BeamFrameFEM:
         if graph is not None:
             deformed = pos + np.column_stack([disp_3d, np.zeros(pos.shape[1] - disp_3d.shape[1])]) if pos.shape[1] > disp_3d.shape[1] else pos + disp_3d
         else:
-            deformed = disp_3d  # Just the displacement
+            deformed = None
+            identity['coordinate_status'] = 'reference_required'
+            if 'reference_geometry_digest' in fem_result:
+                identity['reference_geometry_digest'] = fem_result['reference_geometry_digest']
         
+        if graph is not None and 'reference_geometry_digest' in fem_result:
+            dim = 2 if u.shape[1] == 3 else 3
+            if reference_digest(pos[:, :dim], elements[np.asarray(edge_list, dtype=int)]) != fem_result['reference_geometry_digest']:
+                raise ValueError('FEM reference geometry/edge rows disagree with graph; supply correct node_ids and edge_ids')
+
         # Energy (axial-stress proxy over the assembled beam elements)
         sigma_axial = fem_result.get('sigma_axial', np.array([]))
         sigma_bending = fem_result.get('sigma_bending', np.array([]))

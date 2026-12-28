@@ -1351,6 +1351,8 @@
   "purpose": "Design of Experiments (DOE) Module for Fiber Networks",
   "status": "active",
   "symbols": [
+   "_encode_effective",
+   "decode_effective_parameters",
    "ExperimentDesign",
    "ExperimentResult",
    "SweepResult",
@@ -1358,7 +1360,7 @@
    "DesignOfExperiments",
    "run_parameter_sweep"
   ],
-  "sha256": "3e7a25be0d34f933dc98397c6ab4ecbc90811e3f347157899e6d397a636f38f1"
+  "sha256": "182fcd400ea227059c89ed17b3b782f3f9689687f51916029b4ef606f4cb53fc"
  },
  "fibernet/easy.py": {
   "purpose": "FiberNet Easy API — 一行代码完成常见任务",
@@ -1370,6 +1372,9 @@
    "_batch_report_inputs",
    "_write_batch_report",
    "_batch_config_inputs",
+   "_batch_generation_inputs",
+   "_batch_stretch_inputs",
+   "_batch_execution_record",
    "batch_simulate",
    "train_model",
    "_train_native_dataset",
@@ -1392,7 +1397,7 @@
    "__getattr__",
    "__dir__"
   ],
-  "sha256": "4653d7f1f6549dc4e740ce11d6ac546f13ba50519f80aa9dab146b480f0b0160"
+  "sha256": "1edc174d12cebb7dc8fe329cde5a8104ffca26b5b3b4f620d8034f2cd13c29c7"
  },
  "fibernet/examples/__init__.py": {
   "purpose": "__init__",
@@ -2566,7 +2571,7 @@
    "_beam_resultant_contract",
    "BeamFrameFEM"
   ],
-  "sha256": "d099e7206faa7b17e5bb7d63900f4294e5b9d92b70d865379f23a775e0ab9ee3"
+  "sha256": "cf7729a5baaf7a550af79245cdcf45c58664fbb834741d6976ec9f13901d3288"
  },
  "fibernet/ml/beam_frame_fem_sparse.py": {
   "purpose": "Sparse Beam Frame FEM for large-scale fiber networks",
@@ -3731,7 +3736,7 @@
    "_prepare_displacement_schedule",
    "TaichiEngine"
   ],
-  "sha256": "cd8c99669b511bbdbbf1c913974ae739959103402119f910051e0e853554ff16"
+  "sha256": "e010eba339654ba65a8796768ec5871f1fd5b347ad7f010145fdcbc45551e99e"
  },
  "fibernet/sim/affine_sphere_contact.py": {
   "purpose": "Optional conservative affine-segment / sphere soft contact, SI units.",
@@ -3986,7 +3991,7 @@
    "_schedule_sequence",
    "prepare_taichi_schedule_by_id"
   ],
-  "sha256": "17a1f4513600e4730f1acecf6ce3610a725d65e69e5a822fe9d22333ffe673a3"
+  "sha256": "831fd208ebb14e8f3b98fe4ea414dd244e935ea2172b74f4314adae796bad5bb"
  },
  "fibernet/sim/reduced_beam.py": {
   "purpose": "engine2: numpy mass-spring core with bending + contact + energy bookkeeping.",
@@ -7733,6 +7738,7 @@
    "reviewed_easy_json_source",
    "reviewed_api_json_source",
    "reviewed_api_vtp_fields_source",
+   "reviewed_api_metamaterial_legacy_source",
    "reviewed_easy_batch_input_source",
    "reviewed_easy_collision_source",
    "reviewed_easy_training_csv_source",
@@ -7740,7 +7746,10 @@
    "reviewed_easy_fem_material_source",
    "reviewed_easy_batch_resume_collision_source",
    "reviewed_easy_batch_saved_result_source",
+   "reviewed_easy_mapped_history_source",
    "restore_reviewed_release_easy_source",
+   "reviewed_api_p0_source",
+   "restore_api_p0_accelerated",
    "require_public_source",
    "remove_public_lammps_branch",
    "restore_historical_save",
@@ -7759,9 +7768,10 @@
    "BackendLazySourceComposition",
    "ResultProcessingSourceAdmission",
    "ComputeDetailedValidationSourceAdmission",
+   "ApiP0SourceAdmission",
    "SourceShape"
   ],
-  "sha256": "e89f0c1349df563f72d9c7c486b0a4f7a092b77b22e8b48dd25f9776a84a97d0"
+  "sha256": "4064e99e448d05bbd473a1ab3b03bcad8c094300bacacdd693af441206940968"
  },
  "tests/test_taichi_isolated_bcc_example.py": {
   "purpose": "Provider-free tests of the standalone isolated BCC example.",
@@ -8620,5 +8630,114 @@
    "test_amg_near_null_modes_respect_fixed_gauge"
   ],
   "sha256": "7ddc28c10470abe838ada92f09e8cc96f4e5e9056abd0b6b38ab1d92ad36cc62"
+ },
+ "fibernet/core/_fem_row_identity.py": {
+  "purpose": "Small identity fingerprints for prepared FEM controls and raw geometry.",
+  "status": "active",
+  "symbols": [
+   "row_digest",
+   "position_digest",
+   "reference_digest",
+   "BoundFEMForces",
+   "validate_prepared_rows"
+  ],
+  "sha256": "7abda6c54254dd6ed91d619eef5c50976e8724e30e5c88e29eba6c577c3e0ea6"
+ },
+ "tests/test_audit_p0_fem_identity.py": {
+  "purpose": "test_audit_p0_fem_identity",
+  "status": "active",
+  "symbols": [
+   "specimen",
+   "test_prepared_fem_geometry_row_identity",
+   "test_graph_free_fem_coordinates_roundtrip",
+   "test_late_reference_can_use_explicit_reordered_maps",
+   "test_zero_force_late_reference_is_absolute"
+  ],
+  "sha256": "4443a23e826820563f41d8e07c1a3f314a3093b7c6baa59c85f21e5543f3be74"
+ },
+ "tests/test_batch_inactive_inputs.py": {
+  "purpose": "test_batch_inactive_inputs",
+  "status": "active",
+  "symbols": [
+   "test_inactive_factory_and_shape_inputs",
+   "test_invalid_batch_schedule_never_generates",
+   "test_legacy_default_is_recorded_as_effective_ratio"
+  ],
+  "sha256": "916cff14775978ce869001154069319ff10e2174b4edf9cd6dbd1724aa1664e0"
+ },
+ "tests/test_batch_input_preflight.py": {
+  "purpose": "Batch input preflight, sized-iterable compatibility and report restrictions.",
+  "status": "active",
+  "symbols": [
+   "SizedOnce",
+   "DictChild",
+   "DuckConfig",
+   "NonCallableGet",
+   "BatchInputPreflightTests"
+  ],
+  "sha256": "d454eed6a4cfe5a2b26a40a88ed1b9a4a81fb08a6b1d83bcdd62529a084346c8"
+ },
+ "tests/test_batch_physical_inputs.py": {
+  "purpose": "test_batch_physical_inputs",
+  "status": "active",
+  "symbols": [
+   "test_batch_effective_radius_and_rejected_physical_inputs",
+   "test_all_rejected_preserves_existing_csv",
+   "test_si_reference_two_parallel_bars"
+  ],
+  "sha256": "e391cf8a6a5ccd83283590a449d63e20c3e800e04247a664d271cb7eb0673df5"
+ },
+ "tests/test_doe_audit_p0.py": {
+  "purpose": "Numerical regressions for FN-AUD-135/136.",
+  "status": "active",
+  "symbols": [
+   "centerlines",
+   "test_135_invalid_observations_not_zero",
+   "test_135_real_zeros_and_actual_variation",
+   "test_136_seed_conflict_rejected",
+   "test_136_exact_geometry_replay",
+   "test_136_grid_replay_and_common_random_numbers",
+   "test_136_failure_record_and_output_collision",
+   "test_136_typed_effective_json_roundtrip",
+   "test_136_unknown_effective_parameter_raises_contextual_error",
+   "test_136_unsupported_seed_callable_preserves_failure_and_serializes",
+   "test_136_anisotropic_material_preserves_tensor_dtype_and_extra"
+  ],
+  "sha256": "d7bd26988b123ef3b2e4d256f255570f07ada93c30fcb49713e17f825eb8058b"
+ },
+ "tests/test_spring_schedule_contract.py": {
+  "purpose": "test_spring_schedule_contract",
+  "status": "active",
+  "symbols": [
+   "_chain",
+   "_engine",
+   "test_schedule_normalization",
+   "test_invalid_schedule_rejected",
+   "test_piecewise_schedule_and_cache_reset",
+   "test_stretch_ramp_and_hold",
+   "test_per_edge_stiffness_metrics_without_taichi",
+   "test_scalar_stiffness_metrics_remain_compatible",
+   "test_dynamics_uses_effective_stiffness_for_metrics",
+   "test_fractional_schedule_interval",
+   "test_invalid_spring_stiffness_rejected",
+   "test_scalar_spring_stiffness_is_broadcast_per_edge",
+   "test_single_waypoint_is_constant_and_future_target_is_partial",
+   "test_invalid_step_counts_rejected",
+   "test_invalid_ramp_fraction_rejected",
+   "test_stretch_schedule_construction_without_taichi",
+   "test_stretch_invalid_step_counts_rejected_without_taichi"
+  ],
+  "sha256": "64156054452e3b0395fa154a076cf123188de3ed5315be0c31494bb7b41dca33"
+ },
+ "tests/test_spring_stretch_origin.py": {
+  "purpose": "FN-AUD-140: translated specimens must use the same actual loading history.",
+  "status": "active",
+  "symbols": [
+   "_specimen",
+   "_run",
+   "test_translation_preserves_full_stretch_history",
+   "test_declared_2d_keeps_existing_auto_rule"
+  ],
+  "sha256": "d60fbfd4112c933860c91e32eec227d57870ea493c8c9489bb19c8cd3db5ec9b"
  }
 }

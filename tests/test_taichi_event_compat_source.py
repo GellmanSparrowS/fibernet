@@ -397,7 +397,8 @@ def normalize_result_identity_method(function):
     approved = result_detail_method(b'class SimResult:\n' + reviewed_result_identity_method())
     provenance = result_detail_method(reviewed_spring_provenance_source())
     validated = result_detail_method(reviewed_compute_detailed_validation_source())
-    for reference in (validated, provenance, approved, historical):
+    p0 = result_detail_method(reviewed_api_p0_source('fibernet/sim/accelerated.py'))
+    for reference in (p0, validated, provenance, approved, historical):
         prefix = copy.deepcopy(function)
         suffix = prefix.body[len(reference.body):]
         prefix.body = prefix.body[:len(reference.body)]
@@ -1192,6 +1193,8 @@ def reviewed_easy_mapped_history_source(reverse=None):
 
 
 def restore_reviewed_release_easy_source(source):
+    if source == reviewed_api_p0_source('fibernet/easy.py'):
+        source = reviewed_api_p0_source('fibernet/easy.py', reverse=source)
     if source == reviewed_easy_mapped_history_source():
         source = reviewed_easy_mapped_history_source(reverse=source)
     if source == reviewed_easy_batch_saved_result_source():
@@ -1205,6 +1208,46 @@ def restore_reviewed_release_easy_source(source):
                 reverse=reviewed_easy_training_csv_entry_source(reverse=source)))))
 
 
+# Exact API P0 corrections layer. Historical fixture bytes and pins are not
+# modified: each admitted latest file has a unique, hash-pinned inverse to
+# the complete immediately preceding reviewed source.
+def reviewed_api_p0_source(relative, reverse=None):
+    if relative == 'fibernet/sim/accelerated.py':
+        filename = 'accelerated_delta.json'
+        fixture_pin = 'f5ed09b2b9e7f2210e3e6122a53befc118a5e992c5eb6c9d04eba3a0d2ba3b11'
+        prior = reviewed_compute_detailed_validation_source()
+    elif relative == 'fibernet/easy.py':
+        filename = 'easy_delta.json'
+        fixture_pin = 'fbbf6ed37d23fadbf549531ef11d7f70caa764939390714714705f9b7ba2d24b'
+        prior = reviewed_easy_mapped_history_source()
+    else:
+        raise ValueError('unreviewed API P0 source path')
+    raw = (ROOT/'tests/fixtures/api_p0_contract_v1'/filename).read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == fixture_pin, 'reviewed API P0 delta fixture changed'
+    delta = json.loads(raw)
+    assert delta['schema'] == 'reviewed_api_p0_source_delta/1'
+    assert delta['source'] == relative
+    assert hashlib.sha256(prior).hexdigest() == delta['base_sha256'], 'reviewed API P0 base changed'
+    source = prior if reverse is None else reverse
+    if reverse is not None:
+        assert hashlib.sha256(source).hexdigest() == delta['result_sha256'], 'unreviewed API P0 inverse input'
+    for hunk in (delta['hunks'] if reverse is None else reversed(delta['hunks'])):
+        before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
+        if reverse is not None:
+            before, after = after, before
+        assert before and source.count(before) == 1, 'reviewed API P0 delta is not uniquely located'
+        source = source.replace(before, after, 1)
+    expected = delta['result_sha256'] if reverse is None else delta['base_sha256']
+    assert hashlib.sha256(source).hexdigest() == expected, 'reviewed API P0 delta result changed'
+    if reverse is not None:
+        assert source == prior, 'reviewed API P0 inverse changed historical bytes'
+    return source
+
+
+def restore_api_p0_accelerated(source):
+    return reviewed_api_p0_source('fibernet/sim/accelerated.py', reverse=source)
+
+
 def require_public_source(relative, raw):
     if relative == 'fibernet/_json.py':
         assert raw == reviewed_json_helper_source(), 'public source bytes changed: '+relative
@@ -1216,7 +1259,7 @@ def require_public_source(relative, raw):
         assert raw in (prior_sim_facade(), reviewed_facade(relative), reviewed_nodal_controls_facade(), reviewed_thermoelastic_facade(), reviewed_lammps_capability_facade(), reviewed_archived_ge_facade()), 'public source bytes changed: '+relative
         return
     if relative == 'fibernet/easy.py':
-        assert raw in (public_baseline(relative).read_bytes(), reviewed_easy_stretch_ratio_source(), reviewed_easy_rl_failure_source(), reviewed_taichi_geometry_source(relative), reviewed_easy_show_source(), reviewed_easy_batch_report_source(), reviewed_easy_optional_import_source(), reviewed_easy_train_policy_source(), reviewed_easy_json_source(), reviewed_easy_batch_input_source(), reviewed_easy_collision_source(), reviewed_easy_training_csv_source(), reviewed_easy_training_csv_entry_source(), reviewed_easy_fem_material_source(), reviewed_easy_batch_resume_collision_source(), reviewed_easy_batch_saved_result_source(), reviewed_easy_mapped_history_source()), 'public source bytes changed: '+relative
+        assert raw in (public_baseline(relative).read_bytes(), reviewed_easy_stretch_ratio_source(), reviewed_easy_rl_failure_source(), reviewed_taichi_geometry_source(relative), reviewed_easy_show_source(), reviewed_easy_batch_report_source(), reviewed_easy_optional_import_source(), reviewed_easy_train_policy_source(), reviewed_easy_json_source(), reviewed_easy_batch_input_source(), reviewed_easy_collision_source(), reviewed_easy_training_csv_source(), reviewed_easy_training_csv_entry_source(), reviewed_easy_fem_material_source(), reviewed_easy_batch_resume_collision_source(), reviewed_easy_batch_saved_result_source(), reviewed_easy_mapped_history_source(), reviewed_api_p0_source(relative)), 'public source bytes changed: '+relative
         return
     if relative == 'fibernet/api.py':
         assert raw in (public_baseline(relative).read_bytes(), reviewed_native_io_source(), reviewed_legacy_analysis_source(), reviewed_api_json_source(), reviewed_api_vtp_fields_source(), reviewed_api_metamaterial_legacy_source()), 'public source bytes changed: '+relative
@@ -1229,7 +1272,7 @@ def require_public_source(relative, raw):
     if relative == 'fibernet/sim/accelerated.py':
         # Negative cases compare full source files. Keep exact matching, but do
         # not ask pytest to render the intentionally rejected byte payloads.
-        allowed = (expected, reviewed_result_identity_source(), reviewed_spring_provenance_source(), reviewed_taichi_geometry_source(relative), reviewed_saved_energy_diagnostics_source(), reviewed_lammps_metadata_source(), reviewed_taichi_controls_source(), reviewed_lammps_reference_source(), candidate_result_processing_source(), reviewed_mechanical_json_scalar_source(), reviewed_taichi_import_source(), candidate_compute_detailed_validation_source(), reviewed_compute_detailed_validation_source())
+        allowed = (expected, reviewed_result_identity_source(), reviewed_spring_provenance_source(), reviewed_taichi_geometry_source(relative), reviewed_saved_energy_diagnostics_source(), reviewed_lammps_metadata_source(), reviewed_taichi_controls_source(), reviewed_lammps_reference_source(), candidate_result_processing_source(), reviewed_mechanical_json_scalar_source(), reviewed_taichi_import_source(), candidate_compute_detailed_validation_source(), reviewed_compute_detailed_validation_source(), reviewed_api_p0_source(relative))
         if raw not in allowed:
             raise AssertionError('public source bytes changed: '+relative)
         return
@@ -1334,7 +1377,7 @@ class ReleaseInputSourceAdmission(unittest.TestCase):
                 require_public_source(relative, prior)
                 with self.assertRaises(AssertionError):
                     build(reverse=prior)
-        self.assertEqual(reviewed_easy_mapped_history_source(), (ROOT/'fibernet/easy.py').read_bytes())
+        self.assertEqual(reviewed_easy_mapped_history_source(), reviewed_api_p0_source('fibernet/easy.py', reverse=(ROOT/'fibernet/easy.py').read_bytes()))
         self.assertEqual(reviewed_api_metamaterial_legacy_source(), (ROOT/'fibernet/api.py').read_bytes())
         self.assertEqual(restore_reviewed_release_easy_source((ROOT/'fibernet/easy.py').read_bytes()),
                          reviewed_easy_train_policy_source())
@@ -1478,7 +1521,7 @@ class PR108ReviewedSourceAdmission(unittest.TestCase):
                 prior = previous()
                 actual = (ROOT/relative).read_bytes()
                 if relative == 'fibernet/sim/accelerated.py':
-                    actual = reviewed_taichi_import_source(reverse=reviewed_compute_detailed_validation_source(reverse=actual))
+                    actual = reviewed_taichi_import_source(reverse=reviewed_compute_detailed_validation_source(reverse=restore_api_p0_accelerated(actual)))
                 elif relative == 'fibernet/easy.py':
                     actual = restore_reviewed_release_easy_source(actual)
                 self.assertEqual(current, actual)
@@ -1724,7 +1767,7 @@ class GeometryPolicySourceAdmission(unittest.TestCase):
             with self.subTest(source=relative):
                 expected = (reviewed_taichi_controls_source() if relative == 'fibernet/sim/accelerated.py'
                             else reviewed_easy_optional_import_source())
-                self.assertEqual(reviewed_lammps_reference_source(reverse=candidate_result_processing_source(reverse=reviewed_mechanical_json_scalar_source(reverse=reviewed_taichi_import_source(reverse=reviewed_compute_detailed_validation_source(reverse=(ROOT/relative).read_bytes())))))
+                self.assertEqual(reviewed_lammps_reference_source(reverse=candidate_result_processing_source(reverse=reviewed_mechanical_json_scalar_source(reverse=reviewed_taichi_import_source(reverse=reviewed_compute_detailed_validation_source(reverse=restore_api_p0_accelerated((ROOT/relative).read_bytes()))))))
                                  if relative == 'fibernet/sim/accelerated.py' else reviewed_easy_train_policy_source(reverse=restore_reviewed_release_easy_source((ROOT/relative).read_bytes())), expected)
                 require_public_source(relative, expected)
                 for changed in (expected+b'\n# unreviewed\n',
@@ -1829,7 +1872,7 @@ class SavedEnergyDiagnosticsSourceAdmission(unittest.TestCase):
         prior = reviewed_taichi_geometry_source('fibernet/sim/accelerated.py')
         current = reviewed_saved_energy_diagnostics_source()
         self.assertEqual(current, restore_reviewed_lammps_metadata_source(
-            reviewed_taichi_controls_source(reverse=reviewed_lammps_reference_source(reverse=candidate_result_processing_source(reverse=reviewed_mechanical_json_scalar_source(reverse=reviewed_taichi_import_source(reverse=reviewed_compute_detailed_validation_source(reverse=SOURCE.read_bytes()))))))))
+            reviewed_taichi_controls_source(reverse=reviewed_lammps_reference_source(reverse=candidate_result_processing_source(reverse=reviewed_mechanical_json_scalar_source(reverse=reviewed_taichi_import_source(reverse=reviewed_compute_detailed_validation_source(reverse=restore_api_p0_accelerated(SOURCE.read_bytes())))))))))
         require_public_source('fibernet/sim/accelerated.py', prior)
         require_public_source('fibernet/sim/accelerated.py', current)
         old, new = ast.parse(prior), ast.parse(current)
@@ -1872,7 +1915,7 @@ class LammpsMetadataSourceAdmission(unittest.TestCase):
     def test_exact_reversible_delta_changes_only_two_methods(self):
         prior = reviewed_saved_energy_diagnostics_source()
         current = reviewed_lammps_metadata_source()
-        self.assertEqual(current, reviewed_taichi_controls_source(reverse=reviewed_lammps_reference_source(reverse=candidate_result_processing_source(reverse=reviewed_mechanical_json_scalar_source(reverse=reviewed_taichi_import_source(reverse=reviewed_compute_detailed_validation_source(reverse=SOURCE.read_bytes())))))))
+        self.assertEqual(current, reviewed_taichi_controls_source(reverse=reviewed_lammps_reference_source(reverse=candidate_result_processing_source(reverse=reviewed_mechanical_json_scalar_source(reverse=reviewed_taichi_import_source(reverse=reviewed_compute_detailed_validation_source(reverse=restore_api_p0_accelerated(SOURCE.read_bytes()))))))))
         self.assertEqual(restore_reviewed_lammps_metadata_source(current), prior)
         require_public_source('fibernet/sim/accelerated.py', prior)
         require_public_source('fibernet/sim/accelerated.py', current)
@@ -1943,7 +1986,7 @@ class TaichiControlsSourceAdmission(unittest.TestCase):
     def test_exact_reversible_delta_changes_only_dynamics_body(self):
         prior = reviewed_lammps_metadata_source()
         current = reviewed_taichi_controls_source()
-        self.assertEqual(current, reviewed_lammps_reference_source(reverse=candidate_result_processing_source(reverse=reviewed_mechanical_json_scalar_source(reverse=reviewed_taichi_import_source(reverse=reviewed_compute_detailed_validation_source(reverse=SOURCE.read_bytes()))))))
+        self.assertEqual(current, reviewed_lammps_reference_source(reverse=candidate_result_processing_source(reverse=reviewed_mechanical_json_scalar_source(reverse=reviewed_taichi_import_source(reverse=reviewed_compute_detailed_validation_source(reverse=restore_api_p0_accelerated(SOURCE.read_bytes())))))))
         self.assertEqual(reviewed_taichi_controls_source(reverse=current), prior)
         require_public_source('fibernet/sim/accelerated.py', prior)
         require_public_source('fibernet/sim/accelerated.py', current)
@@ -1996,7 +2039,7 @@ class LammpsReferenceSourceAdmission(unittest.TestCase):
     def test_exact_current_forward_inverse_and_historical_admission(self):
         prior = reviewed_taichi_controls_source()
         current = reviewed_lammps_reference_source()
-        self.assertEqual(current, candidate_result_processing_source(reverse=reviewed_mechanical_json_scalar_source(reverse=reviewed_taichi_import_source(reverse=reviewed_compute_detailed_validation_source(reverse=SOURCE.read_bytes())))))
+        self.assertEqual(current, candidate_result_processing_source(reverse=reviewed_mechanical_json_scalar_source(reverse=reviewed_taichi_import_source(reverse=reviewed_compute_detailed_validation_source(reverse=restore_api_p0_accelerated(SOURCE.read_bytes()))))))
         self.assertEqual(reviewed_lammps_reference_source(reverse=current), prior)
         for raw in (prior, current):
             require_public_source('fibernet/sim/accelerated.py', raw)
@@ -2079,7 +2122,7 @@ class LammpsReferenceControlsComposition(unittest.TestCase):
         combined = reviewed_lammps_reference_source()
         controls = reviewed_lammps_reference_source(reverse=combined)
         baseline = reviewed_taichi_controls_source(reverse=controls)
-        self.assertEqual(combined, candidate_result_processing_source(reverse=reviewed_mechanical_json_scalar_source(reverse=reviewed_taichi_import_source(reverse=reviewed_compute_detailed_validation_source(reverse=SOURCE.read_bytes())))))
+        self.assertEqual(combined, candidate_result_processing_source(reverse=reviewed_mechanical_json_scalar_source(reverse=reviewed_taichi_import_source(reverse=reviewed_compute_detailed_validation_source(reverse=restore_api_p0_accelerated(SOURCE.read_bytes()))))))
         self.assertEqual(baseline, reviewed_lammps_metadata_source())
         self.assertEqual(hashlib.sha256(baseline).hexdigest(),
                          'b77aaa7b37216174d97805b4529f1dbaec3d3099106f630221b60147124ccf82')
@@ -2125,7 +2168,7 @@ class TaichiOptionalImportSourceAdmission(unittest.TestCase):
     def test_exact_forward_inverse_and_historical_admission(self):
         prior = reviewed_mechanical_json_scalar_source()
         current = reviewed_taichi_import_source()
-        self.assertEqual(current, reviewed_compute_detailed_validation_source(reverse=SOURCE.read_bytes()))
+        self.assertEqual(current, reviewed_compute_detailed_validation_source(reverse=restore_api_p0_accelerated(SOURCE.read_bytes())))
         self.assertEqual(reviewed_taichi_import_source(reverse=current), prior)
         self.assertNotEqual(current, prior)
         for raw in (prior, current):
@@ -2168,12 +2211,12 @@ class TaichiOptionalImportSourceAdmission(unittest.TestCase):
                 with self.assertRaises(AssertionError):
                     reviewed_taichi_import_source()
                 with self.assertRaises(AssertionError):
-                    reviewed_taichi_import_source(reverse=reviewed_compute_detailed_validation_source(reverse=SOURCE.read_bytes()))
+                    reviewed_taichi_import_source(reverse=reviewed_compute_detailed_validation_source(reverse=restore_api_p0_accelerated(SOURCE.read_bytes())))
 
 
 class BackendLazySourceComposition(unittest.TestCase):
     def test_current_pair_preserves_both_ordered_lineages(self):
-        accelerated = reviewed_mechanical_json_scalar_source(reverse=reviewed_taichi_import_source(reverse=reviewed_compute_detailed_validation_source(reverse=SOURCE.read_bytes())))
+        accelerated = reviewed_mechanical_json_scalar_source(reverse=reviewed_taichi_import_source(reverse=reviewed_compute_detailed_validation_source(reverse=restore_api_p0_accelerated(SOURCE.read_bytes()))))
         easy = reviewed_easy_train_policy_source(reverse=restore_reviewed_release_easy_source((ROOT/'fibernet/easy.py').read_bytes()))
         self.assertEqual(hashlib.sha256(candidate_result_processing_source(reverse=accelerated)).hexdigest(), LAMMPS_REFERENCE_RESULT_SHA256)
         self.assertEqual(hashlib.sha256(easy).hexdigest(), EASY_OPTIONAL_IMPORT_SHA256)
@@ -2202,7 +2245,7 @@ class BackendLazySourceComposition(unittest.TestCase):
 class ResultProcessingSourceAdmission(unittest.TestCase):
     def test_exact_candidate_and_prior_sources_are_admitted(self):
         current = candidate_result_processing_source()
-        self.assertEqual(current, reviewed_mechanical_json_scalar_source(reverse=reviewed_taichi_import_source(reverse=reviewed_compute_detailed_validation_source(reverse=SOURCE.read_bytes()))))
+        self.assertEqual(current, reviewed_mechanical_json_scalar_source(reverse=reviewed_taichi_import_source(reverse=reviewed_compute_detailed_validation_source(reverse=restore_api_p0_accelerated(SOURCE.read_bytes())))))
         self.assertEqual(candidate_result_processing_source(reverse=current), reviewed_lammps_reference_source())
         with self.assertRaises(AssertionError):
             candidate_result_processing_source(reverse=reviewed_lammps_reference_source())
@@ -2251,7 +2294,7 @@ class ComputeDetailedValidationSourceAdmission(unittest.TestCase):
     def test_exact_candidate_and_prior_roundtrip(self):
         current = reviewed_compute_detailed_validation_source()
         prior = reviewed_taichi_import_source()
-        self.assertEqual(current, SOURCE.read_bytes())
+        self.assertEqual(current, restore_api_p0_accelerated(SOURCE.read_bytes()))
         self.assertEqual(reviewed_compute_detailed_validation_source(reverse=current), prior)
         with self.assertRaises(AssertionError):
             reviewed_compute_detailed_validation_source(reverse=prior)
@@ -2313,6 +2356,112 @@ class ComputeDetailedValidationSourceAdmission(unittest.TestCase):
 
 
 
+class ApiP0SourceAdmission(unittest.TestCase):
+    def test_accelerated_exact_latest_inverse_and_scope(self):
+        relative = 'fibernet/sim/accelerated.py'
+        current = reviewed_api_p0_source(relative)
+        prior = reviewed_compute_detailed_validation_source()
+        self.assertEqual(current, SOURCE.read_bytes())
+        self.assertEqual(restore_api_p0_accelerated(current), prior)
+        self.assertNotEqual(current, prior)
+        for raw in (prior, current):
+            require_public_source(relative, raw)
+        with self.assertRaises(AssertionError):
+            restore_api_p0_accelerated(prior)
+
+        def remove_reviewed_methods(raw):
+            tree = ast.parse(raw)
+            for node in tree.body:
+                if isinstance(node, ast.ClassDef) and node.name in ('SimResult', 'TaichiEngine'):
+                    changed = 'compute_detailed' if node.name == 'SimResult' else 'stretch_test'
+                    node.body = [n for n in node.body
+                                 if not (isinstance(n, ast.FunctionDef) and n.name == changed)]
+            return canonical_ast(tree)
+        self.assertEqual(remove_reviewed_methods(current), remove_reviewed_methods(prior))
+
+    def test_easy_exact_latest_inverse_and_scope(self):
+        relative = 'fibernet/easy.py'
+        raw = reviewed_api_p0_source(relative)
+        prior = reviewed_easy_mapped_history_source()
+        self.assertEqual(raw, (ROOT/relative).read_bytes())
+        self.assertEqual(reviewed_api_p0_source(relative, reverse=raw), prior)
+        self.assertNotEqual(raw, prior)
+        for source in (raw, prior):
+            require_public_source(relative, source)
+        with self.assertRaises(AssertionError):
+            reviewed_api_p0_source(relative, reverse=prior)
+
+        def unrelated(raw):
+            tree = ast.parse(raw)
+            removed = []
+            for node in tree.body:
+                if isinstance(node, ast.FunctionDef) and node.name in (
+                        'batch_simulate', '_batch_generation_inputs',
+                        '_batch_stretch_inputs', '_batch_execution_record'):
+                    removed.append(node)
+                elif isinstance(node, ast.ImportFrom) and (
+                        (node.module == 'inspect' and len(node.names) == 1 and node.names[0].asname == '_signature') or
+                        (node.module == 'collections.abc' and len(node.names) == 1 and node.names[0].asname == '_Mapping')):
+                    removed.append(node)
+                elif isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == '_BATCH_PATTERN_SIGNATURE'
+                        for t in node.targets):
+                    removed.append(node)
+            tree.body = [node for node in tree.body if node not in removed]
+            return canonical_ast(tree)
+        self.assertEqual(unrelated(raw), unrelated(prior))
+        for before, after in (
+                (b'unknown = set(config) - allowed', b'unknown = set()'),
+                (b'not np.isfinite(radius) or radius <= 0', b'not np.isfinite(radius)'),
+                (b'generation.update(nested)', b'pass')):
+            self.assertIn(before, raw)
+            changed = raw.replace(before, after, 1)
+            with self.assertRaises(AssertionError):
+                require_public_source(relative, changed)
+            with self.assertRaises(AssertionError):
+                reviewed_api_p0_source(relative, reverse=changed)
+        for changed in (raw+b'\n# unreviewed\n', raw.replace(b'\n', b'\r\n')):
+            with self.assertRaises(AssertionError):
+                require_public_source(relative, changed)
+            with self.assertRaises(AssertionError):
+                reviewed_api_p0_source(relative, reverse=changed)
+        fixture = ROOT/'tests/fixtures/api_p0_contract_v1/easy_delta.json'
+        original = Path.read_bytes
+        def changed_read(path):
+            content = original(path)
+            return content+b'\n' if path == fixture else content
+        with patch.object(Path, 'read_bytes', changed_read):
+            with self.assertRaisesRegex(AssertionError, 'reviewed API P0 delta fixture changed'):
+                reviewed_api_p0_source(relative)
+
+    def test_accelerated_mutations_and_fixture_are_not_self_accepting(self):
+        relative = 'fibernet/sim/accelerated.py'
+        raw = reviewed_api_p0_source(relative)
+        for before, after in (
+                (b"is_3d = graph.dimension == 3", b"is_3d = pos[:, 2].max() > 1e-6"),
+                (b"if expected is None or reference_digest", b"if expected is not None and reference_digest"),
+                (b"if pos_def is not None:", b"if False:"),
+                (b'"ramp_end_step": int(ramp_steps)', b'"ramp_end_step": 0')):
+            self.assertIn(before, raw)
+            changed = raw.replace(before, after, 1)
+            with self.assertRaises(AssertionError):
+                require_public_source(relative, changed)
+            with self.assertRaises(AssertionError):
+                restore_api_p0_accelerated(changed)
+        for changed in (raw+b'\n# unreviewed\n', raw.replace(b'\n', b'\r\n')):
+            with self.assertRaises(AssertionError):
+                require_public_source(relative, changed)
+        fixture = ROOT/'tests/fixtures/api_p0_contract_v1/accelerated_delta.json'
+        original = Path.read_bytes
+        def changed_read(path):
+            raw = original(path)
+            return raw+b'\n' if path == fixture else raw
+        with patch.object(Path, 'read_bytes', changed_read):
+            with self.assertRaisesRegex(AssertionError, 'reviewed API P0 delta fixture changed'):
+                reviewed_api_p0_source(relative)
+        rule = 'tests/fixtures/api_p0_contract_v1/*.json -text'
+        self.assertEqual((ROOT/'.gitattributes').read_text(encoding='utf-8').splitlines().count(rule), 1)
+
+
 class SourceShape(unittest.TestCase):
     def test_spring_provenance_delta_is_scoped_and_bound(self):
         before = ast.parse(reviewed_result_identity_source().decode('utf-8'))
@@ -2331,7 +2480,7 @@ class SourceShape(unittest.TestCase):
             self.assertEqual(set(old_methods), set(new_methods))
             for name in set(old_methods)-allowed:
                 self.assertEqual(canonical_ast(old_methods[name]), canonical_ast(new_methods[name]), name)
-        self.assertEqual(reviewed_taichi_controls_source(), reviewed_lammps_reference_source(reverse=candidate_result_processing_source(reverse=reviewed_mechanical_json_scalar_source(reverse=reviewed_taichi_import_source(reverse=reviewed_compute_detailed_validation_source(reverse=SOURCE.read_bytes()))))))
+        self.assertEqual(reviewed_taichi_controls_source(), reviewed_lammps_reference_source(reverse=candidate_result_processing_source(reverse=reviewed_mechanical_json_scalar_source(reverse=reviewed_taichi_import_source(reverse=reviewed_compute_detailed_validation_source(reverse=restore_api_p0_accelerated(SOURCE.read_bytes())))))))
 
     def test_spring_provenance_persistence_mutations_are_refused(self):
         raw = SOURCE.read_bytes()
@@ -2367,7 +2516,7 @@ class SourceShape(unittest.TestCase):
 
     def test_result_identity_reviewed_source_is_method_scoped(self):
         baseline = public_baseline('fibernet/sim/accelerated.py').read_bytes()
-        self.assertEqual(reviewed_taichi_controls_source(), reviewed_lammps_reference_source(reverse=candidate_result_processing_source(reverse=reviewed_mechanical_json_scalar_source(reverse=reviewed_taichi_import_source(reverse=reviewed_compute_detailed_validation_source(reverse=SOURCE.read_bytes()))))))
+        self.assertEqual(reviewed_taichi_controls_source(), reviewed_lammps_reference_source(reverse=candidate_result_processing_source(reverse=reviewed_mechanical_json_scalar_source(reverse=reviewed_taichi_import_source(reverse=reviewed_compute_detailed_validation_source(reverse=restore_api_p0_accelerated(SOURCE.read_bytes())))))))
         require_public_source('fibernet/sim/accelerated.py', reviewed_result_identity_source())
         require_public_source('fibernet/sim/accelerated.py', baseline)
         require_public_source('fibernet/sim/accelerated.py', SOURCE.read_bytes())
