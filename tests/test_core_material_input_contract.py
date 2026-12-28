@@ -10,6 +10,20 @@ from fibernet.core.material import MATERIAL_DB, get_material, list_materials
 
 
 class CoreMaterialInputContractTests(unittest.TestCase):
+    def assert_catalog_lookup(self, material, key, expected):
+        actual = copy.deepcopy(material.to_dict())
+        extra = actual.pop('extra', {})
+        provenance = extra.pop('fibernet_material_preset')
+        self.assertEqual(provenance, {
+            'source': 'fibernet.core.material', 'lookup': key,
+            'units': 'SI', 'kind': 'illustrative_preset',
+        })
+        if 'extra' in expected or extra:
+            actual['extra'] = extra
+        self.assertEqual(actual, expected)
+        self.assertEqual(Material.from_dict(json.loads(json.dumps(material.to_dict()))).to_dict(),
+                         material.to_dict())
+
     def test_every_core_catalog_name_is_retrievable_without_catalog_changes(self):
         names = list_materials()
         before = {name: value.to_dict() for name, value in MATERIAL_DB.items()}
@@ -17,7 +31,7 @@ class CoreMaterialInputContractTests(unittest.TestCase):
             with self.subTest(name=name):
                 result = get_material(name)
                 self.assertIsNot(result, MATERIAL_DB[name])
-                self.assertEqual(result.to_dict(), before[name])
+                self.assert_catalog_lookup(result, name, before[name])
         self.assertEqual(list_materials(), names)
         self.assertEqual({name: value.to_dict() for name, value in MATERIAL_DB.items()}, before)
 
@@ -66,10 +80,10 @@ class CoreMaterialInputContractTests(unittest.TestCase):
             with self.subTest(name=name):
                 result = get_material(name)
                 self.assertEqual(result.name, 'uHMWPE')
-                self.assertEqual(result.to_dict(), MATERIAL_DB['uHMWPE'].to_dict())
+                self.assert_catalog_lookup(result, 'uHMWPE', MATERIAL_DB['uHMWPE'].to_dict())
 
     def test_core_catalog_existing_normalization_and_missing_name(self):
-        self.assertEqual(get_material(' STEEL ').to_dict(), MATERIAL_DB['steel'].to_dict())
+        self.assert_catalog_lookup(get_material(' STEEL '), 'steel', MATERIAL_DB['steel'].to_dict())
         with self.assertRaisesRegex(KeyError, 'not found'):
             get_material('not_a_material')
 

@@ -1234,14 +1234,29 @@ class StructureGraph:
         Missing next-ID counters are inferred from the largest stored ID.
         Legacy missing materials use a fresh generic Material. Versions 3.0,
         3.1 and version-less records are accepted; unknown versions are rejected.
+        Programmatic construction requires a nodes iterable; edges may be
+        omitted for a node-only graph. Node and edge records are consumed once
+        in order, without first materializing a list. Native JSON loading has
+        the stricter requirement of explicit nodes and edges arrays.
         """
-        if not isinstance(data, dict) or not all(isinstance(data.get(key), list)
-                                                for key in ('nodes', 'edges')):
-            raise ValueError("StructureGraph JSON requires nodes and edges arrays")
+        if not isinstance(data, dict) or 'nodes' not in data:
+            raise ValueError("StructureGraph dictionary requires nodes records")
         if 'fibers' in data or 'crosslinks' in data:
             raise ValueError("StructureGraph cannot load FiberNetwork fields")
         if data.get('version', '3.0') not in ('3.0', '3.1'):
             raise ValueError('unsupported StructureGraph schema version')
+        from collections.abc import Mapping
+
+        def records(value, name):
+            if isinstance(value, (str, bytes, bytearray, Mapping)):
+                raise ValueError(f'StructureGraph {name} must be an iterable of records')
+            try:
+                return enumerate(value)
+            except TypeError as exc:
+                raise ValueError(f'StructureGraph {name} must be an iterable of records') from exc
+
+        node_records = records(data['nodes'], 'nodes')
+        edge_records = records(data.get('edges', ()), 'edges')
         g = cls(
             dimension=data.get("dimension", 2),
             tolerance=data.get("tolerance", 1e-6),
@@ -1253,7 +1268,7 @@ class StructureGraph:
             return int(value)
 
         g._metadata = copy.deepcopy(data.get("metadata", {}))
-        for index, nd in enumerate(data.get("nodes", [])):
+        for index, nd in node_records:
             nid = identifier(nd.get("id", index), 'node ID')
             if nid in g._nodes:
                 raise ValueError(f'duplicate node ID: {nid}')
@@ -1264,7 +1279,7 @@ class StructureGraph:
                 merge=False,
             )
             g._nodes[nid].metadata = copy.deepcopy(nd.get("metadata", {}))
-        for index, ed in enumerate(data.get("edges", [])):
+        for index, ed in edge_records:
             eid = identifier(ed.get("id", index), 'edge ID')
             if eid in g._edges:
                 raise ValueError(f'duplicate edge ID: {eid}')
@@ -1311,9 +1326,17 @@ class StructureGraph:
 
     @classmethod
     def load_json(cls, path: str) -> "StructureGraph":
-        """Load graph from a JSON file."""
+        """Load native graph JSON with explicit nodes and edges arrays."""
         with open(path) as f:
-            return cls.from_dict(json.load(f, object_pairs_hook=_unique_json_object_pairs))
+            return cls._from_json_record(json.load(f, object_pairs_hook=_unique_json_object_pairs))
+
+    @classmethod
+    def _from_json_record(cls, data: dict) -> "StructureGraph":
+        """Admit an already-parsed native JSON graph, including captured bytes."""
+        if not isinstance(data, dict) or not all(isinstance(data.get(key), list)
+                                                for key in ('nodes', 'edges')):
+            raise ValueError("StructureGraph JSON requires nodes and edges arrays")
+        return cls.from_dict(data)
 
     @staticmethod
     def _json_segment_count(value):

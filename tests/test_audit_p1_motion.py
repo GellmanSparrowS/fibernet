@@ -20,7 +20,7 @@ def chain(dim=3, vertical=False):
 def test_nonunit_zero_span(dim, backend):
     if backend == "spring":
         pytest.importorskip("taichi")
-    kwargs = dict(nonlinear=False) if backend == "fem" else dict(num_steps=10)
+    kwargs = dict(nonlinear=False) if backend == "fem" else dict(num_steps=10, num_threads=1)
     for ratio in [1.01, .99]:
         with pytest.raises(ValueError, match="nonzero x span"):
             fn.simulate(chain(dim, True), backend=backend, stretch_ratio=ratio, **kwargs)
@@ -44,7 +44,7 @@ def test_raw_fem_ratio(dim):
 def test_observer_reentry_and_recovery():
     pytest.importorskip("taichi")
     g = chain()
-    kw = dict(mode="dynamics", backend="spring", num_steps=6, dt=.01,
+    kw = dict(mode="dynamics", backend="spring", num_threads=1, num_steps=6, dt=.01,
               spring_k=100., dashpot=0., fixed_nodes=[0], save_interval=1,
               external_force=np.array([[0.,0.,0.],[2.,0.,0.],[2.,0.,0.]]))
     ref = fn.simulate(g, **kw)
@@ -69,7 +69,7 @@ def test_moving_grip_numeric_dashpot_boundary(steps):
     pytest.importorskip("taichi")
     dt = .5/steps
     path = [(i,[.2*dt**2*i*(i+1),0.,0.]) for i in range(steps+1)]
-    base = dict(mode="dynamics", backend="spring", drag=0., dt=dt,
+    base = dict(mode="dynamics", backend="spring", num_threads=1, drag=0., dt=dt,
                 num_steps=steps, stiffness=50., external_force=np.tile([.4,0.,0.],(3,1)))
     zero = fn.simulate(chain(), dashpot=0., displacement_schedule={0:path,2:path}, **base)
     free = fn.simulate(chain(), dashpot=10., **base)

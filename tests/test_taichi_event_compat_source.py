@@ -1189,6 +1189,8 @@ def reviewed_easy_mapped_history_source(reverse=None):
 
 
 def restore_reviewed_release_easy_source(source):
+    if source == reviewed_easy_json_record_source():
+        source = reviewed_easy_json_record_source(reverse=source)
     if source == reviewed_api_p1_source('fibernet/easy.py'):
         source = reviewed_api_p1_source('fibernet/easy.py', reverse=source)
     if source == reviewed_api_p0_source('fibernet/easy.py'):
@@ -1270,6 +1272,33 @@ def reviewed_api_p1_source(relative, reverse=None):
     assert _sha256_hex(source) == expected, 'reviewed API P1 delta result changed'
     if reverse is not None:
         assert source == prior, 'reviewed API P1 inverse changed historical bytes'
+    return source
+
+
+def reviewed_easy_json_record_source(reverse=None):
+    """Reconstruct or invert the exact shared native-record admission over reviewed P1."""
+    relative = 'fibernet/easy.py'
+    filename = 'easy_delta.json'
+    fixture_pin = '183aa3f5841db79e57a984f71c39998d1413052b5dc0d16576740dbb0736e60e'
+    prior = reviewed_api_p1_source(relative)
+    raw = (ROOT/'tests/fixtures/api_easy_json_record_v1'/filename).read_bytes()
+    assert _sha256_hex(raw) == fixture_pin, 'reviewed easy JSON record delta fixture changed'
+    delta = json.loads(raw)
+    assert delta['schema'] == 'reviewed_api_easy_json_record_delta/1'
+    assert delta['source'] == relative
+    assert _sha256_hex(prior) == delta['base_sha256'], 'reviewed easy JSON record base changed'
+    source = prior if reverse is None else reverse
+    if reverse is not None:
+        assert _sha256_hex(source) == delta['result_sha256'], 'unreviewed easy JSON record inverse input'
+    for hunk in (delta['hunks'] if reverse is None else reversed(delta['hunks'])):
+        before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
+        if reverse is not None:
+            before, after = after, before
+        source = _replace_unique_bytes(source, before, after, 'reviewed easy JSON record delta is not uniquely located')
+    expected = delta['result_sha256'] if reverse is None else delta['base_sha256']
+    assert _sha256_hex(source) == expected, 'reviewed easy JSON record delta result changed'
+    if reverse is not None:
+        assert source == prior, 'reviewed easy JSON record inverse changed historical bytes'
     return source
 
 
@@ -1357,7 +1386,7 @@ def require_public_source(relative, raw):
         assert raw in (prior_sim_facade(), reviewed_facade(relative), reviewed_nodal_controls_facade(), reviewed_thermoelastic_facade(), reviewed_lammps_capability_facade(), reviewed_archived_ge_facade()), 'public source bytes changed: '+relative
         return
     if relative == 'fibernet/easy.py':
-        assert raw in (public_baseline(relative).read_bytes(), reviewed_easy_stretch_ratio_source(), reviewed_easy_rl_failure_source(), reviewed_taichi_geometry_source(relative), reviewed_easy_show_source(), reviewed_easy_batch_report_source(), reviewed_easy_optional_import_source(), reviewed_easy_train_policy_source(), reviewed_easy_json_source(), reviewed_easy_batch_input_source(), reviewed_easy_collision_source(), reviewed_easy_training_csv_source(), reviewed_easy_training_csv_entry_source(), reviewed_easy_fem_material_source(), reviewed_easy_batch_resume_collision_source(), reviewed_easy_batch_saved_result_source(), reviewed_easy_mapped_history_source(), reviewed_api_p0_source(relative), reviewed_api_p1_source(relative)), 'public source bytes changed: '+relative
+        assert raw in (public_baseline(relative).read_bytes(), reviewed_easy_stretch_ratio_source(), reviewed_easy_rl_failure_source(), reviewed_taichi_geometry_source(relative), reviewed_easy_show_source(), reviewed_easy_batch_report_source(), reviewed_easy_optional_import_source(), reviewed_easy_train_policy_source(), reviewed_easy_json_source(), reviewed_easy_batch_input_source(), reviewed_easy_collision_source(), reviewed_easy_training_csv_source(), reviewed_easy_training_csv_entry_source(), reviewed_easy_fem_material_source(), reviewed_easy_batch_resume_collision_source(), reviewed_easy_batch_saved_result_source(), reviewed_easy_mapped_history_source(), reviewed_api_p0_source(relative), reviewed_api_p1_source(relative), reviewed_easy_json_record_source()), 'public source bytes changed: '+relative
         return
     if relative == 'fibernet/api.py':
         assert raw in (public_baseline(relative).read_bytes(), reviewed_native_io_source(), reviewed_legacy_analysis_source(), reviewed_api_json_source(), reviewed_api_vtp_fields_source(), reviewed_api_metamaterial_legacy_source()), 'public source bytes changed: '+relative
@@ -1512,7 +1541,7 @@ class ReleaseInputSourceAdmission(unittest.TestCase):
                 require_public_source(relative, prior)
                 with self.assertRaises(AssertionError):
                     build(reverse=prior)
-        self.assertEqual(reviewed_easy_mapped_history_source(), reviewed_api_p0_source('fibernet/easy.py', reverse=reviewed_api_p1_source('fibernet/easy.py', reverse=(ROOT/'fibernet/easy.py').read_bytes())))
+        self.assertEqual(reviewed_easy_mapped_history_source(), reviewed_api_p0_source('fibernet/easy.py', reverse=reviewed_api_p1_source('fibernet/easy.py', reverse=reviewed_easy_json_record_source(reverse=(ROOT/'fibernet/easy.py').read_bytes()))))
         self.assertEqual(reviewed_api_metamaterial_legacy_source(), (ROOT/'fibernet/api.py').read_bytes())
         self.assertEqual(restore_reviewed_release_easy_source((ROOT/'fibernet/easy.py').read_bytes()),
                          reviewed_easy_train_policy_source())
@@ -2518,7 +2547,7 @@ class ApiP0SourceAdmission(unittest.TestCase):
         relative = 'fibernet/easy.py'
         raw = reviewed_api_p0_source(relative)
         prior = reviewed_easy_mapped_history_source()
-        self.assertEqual(raw, reviewed_api_p1_source(relative, reverse=(ROOT/relative).read_bytes()))
+        self.assertEqual(raw, reviewed_api_p1_source(relative, reverse=reviewed_easy_json_record_source(reverse=(ROOT/relative).read_bytes())))
         self.assertEqual(reviewed_api_p0_source(relative, reverse=raw), prior)
         self.assertNotEqual(raw, prior)
         for source in (raw, prior):
@@ -2604,6 +2633,8 @@ class ApiP1SourceAdmission(unittest.TestCase):
                 current = (ROOT/relative).read_bytes()
                 if relative == 'fibernet/sim/accelerated.py':
                     current = reviewed_api_149_source(reverse=reviewed_api_018_source(reverse=current))
+                else:
+                    current = reviewed_easy_json_record_source(reverse=current)
                 previous = reviewed_api_p0_source(relative)
                 self.assertEqual(current, reviewed_api_p1_source(relative))
                 self.assertNotEqual(current, previous)
@@ -2633,6 +2664,8 @@ class ApiP1SourceAdmission(unittest.TestCase):
             raw = (ROOT/relative).read_bytes()
             if relative == 'fibernet/sim/accelerated.py':
                 raw = reviewed_api_149_source(reverse=reviewed_api_018_source(reverse=raw))
+            else:
+                raw = reviewed_easy_json_record_source(reverse=raw)
             self.assertIn(before, raw)
             changed = raw.replace(before, after, 1)
             with self.assertRaises(AssertionError):
@@ -2653,6 +2686,68 @@ class ApiP1SourceAdmission(unittest.TestCase):
                     reviewed_api_p1_source(relative)
         rule = 'tests/fixtures/api_p1_contract_v1/*.json -text'
         self.assertEqual((ROOT/'.gitattributes').read_text(encoding='utf-8').splitlines().count(rule), 1)
+
+
+class EasyJsonRecordSourceAdmission(unittest.TestCase):
+    relative = 'fibernet/easy.py'
+
+    def test_current_and_historical_scope(self):
+        current = (ROOT/self.relative).read_bytes()
+        previous = reviewed_api_p1_source(self.relative)
+        self.assertEqual(current, reviewed_easy_json_record_source())
+        self.assertNotEqual(current, previous)
+        self.assertEqual(previous, reviewed_easy_json_record_source(reverse=current))
+        for raw in (current, previous):
+            require_public_source(self.relative, raw)
+        with self.assertRaises(AssertionError):
+            reviewed_easy_json_record_source(reverse=previous)
+
+        def unrelated(raw):
+            tree = ast.parse(raw)
+            for node in tree.body:
+                if getattr(node, 'name', None) == 'batch_simulate_from_json':
+                    self.assertIsInstance(node.body[0].value, ast.Constant)
+                    self.assertIsInstance(node.body[0].value.value, str)
+                    del node.body[0]  # only the reviewed documentation changed
+            tree.body = [node for node in tree.body
+                         if getattr(node, 'name', None) != '_batch_graph_from_bytes']
+            return canonical_ast(tree)
+        self.assertEqual(unrelated(current), unrelated(previous))
+
+    def test_unreviewed_reconstruction_refused(self):
+        raw = (ROOT/self.relative).read_bytes()
+        for before, after in (
+                (b'StructureGraph._from_json_record(', b'StructureGraph.from_dict('),
+                (b'json.load(stream, object_pairs_hook=_unique_json_object_pairs)',
+                 b'json.load(stream)')):
+            self.assertIn(before, raw)
+            changed = raw.replace(before, after, 1)
+            with self.assertRaises(AssertionError):
+                require_public_source(self.relative, changed)
+            with self.assertRaises(AssertionError):
+                reviewed_easy_json_record_source(reverse=changed)
+        for changed in (raw+b'\n# unreviewed\n', raw.replace(b'\n', b'\r\n')):
+            with self.assertRaises(AssertionError):
+                require_public_source(self.relative, changed)
+            with self.assertRaises(AssertionError):
+                reviewed_easy_json_record_source(reverse=changed)
+        fixture = ROOT/'tests/fixtures/api_easy_json_record_v1/easy_delta.json'
+        original = Path.read_bytes
+        touched = []
+        def mutated_read(path):
+            content = original(path)
+            if path == fixture:
+                touched.append(path)
+                return content+b'\n'
+            return content
+        require_public_source(self.relative, raw)  # warm exact immutable-byte caches
+        with patch.object(Path, 'read_bytes', mutated_read):
+            with self.assertRaisesRegex(AssertionError, 'reviewed easy JSON record delta fixture changed'):
+                require_public_source(self.relative, raw)
+        self.assertTrue(touched)
+        self.assertEqual((ROOT/'.gitattributes').read_text(encoding='utf-8').splitlines().count(
+            'tests/fixtures/api_easy_json_record_v1/*.json -text'), 1)
+
 
 
 class Api149SourceAdmission(unittest.TestCase):

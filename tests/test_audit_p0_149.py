@@ -10,7 +10,7 @@ from fibernet.sim.accelerated import (
 @pytest.fixture(scope='module')
 def engine():
     pytest.importorskip('taichi')
-    return TaichiEngine(arch='cpu')
+    return TaichiEngine(arch='cpu', num_threads=1)
 
 
 def _rod():

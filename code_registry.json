@@ -1221,7 +1221,7 @@
    "Crosslink",
    "FiberNetwork"
   ],
-  "sha256": "02dc942ac619580d8a9b8c1c68c9e8e1c97bc81003d18e29f21f1f348704e18f"
+  "sha256": "c8d5cad7baf10ebb9772ed62b3c895856d88434c47d1280eb69b1780792169bb"
  },
  "fibernet/core/pbc.py": {
   "purpose": "Periodic boundary conditions for fiber networks.",
@@ -1269,7 +1269,7 @@
    "SEdge",
    "StructureGraph"
   ],
-  "sha256": "dc025702600149f79c4a1ffcfadd9745e7ce45ee3213f52a87b80ee35c462879"
+  "sha256": "07daa7403466bd8d7f46882a40bb53a8246d9571cdb88efb09572c2bde5a6e91"
  },
  "fibernet/core/tiling.py": {
   "purpose": "Tiling and welding engine for StructureGraph.",
@@ -1397,7 +1397,7 @@
    "__getattr__",
    "__dir__"
   ],
-  "sha256": "84b5ad10c1ae52c5521151121df7830f6d1096fbf2a7166a81c9debeebe8800a"
+  "sha256": "930176c5912dd2a404026732d107b5b59b2098f870121d7896c5b75992511d5e"
  },
  "fibernet/examples/__init__.py": {
   "purpose": "__init__",
@@ -6019,7 +6019,7 @@
   "symbols": [
    "BatchSavedResultInputTests"
   ],
-  "sha256": "413f15ccf3150287bf874652601438d42e73651ea065c33c252ae0744a907f94"
+  "sha256": "719439b6cd0b8374c8a422a600f880e62d7424f84299bf85eb804aab8e262357"
  },
  "tests/test_beam_3d_edge_shape.py": {
   "purpose": "A 3-D beam solve never treats extra connectivity rows as invisible nodes.",
@@ -6094,7 +6094,7 @@
   "symbols": [
    "CoreMaterialInputContractTests"
   ],
-  "sha256": "050a85c51c8c2649f252a98ac1715505320819faea3f4aba63a1e1612b400325"
+  "sha256": "35a1263d5b9cfef1c83bacb353e40abc23a6af7e65ffeef98d02b89b2706aecb"
  },
  "tests/test_crosslink_force_contract.py": {
   "purpose": "Endpoint, energy-gradient and compatibility checks for crosslink forces.",
@@ -7533,7 +7533,7 @@
    "test_checkout_accepts_bounded_total_larger_than_one_batch",
    "test_checkout_staging_keeps_exact_inventory_in_small_batches"
   ],
-  "sha256": "3c8ad121588feb12a4e7dae65064098d606aa290ce26f3c323ac3792f511c579"
+  "sha256": "dee4888e443e2de5ed014d45cad33894a9ddfb06a6e198f344d4a50696f9fef4"
  },
  "tests/test_sparse_fiber_connectivity.py": {
   "purpose": "Counts and ordering for the opt-in legacy sparse fiber adjacency.",
@@ -7762,6 +7762,7 @@
    "restore_reviewed_release_easy_source",
    "reviewed_api_p0_source",
    "reviewed_api_p1_source",
+   "reviewed_easy_json_record_source",
    "reviewed_api_149_source",
    "reviewed_api_018_source",
    "restore_api_p0_accelerated",
@@ -7786,12 +7787,13 @@
    "ComputeDetailedValidationSourceAdmission",
    "ApiP0SourceAdmission",
    "ApiP1SourceAdmission",
+   "EasyJsonRecordSourceAdmission",
    "Api149SourceAdmission",
    "SourceByteCacheExactness",
    "Api018SourceAdmission",
    "SourceShape"
   ],
-  "sha256": "36fc9704192fe179a424b11844010f52295db4ccc796fa304d0e698585c2479a"
+  "sha256": "dbb8b555df851b1b2357908e925f0d33edb7a9457ebfd144406e52762796a4b5"
  },
  "tests/test_taichi_isolated_bcc_example.py": {
   "purpose": "Provider-free tests of the standalone isolated BCC example.",
@@ -8805,7 +8807,7 @@
    "test_moving_grip_numeric_dashpot_boundary",
    "test_sorted_schedule_matches_legacy_interpolation"
   ],
-  "sha256": "49e9bfa073e41e28090ad8b905c8375e5bb06159c452193efc84b8b69ad45680"
+  "sha256": "23bee54f2ca86ce05df4f7ca4bf7af297a02c0f2ffea12cf3ee01be7d305415a"
  },
  "tests/test_config_audit_p1.py": {
   "purpose": "Numerical regressions for FN-AUD-137–139.",
@@ -8891,7 +8893,7 @@
    "test_raw_controls_rejected_before_cache_access",
    "test_raw_integer_float_indices_valid"
   ],
-  "sha256": "4a9bc66de25f2ef03c72205accb0b912bf30a05e71b2da6935b20280be9907b9"
+  "sha256": "93fb2b621933022db399a247bf2b5f5e099fe99781c974d9023e5970cfcdb916"
  },
  "tests/test_audit_p0_raw_beam_arrays.py": {
   "purpose": "Raw BeamFrameFEM physical input admission and orientation invariance.",
@@ -8951,7 +8953,7 @@
   "symbols": [
    "BatchPolicy"
   ],
-  "sha256": "dc5bf308b07fc1d0722871c965ac9684834dd9257d8545d4182072a79f904af8"
+  "sha256": "daacf544d461fc8f6d30e511682f63b8a16eb9117b015196f72d30069a750baf"
  },
  "tests/test_beam_sparse_reduction.py": {
   "purpose": "Physical and allocation regressions for sparse principal submatrices.",
@@ -9000,5 +9002,35 @@
    "test_historical_stress_objective_has_axial_meaning"
   ],
   "sha256": "6d02d1b722b1c9d2299ca092af1ae559cbf1fa0a6046472d1e87617468553ec3"
+ },
+ "tests/test_api_dispatch_contract.py": {
+  "purpose": "Inert dispatch contract checks; no FiberNet/Taichi/LAMMPS import or solve.",
+  "status": "active",
+  "symbols": [
+   "extract",
+   "DispatchContract",
+   "FEMContract",
+   "LegacyDocsContract"
+  ],
+  "sha256": "d12287a3a8256e66d145c8bd30833337cd68ed74f669b45fd012178e606b3975"
+ },
+ "tests/test_fiber_network_typed_loader.py": {
+  "purpose": "Typed legacy precedence and explicit native topology requirements.",
+  "status": "active",
+  "symbols": [
+   "TypedLoaderTests"
+  ],
+  "sha256": "5a2b43d151515515d63005f932056f2fc5c4daf681cf84a2a9b88aeb39080c9c"
+ },
+ "tests/test_graph_dict_streaming_compat.py": {
+  "purpose": "Preserve programmatic graph construction without weakening JSON family checks.",
+  "status": "active",
+  "symbols": [
+   "test_programmatic_node_only_construction_and_later_edges",
+   "test_generator_ingestion_is_single_pass_and_incremental",
+   "test_invalid_programmatic_graph_envelopes",
+   "test_explicit_empty_graph_remains_valid"
+  ],
+  "sha256": "fbce0ad736420b5699bc9d32d4a1d95321a429793cfc817581536d8b06b824f6"
  }
 }

@@ -1,4 +1,4 @@
-"""Typed loader refuses only explicit foreign graph arrays; no schema rewrite."""
+"""Typed legacy precedence and explicit native topology requirements."""
 import copy
 import json
 from pathlib import Path
@@ -78,7 +78,7 @@ class TypedLoaderTests(unittest.TestCase):
             NeverConstruct.from_dict(self.graph().to_dict())
 
     def test_native_empty_and_historical_empty_records_preserved(self):
-        for payload in ({}, {'fibers': []}, {'crosslinks': []}, FiberNetwork().to_dict()):
+        for payload in ({'fibers': []}, FiberNetwork().to_dict()):
             with self.subTest(payload=payload):
                 loaded = FiberNetwork.from_dict(payload)
                 self.assertEqual((loaded.num_fibers, loaded.num_crosslinks), (0, 0))
@@ -105,20 +105,34 @@ class TypedLoaderTests(unittest.TestCase):
                 self.assertEqual(FiberNetwork.load_json(self.write(data)).to_dict(), loaded.to_dict())
 
     def test_explicit_legacy_family_wins_in_typed_reader_as_before(self):
-        for marker in ('fibers', 'crosslinks'):
-            data = {'nodes': [], 'edges': [], marker: [], 'version': 'legacy'}
-            with self.subTest(marker=marker):
-                loaded = FiberNetwork.load_json(self.write(data))
-                self.assertEqual((loaded.num_fibers, loaded.num_crosslinks), (0, 0))
+        data = {'nodes': [], 'edges': [], 'fibers': [], 'version': 'legacy'}
+        loaded = FiberNetwork.load_json(self.write(data))
+        self.assertEqual((loaded.num_fibers, loaded.num_crosslinks), (0, 0))
         data = self.network().to_dict()
         data.update(nodes=[{'external': 'header'}], edges=[])
         self.assertEqual(FiberNetwork.from_dict(data).num_fibers, 2)
 
-    def test_partial_or_nonarray_unknown_headers_not_newly_classified(self):
-        for data in ({'nodes': []}, {'edges': []}, {'nodes': 3, 'edges': 2},
-                     {'nodes': [], 'edges': None}, {'version': '3.1', 'schema': 'x'}):
+    def test_missing_native_topology_is_rejected(self):
+        for data in ({}, {'crosslinks': []}, {'nodes': [], 'edges': [], 'crosslinks': []},
+                     {'nodes': []}, {'edges': []}, {'nodes': 3, 'edges': 2},
+                     {'nodes': [], 'edges': None}, {'version': '3.1', 'schema': 'x'},
+                     {'mode': 'stretch', 'n_nodes': 2, 'n_edges': 1, 'energy': 1.},
+                     {'network': {'generator': 'random_straight_2d'}}):
             with self.subTest(data=data):
-                self.assertEqual(FiberNetwork.from_dict(data).num_fibers, 0)
+                with self.assertRaises(ValueError):
+                    FiberNetwork.from_dict(data)
+                path = self.write(data)
+                before = path.read_bytes()
+                with self.assertRaises(ValueError):
+                    FiberNetwork.load_json(path)
+                self.assertEqual(path.read_bytes(), before)
+
+    def test_programmatic_iterable_records(self):
+        data = self.network().to_dict()
+        expected = FiberNetwork.from_dict(data).to_dict()
+        data['fibers'] = (record for record in data['fibers'])
+        data['crosslinks'] = tuple(data['crosslinks'])
+        self.assertEqual(FiberNetwork.from_dict(data).to_dict(), expected)
 
     def test_api_load_still_dispatches_graph_with_full_identity(self):
         graph = self.graph()

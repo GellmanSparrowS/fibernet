@@ -1528,7 +1528,8 @@ def _batch_graph_from_bytes(raw):
     """Match load_json's default text decoding, parsing the captured bytes only."""
     import io
     with io.TextIOWrapper(io.BytesIO(raw)) as stream:
-        return StructureGraph.from_dict(json.load(stream, object_pairs_hook=_unique_json_object_pairs))
+        return StructureGraph._from_json_record(
+            json.load(stream, object_pairs_hook=_unique_json_object_pairs))
 
 
 
@@ -1615,7 +1616,7 @@ def batch_simulate_from_json(
     
     Notes
     -----
-    - Reads native StructureGraph JSON files using StructureGraph.from_dict.
+    - Reads native StructureGraph JSON files with explicit nodes and edges arrays.
     - Saves trajectory data for visualization
     - Resume requires matching input bytes, effective parameters and implementation
       identity recorded in the reserved CSV run_binding column. Legacy unbound
