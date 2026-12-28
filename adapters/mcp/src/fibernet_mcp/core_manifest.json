@@ -267,7 +267,7 @@
   "sim/_thermoelastic_3d.py": "1aadc9ccc5bb89674aeae449f94b3799f107950943176bcaf16ffada7b8c2df2",
   "sim/_transport_graph.py": "49333d3dbffd1a6d4b772728303852dbe89a75c5a2a7a6ee66a6bed30fb43a2e",
   "sim/_viscoelastic_fem.py": "06c7cd1929e50481f917a8a3465a24b6b5a49a1abd2153e9864cdb63dfd1c622",
-  "sim/accelerated.py": "76706ed6b64d03f962c0a200d18da77e81543646df5fa665c224b001cfb381f4",
+  "sim/accelerated.py": "f8bb3dec7e12c47e8e228200cadcb2b0155c0030c02eeeb0356adf105ceb96fc",
   "sim/affine_sphere_contact.py": "4c00ad985fc91e22b858f28aab1662a24fd8821780eb93294aa5ad6a9c594fc1",
   "sim/affine_sphere_contact_numpy.py": "197ac01dca48c6ffc42b3c88a90b885a1812fc298b11a84327bae1aca861b909",
   "sim/archived_ge.py": "1d13c13970c21da5f96887fc33650c859cb01bc482c6fb9249b2d5cf487eb312",

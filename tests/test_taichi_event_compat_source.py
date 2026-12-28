@@ -1356,7 +1356,36 @@ def reviewed_api_018_source(reverse=None):
     return source
 
 
+def reviewed_spring_bool_compat_source(reverse=None):
+    """Reconstruct or invert only legacy boolean spring stiffness compatibility over reviewed 018."""
+    relative = 'fibernet/sim/accelerated.py'
+    filename = 'accelerated_delta.json'
+    fixture_pin = '6ba681f9ab9e6061f025abec97343eadfbf6038ccf95094ba68c5b0db0549ac7'
+    prior = reviewed_api_018_source()
+    raw = (ROOT/'tests/fixtures/api_spring_bool_compat_v1'/filename).read_bytes()
+    assert _sha256_hex(raw) == fixture_pin, 'reviewed spring boolean compatibility delta fixture changed'
+    delta = json.loads(raw)
+    assert delta['schema'] == 'reviewed_spring_bool_compat_source_delta/1'
+    assert delta['source'] == relative
+    assert _sha256_hex(prior) == delta['base_sha256'], 'reviewed spring boolean compatibility base changed'
+    source = prior if reverse is None else reverse
+    if reverse is not None:
+        assert _sha256_hex(source) == delta['result_sha256'], 'unreviewed spring boolean compatibility inverse input'
+    for hunk in (delta['hunks'] if reverse is None else reversed(delta['hunks'])):
+        before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
+        if reverse is not None:
+            before, after = after, before
+        source = _replace_unique_bytes(source, before, after, 'reviewed spring boolean compatibility delta is not uniquely located')
+    expected = delta['result_sha256'] if reverse is None else delta['base_sha256']
+    assert _sha256_hex(source) == expected, 'reviewed spring boolean compatibility delta result changed'
+    if reverse is not None:
+        assert source == prior, 'reviewed spring boolean compatibility inverse changed historical bytes'
+    return source
+
+
 def restore_api_p0_accelerated(source):
+    if source == reviewed_spring_bool_compat_source():
+        source = reviewed_spring_bool_compat_source(reverse=source)
     if source == reviewed_api_018_source():
         source = reviewed_api_018_source(reverse=source)
     if source == reviewed_api_149_source():
@@ -1399,7 +1428,7 @@ def require_public_source(relative, raw):
     if relative == 'fibernet/sim/accelerated.py':
         # Negative cases compare full source files. Keep exact matching, but do
         # not ask pytest to render the intentionally rejected byte payloads.
-        allowed = (expected, reviewed_result_identity_source(), reviewed_spring_provenance_source(), reviewed_taichi_geometry_source(relative), reviewed_saved_energy_diagnostics_source(), reviewed_lammps_metadata_source(), reviewed_taichi_controls_source(), reviewed_lammps_reference_source(), candidate_result_processing_source(), reviewed_mechanical_json_scalar_source(), reviewed_taichi_import_source(), candidate_compute_detailed_validation_source(), reviewed_compute_detailed_validation_source(), reviewed_api_p0_source(relative), reviewed_api_p1_source(relative), reviewed_api_149_source(), reviewed_api_018_source())
+        allowed = (expected, reviewed_result_identity_source(), reviewed_spring_provenance_source(), reviewed_taichi_geometry_source(relative), reviewed_saved_energy_diagnostics_source(), reviewed_lammps_metadata_source(), reviewed_taichi_controls_source(), reviewed_lammps_reference_source(), candidate_result_processing_source(), reviewed_mechanical_json_scalar_source(), reviewed_taichi_import_source(), candidate_compute_detailed_validation_source(), reviewed_compute_detailed_validation_source(), reviewed_api_p0_source(relative), reviewed_api_p1_source(relative), reviewed_api_149_source(), reviewed_api_018_source(), reviewed_spring_bool_compat_source())
         if raw not in allowed:
             raise AssertionError('public source bytes changed: '+relative)
         return
@@ -2525,7 +2554,7 @@ class ApiP0SourceAdmission(unittest.TestCase):
         relative = 'fibernet/sim/accelerated.py'
         current = reviewed_api_p0_source(relative)
         prior = reviewed_compute_detailed_validation_source()
-        self.assertEqual(current, reviewed_api_p1_source(relative, reverse=reviewed_api_149_source(reverse=reviewed_api_018_source(reverse=SOURCE.read_bytes()))))
+        self.assertEqual(current, reviewed_api_p1_source(relative, reverse=reviewed_api_149_source(reverse=reviewed_api_018_source(reverse=reviewed_spring_bool_compat_source(reverse=SOURCE.read_bytes())))))
         self.assertEqual(restore_api_p0_accelerated(current), prior)
         self.assertNotEqual(current, prior)
         for raw in (prior, current):
@@ -2632,7 +2661,7 @@ class ApiP1SourceAdmission(unittest.TestCase):
             with self.subTest(relative=relative):
                 current = (ROOT/relative).read_bytes()
                 if relative == 'fibernet/sim/accelerated.py':
-                    current = reviewed_api_149_source(reverse=reviewed_api_018_source(reverse=current))
+                    current = reviewed_api_149_source(reverse=reviewed_api_018_source(reverse=reviewed_spring_bool_compat_source(reverse=current)))
                 else:
                     current = reviewed_easy_json_record_source(reverse=current)
                 previous = reviewed_api_p0_source(relative)
@@ -2663,7 +2692,7 @@ class ApiP1SourceAdmission(unittest.TestCase):
                 ('fibernet/sim/accelerated.py', b'PreparedSchedule(rows)', b'rows')):
             raw = (ROOT/relative).read_bytes()
             if relative == 'fibernet/sim/accelerated.py':
-                raw = reviewed_api_149_source(reverse=reviewed_api_018_source(reverse=raw))
+                raw = reviewed_api_149_source(reverse=reviewed_api_018_source(reverse=reviewed_spring_bool_compat_source(reverse=raw)))
             else:
                 raw = reviewed_easy_json_record_source(reverse=raw)
             self.assertIn(before, raw)
@@ -2754,7 +2783,7 @@ class Api149SourceAdmission(unittest.TestCase):
     relative = 'fibernet/sim/accelerated.py'
 
     def test_exact_latest_inverse_and_scope(self):
-        current = reviewed_api_018_source(reverse=SOURCE.read_bytes())
+        current = reviewed_api_018_source(reverse=reviewed_spring_bool_compat_source(reverse=SOURCE.read_bytes()))
         previous = reviewed_api_p1_source(self.relative)
         self.assertNotEqual(current, previous)
         self.assertEqual(current, reviewed_api_149_source())
@@ -2775,7 +2804,7 @@ class Api149SourceAdmission(unittest.TestCase):
         self.assertEqual(remove_changed_functions(current), remove_changed_functions(previous))
 
     def test_mutations_are_rejected(self):
-        raw = reviewed_api_018_source(reverse=SOURCE.read_bytes())
+        raw = reviewed_api_018_source(reverse=reviewed_spring_bool_compat_source(reverse=SOURCE.read_bytes()))
         for before, after in (
                 (b'_finite_real_array(stiffness, "stiffness")', b'np.asarray(stiffness)'),
                 (b'if np.ma.isMaskedArray(waypoints):', b'if False:'),
@@ -2863,7 +2892,7 @@ class Api018SourceAdmission(unittest.TestCase):
     relative = 'fibernet/sim/accelerated.py'
 
     def test_exact_latest_inverse_and_scope(self):
-        current = SOURCE.read_bytes()
+        current = reviewed_spring_bool_compat_source(reverse=SOURCE.read_bytes())
         previous = reviewed_api_149_source()
         self.assertNotEqual(current, previous)
         self.assertEqual(current, reviewed_api_018_source())
@@ -2885,7 +2914,7 @@ class Api018SourceAdmission(unittest.TestCase):
         self.assertEqual(remove_changed_functions(current), remove_changed_functions(previous))
 
     def test_mutations_are_rejected(self):
-        raw = SOURCE.read_bytes()
+        raw = reviewed_spring_bool_compat_source(reverse=SOURCE.read_bytes())
         for before, after in (
                 (b"deepcopy(d['stretch_protocol'])", b"d['stretch_protocol']"),
                 (b'np.count_nonzero(coords == cutoff) > np.count_nonzero(selected == cutoff)', b'False'),
@@ -2920,6 +2949,70 @@ class Api018SourceAdmission(unittest.TestCase):
                 reviewed_api_018_source()
         rule = 'tests/fixtures/api_018_contract_v1/*.json -text'
         self.assertEqual((ROOT/'.gitattributes').read_text(encoding='utf-8').splitlines().count(rule), 1)
+
+
+class SpringBoolCompatSourceAdmission(unittest.TestCase):
+    relative = 'fibernet/sim/accelerated.py'
+
+    def test_latest_exact_inverse_scope_and_restricted_opt_in(self):
+        raw = SOURCE.read_bytes()
+        previous = reviewed_api_018_source()
+        self.assertEqual(raw, reviewed_spring_bool_compat_source())
+        self.assertNotEqual(raw, previous)
+        self.assertEqual(previous, reviewed_spring_bool_compat_source(reverse=raw))
+        for version in (raw, previous):
+            require_public_source(self.relative, version)
+        with self.assertRaises(AssertionError):
+            reviewed_spring_bool_compat_source(reverse=previous)
+
+        def unrelated(raw):
+            tree = ast.parse(raw)
+            tree.body = [node for node in tree.body if getattr(node, 'name', None)
+                         not in ('_finite_real_array', '_normalize_spring_stiffness')]
+            engine = next(node for node in tree.body if getattr(node, 'name', None) == 'TaichiEngine')
+            engine.body = [node for node in engine.body if getattr(node, 'name', None) != 'compute_forces']
+            return canonical_ast(tree)
+        self.assertEqual(unrelated(raw), unrelated(previous))
+        tree = ast.parse(raw)
+        enabled = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
+                   and getattr(node.func, 'id', None) == '_finite_real_array'
+                   and any(kw.arg == 'allow_bool' for kw in node.keywords)]
+        self.assertEqual(len(enabled), 2)
+        for node in enabled:
+            self.assertEqual(node.args[0].id, 'stiffness')
+            self.assertEqual(node.args[1].value, 'stiffness')
+            self.assertIs(next(kw.value.value for kw in node.keywords if kw.arg == 'allow_bool'), True)
+
+    def test_new_validations_and_byte_pins_fail_closed(self):
+        raw = SOURCE.read_bytes()
+        for before, after in (
+                (b'*, allow_bool=False', b'*, allow_bool=True'),
+                (b'np.ma.isMaskedArray(item) or item is np.ma.masked', b'False'),
+                (b"numeric_kinds = 'iufb' if allow_bool else 'iuf'", b"numeric_kinds = 'iufb'"),
+                (b'_finite_real_array(stiffness, "stiffness", allow_bool=True)', b'np.asarray(stiffness)')):
+            self.assertIn(before, raw)
+            changed = raw.replace(before, after, 1)
+            with self.assertRaises(AssertionError):
+                require_public_source(self.relative, changed)
+            with self.assertRaises(AssertionError):
+                reviewed_spring_bool_compat_source(reverse=changed)
+        for changed in (raw+b'\n# unreviewed\n', raw.replace(b'\n', b'\r\n')):
+            with self.assertRaises(AssertionError):
+                require_public_source(self.relative, changed)
+            with self.assertRaises(AssertionError):
+                reviewed_spring_bool_compat_source(reverse=changed)
+        fixture = ROOT/'tests/fixtures/api_spring_bool_compat_v1/accelerated_delta.json'
+        original = Path.read_bytes
+        def mutated(path):
+            content = original(path)
+            return content+b'\n' if path == fixture else content
+        require_public_source(self.relative, raw)  # warm exact immutable-byte caches
+        with patch.object(Path, 'read_bytes', mutated):
+            with self.assertRaisesRegex(AssertionError, 'reviewed spring boolean compatibility delta fixture changed'):
+                require_public_source(self.relative, raw)
+        self.assertEqual((ROOT/'.gitattributes').read_text(encoding='utf-8').splitlines().count(
+            'tests/fixtures/api_spring_bool_compat_v1/*.json -text'), 1)
+
 
 
 class SourceShape(unittest.TestCase):

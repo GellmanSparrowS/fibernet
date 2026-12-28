@@ -38,7 +38,7 @@ from ._taichi_geometry import preflight_taichi_geometry
 from ._spring_runtime_contract import nonreentrant_dynamics as _nonreentrant_dynamics, PreparedSchedule
 
 
-def _finite_real_array(value, name, shape=None):
+def _finite_real_array(value, name, shape=None, *, allow_bool=False):
     """Detach numeric input without silently accepting masks or cast underflow."""
     def unmasked(item):
         if np.ma.isMaskedArray(item) or item is np.ma.masked:
@@ -51,7 +51,8 @@ def _finite_real_array(value, name, shape=None):
                 unmasked(child)
     unmasked(value)
     raw = np.asarray(value)
-    if raw.dtype.kind not in 'iuf' or (shape is not None and raw.shape != shape):
+    numeric_kinds = 'iufb' if allow_bool else 'iuf'
+    if raw.dtype.kind not in numeric_kinds or (shape is not None and raw.shape != shape):
         raise ValueError(f"{name} must be a real numeric array with shape {shape}")
     with np.errstate(over='ignore', under='ignore', invalid='ignore'):
         out = np.array(raw, dtype=np.float64, copy=True)
@@ -1291,9 +1292,10 @@ def _normalize_spring_stiffness(stiffness, num_edges):
     """Return one finite, nonnegative spring coefficient per edge.
 
     Convention: F = k * strain; energy = 0.5 * k * L0 * strain**2.
-    k therefore has force units, not force/length units.
+    k therefore has force units, not force/length units. Preserve the legacy
+    boolean stiffness convention (False=0, True=1), not masked values.
     """
-    values = _finite_real_array(stiffness, "stiffness")
+    values = _finite_real_array(stiffness, "stiffness", allow_bool=True)
     if np.any(values < 0):
         raise ValueError("stiffness must be finite and nonnegative")
     if values.ndim == 0:
@@ -1414,7 +1416,7 @@ class TaichiEngine:
             raise ValueError("edges must contain integer node-row indices in range")
         num_edges = len(checked_edges)
         rest_lengths = _finite_real_array(rest_lengths, "rest_lengths", (num_edges,))
-        stiffness = _finite_real_array(stiffness, "stiffness", (num_edges,))
+        stiffness = _finite_real_array(stiffness, "stiffness", (num_edges,), allow_bool=True)
         if np.any(rest_lengths <= 0):
             raise ValueError("rest_lengths must be strictly positive")
         if np.any(stiffness < 0):

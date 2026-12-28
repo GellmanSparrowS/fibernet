@@ -3745,7 +3745,7 @@
    "_prepare_displacement_schedule",
    "TaichiEngine"
   ],
-  "sha256": "76706ed6b64d03f962c0a200d18da77e81543646df5fa665c224b001cfb381f4"
+  "sha256": "f8bb3dec7e12c47e8e228200cadcb2b0155c0030c02eeeb0356adf105ceb96fc"
  },
  "fibernet/sim/affine_sphere_contact.py": {
   "purpose": "Optional conservative affine-segment / sphere soft contact, SI units.",
@@ -7533,7 +7533,7 @@
    "test_checkout_accepts_bounded_total_larger_than_one_batch",
    "test_checkout_staging_keeps_exact_inventory_in_small_batches"
   ],
-  "sha256": "dee4888e443e2de5ed014d45cad33894a9ddfb06a6e198f344d4a50696f9fef4"
+  "sha256": "2393fa45f735233187451c26f5cb0b9f37ebc33ae80a006cd9284ec453348cf3"
  },
  "tests/test_sparse_fiber_connectivity.py": {
   "purpose": "Counts and ordering for the opt-in legacy sparse fiber adjacency.",
@@ -7765,6 +7765,7 @@
    "reviewed_easy_json_record_source",
    "reviewed_api_149_source",
    "reviewed_api_018_source",
+   "reviewed_spring_bool_compat_source",
    "restore_api_p0_accelerated",
    "require_public_source",
    "isolated_spring_runtime_symbols",
@@ -7791,9 +7792,10 @@
    "Api149SourceAdmission",
    "SourceByteCacheExactness",
    "Api018SourceAdmission",
+   "SpringBoolCompatSourceAdmission",
    "SourceShape"
   ],
-  "sha256": "dbb8b555df851b1b2357908e925f0d33edb7a9457ebfd144406e52762796a4b5"
+  "sha256": "795bd846349828d7beed5540b3099603c73fa6a36f64dbf1f41b1d5964d736dd"
  },
  "tests/test_taichi_isolated_bcc_example.py": {
   "purpose": "Provider-free tests of the standalone isolated BCC example.",
@@ -8853,7 +8855,7 @@
    "test_import_process_diagnostics_do_not_disclose_arguments_or_environment",
    "test_result_detail_span_cache_preserves_validation"
   ],
-  "sha256": "8a409a52fac28df53d90b7732d9bf23c7d3987fcc237b62846c2b1a7a1596f48"
+  "sha256": "f4b5b8c2002db7b013b8f9a613bef64e4747d615ac7024028ab11c6f8df86425"
  },
  "tests/test_taichi_api_dispatch_source.py": {
   "purpose": "Standalone source-only dispatch tests; run directly, without pytest conftest.",
@@ -8891,9 +8893,12 @@
    "test_invalid_schedule",
    "_force_out",
    "test_raw_controls_rejected_before_cache_access",
-   "test_raw_integer_float_indices_valid"
+   "test_raw_integer_float_indices_valid",
+   "test_boolean_spring_coefficients_preserve_numeric_history",
+   "test_raw_boolean_stiffness_matches_numeric",
+   "test_boolean_exception_is_only_for_legacy_stiffness"
   ],
-  "sha256": "93fb2b621933022db399a247bf2b5f5e099fe99781c974d9023e5970cfcdb916"
+  "sha256": "3abbe6246b7c87fe10cb86ce94d68432d09285b71eccc6b77756c8c6d3f326aa"
  },
  "tests/test_audit_p0_raw_beam_arrays.py": {
   "purpose": "Raw BeamFrameFEM physical input admission and orientation invariance.",
@@ -9032,5 +9037,30 @@
    "test_explicit_empty_graph_remains_valid"
   ],
   "sha256": "fbce0ad736420b5699bc9d32d4a1d95321a429793cfc817581536d8b06b824f6"
+ },
+ "tests/test_batch_csv_integrity.py": {
+  "purpose": "Batch CSV orchestration unit tests with a deterministic stub solver.",
+  "status": "active",
+  "symbols": [
+   "batch",
+   "read_rows",
+   "test_resume_retains_old_rows_and_custom_columns",
+   "test_completed_resume_preserves_bytes_without_engine",
+   "test_mixed_success_failure_uses_complete_schema",
+   "test_result_save_failure_has_exactly_one_outcome",
+   "test_malformed_existing_csv_is_not_clobbered",
+   "test_atomic_write_failure_preserves_original_bytes",
+   "test_invalid_options_fail_before_mutating_files",
+   "test_resume_keeps_failed_rows_and_does_not_retry_them"
+  ],
+  "sha256": "7c38895b6233e6db3cbacd9051e950d425c21bc04bfd79fd483d46f7031af9d1"
+ },
+ "tests/test_spring_coefficient_provenance.py": {
+  "purpose": "Fabricated-array provenance checks only; never initialize or step a solver.",
+  "status": "active",
+  "symbols": [
+   "SpringCoefficientProvenanceTests"
+  ],
+  "sha256": "a156674c0133b160273563e2b040542e0f5a94e15271722552728ed669b3d66f"
  }
 }

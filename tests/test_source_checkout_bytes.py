@@ -51,6 +51,7 @@ PROTECTED = (
     'tests/fixtures/api_p0_contract_v1/accelerated_delta.json',
     'tests/fixtures/api_p0_contract_v1/easy_delta.json',
     'tests/fixtures/api_018_contract_v1/accelerated_delta.json',
+    'tests/fixtures/api_spring_bool_compat_v1/accelerated_delta.json',
     'tests/fixtures/api_149_contract_v1/accelerated_delta.json',
     'tests/fixtures/api_p1_contract_v1/accelerated_delta.json',
     'tests/fixtures/api_p1_contract_v1/easy_delta.json',

@@ -98,3 +98,33 @@ def test_raw_controls_rejected_before_cache_access(engine,arg,bad):
 
 def test_raw_integer_float_indices_valid(engine):
     np.testing.assert_array_equal(_force_out(engine,edges=[[0.,1.]]),_force_out(engine))
+
+
+@pytest.mark.parametrize('k', [True, False, np.bool_(True), np.array([True]), [False]])
+def test_boolean_spring_coefficients_preserve_numeric_history(engine,k):
+    expected = np.asarray(k,dtype=np.float64)
+    a = _rod_run(engine,spring_k=k)
+    b = _rod_run(engine,spring_k=expected)
+    np.testing.assert_array_equal(a.edge_forces,b.edge_forces)
+    np.testing.assert_array_equal(a.positions_trajectory,b.positions_trajectory)
+    assert a.energy == b.energy
+    pa=a.to_dict(detailed=True)['spring_coefficient_provenance']
+    pb=b.to_dict(detailed=True)['spring_coefficient_provenance']
+    assert pa==pb
+
+
+@pytest.mark.parametrize('k', [[True], np.array([False])])
+def test_raw_boolean_stiffness_matches_numeric(engine,k):
+    np.testing.assert_array_equal(_force_out(engine,stiffness=k),
+                                  _force_out(engine,stiffness=np.asarray(k,dtype=np.float64)))
+
+
+def test_boolean_exception_is_only_for_legacy_stiffness(engine):
+    with pytest.raises(ValueError):
+        _force_out(engine,edges=np.array([[False,True]]))
+    with pytest.raises(ValueError):
+        _force_out(engine,positions=np.array([[False,False,False],[True,False,False]]))
+    with pytest.raises(ValueError):
+        _prepare_displacement_schedule({1:[(True,[0.,0.,0.])]},2,3)
+    with pytest.raises(ValueError,match='masked'):
+        _force_out(engine,stiffness=np.ma.array([True],mask=False))

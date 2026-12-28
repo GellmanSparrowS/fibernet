@@ -58,7 +58,17 @@ def batch(tmp_path, monkeypatch):
 
     def add(*names):
         for name in names:
-            (inputs / name).write_text(json.dumps({"name": name}))
+            # Native JSON fixtures must have explicit graph records even when
+            # deserialization and the solver are replaced by deterministic stubs.
+            record = {
+                "name": name, "dimension": 2,
+                "nodes": [{"id": i, "position": [float(i), 0.0]} for i in range(4)],
+                "edges": [
+                    {"id": eid, "node_i": i, "node_j": i + 1, "radius": 0.01}
+                    for i, eid in enumerate((9, 2, 17))
+                ],
+            }
+            (inputs / name).write_text(json.dumps(record))
 
     def run(**kwargs):
         return Path(easy.batch_simulate_from_json(str(inputs), str(output), **kwargs))
