@@ -39,10 +39,22 @@ class BatchPolicy(unittest.TestCase):
                 return Result()
         self.ns={**H,'np':NP,'json':json,'Path':Path,'__file__':str(ROOT/'fibernet/easy.py'),'TaichiEngine':Engine}
         tree=ast.parse((ROOT/'fibernet/easy.py').read_text(encoding='utf-8'))
+        # Load only the production JSON streaming binding constants; the
+        # separate generated-batch signature is a runtime inspect.signature
+        # call and is not used by this entry point.
+        constants={'_BATCH_BINDING_SCHEMA','_BATCH_SOURCE_RECIPE','_BATCH_SOURCE_FILES'}
+        loaded=set()
         for n in tree.body:
-            if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id.startswith('_BATCH_') for t in n.targets):
-                self.ns[n.targets[0].id]=ast.literal_eval(n.value)
-        names=[n.name for n in tree.body if isinstance(n,ast.FunctionDef) and (n.name.startswith('_batch_') or n.name in {'_taichi_engine_class','batch_simulate_from_json'})]
+            if isinstance(n,ast.Assign) and len(n.targets)==1 and isinstance(n.targets[0],ast.Name) and n.targets[0].id in constants:
+                name=n.targets[0].id
+                self.assertNotIn(name,loaded)
+                self.ns[name]=ast.literal_eval(n.value)
+                loaded.add(name)
+        self.assertEqual(loaded,constants)
+        names=['_batch_canonical_json','_batch_value_sha256','_batch_parameters',
+               '_batch_input_sha256','_batch_implementation_binding','_batch_binding',
+               '_batch_validate_binding','_batch_graph_from_bytes','_batch_saved_sim_result',
+               '_taichi_engine_class','batch_simulate_from_json']
         load_functions('fibernet/easy.py',names,self.ns)
         self.ns['_batch_graph_from_bytes']=parse
         self.run_batch=self.ns['batch_simulate_from_json']
