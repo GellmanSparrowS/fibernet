@@ -53,6 +53,9 @@ def periodic_truss_stiffness(graph, box, axial_rigidity_N, image_shift, *, lengt
     if not isinstance(length_unit, str) or length_unit not in LENGTH_FACTORS:
         raise ValueError("explicit length unit required")
     scale = LENGTH_FACTORS[length_unit]
+    if np.ma.isMaskedArray(box) or (isinstance(box, (list, tuple))
+            and any(np.ma.isMaskedArray(row) for row in box)):
+        raise ValueError("unmasked box periods required")
     raw_box = np.asarray(box, dtype=object)
     if raw_box.shape != (d,) or any(not isinstance(v,Real) or isinstance(v,(bool,np.bool_)) for v in raw_box):
         raise ValueError("box must contain real periods")

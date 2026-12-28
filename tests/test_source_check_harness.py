@@ -418,7 +418,8 @@ try:
     assert contract.reviewed_compute_detailed_validation_source() == expected_current
     assert contract.reviewed_compute_detailed_validation_source(reverse=expected_current) == expected_prior
     assert expected_current == contract.restore_api_p0_accelerated(contract.SOURCE.read_bytes())
-    assert contract.reviewed_api_p1_source('fibernet/sim/accelerated.py') == contract.SOURCE.read_bytes()
+    assert contract.reviewed_api_p1_source('fibernet/sim/accelerated.py') == contract.reviewed_api_149_source(reverse=contract.SOURCE.read_bytes())
+    assert contract.reviewed_api_149_source() == contract.SOURCE.read_bytes()
 
     # Warm-cache reconstruction still rereads both fixtures and checks lineage.
     baseline = contract.public_baseline('fibernet/sim/accelerated.py')

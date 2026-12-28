@@ -1271,15 +1271,13 @@ def _normalize_spring_stiffness(stiffness, num_edges):
     Convention: F = k * strain; energy = 0.5 * k * L0 * strain**2.
     k therefore has force units, not force/length units.
     """
-    values = np.asarray(stiffness, dtype=np.float64)
+    values = _finite_real_array(stiffness, "stiffness")
+    if np.any(values < 0):
+        raise ValueError("stiffness must be finite and nonnegative")
     if values.ndim == 0:
         values = np.full(num_edges, float(values), dtype=np.float64)
     elif values.shape != (num_edges,):
         raise ValueError("stiffness must be scalar or have shape (num_edges,)")
-    else:
-        values = values.copy()
-    if not np.all(np.isfinite(values)) or np.any(values < 0):
-        raise ValueError("stiffness must be finite and nonnegative")
     return values
 
 
@@ -1302,18 +1300,18 @@ def _prepare_displacement_schedule(schedule, num_nodes, dim):
         ):
             raise ValueError("Schedule node must be a valid node-array index")
         rows = []
+        if np.ma.isMaskedArray(waypoints):
+            raise ValueError("Schedule waypoints must not be masked")
         for waypoint in waypoints:
+            if np.ma.isMaskedArray(waypoint):
+                raise ValueError("Schedule waypoint must not be masked")
             if len(waypoint) != 2:
                 raise ValueError("Each waypoint must be (step, displacement)")
             step, displacement = waypoint
-            step = float(step)
-            vector = np.asarray(displacement, dtype=np.float64)
-            if not np.isfinite(step) or step < 0:
+            step = float(_finite_real_array(step, "Schedule step", ()))
+            vector = _finite_real_array(displacement, "Schedule displacement", (dim,))
+            if step < 0:
                 raise ValueError("Schedule steps must be finite and nonnegative")
-            if vector.shape != (dim,) or not np.all(np.isfinite(vector)):
-                raise ValueError(
-                    f"Schedule displacements must be finite vectors of length {dim}"
-                )
             rows.append((step, vector.copy()))
         if not rows:
             continue
@@ -1372,11 +1370,34 @@ class TaichiEngine:
         stiffness: np.ndarray,
         edges: np.ndarray,
     ) -> np.ndarray:
-        """Compute spring forces in parallel (fields cached to avoid SNode leak)."""
+        """Compute spring forces from finite positions and valid node-row pairs.
+
+        Rest lengths must be strictly positive and stiffness nonnegative.
+        All inputs are validated before allocating or uploading Taichi fields.
+        """
+        positions = _finite_real_array(positions, "positions")
+        if positions.ndim != 2 or positions.shape[1] not in (2, 3):
+            raise ValueError("positions must have shape (num_nodes, 2 or 3)")
+        num_nodes, dim = positions.shape
+        checked_edges = _finite_real_array(edges, "edges")
+        if checked_edges.ndim != 2 or checked_edges.shape[1] != 2:
+            raise ValueError("edges must have shape (num_edges, 2)")
+        # Check the original precision before narrowing to the native int32
+        # field: an inexact row must never be rounded or truncated to a valid row.
+        raw_edges = np.asarray(edges)
+        if (np.any(raw_edges < 0) or np.any(raw_edges >= num_nodes)
+                or np.any(raw_edges > np.iinfo(np.int32).max)
+                or (raw_edges.dtype.kind == 'f' and
+                    np.any(raw_edges != np.trunc(raw_edges)))):
+            raise ValueError("edges must contain integer node-row indices in range")
+        num_edges = len(checked_edges)
+        rest_lengths = _finite_real_array(rest_lengths, "rest_lengths", (num_edges,))
+        stiffness = _finite_real_array(stiffness, "stiffness", (num_edges,))
+        if np.any(rest_lengths <= 0):
+            raise ValueError("rest_lengths must be strictly positive")
+        if np.any(stiffness < 0):
+            raise ValueError("stiffness must be finite and nonnegative")
         _ensure_taichi(self.arch, self.num_threads)
-        num_nodes = positions.shape[0]
-        num_edges = edges.shape[0]
-        dim = positions.shape[1]
 
         cache_key = (dim, num_nodes, num_edges)
         if cache_key not in TaichiEngine._compute_forces_cache:
@@ -1430,10 +1451,10 @@ class TaichiEngine:
         L0 = cached['L0']
         k_field = cached['k_field']
 
-        pos.from_numpy(positions.astype(np.float64))
-        edge_arr.from_numpy(edges.astype(np.int32))
-        L0.from_numpy(rest_lengths.astype(np.float64))
-        k_field.from_numpy(stiffness.astype(np.float64))
+        pos.from_numpy(positions)
+        edge_arr.from_numpy(checked_edges.astype(np.int32))
+        L0.from_numpy(rest_lengths)
+        k_field.from_numpy(stiffness)
 
         cached['zero']()
         cached['compute']()

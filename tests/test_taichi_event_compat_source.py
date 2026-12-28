@@ -1280,7 +1280,37 @@ def reviewed_api_p1_source(relative, reverse=None):
     return source
 
 
+def reviewed_api_149_source(reverse=None):
+    """Reconstruct or invert the exact input-domain correction over reviewed P1."""
+    relative = 'fibernet/sim/accelerated.py'
+    filename = 'accelerated_delta.json'
+    fixture_pin = 'b0889e8dd3faab1aab7a786e4758ddda6fac47f98fb3b8dc7eb4e5d174da1c04'
+    prior = reviewed_api_p1_source(relative)
+    raw = (ROOT/'tests/fixtures/api_149_contract_v1'/filename).read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == fixture_pin, 'reviewed API 149 delta fixture changed'
+    delta = json.loads(raw)
+    assert delta['schema'] == 'reviewed_api_149_source_delta/1'
+    assert delta['source'] == relative
+    assert hashlib.sha256(prior).hexdigest() == delta['base_sha256'], 'reviewed API 149 base changed'
+    source = prior if reverse is None else reverse
+    if reverse is not None:
+        assert hashlib.sha256(source).hexdigest() == delta['result_sha256'], 'unreviewed API 149 inverse input'
+    for hunk in (delta['hunks'] if reverse is None else reversed(delta['hunks'])):
+        before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
+        if reverse is not None:
+            before, after = after, before
+        assert before and source.count(before) == 1, 'reviewed API 149 delta is not uniquely located'
+        source = source.replace(before, after, 1)
+    expected = delta['result_sha256'] if reverse is None else delta['base_sha256']
+    assert hashlib.sha256(source).hexdigest() == expected, 'reviewed API 149 delta result changed'
+    if reverse is not None:
+        assert source == prior, 'reviewed API 149 inverse changed historical bytes'
+    return source
+
+
 def restore_api_p0_accelerated(source):
+    if source == reviewed_api_149_source():
+        source = reviewed_api_149_source(reverse=source)
     if source == reviewed_api_p1_source('fibernet/sim/accelerated.py'):
         source = reviewed_api_p1_source('fibernet/sim/accelerated.py', reverse=source)
     return reviewed_api_p0_source('fibernet/sim/accelerated.py', reverse=source)
@@ -1319,7 +1349,7 @@ def require_public_source(relative, raw):
     if relative == 'fibernet/sim/accelerated.py':
         # Negative cases compare full source files. Keep exact matching, but do
         # not ask pytest to render the intentionally rejected byte payloads.
-        allowed = (expected, reviewed_result_identity_source(), reviewed_spring_provenance_source(), reviewed_taichi_geometry_source(relative), reviewed_saved_energy_diagnostics_source(), reviewed_lammps_metadata_source(), reviewed_taichi_controls_source(), reviewed_lammps_reference_source(), candidate_result_processing_source(), reviewed_mechanical_json_scalar_source(), reviewed_taichi_import_source(), candidate_compute_detailed_validation_source(), reviewed_compute_detailed_validation_source(), reviewed_api_p0_source(relative), reviewed_api_p1_source(relative))
+        allowed = (expected, reviewed_result_identity_source(), reviewed_spring_provenance_source(), reviewed_taichi_geometry_source(relative), reviewed_saved_energy_diagnostics_source(), reviewed_lammps_metadata_source(), reviewed_taichi_controls_source(), reviewed_lammps_reference_source(), candidate_result_processing_source(), reviewed_mechanical_json_scalar_source(), reviewed_taichi_import_source(), candidate_compute_detailed_validation_source(), reviewed_compute_detailed_validation_source(), reviewed_api_p0_source(relative), reviewed_api_p1_source(relative), reviewed_api_149_source())
         if raw not in allowed:
             raise AssertionError('public source bytes changed: '+relative)
         return
@@ -2436,7 +2466,7 @@ class ApiP0SourceAdmission(unittest.TestCase):
         relative = 'fibernet/sim/accelerated.py'
         current = reviewed_api_p0_source(relative)
         prior = reviewed_compute_detailed_validation_source()
-        self.assertEqual(current, reviewed_api_p1_source(relative, reverse=SOURCE.read_bytes()))
+        self.assertEqual(current, reviewed_api_p1_source(relative, reverse=reviewed_api_149_source(reverse=SOURCE.read_bytes())))
         self.assertEqual(restore_api_p0_accelerated(current), prior)
         self.assertNotEqual(current, prior)
         for raw in (prior, current):
@@ -2542,6 +2572,8 @@ class ApiP1SourceAdmission(unittest.TestCase):
         for relative in ('fibernet/easy.py', 'fibernet/sim/accelerated.py'):
             with self.subTest(relative=relative):
                 current = (ROOT/relative).read_bytes()
+                if relative == 'fibernet/sim/accelerated.py':
+                    current = reviewed_api_149_source(reverse=current)
                 previous = reviewed_api_p0_source(relative)
                 self.assertEqual(current, reviewed_api_p1_source(relative))
                 self.assertNotEqual(current, previous)
@@ -2569,6 +2601,8 @@ class ApiP1SourceAdmission(unittest.TestCase):
                 ('fibernet/sim/accelerated.py', b'if L_x == 0 and target_stretch != 1.0:', b'if False:'),
                 ('fibernet/sim/accelerated.py', b'PreparedSchedule(rows)', b'rows')):
             raw = (ROOT/relative).read_bytes()
+            if relative == 'fibernet/sim/accelerated.py':
+                raw = reviewed_api_149_source(reverse=raw)
             self.assertIn(before, raw)
             changed = raw.replace(before, after, 1)
             with self.assertRaises(AssertionError):
@@ -2588,6 +2622,64 @@ class ApiP1SourceAdmission(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, 'reviewed API P1 delta fixture changed'):
                     reviewed_api_p1_source(relative)
         rule = 'tests/fixtures/api_p1_contract_v1/*.json -text'
+        self.assertEqual((ROOT/'.gitattributes').read_text(encoding='utf-8').splitlines().count(rule), 1)
+
+
+class Api149SourceAdmission(unittest.TestCase):
+    relative = 'fibernet/sim/accelerated.py'
+
+    def test_exact_latest_inverse_and_scope(self):
+        current = SOURCE.read_bytes()
+        previous = reviewed_api_p1_source(self.relative)
+        self.assertNotEqual(current, previous)
+        self.assertEqual(current, reviewed_api_149_source())
+        self.assertEqual(previous, reviewed_api_149_source(reverse=current))
+        for raw in (current, previous):
+            require_public_source(self.relative, raw)
+        with self.assertRaises(AssertionError):
+            reviewed_api_149_source(reverse=previous)
+
+        def remove_changed_functions(raw):
+            tree = ast.parse(raw)
+            tree.body = [node for node in tree.body if not (
+                isinstance(node, ast.FunctionDef) and node.name in
+                ('_normalize_spring_stiffness', '_prepare_displacement_schedule'))]
+            engine = next(node for node in tree.body if getattr(node, 'name', None) == 'TaichiEngine')
+            engine.body = [node for node in engine.body if getattr(node, 'name', None) != 'compute_forces']
+            return canonical_ast(tree)
+        self.assertEqual(remove_changed_functions(current), remove_changed_functions(previous))
+
+    def test_mutations_are_rejected(self):
+        raw = SOURCE.read_bytes()
+        for before, after in (
+                (b'_finite_real_array(stiffness, "stiffness")', b'np.asarray(stiffness)'),
+                (b'if np.ma.isMaskedArray(waypoints):', b'if False:'),
+                (b'_finite_real_array(step, "Schedule step", ())', b'float(step)'),
+                (b'np.any(raw_edges != np.trunc(raw_edges))', b'False'),
+                (b'np.any(rest_lengths <= 0)', b'np.any(rest_lengths < 0)'),
+                (b'np.any(stiffness < 0)', b'False')):
+            self.assertIn(before, raw)
+            changed = raw.replace(before, after, 1)
+            with self.assertRaises(AssertionError):
+                require_public_source(self.relative, changed)
+            with self.assertRaises(AssertionError):
+                reviewed_api_149_source(reverse=changed)
+        for changed in (raw + b'\n# unreviewed\n', raw.replace(b'\n', b'\r\n')):
+            with self.assertRaises(AssertionError):
+                require_public_source(self.relative, changed)
+            with self.assertRaises(AssertionError):
+                reviewed_api_149_source(reverse=changed)
+
+    def test_fixture_is_byte_pinned(self):
+        original = Path.read_bytes
+        fixture = ROOT/'tests/fixtures/api_149_contract_v1/accelerated_delta.json'
+        def changed_read(path):
+            content = original(path)
+            return content+b'\n' if path == fixture else content
+        with patch.object(Path, 'read_bytes', changed_read):
+            with self.assertRaisesRegex(AssertionError, 'reviewed API 149 delta fixture changed'):
+                reviewed_api_149_source()
+        rule = 'tests/fixtures/api_149_contract_v1/*.json -text'
         self.assertEqual((ROOT/'.gitattributes').read_text(encoding='utf-8').splitlines().count(rule), 1)
 
 

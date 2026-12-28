@@ -773,7 +773,8 @@ def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material
     """Homogenize straight, fully welded isotropic circular beams at small strain.
 
     Cell is three positive orthogonal lengths or a right-handed 3×3 matrix with
-    column cell vectors. Graph positions, radii, and cell use length_unit.
+    column cell vectors. Masked arrays (including masked rows and all-False
+    masks) are not supported. Graph positions, radii, and cell use length_unit.
     Shifts are three signed lattice integers by stable edge ID for node_j
     relative to node_i. Unspecified shifts are zero; no minimum-image inference.
     One Material overrides all edges, or a stable edge-ID mapping overrides a
@@ -835,6 +836,9 @@ def _homogenize_periodic_frame_impl(graph, cell, image_shift, *, length_unit,
         raise ValueError("expected a three-dimensional StructureGraph")
     if not isinstance(length_unit,str) or length_unit not in LENGTH_FACTORS:
         raise ValueError("explicit supported length_unit required")
+    if np.ma.isMaskedArray(cell) or (isinstance(cell, (list, tuple))
+            and any(np.ma.isMaskedArray(row) for row in cell)):
+        raise ValueError("unmasked periods or 3-by-3 cell required")
     if not isinstance(solver,str) or solver not in ("direct","amg-cg"):
         raise ValueError("periodic frame solver must be direct or amg-cg")
     if solver=="amg-cg":

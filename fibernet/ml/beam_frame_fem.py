@@ -20,6 +20,92 @@ from fibernet.core._nodal_moments import _validated_moment_components
 from fibernet.core._fem_row_identity import reference_digest, validate_prepared_rows
 
 
+def _reject_missing(value, name):
+    """Never expose masked backing values through ndarray coercion."""
+    if np.ma.isMaskedArray(value):
+        if np.ma.getmaskarray(value).any():
+            raise ValueError(f'{name} must not contain masked values')
+    elif isinstance(value, (tuple, list)):
+        for component in value:
+            _reject_missing(component, name)
+
+
+def _beam_array(value, name):
+    _reject_missing(value, name)
+    try:
+        array = np.asarray(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f'{name} must be a real numeric array') from exc
+    if array.dtype.kind not in 'iuf' or not np.isfinite(array).all():
+        raise ValueError(f'{name} must contain finite real, non-boolean values')
+    return array
+
+
+def _beam_float_array(value, name, *, exact=False):
+    array = _beam_array(value, name)
+    with np.errstate(over='ignore', under='ignore', invalid='ignore'):
+        out = array.astype(np.float64, copy=False)
+        # Comparing an integer directly to a float64 promotes the integer,
+        # hiding rounded values above 2**53. Round trip in the original dtype.
+        if exact and not np.array_equal(out.astype(array.dtype, copy=False), array):
+            raise ValueError(f'{name} cannot be represented exactly in float64')
+    if not np.isfinite(out).all() or np.any((out == 0) & (array != 0)):
+        raise ValueError(f'{name} must be finite and representable in float64')
+    return out
+
+
+def _beam_positions(node_pos, dim):
+    positions = _beam_float_array(node_pos, 'node_pos', exact=True)
+    if positions.ndim != 2 or positions.shape[1] != dim:
+        raise ValueError(f'node_pos must have shape (n_nodes, {dim})')
+    return positions
+
+
+def _beam_edges(edge_index, n_nodes, dim):
+    edges = _beam_array(edge_index, 'edge_index')
+    if edges.ndim != 2 or edges.shape[0] != 2:
+        if dim == 3:
+            raise ValueError('3-D beam FEM requires two-endpoint beam edges with edge_index '
+                             'shape (2, M); it does not accept tetrahedral connectivity.')
+        raise ValueError('2-D beam FEM requires edge_index shape (2, M)')
+    if (edges.dtype.kind == 'f' and np.any(edges != np.trunc(edges))) or (
+            np.any(edges < 0) or np.any(edges >= n_nodes)):
+        raise ValueError('edge_index must contain integer input-row indices within node_pos')
+    return edges.astype(np.intp, copy=False)
+
+
+def _beam_radii(radii, n_edges):
+    radii = _beam_array(radii, 'beam radius array')
+    if radii.shape != (n_edges,):
+        raise ValueError('beam radii must have one value per input edge')
+    return radii
+
+
+def _beam_prescribed_rows(prescribed_disp, dim):
+    """Keep the existing bounded prefix contract, validating before assembly."""
+    from itertools import islice
+    width = 2 if dim == 2 else 6
+    rows = []
+    for node, disp in prescribed_disp.items():
+        _reject_missing(disp, 'prescribed_disp')
+        try:
+            values = tuple(islice(disp, width + 1))
+        except TypeError as exc:
+            raise ValueError('prescribed_disp must contain iterable nodal components') from exc
+        if dim == 2 and len(values) != width:
+            raise ValueError(f'2-D FEM prescribed_disp for node row {node} must contain two components')
+        if len(values) > width:
+            raise ValueError(f'3-D FEM prescribed_disp for node row {node} must contain at most six components')
+        checked = []
+        for value in values:
+            component = _beam_float_array(value, 'prescribed_disp')
+            if component.ndim != 0:
+                raise ValueError('prescribed_disp must contain scalar nodal components')
+            checked.append(float(component))
+        rows.append((node, tuple(checked)))
+    return rows
+
+
 def _beam_resultant_contract(dimension, status='available'):
     """Return fresh component metadata for the known beam producer layout.
 
@@ -484,6 +570,9 @@ class BeamFrameFEM:
     
     def build_stiffness_2d(self, edge_index, node_pos, radii, deduplicate=False,
                            *, edge_materials=None):
+        node_pos = _beam_positions(node_pos, 2)
+        edge_index = _beam_edges(edge_index, len(node_pos), 2)
+        radii = _beam_radii(radii, edge_index.shape[1])
         materials = self._snapshot_edge_materials(edge_materials, edge_index.shape[1])
         if deduplicate:
             edge_list = self._deduplicate_edges(edge_index)
@@ -668,6 +757,9 @@ class BeamFrameFEM:
         if torch is not None and isinstance(forces, torch.Tensor):
             forces = forces.numpy()
         
+        node_pos = _beam_positions(node_pos, 2)
+        edge_index = _beam_edges(edge_index, len(node_pos), 2)
+        radii = _beam_radii(radii, edge_index.shape[1])
         if fixed_nodes is None:
             fixed_nodes = []
         if prescribed_disp is None:
@@ -677,8 +769,9 @@ class BeamFrameFEM:
 
         validate_prepared_rows(forces, node_pos)
         self._validate_force_shape(forces, node_pos.shape[0], 2)
-        
+        forces = _beam_float_array(forces, 'forces')
         self._validate_nodes(node_pos.shape[0], fixed_nodes, prescribed_disp)
+        prescribed_rows = _beam_prescribed_rows(prescribed_disp, 2)
         
         materials = self._snapshot_edge_materials(edge_materials, edge_index.shape[1])
         material_kwargs = {} if materials is None else {'edge_materials': materials}
@@ -700,7 +793,7 @@ class BeamFrameFEM:
                 fixed_dofs.add(dof)
                 prescribed_dof_values[dof] = 0.0
         
-        for node, (ux, uy) in prescribed_disp.items():
+        for node, (ux, uy) in prescribed_rows:
             dof_x = 3 * int(node)
             dof_y = 3 * int(node) + 1
             fixed_dofs.add(dof_x)
@@ -790,27 +883,31 @@ class BeamFrameFEM:
 
         torch = sys.modules.get("torch")
         if torch is not None and isinstance(node_pos, torch.Tensor):
-            node_pos = node_pos.numpy().copy()
-        else:
-            node_pos = node_pos.copy()
+            node_pos = node_pos.numpy()
         if torch is not None and isinstance(edge_index, torch.Tensor):
-            edge_index_np = edge_index.numpy()
-        else:
-            edge_index_np = edge_index
-        
+            edge_index = edge_index.numpy()
+        if torch is not None and isinstance(radii, torch.Tensor):
+            radii = radii.numpy()
+        if torch is not None and isinstance(forces, torch.Tensor):
+            forces = forces.numpy()
+        node_pos = _beam_positions(node_pos, 2)
+        edge_index_np = _beam_edges(edge_index, len(node_pos), 2)
+        radii = _beam_radii(radii, edge_index_np.shape[1])
         if fixed_nodes is None:
             fixed_nodes = []
-        
+
         n_nodes = node_pos.shape[0]
         self._validate_nodes(n_nodes, fixed_nodes, prescribed_disp)
+        prescribed_rows = _beam_prescribed_rows(prescribed_disp, 2)
         validate_prepared_rows(forces, node_pos)
-        if getattr(forces, '_position_digest', None) is not None:
-            forces = np.asarray(forces)
+        if forces is not None:
+            self._validate_force_shape(forces, n_nodes, 2)
+            forces = _beam_float_array(forces, 'forces')
         current_pos = node_pos.copy()
         total_u = np.zeros((n_nodes, 3))
         
         step_disp = {}
-        for node, (ux, uy) in prescribed_disp.items():
+        for node, (ux, uy) in prescribed_rows:
             step_disp[node] = (ux / n_steps, uy / n_steps)
         
         history = []
@@ -1047,12 +1144,9 @@ class BeamFrameFEM:
         if torch is not None and isinstance(moments, torch.Tensor):
             moments = moments.numpy()
         
-        shape = getattr(edge_index, 'shape', ())
-        if len(shape) != 2 or shape[0] != 2:
-            raise ValueError(
-                '3-D beam FEM requires two-endpoint beam edges with edge_index '
-                'shape (2, M); it does not accept tetrahedral connectivity.'
-            )
+        node_pos = _beam_positions(node_pos, 3)
+        edge_index = _beam_edges(edge_index, len(node_pos), 3)
+        radii = _beam_radii(radii, edge_index.shape[1])
 
         if fixed_nodes is None:
             fixed_nodes = []
@@ -1063,21 +1157,14 @@ class BeamFrameFEM:
 
         validate_prepared_rows(forces, node_pos)
         self._validate_force_shape(forces, node_pos.shape[0], 3)
+        forces = _beam_float_array(forces, 'forces')
         if moments is not None:
             moments = _validated_moment_components(moments, (node_pos.shape[0], 3))
 
         
         self._validate_nodes(node_pos.shape[0], fixed_nodes, prescribed_disp)
 
-        from itertools import islice
-        prescribed_rows = []
-        for node, disp in prescribed_disp.items():
-            values = tuple(islice(disp, 7))
-            if len(values) > 6:
-                raise ValueError(
-                    f'3-D FEM prescribed_disp for node row {node} must contain at most six components'
-                )
-            prescribed_rows.append((node, values))
+        prescribed_rows = _beam_prescribed_rows(prescribed_disp, 3)
 
         materials = self._snapshot_edge_materials(edge_materials, edge_index.shape[1])
         edge_list = self._deduplicate_edges(edge_index) if deduplicate else np.arange(edge_index.shape[1])

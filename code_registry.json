@@ -2568,10 +2568,17 @@
   "purpose": "Beam Frame FEM - Corrected & Enhanced",
   "status": "active",
   "symbols": [
+   "_reject_missing",
+   "_beam_array",
+   "_beam_float_array",
+   "_beam_positions",
+   "_beam_edges",
+   "_beam_radii",
+   "_beam_prescribed_rows",
    "_beam_resultant_contract",
    "BeamFrameFEM"
   ],
-  "sha256": "394f8454b9e7b764f78e235c5b7b6f5034f93b428b2eb8fa3bd5cb9774f47941"
+  "sha256": "50d3615a3b938eea871cb8118f1d13111d25f298f70986d1db3082accf668372"
  },
  "fibernet/ml/beam_frame_fem_sparse.py": {
   "purpose": "Sparse Beam Frame FEM for large-scale fiber networks",
@@ -3582,7 +3589,7 @@
    "homogenize_periodic_frame",
    "_homogenize_periodic_frame_impl"
   ],
-  "sha256": "afd2a73e4d252dc642beda7fec567ecec7af2bbb01749c3d7296a5b2cad70ccf"
+  "sha256": "34ab1ca2f500ecaf1871b968f5e85cde3c23d1d42c1b31b2fc07f65977198c76"
  },
  "fibernet/sim/_periodic_truss.py": {
   "purpose": "Dense reference cell calculation for linear, axial-only periodic trusses.",
@@ -3591,7 +3598,7 @@
    "_exact_geometric_rank",
    "periodic_truss_stiffness"
   ],
-  "sha256": "7af2bdb6d494ccc49b95239a27f4dd0a4e9d05fa75909208edc0152e21a0d440"
+  "sha256": "c24b4f9f34913cf6704711d4078c9eacdea5bb153b3913d78b38960677116745"
  },
  "fibernet/sim/_tet4_amg.py": {
   "purpose": "Bounded iterative Tet4 stiffness assembly and AMG factorization.",
@@ -3736,7 +3743,7 @@
    "_prepare_displacement_schedule",
    "TaichiEngine"
   ],
-  "sha256": "44fc80cd8d3d46f227e28c5423513233f642e41c29ab80efa8eeff9428589f32"
+  "sha256": "d49d865a5a2d43e8a83cb853e998df3e25edf26d6cfb176761f7688fad64c734"
  },
  "fibernet/sim/affine_sphere_contact.py": {
   "purpose": "Optional conservative affine-segment / sphere soft contact, SI units.",
@@ -3918,7 +3925,7 @@
    "PeriodicTrussHomogenization",
    "homogenize_periodic_truss"
   ],
-  "sha256": "04e74536f07cfd91ca2bdfab2e057e16718c02eb097ba898f7d42a4e59f1daea"
+  "sha256": "b7a45ab9b891fcf0ca0e7e1e3b850ad7cb3a011c0b577e9725194f23c3058830"
  },
  "fibernet/sim/interlayer_fiber_contact.py": {
   "purpose": "Interlayer fiber contact by a smooth reference-length pair potential.",
@@ -7524,7 +7531,7 @@
    "test_checkout_accepts_bounded_total_larger_than_one_batch",
    "test_checkout_staging_keeps_exact_inventory_in_small_batches"
   ],
-  "sha256": "7c7d4cacf7ce92585c785f25170ab110d22dc1b55a22d066f0b32663b227be7f"
+  "sha256": "ef6e92e662944c353ab73c2a294d8c2b0b2c8c141cb9319ce14404a9573d2f4f"
  },
  "tests/test_sparse_fiber_connectivity.py": {
   "purpose": "Counts and ordering for the opt-in legacy sparse fiber adjacency.",
@@ -7750,6 +7757,7 @@
    "restore_reviewed_release_easy_source",
    "reviewed_api_p0_source",
    "reviewed_api_p1_source",
+   "reviewed_api_149_source",
    "restore_api_p0_accelerated",
    "require_public_source",
    "isolated_spring_runtime_symbols",
@@ -7772,9 +7780,10 @@
    "ComputeDetailedValidationSourceAdmission",
    "ApiP0SourceAdmission",
    "ApiP1SourceAdmission",
+   "Api149SourceAdmission",
    "SourceShape"
   ],
-  "sha256": "f525749b7538290a73fcf705e094cef688ddca739564f6dc0ae4e59d22d378ed"
+  "sha256": "b96650b9d48c159753df19eec3f961fa98d42ff12a75c4749790caffebb7d7b7"
  },
  "tests/test_taichi_isolated_bcc_example.py": {
   "purpose": "Provider-free tests of the standalone isolated BCC example.",
@@ -8834,7 +8843,7 @@
    "test_import_process_diagnostics_do_not_disclose_arguments_or_environment",
    "test_result_detail_span_cache_preserves_validation"
   ],
-  "sha256": "898edaae1ad998e58b05a0ecf0eaab57d11730e5d9318c3af49cecf7c6e55290"
+  "sha256": "f5cd4cfcab05c06e8c67d9de3077bbe44a668f0cd655c31cf5592835e0b73a7e"
  },
  "tests/test_taichi_api_dispatch_source.py": {
   "purpose": "Standalone source-only dispatch tests; run directly, without pytest conftest.",
@@ -8857,5 +8866,50 @@
    "test_observer_mock_contract"
   ],
   "sha256": "80d779ad41fc0e60261422bf2c5470f33e82212c32844df2155d861c1431f516"
+ },
+ "tests/test_audit_p0_149.py": {
+  "purpose": "Real Taichi input-domain regressions (masked material/loads, raw row indices).",
+  "status": "active",
+  "symbols": [
+   "engine",
+   "_rod",
+   "_rod_run",
+   "test_masked_stiffness_rejected",
+   "test_masked_schedule_rejected",
+   "test_rod_equivalent_valid_unordered_controls",
+   "test_invalid_stiffness",
+   "test_invalid_schedule",
+   "_force_out",
+   "test_raw_controls_rejected_before_cache_access",
+   "test_raw_integer_float_indices_valid"
+  ],
+  "sha256": "4a9bc66de25f2ef03c72205accb0b912bf30a05e71b2da6935b20280be9907b9"
+ },
+ "tests/test_audit_p0_raw_beam_arrays.py": {
+  "purpose": "Raw BeamFrameFEM physical input admission and orientation invariance.",
+  "status": "active",
+  "symbols": [
+   "bar",
+   "test_raw_integer_bar_matches_analytic_solution",
+   "test_6x5_grid_node_displacements_and_every_bar_force",
+   "test_invalid_raw_arrays_rejected_before_assembly",
+   "test_exact_large_integer_coordinates_and_empty_force",
+   "test_cpu_torch_uint16_raw_reversal",
+   "test_integer_2d_builder_and_incremental_positions_use_safe_float"
+  ],
+  "sha256": "696c99e9762375feb4bec3fd3b922febeddbf6204bd5ff9bc3583eb2e5d246df"
+ },
+ "tests/test_periodic_cell_mask_contract.py": {
+  "purpose": "Missing periodic dimensions may not become known volumes and moduli.",
+  "status": "active",
+  "symbols": [
+   "_fixture",
+   "_solve",
+   "test_complete_dimensions_and_missing_period",
+   "test_frame_matrix_and_nested_rows",
+   "test_frame_oblique_and_mirrored_basis_gauge",
+   "test_truss_2d_mask_contract"
+  ],
+  "sha256": "7d6bcb27d50f5a521fcc4c31179740afca74c7331932043492267bb519368555"
  }
 }
