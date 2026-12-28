@@ -2579,7 +2579,7 @@
    "_beam_resultant_contract",
    "BeamFrameFEM"
   ],
-  "sha256": "e3441185534dbb5a537acf200f26f2e8b63838547d72358374763e9227621a35"
+  "sha256": "e599a407641e9d95e5e1c74b849820dff95290c306e1ebef693196473941f0cf"
  },
  "fibernet/ml/beam_frame_fem_sparse.py": {
   "purpose": "Sparse Beam Frame FEM for large-scale fiber networks",
@@ -9122,10 +9122,11 @@
    "test_ordered_sparse_lifting_without_dense_columns",
    "test_lifting_in_no_gradual_underflow_mode",
    "test_no_gradual_exception_restarts_original_dense_lifting",
+   "test_no_gradual_stored_subnormal_coefficient_retains_dense_conversion",
    "test_prescribed_rhs_retains_order_and_legacy_special_cases",
    "test_whole_network_raw_beam_result_parity"
   ],
-  "sha256": "22097e858763c7271f0218c9cd8820584f7dad17579a26476a1a416187362cff"
+  "sha256": "832826ea980ca396d66283c2568926c5e77622d4a0221a7d009b1b1a9b5dc6e0"
  },
  "tests/test_typed_coo_assembly.py": {
   "purpose": "Exercise 3-D sparse assembly with zero, repeated and unordered edge rows.",

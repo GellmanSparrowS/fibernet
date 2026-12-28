@@ -66,7 +66,12 @@ def _ordered_prescribed_rhs(stiffness, force, prescribed):
             return (not np.any((exponent == 0) & (bits != 0))
                     and not np.any(exponent == np.uint64(0x7ff0000000000000)))
 
-        if nearest and (gradual or normal_or_positive_zero(rhs)):
+        # Dense sparse-to-array conversion accumulates entries into zero
+        # storage. With FTZ (even without DAZ), that can flush a stored
+        # subnormal coefficient before multiplication; reading CSC data
+        # directly would not. Require ordinary coefficient bits as well.
+        if nearest and (gradual or (normal_or_positive_zero(rhs)
+                                    and normal_or_positive_zero(stiffness.data))):
             columns = stiffness.tocsc()
             for dof, val in active:
                 start, stop = columns.indptr[dof:dof + 2]

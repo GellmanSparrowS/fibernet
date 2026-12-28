@@ -98,6 +98,33 @@ def test_no_gradual_exception_restarts_original_dense_lifting(monkeypatch):
     np.testing.assert_array_equal(actual.view(np.uint64), expected.view(np.uint64))
 
 
+def test_no_gradual_stored_subnormal_coefficient_retains_dense_conversion(monkeypatch):
+    from fibernet.sim import _roundoff
+    A = sparse.eye(20, format="csr", dtype=np.float64)
+    # Construct stored subnormal via bits, unaffected by DAZ comparisons.
+    A.data.view(np.uint64)[0] = np.uint64(0x000fffffffffffff)
+    force = np.ones(20)
+    prescribed = {i: 1. for i in range(20)}
+    prescribed[0] = 1e308
+    expected = legacy(A, force, prescribed)
+    original = type(A).toarray
+    calls = []
+
+    def no_gradual():
+        raise ArithmeticError("simulated FTZ/DAZ mode")
+
+    def observed(self, *args, **kwargs):
+        calls.append(self.shape)
+        return original(self, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(_roundoff, "_require_gradual_underflow", no_gradual)
+        patch.setattr(type(A), "toarray", observed)
+        actual = frame._ordered_prescribed_rhs(A, force, prescribed)
+    assert len(calls) == len(prescribed)
+    np.testing.assert_array_equal(actual.view(np.uint64), expected.view(np.uint64))
+
+
 @pytest.mark.parametrize("kind", ["small", "zero", "negative_zero", "noncanonical", "unsorted", "subnormal"])
 def test_prescribed_rhs_retains_order_and_legacy_special_cases(kind):
     A, force, prescribed = fixture()
