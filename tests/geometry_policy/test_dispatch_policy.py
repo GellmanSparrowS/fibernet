@@ -119,23 +119,38 @@ class DirectPolicy(unittest.TestCase):
         with self.assertRaises(H['UnsupportedInternalPointsError']): wrapped(object(),graph(True))
 
     def test_stretch_forwards_policy_without_native_work(self):
-        class Column:
-            def max(self): return 1.
-            def min(self): return 0.
+        class Column(list):
+            def max(self): return max(self)
+            def min(self): return min(self)
+            def __getitem__(self,key):
+                if isinstance(key,list): return Column([self[i] for i in key])
+                return super().__getitem__(key)
+            def __eq__(self,value): return [item==value for item in self]
         class Pos:
             shape=(3,3)
-            def __getitem__(self,key): return Column()
+            def __getitem__(self,key): return Column([0.,.5,1.])
+        class Vector(list):
+            def copy(self): return Vector(self)
+            def tolist(self): return list(self)
         calls=[]
-        fake_np=types.SimpleNamespace(**vars(NP),array=lambda a:list(a),zeros=lambda n:[0]*n)
+        fake_np=types.SimpleNamespace(**vars(NP),array=Vector,zeros=lambda n:Vector([0]*n),
+                                       asarray=lambda v,**kw:list(v),intp=int,count_nonzero=sum)
         ns=self.methods(np=fake_np,_check_taichi_owner=lambda:None,
-                        _graph_to_arrays=lambda g:(Pos(),[],[],None),
+                        _graph_to_arrays=lambda g:(Pos(),[],list(g.nodes),None),
                         _get_boundary_indices=lambda p:{'left':[0],'right':[2]},nx=object())
-        result=object()
+        load_functions('fibernet/sim/accelerated.py',['_partial_boundary_ties'],ns)
+        result=types.SimpleNamespace(metadata={'existing':True})
         selfobj=types.SimpleNamespace(dynamics=lambda g,**kw:(calls.append((g,kw)),result)[1])
         g=graph(True)
         self.assertIs(ns['stretch_test'](selfobj,g,num_steps=2,auto_steps=False,geometry_policy='endpoint_chord'),result)
         self.assertEqual(calls[0][1]['geometry_policy'],'endpoint_chord')
         self.assertEqual(calls[0][1]['num_steps'],2)
+        self.assertEqual(result.metadata['existing'],True)
+        self.assertEqual(result.metadata['stretch_protocol'],{
+            'step_selection':'explicit','graph_dimension':3,'num_steps':2,
+            'dt':1e-5,'ramp_end_step':0,'target_stretch':2.,
+            'target_displacement':[1.,0.,0.],'fixed_node_ids':[8],'loaded_node_ids':[91],
+            'grip_selection':'automatic','partial_boundary_ties':[]})
 
     def test_real_result_assembly_suffix_all_material_state_branches(self):
         node=definition('fibernet/sim/accelerated.py','dynamics','TaichiEngine')

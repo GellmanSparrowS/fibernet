@@ -47,7 +47,13 @@ The engine does not infer k or nodal inertia from stored Material/radius values.
 Use explicit coefficients and nodal masses, and declare consistent length,
 time, mass and coordinate frame. Unit strings describe the inputs; they do not
 convert them. Active damping controls are `dashpot` and `drag`; the historical
-`damping` parameter remains metadata-only.
+`damping` parameter remains metadata-only. For moving prescribed clamps,
+the current projection sets constrained velocities to zero after each step.
+A nonzero numerical `dashpot` therefore uses an artificial relative velocity
+on incident edges, not the physical moving-grip velocity. This can yield
+nonzero axial forces for otherwise uniform translation, even when the time
+step is refined. Use `dashpot=0` when isolating elastic motion under moving
+grips; this does not model a physical interfacial viscosity.
 
 Native node rows follow graph node insertion order. `fixed_nodes`, force rows
 and displacement-schedule keys use that row order; `nodal_masses_by_id` uses

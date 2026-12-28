@@ -93,6 +93,8 @@ class GripAdmission(unittest.TestCase):
                                      "_graph_to_arrays", namespace)
         self.selector = extract("fibernet/sim/accelerated.py",
                                 "_get_boundary_indices", namespace)
+        self.tie_diagnostic = extract("fibernet/sim/accelerated.py",
+                                      "_partial_boundary_ties", namespace)
         conversion = extract("fibernet/ml/beam_frame_fem.py",
                              "graph_to_fem_input", namespace, "BeamFrameFEM")
         section = extract("fibernet/ml/beam_frame_fem.py",
@@ -134,7 +136,8 @@ class GripAdmission(unittest.TestCase):
                 owner.import_calls.append(name)
                 return types.SimpleNamespace(
                     _graph_to_arrays=owner.array_adapter,
-                    _get_boundary_indices=owner.selector)
+                    _get_boundary_indices=owner.selector,
+                    _partial_boundary_ties=owner.tie_diagnostic)
             if name == "fibernet.ml.beam_frame_fem":
                 owner.import_calls.append(name)
                 return types.SimpleNamespace(BeamFrameFEM=FEM)

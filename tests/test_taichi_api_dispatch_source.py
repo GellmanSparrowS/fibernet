@@ -8,6 +8,7 @@ import ast
 import builtins
 import copy
 import json
+import math
 from pathlib import Path
 import sys
 import types
@@ -20,6 +21,10 @@ BASE_WRAPPERS = ROOT / 'tests' / 'fixtures' / 'taichi_dispatch_core73.txt'
 
 
 class FakeInteger(int):
+    pass
+
+
+class FakeFloating(float):
     pass
 
 
@@ -56,7 +61,7 @@ class DispatchChecks(unittest.TestCase):
             def stretch_test(self, graph, **kwargs):
                 owner.calls.append(('stretch', graph, kwargs)); return owner.result
         self.engine = Engine
-        self.np = types.SimpleNamespace(integer=FakeInteger, bool_=FakeBool, zeros_like=lambda value: ('zeros_like', value))
+        self.np = types.SimpleNamespace(integer=FakeInteger, floating=FakeFloating, bool_=FakeBool, isfinite=math.isfinite, zeros_like=lambda value: ('zeros_like', value))
         self.namespace = {**GEOMETRY_HELPERS, 'TaichiEngine': Engine, 'np': self.np}
         extract('fibernet/easy.py', '_taichi_engine_class', self.namespace)
         self.simulate = extract('fibernet/easy.py', 'simulate', self.namespace)

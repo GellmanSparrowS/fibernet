@@ -17,6 +17,101 @@ import sys
 import warnings
 
 from fibernet.core._nodal_moments import _validated_moment_components
+from fibernet.core._fem_row_identity import reference_digest, validate_prepared_rows
+
+
+def _reject_missing(value, name):
+    """Never expose masked backing values through ndarray coercion."""
+    if np.ma.isMaskedArray(value):
+        if np.ma.getmaskarray(value).any():
+            raise ValueError(f'{name} must not contain masked values')
+    elif isinstance(value, (tuple, list)):
+        for component in value:
+            _reject_missing(component, name)
+
+
+def _beam_array(value, name):
+    _reject_missing(value, name)
+    try:
+        array = np.asarray(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f'{name} must be a real numeric array') from exc
+    if array.dtype.kind not in 'iuf' or not np.isfinite(array).all():
+        raise ValueError(f'{name} must contain finite real, non-boolean values')
+    return array
+
+
+def _beam_float_array(value, name, *, exact=False):
+    array = _beam_array(value, name)
+    with np.errstate(over='ignore', under='ignore', invalid='ignore'):
+        out = array.astype(np.float64, copy=False)
+        # Comparing an integer directly to a float64 promotes the integer,
+        # hiding rounded values above 2**53. Round trip in the original dtype.
+        if exact and not np.array_equal(out.astype(array.dtype, copy=False), array):
+            raise ValueError(f'{name} cannot be represented exactly in float64')
+    if not np.isfinite(out).all() or np.any((out == 0) & (array != 0)):
+        raise ValueError(f'{name} must be finite and representable in float64')
+    # A heterogeneous Python sequence can already lose an integer during
+    # np.asarray promotion. Inspect the original scalars only in that case,
+    # and avoid object boxing for ordinary arrays or safely sized values.
+    if (exact and isinstance(value, (tuple, list)) and array.dtype.kind == 'f'
+            and np.any(np.abs(out) >= 2**53)):
+        for original, converted in zip(np.asarray(value, dtype=object).flat, out.flat):
+            if isinstance(original, Integral) and int(original) != int(converted):
+                raise ValueError(f'{name} cannot be represented exactly in float64')
+    return out
+
+
+def _beam_positions(node_pos, dim):
+    positions = _beam_float_array(node_pos, 'node_pos', exact=True)
+    if positions.ndim != 2 or positions.shape[1] != dim:
+        raise ValueError(f'node_pos must have shape (n_nodes, {dim})')
+    return positions
+
+
+def _beam_edges(edge_index, n_nodes, dim):
+    edges = _beam_array(edge_index, 'edge_index')
+    if edges.ndim != 2 or edges.shape[0] != 2:
+        if dim == 3:
+            raise ValueError('3-D beam FEM requires two-endpoint beam edges with edge_index '
+                             'shape (2, M); it does not accept tetrahedral connectivity.')
+        raise ValueError('2-D beam FEM requires edge_index shape (2, M)')
+    if (edges.dtype.kind == 'f' and np.any(edges != np.trunc(edges))) or (
+            np.any(edges < 0) or np.any(edges >= n_nodes)):
+        raise ValueError('edge_index must contain integer input-row indices within node_pos')
+    return edges.astype(np.intp, copy=False)
+
+
+def _beam_radii(radii, n_edges):
+    radii = _beam_array(radii, 'beam radius array')
+    if radii.shape != (n_edges,):
+        raise ValueError('beam radii must have one value per input edge')
+    return radii
+
+
+def _beam_prescribed_rows(prescribed_disp, dim):
+    """Keep the existing bounded prefix contract, validating before assembly."""
+    from itertools import islice
+    width = 2 if dim == 2 else 6
+    rows = []
+    for node, disp in prescribed_disp.items():
+        _reject_missing(disp, 'prescribed_disp')
+        try:
+            values = tuple(islice(disp, width + 1))
+        except TypeError as exc:
+            raise ValueError('prescribed_disp must contain iterable nodal components') from exc
+        if dim == 2 and len(values) != width:
+            raise ValueError(f'2-D FEM prescribed_disp for node row {node} must contain two components')
+        if len(values) > width:
+            raise ValueError(f'3-D FEM prescribed_disp for node row {node} must contain at most six components')
+        checked = []
+        for value in values:
+            component = _beam_float_array(value, 'prescribed_disp')
+            if component.ndim != 0:
+                raise ValueError('prescribed_disp must contain scalar nodal components')
+            checked.append(float(component))
+        rows.append((node, tuple(checked)))
+    return rows
 
 
 def _beam_resultant_contract(dimension, status='available'):
@@ -483,6 +578,9 @@ class BeamFrameFEM:
     
     def build_stiffness_2d(self, edge_index, node_pos, radii, deduplicate=False,
                            *, edge_materials=None):
+        node_pos = _beam_positions(node_pos, 2)
+        edge_index = _beam_edges(edge_index, len(node_pos), 2)
+        radii = _beam_radii(radii, edge_index.shape[1])
         materials = self._snapshot_edge_materials(edge_materials, edge_index.shape[1])
         if deduplicate:
             edge_list = self._deduplicate_edges(edge_index)
@@ -667,6 +765,9 @@ class BeamFrameFEM:
         if torch is not None and isinstance(forces, torch.Tensor):
             forces = forces.numpy()
         
+        node_pos = _beam_positions(node_pos, 2)
+        edge_index = _beam_edges(edge_index, len(node_pos), 2)
+        radii = _beam_radii(radii, edge_index.shape[1])
         if fixed_nodes is None:
             fixed_nodes = []
         if prescribed_disp is None:
@@ -674,9 +775,11 @@ class BeamFrameFEM:
         if forces is None:
             forces = np.zeros((node_pos.shape[0], 2))
 
+        validate_prepared_rows(forces, node_pos)
         self._validate_force_shape(forces, node_pos.shape[0], 2)
-        
+        forces = _beam_float_array(forces, 'forces')
         self._validate_nodes(node_pos.shape[0], fixed_nodes, prescribed_disp)
+        prescribed_rows = _beam_prescribed_rows(prescribed_disp, 2)
         
         materials = self._snapshot_edge_materials(edge_materials, edge_index.shape[1])
         material_kwargs = {} if materials is None else {'edge_materials': materials}
@@ -698,7 +801,7 @@ class BeamFrameFEM:
                 fixed_dofs.add(dof)
                 prescribed_dof_values[dof] = 0.0
         
-        for node, (ux, uy) in prescribed_disp.items():
+        for node, (ux, uy) in prescribed_rows:
             dof_x = 3 * int(node)
             dof_y = 3 * int(node) + 1
             fixed_dofs.add(dof_x)
@@ -718,7 +821,9 @@ class BeamFrameFEM:
                 col = K_damped[:, dof].toarray().flatten()
                 f_modified -= col * val
         
-        K_reduced = K_damped[np.ix_(free_dofs, free_dofs)]
+        # Slice one sparse axis at a time; Cartesian advanced indexing can
+        # broadcast O(n_free**2) dense index arrays in SciPy.
+        K_reduced = K_damped[free_dofs, :][:, free_dofs]
         f_reduced = f_modified[free_dofs]
         u_reduced = spsolve(K_reduced, f_reduced)
         
@@ -755,6 +860,7 @@ class BeamFrameFEM:
             'node_moment': node_moment, 'reactions': reactions,
             'edge_list': edge_list, 'K': K,
             'n_nodes': n_nodes, 'n_edges': len(edge_list),
+            'reference_geometry_digest': reference_digest(node_pos, np.asarray(edge_index)[:, edge_list].T),
             'beam_energy': self._linear_beam_energy(K, u_full, 2),
             **self._edge_material_record(materials, edge_list),
             'numerical_diagnostics': self._linear_numerical_diagnostics(
@@ -787,24 +893,31 @@ class BeamFrameFEM:
 
         torch = sys.modules.get("torch")
         if torch is not None and isinstance(node_pos, torch.Tensor):
-            node_pos = node_pos.numpy().copy()
-        else:
-            node_pos = node_pos.copy()
+            node_pos = node_pos.numpy()
         if torch is not None and isinstance(edge_index, torch.Tensor):
-            edge_index_np = edge_index.numpy()
-        else:
-            edge_index_np = edge_index
-        
+            edge_index = edge_index.numpy()
+        if torch is not None and isinstance(radii, torch.Tensor):
+            radii = radii.numpy()
+        if torch is not None and isinstance(forces, torch.Tensor):
+            forces = forces.numpy()
+        node_pos = _beam_positions(node_pos, 2)
+        edge_index_np = _beam_edges(edge_index, len(node_pos), 2)
+        radii = _beam_radii(radii, edge_index_np.shape[1])
         if fixed_nodes is None:
             fixed_nodes = []
-        
+
         n_nodes = node_pos.shape[0]
         self._validate_nodes(n_nodes, fixed_nodes, prescribed_disp)
+        prescribed_rows = _beam_prescribed_rows(prescribed_disp, 2)
+        validate_prepared_rows(forces, node_pos)
+        if forces is not None:
+            self._validate_force_shape(forces, n_nodes, 2)
+            forces = _beam_float_array(forces, 'forces')
         current_pos = node_pos.copy()
         total_u = np.zeros((n_nodes, 3))
         
         step_disp = {}
-        for node, (ux, uy) in prescribed_disp.items():
+        for node, (ux, uy) in prescribed_rows:
             step_disp[node] = (ux / n_steps, uy / n_steps)
         
         history = []
@@ -865,6 +978,7 @@ class BeamFrameFEM:
             node_stress[i] = max(node_stress[i], sigma_total[idx])
             node_stress[j] = max(node_stress[j], sigma_total[idx])
         
+        result['reference_geometry_digest'] = reference_digest(node_pos, np.asarray(edge_index_np)[:, result['edge_list']].T)
         result['u'] = total_u
         result['u_total'] = total_u
         result['deformed_pos'] = current_pos
@@ -1040,12 +1154,9 @@ class BeamFrameFEM:
         if torch is not None and isinstance(moments, torch.Tensor):
             moments = moments.numpy()
         
-        shape = getattr(edge_index, 'shape', ())
-        if len(shape) != 2 or shape[0] != 2:
-            raise ValueError(
-                '3-D beam FEM requires two-endpoint beam edges with edge_index '
-                'shape (2, M); it does not accept tetrahedral connectivity.'
-            )
+        node_pos = _beam_positions(node_pos, 3)
+        edge_index = _beam_edges(edge_index, len(node_pos), 3)
+        radii = _beam_radii(radii, edge_index.shape[1])
 
         if fixed_nodes is None:
             fixed_nodes = []
@@ -1054,22 +1165,16 @@ class BeamFrameFEM:
         if forces is None:
             forces = np.zeros((node_pos.shape[0], 3))
 
+        validate_prepared_rows(forces, node_pos)
         self._validate_force_shape(forces, node_pos.shape[0], 3)
+        forces = _beam_float_array(forces, 'forces')
         if moments is not None:
             moments = _validated_moment_components(moments, (node_pos.shape[0], 3))
 
         
         self._validate_nodes(node_pos.shape[0], fixed_nodes, prescribed_disp)
 
-        from itertools import islice
-        prescribed_rows = []
-        for node, disp in prescribed_disp.items():
-            values = tuple(islice(disp, 7))
-            if len(values) > 6:
-                raise ValueError(
-                    f'3-D FEM prescribed_disp for node row {node} must contain at most six components'
-                )
-            prescribed_rows.append((node, values))
+        prescribed_rows = _beam_prescribed_rows(prescribed_disp, 3)
 
         materials = self._snapshot_edge_materials(edge_materials, edge_index.shape[1])
         edge_list = self._deduplicate_edges(edge_index) if deduplicate else np.arange(edge_index.shape[1])
@@ -1103,7 +1208,9 @@ class BeamFrameFEM:
             if val != 0.0:
                 f_modified -= K_damped[:, dof].toarray().flatten() * val
         
-        u_reduced = spsolve(K_damped[np.ix_(free_dofs, free_dofs)], f_modified[free_dofs])
+        # As in solve_2d, preserve sparse principal-submatrix extraction.
+        K_reduced = K_damped[free_dofs, :][:, free_dofs]
+        u_reduced = spsolve(K_reduced, f_modified[free_dofs])
         u_full = np.zeros(n_dof); u_full[free_dofs] = u_reduced
         for dof, val in prescribed_dof_values.items(): u_full[dof] = val
         u = u_full.reshape(n_nodes, 6)
@@ -1185,6 +1292,7 @@ class BeamFrameFEM:
             'beam_resultant_contract': _beam_resultant_contract(3),
             'edge_list': edge_list, 'K': K,
             'n_nodes': n_nodes, 'n_edges': len(edge_list),
+            'reference_geometry_digest': reference_digest(node_pos, np.asarray(edge_index)[:, edge_list].T),
             'beam_energy': self._linear_beam_energy(K, u_full, 3),
             **self._edge_material_record(materials, edge_list),
             'numerical_diagnostics': self._linear_numerical_diagnostics(
@@ -1311,7 +1419,9 @@ class BeamFrameFEM:
             grip clamps translations and rotations; the right prescribes only
             translations (axial stroke and zero transverse movement). Stroke
             is (target_stretch - 1) times the full reference x span, not the
-            distance between the selected grips. Omit for automatic selection.
+            distance between the selected grips. Omit for automatic selection;
+            if the cutoff splits a coordinate tie, it warns that the selected
+            nodes can depend on input row order. Results record actual grip IDs.
         nonlinear : bool or None
             In 2-D, None auto-selects incremental updated-geometry solves for
             |stretch-1| > 0.3; True selects this experimental path explicitly.
@@ -1350,8 +1460,8 @@ class BeamFrameFEM:
             raise NotImplementedError('3-D beam-frame stretch is linear-only; nonlinear=True is unsupported')
         if (isinstance(target_stretch, (bool, np.bool_))
                 or not isinstance(target_stretch, (int, float, np.integer, np.floating))
-                or not np.isfinite(target_stretch)):
-            raise ValueError('target_stretch must be a finite real stretch ratio')
+                or not np.isfinite(target_stretch) or target_stretch <= 0):
+            raise ValueError('target_stretch must be a finite positive real stretch ratio')
         if not isinstance(material_mode, str) or material_mode not in ('uniform', 'graph'):
             raise ValueError("material_mode must be 'uniform' or 'graph'")
         grip_rows = None
@@ -1407,14 +1517,25 @@ class BeamFrameFEM:
             if not np.isfinite(lengths).all() or np.any(lengths < 1e-12):
                 raise ValueError('graph material mode requires finite member lengths >= 1e-12 m')
         
-        if dim == 3 and inp['x_range'] == 0 and target_stretch != 1.0:
+        if inp['x_range'] == 0 and target_stretch != 1.0:
             raise ValueError(
-                '3-D FEM x stretch with a nonunit ratio requires a nonzero x span; '
-                'use solve_3d with explicit loads or prescribed displacements for another axis.'
+                f'{dim}-D FEM x stretch with a nonunit ratio requires a nonzero x span; '
+                f'use solve_{dim}d with explicit loads or prescribed displacements for another axis.'
             )
+        partial_ties = []
         if grip_rows is None:
             left = inp['boundaries'].get('left', [])
             right = inp['boundaries'].get('right', [])
+            from fibernet.sim.accelerated import _partial_boundary_ties
+            partial_ties = _partial_boundary_ties(inp['node_pos'],
+                                                    {'left': left, 'right': right})
+            if partial_ties:
+                warnings.warn(
+                    'Automatic FEM grips split tied coordinates at '
+                    + ', '.join(partial_ties)
+                    + '; selected nodes can depend on graph row order. '
+                      'Pass explicit grip_node_ids for reproducible boundary controls.',
+                    UserWarning, stacklevel=2)
         else:
             left, right = grip_rows
             x = inp['node_pos'][:, 0]
@@ -1457,6 +1578,15 @@ class BeamFrameFEM:
         if material_mode == 'graph':
             result['material_contract'].update(source='graph', unit_system='SI')
             result['beam_energy']['unit_system'] = 'SI'
+        result['left_nodes'] = [int(i) for i in left]
+        result['right_nodes'] = [int(i) for i in right]
+        ids = list(graph.nodes)
+        result['stretch_protocol'] = {
+            'grip_selection': 'automatic' if grip_rows is None else 'explicit',
+            'grip_node_ids': {side: [int(ids[i]) for i in rows]
+                              for side, rows in (('left', left), ('right', right))},
+            'partial_boundary_ties': partial_ties,
+        }
         displacement = np.asarray(result['u'])[:, :dim]
         result['max_displacement'] = float(np.linalg.norm(displacement, axis=1).max())
         return result
@@ -1485,7 +1615,11 @@ class BeamFrameFEM:
         graph : StructureGraph, optional
             Original graph for geometry and metadata. Without explicit maps,
             raw rows retain the legacy graph_to_fem_input / _graph_to_arrays
-            insertion-order assumption. Without graph, ID maps are omitted.
+            insertion-order assumption. New solver results bind the actual
+            ordered geometry and selected connectivity with a lightweight
+            fingerprint. Without graph, ID maps and absolute coordinates are
+            omitted; compute_detailed can resolve these using the matching
+            reference graph and row maps if needed.
         node_ids, edge_ids : ordered iterable of int, optional, keyword-only
             IDs in exact input row order, before deduplication. Sets and
             frozensets are not accepted. Supply both maps and graph together;
@@ -1493,8 +1627,9 @@ class BeamFrameFEM:
             edge_ids[fem_result['edge_list']]. For graph.to_numpy() inputs use
             sorted(graph.nodes) and list(graph.edges), respectively (and apply
             any input-row permutations to the maps too).
-            These maps assert caller provenance; they cannot verify that
-            arbitrary raw geometry, connectivity or materials match graph.
+            For new solver results the reference fingerprint detects row
+            geometry/connectivity mismatches. Legacy dictionaries lack this
+            capability, and neither path attests material identity.
         
         Returns
         -------
@@ -1590,9 +1725,9 @@ class BeamFrameFEM:
             disp_3d = np.column_stack([u[:, :2], np.zeros(n_nodes)])
         elif u.shape[1] == 6:
             # 3D: u is (n, 6) = [ux, uy, uz, thx, thy, thz]
-            disp_3d = u[:, :3]
+            disp_3d = u[:, :3].copy()
         else:
-            disp_3d = u
+            disp_3d = np.array(u, copy=True)
         
         max_disp = float(np.max(np.linalg.norm(disp_3d, axis=1)))
         
@@ -1600,8 +1735,16 @@ class BeamFrameFEM:
         if graph is not None:
             deformed = pos + np.column_stack([disp_3d, np.zeros(pos.shape[1] - disp_3d.shape[1])]) if pos.shape[1] > disp_3d.shape[1] else pos + disp_3d
         else:
-            deformed = disp_3d  # Just the displacement
+            deformed = None
+            identity['coordinate_status'] = 'reference_required'
+            if 'reference_geometry_digest' in fem_result:
+                identity['reference_geometry_digest'] = fem_result['reference_geometry_digest']
         
+        if graph is not None and 'reference_geometry_digest' in fem_result:
+            dim = 2 if u.shape[1] == 3 else 3
+            if reference_digest(pos[:, :dim], elements[np.asarray(edge_list, dtype=int)]) != fem_result['reference_geometry_digest']:
+                raise ValueError('FEM reference geometry/edge rows disagree with graph; supply correct node_ids and edge_ids')
+
         # Energy (axial-stress proxy over the assembled beam elements)
         sigma_axial = fem_result.get('sigma_axial', np.array([]))
         sigma_bending = fem_result.get('sigma_bending', np.array([]))
@@ -1643,12 +1786,14 @@ class BeamFrameFEM:
         
         # Do not invent validity for legacy/linear dictionaries. Only nonlinear
         # producers currently emit this availability contract.
-        availability = {key: fem_result[key] for key in
-                        ('field_status', 'solver_status') if key in fem_result}
+        from copy import deepcopy
+        availability = {key: deepcopy(fem_result[key]) for key in
+                        ('field_status', 'solver_status', 'stretch_protocol')
+                        if key in fem_result}
         if 'field_status' in fem_result:
-            availability['field_status'] = dict(fem_result['field_status'])
+            availability['field_status'] = deepcopy(fem_result['field_status'])
             if 'edge_forces' in fem_result['field_status']:
-                availability['field_status']['beam_resultants'] = dict(
+                availability['field_status']['beam_resultants'] = deepcopy(
                     fem_result['field_status']['edge_forces'])
             for key in ('K', 'node_moment'):
                 if key in fem_result['field_status'] and fem_result.get(key) is None:
@@ -1674,11 +1819,13 @@ class BeamFrameFEM:
                 **numerical,
                 **resultant_contract,
                 **material_metadata,
-                'sigma_axial': sigma_axial,
-                'sigma_bending': sigma_bending,
-                'sigma_total': fem_result.get('sigma_total', np.array([])),
-                'reactions': fem_result.get('reactions'),
-                'beam_resultants': fem_result.get('edge_forces'),
+                'sigma_axial': np.array(sigma_axial, copy=True),
+                'sigma_bending': np.array(sigma_bending, copy=True),
+                'sigma_total': np.array(fem_result.get('sigma_total', np.array([])), copy=True),
+                'reactions': (None if fem_result.get('reactions') is None else
+                              np.array(fem_result['reactions'], copy=True)),
+                'beam_resultants': (None if fem_result.get('edge_forces') is None else
+                                    beam_forces.copy()),
                 'energy_kind': 'axial_stress_proxy',
             },
         )

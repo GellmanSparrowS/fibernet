@@ -147,20 +147,31 @@ class SpringCoefficientProvenanceTests(unittest.TestCase):
         self.assertEqual(result.metadata[KEY]['current_metrics'], {'source': 'simulation'})
 
     def test_existing_accepted_coefficient_shapes_are_preserved(self):
-        # The dynamics normalizer already accepts these; provenance must not
-        # tighten input acceptance through an unrelated metadata change.
-        for active in (2, np.array(2.), True, [2., 2.], (2., 2.),
-                       np.array([2., 7.], dtype=np.float32),
-                       np.ma.array([2., 7.], mask=[False, True])):
+        # Preserve the dynamics normalizer's legal numeric and boolean inputs;
+        # masked arrays are now explicitly refused instead of exposing hidden values.
+        for active in (2, np.array(2.), True, False, np.bool_(True),
+                       [True, False], np.array([False, True]), [2., 2.], (2., 2.),
+                       np.array([2., 7.], dtype=np.float32)):
             with self.subTest(active=repr(active)):
                 result, normalized = self.produced(active)
                 record = result.to_dict(detailed=True)[KEY]['simulation']
+                self.assertEqual(normalized.dtype, np.dtype(np.float64))
+                expected = np.broadcast_to(np.asarray(active,dtype=np.float64),(2,))
+                np.testing.assert_array_equal(normalized,expected)
                 if np.ndim(active) == 0:
                     self.assertEqual(record['representation'], 'scalar')
                     self.assertEqual(record['value'], float(normalized[0]))
                 else:
                     self.assertEqual(record['representation'], 'per_edge')
                     self.assertEqual(record['values'], normalized.tolist())
+
+    def test_masked_coefficients_rejected_before_provenance(self):
+        for invalid in (np.ma.array([2., 7.], mask=[False, True]),
+                        np.ma.array([2., 7.], mask=False),
+                        np.ma.array([True, False], mask=[False, True]),
+                        np.ma.array(True, mask=False), [np.ma.masked, 2.]):
+            with self.subTest(active=repr(invalid)), self.assertRaisesRegex(ValueError,'masked'):
+                self.produced(invalid)
 
     def test_detailed_roundtrip_preserves_stable_order_units_and_metrics(self):
         result, normalized = self.produced()

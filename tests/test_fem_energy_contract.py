@@ -97,9 +97,14 @@ def test_legacy_raw_dictionary_does_not_infer_energy_from_stiffness():
     legacy = fem.to_sim_result(raw, graph)
     assert "beam_energy" not in legacy.metadata
     assert legacy.energy == with_record.energy
-    assert legacy.metadata == {
-        k: v for k, v in with_record.metadata.items() if k != "beam_energy"
-    }
+    expected = {k: v for k, v in with_record.metadata.items() if k != "beam_energy"}
+    assert legacy.metadata.keys() == expected.keys()
+    for key, value in expected.items():
+        if isinstance(value, np.ndarray):
+            np.testing.assert_array_equal(legacy.metadata[key], value)
+            assert not np.shares_memory(legacy.metadata[key], value)
+        else:
+            assert legacy.metadata[key] == value
 
 
 @pytest.mark.parametrize(

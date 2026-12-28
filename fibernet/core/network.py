@@ -525,17 +525,28 @@ class FiberNetwork:
     def from_dict(cls, data: Dict[str, Any]) -> "FiberNetwork":
         """Create FiberNetwork from its native dictionary representation.
 
-        Explicit StructureGraph node/edge arrays without either legacy network
-        field are rejected rather than silently discarded. Other legacy header
-        and version handling is unchanged; this is not full schema validation.
+        Explicit fibers are required; crosslinks may be omitted in old
+        archives. Empty arrays represent a legal empty network. In this
+        explicitly typed reader, legacy records with fibers keep precedence
+        over extra nodes/edges headers. Other legacy version handling is
+        unchanged.
         """
-        if (isinstance(data.get("nodes"), list)
-                and isinstance(data.get("edges"), list)
-                and "fibers" not in data and "crosslinks" not in data):
-            raise ValueError(
-                "StructureGraph nodes/edges cannot be loaded as FiberNetwork; "
-                "use StructureGraph.from_dict(), StructureGraph.load_json(), "
-                "or fibernet.api.load()")
+        if not isinstance(data, dict):
+            raise ValueError("FiberNetwork JSON must be an object")
+        if 'fibers' not in data:
+            if 'nodes' in data or 'edges' in data:
+                raise ValueError("StructureGraph nodes/edges cannot be loaded as FiberNetwork; "
+                                 "use StructureGraph.from_dict(), StructureGraph.load_json(), "
+                                 "or fibernet.api.load()")
+            raise ValueError("FiberNetwork requires explicit fibers")
+        for key in ('fibers', 'crosslinks'):
+            value = data.get(key, [])
+            if isinstance(value, (str, bytes, dict)):
+                raise ValueError(f"FiberNetwork requires iterable {key} records")
+            try:
+                iter(value)
+            except TypeError as exc:
+                raise ValueError(f"FiberNetwork requires iterable {key} records") from exc
         net = cls(
             dimension=data.get("dimension", 3),
             periodic=data.get("periodic", False),
@@ -571,6 +582,10 @@ class FiberNetwork:
         """Load network from JSON file."""
         with open(filepath, 'r') as f:
             data = json.load(f, object_pairs_hook=_unique_json_object_pairs)
+        if isinstance(data, dict) and 'fibers' in data and (
+                not isinstance(data['fibers'], list)
+                or not isinstance(data.get('crosslinks', []), list)):
+            raise ValueError("FiberNetwork JSON requires a fibers array and optional crosslinks array")
         return cls.from_dict(data)
 
     def save_hdf5(self, filepath: str, *, format_version: str = '0.1.0'):

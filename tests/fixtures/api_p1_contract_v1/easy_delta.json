@@ -1,0 +1,12 @@
+{
+  "schema": "reviewed_api_p1_source_delta/1",
+  "source": "fibernet/easy.py",
+  "base_sha256": "1edc174d12cebb7dc8fe329cde5a8104ffca26b5b3b4f620d8034f2cd13c29c7",
+  "result_sha256": "84b5ad10c1ae52c5521151121df7830f6d1096fbf2a7166a81c9debeebe8800a",
+  "hunks": [
+    {
+      "before": "    if not isinstance(mode, str):\n        raise ValueError(\"mode must be a string\")\n    if mode != \"stretch\" and strain_supplied:\n        raise ValueError(\"strain is only supported for mode='stretch'; omit it for other modes\")\n    if not strain_supplied:\n        strain = 2.0\n    if not isinstance(backend, str) or backend not in (\"spring\", \"taichi\", \"fem\", \"lammps\"):\n        raise ValueError(\"backend must be 'spring', 'taichi', 'fem', or 'lammps'\")\n    if backend == \"lammps\":\n        from fibernet.sim._lammps_result import simulate_lammps\n        result = simulate_lammps(graph, mode, strain, **kwargs)\n    elif backend in (\"spring\", \"taichi\"):\n",
+      "after": "    if not isinstance(mode, str):\n        raise ValueError(\"mode must be a string\")\n    if mode != \"stretch\" and strain_supplied:\n        raise ValueError(\"strain is only supported for mode='stretch'; omit it for other modes\")\n    if not strain_supplied:\n        strain = 2.0\n    if mode == \"stretch\" and (isinstance(strain, (bool, np.bool_)) or\n            not isinstance(strain, (int, float, np.integer, np.floating)) or\n            not np.isfinite(strain) or strain <= 0):\n        raise ValueError(\"strain must be a finite positive stretch ratio (1.01 = 1% extension)\")\n    if not isinstance(backend, str) or backend not in (\"spring\", \"taichi\", \"fem\", \"lammps\"):\n        raise ValueError(\"backend must be 'spring', 'taichi', 'fem', or 'lammps'\")\n    if backend == \"lammps\":\n        from fibernet.sim._lammps_result import simulate_lammps\n        result = simulate_lammps(graph, mode, strain, **kwargs)\n    elif backend in (\"spring\", \"taichi\"):\n"
+    }
+  ]
+}

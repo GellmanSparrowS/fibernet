@@ -33,7 +33,8 @@ def homogenize_periodic_truss(graph, box, axial_rigidity_N, image_shift, *, leng
     """Compute the relaxed stiffness of an orthogonal periodic axial truss.
 
     The StructureGraph supplies straight edges and stable IDs. The box uses
-    the same explicitly declared length unit as its coordinates. Supply EA
+    the same explicitly declared length unit as its coordinates. Masked box
+    arrays (including all-False masks) are not supported. Supply EA
     (newtons) for every edge, and integer box translations of node_j relative
     to node_i by stable edge ID; unlisted image shifts are zero. No minimum
     image or automatic periodic pairing is inferred.

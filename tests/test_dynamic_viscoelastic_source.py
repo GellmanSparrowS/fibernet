@@ -16,6 +16,7 @@ import types
 import warnings
 import numpy as np
 from geometry_policy.support import H as GEOMETRY_HELPERS
+from test_taichi_event_compat_source import isolated_spring_runtime_symbols
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -94,6 +95,7 @@ def run_checks():
         _ensure_taichi=lambda *a: None, _prepare_force_feedback=lambda *a: None,
         _feedback_sampling=types.SimpleNamespace(observe_run=lambda f:f),
         _element_data=lambda x,e:(np.linalg.norm(x[e[:,1]]-x[e[:,0]], axis=1), None))
+    ns.update(isolated_spring_runtime_symbols())
     nodes = [ast.ImportFrom(module='__future__', names=[ast.alias(name='annotations')], level=0)]
     nodes += [n for n in ntree.body if getattr(n, 'name', None) in helpers
               or (isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in {'_DAMPING_UNSET', '_SPRING_PROVENANCE'} for t in n.targets))] + [method]

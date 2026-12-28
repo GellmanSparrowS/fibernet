@@ -436,7 +436,11 @@ def get_material_database():
 
 
 def get_material(name: str) -> Material:
-    """Get a pre-defined material by name.
+    """Get a material from the recommended illustrative SI preset catalog.
+
+    This catalog is distinct from legacy fibernet.core.material; a shared
+    name does not imply identical values. Select validated specimen
+    properties for research calculations.
     
     Parameters
     ----------
@@ -469,7 +473,13 @@ def get_material(name: str) -> Material:
             f"Material '{name}' not found. Available: {available}"
         )
     
-    return _deepcopy(db[name_lower])
+    material = _deepcopy(db[name_lower])
+    material.extra = dict(material.extra or {})
+    material.extra["fibernet_material_preset"] = {
+        "source": "fibernet.materials", "lookup": name_lower,
+        "units": "SI", "kind": "illustrative_preset",
+    }
+    return material
 
 
 def list_materials():

@@ -3,10 +3,34 @@ import numpy as np
 from scipy import sparse
 from scipy.sparse.linalg import spsolve
 from typing import Dict, List, Tuple
+from fibernet.core._fem_row_identity import validate_prepared_rows
+from fibernet.ml.beam_frame_fem import (
+    BeamFrameFEM, _beam_positions, _beam_edges, _beam_radii,
+    _beam_float_array, _reject_missing,
+)
 try:
     import torch
 except ImportError:  # NumPy/SciPy beam solvers also work in the base install.
     torch = None
+
+def _validated_sparse_inputs(edge_index, node_pos, radii, forces, fixed_nodes, dim):
+    """Use the same input-row and finite geometry contract as BeamFrameFEM."""
+    node_pos = _beam_positions(node_pos, dim)
+    edge_index = _beam_edges(edge_index, len(node_pos), dim)
+    radii = _beam_radii(radii, edge_index.shape[1])
+    if forces is None:
+        forces = np.zeros((len(node_pos), dim))
+    validate_prepared_rows(forces, node_pos)
+    BeamFrameFEM._validate_force_shape(forces, len(node_pos), dim)
+    forces = _beam_float_array(forces, 'forces')
+    _reject_missing(fixed_nodes, 'fixed_nodes')
+    fixed_nodes = list(fixed_nodes)
+    BeamFrameFEM._validate_nodes(len(node_pos), fixed_nodes, {})
+    # Normalize before computing DOF offsets; small integer row types
+    # can overflow even with valid node indices.
+    fixed_nodes = [int(node) for node in fixed_nodes]
+    return edge_index, node_pos, radii, forces, fixed_nodes
+
 
 class SparseBeamFrameFEM:
     """Sparse matrix implementation for beam frame FEM (scalable to large structures)"""
@@ -32,10 +56,8 @@ class SparseBeamFrameFEM:
             I: second moment of area (bending stiffness)
             J: torsional constant
         """
-        A = np.pi * r**2
-        I = np.pi * r**4 / 4
-        J = np.pi * r**4 / 2
-        return {'A': A, 'I': I, 'J': J}
+        props = BeamFrameFEM.section_properties(r)
+        return {key: props[key] for key in ('A', 'I', 'J')}
     
     def build_sparse_stiffness_2d(self, edge_index: np.ndarray, node_pos: np.ndarray, 
                                     radii: np.ndarray, deduplicate: bool = False) -> Tuple[sparse.csr_matrix, np.ndarray]:
@@ -51,6 +73,9 @@ class SparseBeamFrameFEM:
             K_global: (3*n_nodes, 3*n_nodes) sparse stiffness matrix
             edge_list: retained edge indices (or deduplicated if requested)
         """
+        node_pos = _beam_positions(node_pos, 2)
+        edge_index = _beam_edges(edge_index, len(node_pos), 2)
+        radii = _beam_radii(radii, edge_index.shape[1])
         if deduplicate:
             # Remove duplicate edges
             seen = set()
@@ -81,6 +106,8 @@ class SparseBeamFrameFEM:
             dx = node_pos[j, 0] - node_pos[i, 0]
             dy = node_pos[j, 1] - node_pos[i, 1]
             L = np.sqrt(dx**2 + dy**2)
+            if not np.isfinite(L):
+                raise ValueError('nonfinite 2-D beam length')
             
             if L < 1e-12:
                 continue
@@ -139,7 +166,7 @@ class SparseBeamFrameFEM:
             edge_index: (2, n_edges) edge connectivity
             node_pos: (n_nodes, 2) node positions
             radii: (n_edges,) fiber radii
-            forces: (n_nodes, 2) applied forces
+            forces: (n_nodes, 2) applied forces; None for zero loads
             fixed_nodes: list of fixed node indices
             damping: regularization parameter
             deduplicate: whether to remove duplicate edges
@@ -163,6 +190,8 @@ class SparseBeamFrameFEM:
         if torch is not None and isinstance(fixed_nodes, torch.Tensor):
             fixed_nodes = fixed_nodes.numpy().tolist()
         
+        edge_index, node_pos, radii, forces, fixed_nodes = _validated_sparse_inputs(
+            edge_index, node_pos, radii, forces, fixed_nodes, 2)
         # Build stiffness matrix
         K_global, edge_list = self.build_sparse_stiffness_2d(
             edge_index, node_pos, radii, deduplicate=deduplicate
@@ -189,8 +218,8 @@ class SparseBeamFrameFEM:
         
         free_dofs = np.setdiff1d(all_dofs, fixed_dofs)
         
-        # Reduced system
-        K_reduced = K_global[np.ix_(free_dofs, free_dofs)]
+        # Slice sparse rows and columns separately to avoid quadratic indices.
+        K_reduced = K_global[free_dofs, :][:, free_dofs]
         f_reduced = f_global[free_dofs]
         
         # Solve
@@ -215,6 +244,8 @@ class SparseBeamFrameFEM:
             dx = node_pos[j, 0] - node_pos[i, 0]
             dy = node_pos[j, 1] - node_pos[i, 1]
             L = np.sqrt(dx**2 + dy**2)
+            if not np.isfinite(L):
+                raise ValueError('nonfinite 2-D beam length')
             
             if L < 1e-12:
                 continue
@@ -258,6 +289,8 @@ class SparseBeamFrameFEM:
         if torch is not None and isinstance(fixed_nodes, torch.Tensor):
             fixed_nodes = fixed_nodes.numpy().tolist()
         
+        edge_index, node_pos, radii, forces, fixed_nodes = _validated_sparse_inputs(
+            edge_index, node_pos, radii, forces, fixed_nodes, 3)
         # Deduplicate edges
         if deduplicate:
             seen = set()
@@ -287,6 +320,8 @@ class SparseBeamFrameFEM:
             # Element geometry
             dx = node_pos[j] - node_pos[i]
             L = np.linalg.norm(dx)
+            if not np.isfinite(L):
+                raise ValueError('nonfinite 3-D beam length')
             
             if L < 1e-12:
                 continue
@@ -381,8 +416,8 @@ class SparseBeamFrameFEM:
         
         free_dofs = np.setdiff1d(all_dofs, fixed_dofs)
         
-        # Reduced system
-        K_reduced = K_global[np.ix_(free_dofs, free_dofs)]
+        # Slice sparse rows and columns separately to avoid quadratic indices.
+        K_reduced = K_global[free_dofs, :][:, free_dofs]
         f_reduced = f_global[free_dofs]
         
         # Solve
@@ -403,6 +438,8 @@ class SparseBeamFrameFEM:
             
             dx = node_pos[j] - node_pos[i]
             L = np.linalg.norm(dx)
+            if not np.isfinite(L):
+                raise ValueError('nonfinite 3-D beam length')
             
             if L < 1e-12:
                 continue

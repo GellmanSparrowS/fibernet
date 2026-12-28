@@ -1,0 +1,16 @@
+{
+  "schema": "reviewed_api_easy_json_record_delta/1",
+  "source": "fibernet/easy.py",
+  "base_sha256": "84b5ad10c1ae52c5521151121df7830f6d1096fbf2a7166a81c9debeebe8800a",
+  "result_sha256": "930176c5912dd2a404026732d107b5b59b2098f870121d7896c5b75992511d5e",
+  "hunks": [
+    {
+      "before": "\n\ndef _batch_graph_from_bytes(raw):\n    \"\"\"Match load_json's default text decoding, parsing the captured bytes only.\"\"\"\n    import io\n    with io.TextIOWrapper(io.BytesIO(raw)) as stream:\n        return StructureGraph.from_dict(json.load(stream, object_pairs_hook=_unique_json_object_pairs))\n\n\n\ndef _batch_saved_sim_result(raw):\n    \"\"\"Recognize the native batch result shape without rejecting explicit graphs.\"\"\"\n    import io\n",
+      "after": "\n\ndef _batch_graph_from_bytes(raw):\n    \"\"\"Match load_json's default text decoding, parsing the captured bytes only.\"\"\"\n    import io\n    with io.TextIOWrapper(io.BytesIO(raw)) as stream:\n        return StructureGraph._from_json_record(\n            json.load(stream, object_pairs_hook=_unique_json_object_pairs))\n\n\n\ndef _batch_saved_sim_result(raw):\n    \"\"\"Recognize the native batch result shape without rejecting explicit graphs.\"\"\"\n    import io\n"
+    },
+    {
+      "before": "    ...     target_stretch=1.5,\n    ... )\n    >>> print(f\"Results saved to {csv_path}\")\n    \n    Notes\n    -----\n    - Reads native StructureGraph JSON files using StructureGraph.from_dict.\n    - Saves trajectory data for visualization\n    - Resume requires matching input bytes, effective parameters and implementation\n      identity recorded in the reserved CSV run_binding column. Legacy unbound\n      rows and mismatches raise ValueError; use a fresh output directory.\n    - Output CSV uses a union schema: filename, n_nodes, n_edges, max_force,\n      max_stretch, mean_stretch, std_stretch, time_seconds, success, error,\n",
+      "after": "    ...     target_stretch=1.5,\n    ... )\n    >>> print(f\"Results saved to {csv_path}\")\n    \n    Notes\n    -----\n    - Reads native StructureGraph JSON files with explicit nodes and edges arrays.\n    - Saves trajectory data for visualization\n    - Resume requires matching input bytes, effective parameters and implementation\n      identity recorded in the reserved CSV run_binding column. Legacy unbound\n      rows and mismatches raise ValueError; use a fresh output directory.\n    - Output CSV uses a union schema: filename, n_nodes, n_edges, max_force,\n      max_stretch, mean_stretch, std_stretch, time_seconds, success, error,\n"
+    }
+  ]
+}

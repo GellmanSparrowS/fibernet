@@ -48,9 +48,13 @@ Run this complete block in a notebook or Python script. It writes into a
    figure = fn.show(graph, theme="publication",
                     save_path=str(output / "network.png"))
    plt.close(figure)
+   x = {nid: node.position[0] for nid, node in graph.nodes.items()}
+   xmin, xmax = min(x.values()), max(x.values())
+   grips = {"left": [nid for nid, value in x.items() if value == xmin],
+            "right": [nid for nid, value in x.items() if value == xmax]}
    result = fn.simulate(
        graph, backend="fem", mode="stretch", stretch_ratio=1.01,
-       nonlinear=False, E=1e9, nu=0.3,
+       nonlinear=False, E=1e9, nu=0.3, grip_node_ids=grips,
        save_path=str(output / "fem_result.json")
    )
    restored = fn.SimResult.load(str(output / "fem_result.json"))
@@ -68,7 +72,14 @@ nodes by x coordinate at each end (default 10%), not necessarily every node
 on each end face. To reuse exact grips after reordering the graph, pass
 ``grip_node_ids={"left": left_ids, "right": right_ids}`` instead of changing
 ``pct``. Each group uses stable node IDs and may have a different size.
-The stroke still uses the full specimen x span.
+The example explicitly selects the end faces. The stroke still uses the full
+specimen x span. Automatic selection warns if an exact coordinate tie crosses
+the cutoff; it does not silently increase the number of clamped nodes. Inspect
+``result.metadata["stretch_protocol"]`` for the actual IDs and tied sides.
+The spring shortcut also records actual fixed/moving IDs and warns on partial
+ties, including its single bottom anchor. For an exact spring fixture use
+``mode="dynamics"`` with explicit row-indexed ``fixed_nodes`` and
+``displacement_schedule`` rather than the automatic stretch shortcut.
 See the `rendered 3D material-placement notebook <https://github.com/GellmanSparrowS/fibernet/blob/main/tutorials/FiberNet_3D_materials.ipynb>`_
 for an end-face displacement check.
 

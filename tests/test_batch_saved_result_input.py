@@ -90,8 +90,17 @@ class BatchSavedResultInputTests(unittest.TestCase):
                         self.assertEqual([r['filename'] for r in csv.DictReader(stream)],
                                          ['a.json', 'a_result.json'])
 
-    def test_unrelated_filename_keeps_existing_batch_contract(self):
+    def test_unrelated_filename_rejects_saved_result_as_failed_input(self):
         self.source.unlink()
-        self.result_path.rename(self.root/'unassociated.json')
+        renamed = self.root/'unassociated.json'
+        self.result_path.rename(renamed)
+        original = renamed.read_bytes()
         self.run_batch()
-        self.assertEqual(self.calls, ['init', (0, 0)])
+        self.assertEqual(self.calls, ['init'])  # no graph reached the solver
+        self.assertEqual(renamed.read_bytes(), original)
+        self.assertFalse((self.root/'unassociated_result.json').exists())
+        with (self.root/'simulation_results.csv').open(newline='', encoding='utf-8') as stream:
+            row = list(csv.DictReader(stream))[-1]
+        self.assertEqual(row['filename'], 'unassociated.json')
+        self.assertEqual(row['success'], 'False')
+        self.assertIn('requires nodes and edges arrays', row['error'])

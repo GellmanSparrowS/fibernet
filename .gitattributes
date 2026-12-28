@@ -92,3 +92,11 @@ tests/fixtures/compute_detailed_validation_v1/accelerated_delta.json -text
 
 # The fitted Tet4 example verifies its frozen fixture by raw SHA-256.
 /examples/fixtures/fitted_axial_B.json -text
+
+# Exact API P0 source-admission deltas
+tests/fixtures/api_p0_contract_v1/*.json -text
+tests/fixtures/api_p1_contract_v1/*.json -text
+tests/fixtures/api_149_contract_v1/*.json -text
+tests/fixtures/api_018_contract_v1/*.json -text
+tests/fixtures/api_easy_json_record_v1/*.json -text
+tests/fixtures/api_spring_bool_compat_v1/*.json -text

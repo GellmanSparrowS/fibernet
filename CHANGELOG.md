@@ -1,3 +1,14 @@
+## [4.92.9]
+
+### Fixed
+- Preserve node/edge identity, absolute geometry, material provenance, and result snapshots across simulation, plotting, persistence and batch workflows.
+- Reject missing, ambiguous, or invalid physical inputs; preserve reproducible experimental designs and loading histories.
+- Prevent integer coordinate overflow in direct and explicit sparse beam solvers and reject missing periodic dimensions.
+
+### Improved
+- Reduce constrained sparse beam stiffness without quadratic index allocations; retain existing physical models and solver defaults.
+- Record actual automatic grip IDs and clarify differentiable beam stress and linear model scope.
+
 ## [4.92.8]
 
 ### Added

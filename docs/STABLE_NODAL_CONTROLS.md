@@ -66,6 +66,18 @@ times length (N·m in SI). Missing IDs contribute zero. Use them only with
 Provenance is `fibernet.nodal_controls/2` with row-aligned `moments` when the
 mapping is supplied, including an empty mapping. Omitting it preserves `/1`.
 
+For arrays from `graph.to_numpy()`, call
+`prepared.fem_kwargs(graph, node_ids=sorted(graph.nodes))` and supply the
+same ordered node/edge IDs to `to_sim_result`. The prepared forces bind
+the reference geometry row order; mixing known incompatible rows raises
+before assembly. Pure array calls remain caller-managed. Do not change
+coordinates or units after preparing the controls.
+
+Without a reference graph, `to_sim_result(raw)` retains displacement but
+does not fabricate absolute positions. A matching graph and row identity
+can resolve them with `result.compute_detailed(graph)`; old unbound raw
+results require reconversion from the reference geometry.
+
 Use result.metadata['node_ids'] and ['edge_ids'] to align results, not the current
 iteration order of a reloaded graph. Serialization can sort IDs. Reprepare on a
 reloaded or changed graph. `prepared.to_dict()` is a provenance sidecar, not a
@@ -83,8 +95,8 @@ restart checkpoint or an executable deserialization interface.
   controls. Call prepare_nodal_controls again. The graph must have a finite,
   JSON-serializable record. Arbitrary nonserializable metadata is unsupported.
 - Kwargs are detached copies. Obtain them immediately before the solve and do not
-  mutate the graph concurrently. Old row kwargs manually cached by the caller
-  cannot be retrospectively validated by the solver.
+  mutate the graph concurrently. Prepared FEM forces retain a lightweight geometry binding; converting them
+  to plain arrays deliberately returns to the legacy caller-managed contract.
 - Preparation reuses existing accelerated validators and ordering. It imports
   that module (which attempts optional Taichi import) but constructs no engine or
   native runtime. This is not a dependency-free provider discovery API.

@@ -130,16 +130,36 @@ class FEMContract(unittest.TestCase):
     def setUp(self):
         self.calls=[]
         method=extract('fibernet/ml/beam_frame_fem.py','stretch_test',{'np':np,'warnings':warnings})
+        tie_diagnostic=extract('fibernet/sim/accelerated.py','_partial_boundary_ties',{'np':np})
+        self.graph=types.SimpleNamespace(nodes={
+            41:types.SimpleNamespace(position=np.array([0.,0.,0.])),
+            9:types.SimpleNamespace(position=np.array([1.,0.,0.]))})
         owner=self
         class FEM:
             stretch_test=method
             def graph_to_fem_input(self, graph, *, dim, pct):
                 owner.calls.append('convert')
-                return dict(boundaries={'left':[0],'right':[1]},x_range=1.,edge_index=None,node_pos=None,radii=None)
+                positions=np.array([node.position[:dim] for node in graph.nodes.values()])
+                return dict(boundaries={'left':[0],'right':[1]},x_range=1.,
+                            edge_index=np.array([[0],[1]]),node_pos=positions,radii=np.array([.05]))
             def solve_2d(self, *args, **kwargs): owner.calls.append('linear2'); return {'u':np.zeros((2,3))}
             def solve_2d_nonlinear(self, *args, **kwargs): owner.calls.append('incremental2'); return {'u':np.zeros((2,3))}
             def solve_3d(self, *args, **kwargs): owner.calls.append('linear3'); return {'u':np.zeros((2,6))}
         self.fem=FEM()
+        real_import=builtins.__import__
+        def guard(name,*args,**kwargs):
+            if name=='fibernet.sim.accelerated':
+                return types.SimpleNamespace(_partial_boundary_ties=tie_diagnostic)
+            if name.split('.')[0] in ('fibernet','taichi','lammps'):
+                raise AssertionError('forbidden native/package import '+name)
+            return real_import(name,*args,**kwargs)
+        self.guard=patch('builtins.__import__',side_effect=guard)
+        self.guard.start();self.addCleanup(self.guard.stop)
+
+    def assert_grip_protocol(self,result):
+        self.assertEqual(result['stretch_protocol'],{
+            'grip_selection':'automatic','grip_node_ids':{'left':[41],'right':[9]},
+            'partial_boundary_ties':[]})
 
     def test_3d_true_refuses_before_conversion(self):
         for nonlinear in (True, np.bool_(True)):
@@ -151,19 +171,22 @@ class FEMContract(unittest.TestCase):
         for nonlinear in (None,False,np.bool_(False)):
             self.calls.clear()
             with warnings.catch_warnings(record=True) as seen:
-                warnings.simplefilter('always');self.fem.stretch_test(object(),dim=3,nonlinear=nonlinear)
+                warnings.simplefilter('always');result=self.fem.stretch_test(self.graph,dim=3,nonlinear=nonlinear)
             self.assertEqual(self.calls,['convert','linear3'])
             self.assertEqual(len(seen),1);self.assertIn('small-deformation',str(seen[0].message))
+            self.assert_grip_protocol(result)
 
     def test_3d_small_stretch_no_warning(self):
         with warnings.catch_warnings(record=True) as seen:
-            warnings.simplefilter('always');self.fem.stretch_test(object(),dim=3,target_stretch=1.01)
+            warnings.simplefilter('always');result=self.fem.stretch_test(self.graph,dim=3,target_stretch=1.01)
         self.assertEqual(seen,[]);self.assertEqual(self.calls,['convert','linear3'])
+        self.assert_grip_protocol(result)
 
     def test_2d_valid_dispatch_preserved(self):
         for ratio, nonlinear, method in [(2.,None,'incremental2'),(1.01,None,'linear2'),(2.,False,'linear2'),(1.01,True,'incremental2')]:
-            self.calls.clear();self.fem.stretch_test(object(),target_stretch=ratio,nonlinear=nonlinear)
+            self.calls.clear();result=self.fem.stretch_test(self.graph,target_stretch=ratio,nonlinear=nonlinear)
             self.assertEqual(self.calls,['convert',method])
+            self.assert_grip_protocol(result)
 
     def test_malformed_controls_fail_before_conversion(self):
         for options in [{'nonlinear':v} for v in (1,0,'false',[],{})]+[{'dim':v} for v in (True,4,'3')]+[{'target_stretch':v} for v in (True,None,'2',float('nan'),float('inf'),[2])]:

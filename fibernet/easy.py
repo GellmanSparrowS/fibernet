@@ -26,6 +26,8 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 from typing import TYPE_CHECKING as _TYPE_CHECKING
+from inspect import signature as _signature
+from collections.abc import Mapping as _Mapping
 
 if _TYPE_CHECKING:
     from matplotlib.figure import Figure
@@ -35,6 +37,7 @@ import numpy as np
 from fibernet.core.structure_graph import StructureGraph
 import fibernet.sim as _sim
 from fibernet.gen.pattern import pattern_2d, pattern_3d
+_BATCH_PATTERN_SIGNATURE = _signature(pattern_2d)
 from fibernet.sim._viscoelastic_fem import ViscoelasticResult as _ViscoelasticResult
 from fibernet.sim._taichi_geometry import (
     preflight_taichi_geometry as _preflight_taichi_geometry,
@@ -229,6 +232,10 @@ def simulate(
         raise ValueError("strain is only supported for mode='stretch'; omit it for other modes")
     if not strain_supplied:
         strain = 2.0
+    if mode == "stretch" and (isinstance(strain, (bool, np.bool_)) or
+            not isinstance(strain, (int, float, np.integer, np.floating)) or
+            not np.isfinite(strain) or strain <= 0):
+        raise ValueError("strain must be a finite positive stretch ratio (1.01 = 1% extension)")
     if not isinstance(backend, str) or backend not in ("spring", "taichi", "fem", "lammps"):
         raise ValueError("backend must be 'spring', 'taichi', 'fem', or 'lammps'")
     if backend == "lammps":
@@ -367,6 +374,127 @@ def _batch_config_inputs(configs):
     return detached
 
 
+
+def _batch_generation_inputs(config, index):
+    """Reject non-executable requests; resolve one unambiguous generator call."""
+    prefix = f"configs[{index}]"
+    # A get-only object cannot disclose unknown/ignored fields.
+    if not isinstance(config, _Mapping):
+        raise ValueError(f"{prefix} must be a mapping with enumerable keys")
+    allowed = {"unit", "box", "grid", "seed", "radius", "kwargs"}
+    unknown = set(config) - allowed
+    if unknown:
+        raise ValueError(f"{prefix} unsupported keys {sorted(unknown, key=repr)!r}; "
+                         "use kwargs for pattern_2d or simulate for FEM controls")
+    nested = config.get("kwargs", {})
+    if not isinstance(nested, _Mapping):
+        raise ValueError(f"{prefix}.kwargs must be a mapping of pattern_2d arguments")
+    unknown = set(nested) - set(_BATCH_PATTERN_SIGNATURE.parameters)
+    if unknown:
+        raise ValueError(f"{prefix}.kwargs unsupported keys {sorted(unknown, key=repr)!r}; "
+                         "use simulate for FEM controls")
+    conflict = set(nested) & ({"unit", "box", "grid", "seed"} | set(config))
+    if conflict:
+        raise ValueError(f"{prefix} conflicting generation keys {sorted(conflict)!r}; "
+                         "specify each key only once (unit, box, grid, seed at top level)")
+    generation = dict(unit=config.get("unit", "honeycomb"),
+                      box=config.get("box", (10, 10)),
+                      grid=config.get("grid", (4, 4)), seed=config.get("seed", 42))
+    if "radius" in config:
+        generation["radius"] = config["radius"]
+    generation.update(nested)
+    unit_kwargs = generation.get("unit_kwargs")
+    if unit_kwargs is not None:
+        if not isinstance(unit_kwargs, _Mapping):
+            raise ValueError(f"{prefix}.kwargs.unit_kwargs must be a mapping")
+        conflicts = set(unit_kwargs) & set(_BATCH_PATTERN_SIGNATURE.parameters)
+        if conflicts:
+            raise ValueError(f"{prefix}.kwargs.unit_kwargs overlapping keys {sorted(conflicts)!r}; "
+                             "use direct generation parameters instead")
+    # The custom-points path never calls a unit factory. Conversely, the
+    # built-in path does not consume custom-polyline flags.
+    if generation["unit"] is None and unit_kwargs:
+        raise ValueError(f"{prefix}.kwargs.unit_kwargs cannot be used with custom points")
+    if generation["unit"] is not None:
+        if generation.get("closed", True) is not True or generation.get("fit_to_box", False):
+            raise ValueError(f"{prefix}.kwargs closed and fit_to_box are custom-points options")
+        if unit_kwargs:
+            from fibernet.gen.pattern import _UNIT_FACTORIES, _unit_reentrant
+            unit = generation["unit"]
+            factory = _UNIT_FACTORIES.get(unit.lower()) if isinstance(unit, str) else None
+            if factory is None:
+                raise ValueError(f"{prefix}.unit {unit!r} has no registered factory")
+            # A variadic **kwargs is not evidence that a given option is used.
+            parameters = _signature(factory).parameters
+            valid = {name for name, par in parameters.items()
+                     if par.kind in (par.POSITIONAL_OR_KEYWORD, par.KEYWORD_ONLY)}
+            unknown_unit = set(unit_kwargs) - valid
+            if unknown_unit:
+                raise ValueError(f"{prefix}.kwargs.unit_kwargs unsupported factory keys "
+                                 f"{sorted(unknown_unit, key=repr)!r}")
+            if factory is _unit_reentrant and "angle" in unit_kwargs:
+                angle = unit_kwargs["angle"]
+                if (isinstance(angle, (bool, np.bool_))
+                        or not isinstance(angle, (int, float, np.integer, np.floating))
+                        or not np.isfinite(angle) or angle > 40):
+                    raise ValueError(f"{prefix}.kwargs.unit_kwargs.angle must be finite and <= 40; "
+                                     "the reentrant factory caps larger angles")
+    points_per_side = generation.get("n_pts_per_side", 0)
+    if (isinstance(points_per_side, (bool, np.bool_)) or
+            not isinstance(points_per_side, (int, np.integer)) or points_per_side < 0):
+        raise ValueError(f"{prefix}.kwargs.n_pts_per_side must be a nonnegative integer")
+    displacement = generation.get("point_displacements")
+    has_displacements = displacement is not None and len(displacement) > 0
+    if points_per_side and displacement is not None and not has_displacements:
+        raise ValueError(f"{prefix}.kwargs.point_displacements may not be empty when n_pts_per_side > 0")
+    perturbation = generation.get("perturbation", 0.0)
+    if (isinstance(perturbation, (bool, np.bool_)) or
+            not isinstance(perturbation, (int, float, np.integer, np.floating)) or
+            not np.isfinite(perturbation) or perturbation < 0):
+        raise ValueError(f"{prefix}.kwargs.perturbation must be finite and nonnegative")
+    if not points_per_side and (has_displacements or perturbation):
+        raise ValueError(f"{prefix}.kwargs point_displacements/perturbation require n_pts_per_side > 0")
+    if has_displacements and perturbation:
+        raise ValueError(f"{prefix}.kwargs specify either point_displacements or perturbation, not both")
+    if generation.get("material") is not None:
+        raise ValueError(f"{prefix}.kwargs.material is not executed by uniform FEM; "
+                         "use simulate with material_mode='graph' instead")
+    bound = _BATCH_PATTERN_SIGNATURE.bind(**generation)
+    bound.apply_defaults()
+    radius = bound.arguments["radius"]
+    if (isinstance(radius, (bool, np.bool_)) or
+            not isinstance(radius, (int, float, np.integer, np.floating)) or
+            not np.isfinite(radius) or radius <= 0):
+        raise ValueError(f"{prefix} radius must be finite and positive")
+    return generation, dict(bound.arguments)
+
+def _batch_stretch_inputs(mode, strain):
+    """Batch CSV is a stretch-only interface; use simulate for other modes."""
+    if not isinstance(mode, str) or mode != "stretch":
+        raise ValueError("batch_simulate requires mode='stretch'; use simulate for other modes")
+    ratio = 2.0 if strain is None else strain
+    if (isinstance(ratio, (bool, np.bool_)) or
+            not isinstance(ratio, (int, float, np.integer, np.floating)) or
+            not np.isfinite(ratio) or ratio <= 0):
+        raise ValueError("batch_simulate strain must be a finite positive stretch ratio")
+    return ratio
+
+def _batch_execution_record(graph, generation, mode, strain):
+    """Describe the actual uniform 2-D FEM shortcut, without changing it."""
+    grips = None
+    if isinstance(graph, StructureGraph):
+        from fibernet.ml.beam_frame_fem import BeamFrameFEM
+        inp = BeamFrameFEM.graph_to_fem_input(graph, dim=graph.dimension, pct=0.10)
+        node_ids = list(graph.nodes)
+        grips = {side: [int(node_ids[row]) for row in inp["boundaries"][side]]
+                 for side in ("left", "right")}
+    return {"generation": generation, "generation_contract": "pattern_2d_call_arguments",
+            "backend": "fem", "mode": mode,
+            "stretch_ratio": 2.0 if strain is None else strain,
+            "material_mode": "uniform", "E": 1e9, "nu": 0.3,
+            "grip_selection": "automatic", "grip_node_ids": grips}
+
+
 def batch_simulate(
     configs: List[Dict[str, Any]],
     output: str = "results.csv",
@@ -381,16 +509,18 @@ def batch_simulate(
     ----------
     configs : list of dict
         每个 dict 包含: unit, box, grid, seed 等参数。
-        Sized iterables are snapshotted once before case work; every entry must
-        provide a callable .get method. Unsized iterators are rejected. Mapping
-        subclasses and compatible dictionary-like entries remain supported
-        without a report; report_path retains its stricter JSON-safe contract.
+        Sized iterables are snapshotted once before case work. Entries
+        must be mappings with enumerable keys. Top-level unit, box, grid,
+        seed, radius and kwargs are supported. Unknown/conflicting fields
+        fail the case before generation; kwargs is for generator options
+        only, not FEM material or boundary settings. Use simulate directly
+        for explicit FEM controls. Unsized iterators are rejected.
     output : str
         CSV 输出路径。
     mode : str
-        模拟模式。
-    strain : float
-        施加应变。
+        Only "stretch" is supported.
+    strain : float or None
+        Finite positive stretch ratio; None uses the historical default 2.0.
 
     report_path : str, optional
         Opt-in private JSON diagnostic report. Parent must exist; cannot alias
@@ -431,18 +561,21 @@ def batch_simulate(
     cases = []
     rows = []
     for i, cfg in enumerate(configs):
-        unit = cfg.get("unit", "honeycomb")
-        box = cfg.get("box", (10, 10))
-        grid = cfg.get("grid", (4, 4))
-        seed = cfg.get("seed", 42)
-
-        stage = "generation"
+        unit = "<unresolved>"
+        stage = "configuration"
         try:
-            g = pattern_2d(unit=unit, box=box, grid=grid, seed=seed, **cfg.get("kwargs", {}))
+            ratio = _batch_stretch_inputs(mode, strain)
+            generation, effective = _batch_generation_inputs(cfg, i)
+            unit = generation["unit"]
+            grid = generation["grid"]
+            stage = "generation"
+            g = pattern_2d(**generation)
             stage = "simulation"
-            result = simulate(g, mode=mode, strain=strain, backend="fem")
+            result = simulate(g, mode=mode, strain=ratio, backend="fem")
 
             stage = "result"
+            execution = (_batch_execution_record(g, effective, mode, ratio)
+                         if report_destination is not None else None)
             row = {
                 "id": i,
                 "unit": unit,
@@ -454,13 +587,13 @@ def batch_simulate(
                 "max_displacement": result.max_displacement,
                 "energy": result.energy,
                 "mode": mode,
-                "strain": strain,
+                "strain": ratio,
             }
             rows.append(row)
             if report_destination is not None:
                 cases.append({'index': i, 'config': report_configs[i],
                               'status': 'success', 'csv_row': len(rows) - 1,
-                              'csv_id': i})
+                              'csv_id': i, 'execution': execution})
             stage = "progress"
             print(f"{i+1}/{len(configs)}: {unit} (max_force={row['max_force']:.2e})")
 
@@ -470,7 +603,8 @@ def batch_simulate(
                 cases.append({'index': i, 'config': report_configs[i],
                               'status': 'failure', 'stage': stage,
                               'error_type': type(e).__name__, 'message': str(e),
-                              'csv_row': prior.get('csv_row'), 'csv_id': prior.get('csv_id')})
+                              'csv_row': prior.get('csv_row'), 'csv_id': prior.get('csv_id'),
+                              **({'execution': prior['execution']} if 'execution' in prior else {})})
             print(f"{i+1}/{len(configs)}: {unit} failed: {e}")
 
     if rows:
@@ -1394,7 +1528,8 @@ def _batch_graph_from_bytes(raw):
     """Match load_json's default text decoding, parsing the captured bytes only."""
     import io
     with io.TextIOWrapper(io.BytesIO(raw)) as stream:
-        return StructureGraph.from_dict(json.load(stream, object_pairs_hook=_unique_json_object_pairs))
+        return StructureGraph._from_json_record(
+            json.load(stream, object_pairs_hook=_unique_json_object_pairs))
 
 
 
@@ -1481,7 +1616,7 @@ def batch_simulate_from_json(
     
     Notes
     -----
-    - Reads native StructureGraph JSON files using StructureGraph.from_dict.
+    - Reads native StructureGraph JSON files with explicit nodes and edges arrays.
     - Saves trajectory data for visualization
     - Resume requires matching input bytes, effective parameters and implementation
       identity recorded in the reserved CSV run_binding column. Legacy unbound

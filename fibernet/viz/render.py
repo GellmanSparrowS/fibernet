@@ -1668,6 +1668,7 @@ def render_fem_stress(graph, fem_result, *,
                       show_colorbar=True,
                       show_boundary=False,
                       ax=None,
+                      node_ids=None, edge_ids=None,
                       **kwargs):
     """Render FEM stress distribution on structure edges.
     
@@ -1678,7 +1679,14 @@ def render_fem_stress(graph, fem_result, *,
     fem_result : dict
         Result from BeamFrameFEM solve methods.
     stress_type : str
-        "total", "axial", or "bending".
+        "total", "axial", or "bending". Stress values remain in the solver's
+        native unit system; Pa appears only for a declared SI producer.
+    node_ids, edge_ids : sequence of int, optional
+        Both maps, in raw input order, covering the whole graph. The default
+        is graph insertion order. A new raw reference digest also recognizes
+        sorted-node to_numpy() order; other row permutations require maps.
+        Legacy untagged raw dictionaries use insertion order unless supplied
+        explicit maps; the renderer cannot verify their geometry.
     theme : str
         "dark", "light", or custom theme name.
     title : str
@@ -1703,42 +1711,87 @@ def render_fem_stress(graph, fem_result, *,
     from matplotlib.colors import Normalize
     import matplotlib.cm as cm
     
-    from fibernet.sim.accelerated import _graph_to_arrays
-    from fibernet.viz.render import _get_theme
-    
+    from fibernet.core._fem_row_identity import reference_digest
+    import warnings
+
+    if stress_type not in ("total", "axial", "bending"):
+        raise ValueError("stress_type must be total, axial, or bending")
+    u = np.asarray(fem_result['u'])
+    if u.ndim != 2 or u.shape[1] not in (3, 6):
+        raise ValueError("FEM u must have 3 or 6 columns")
+    dim = 2 if u.shape[1] == 3 else 3
+    if len(u) != graph.num_nodes or not np.isfinite(u).all():
+        raise ValueError("FEM u rows must match graph nodes and be finite")
+    stress = fem_result.get('sigma_' + stress_type)
+    if stress is None:
+        raise ValueError("requested FEM stress component is unavailable")
+    stresses = np.asarray(stress, dtype=float)
+    edge_list = np.asarray(fem_result.get('edge_list', np.arange(len(stresses))))
+    if (stresses.ndim != 1 or not np.isfinite(stresses).all()
+            or edge_list.ndim != 1 or edge_list.dtype.kind not in 'iu'
+            or any(isinstance(i, (bool, np.bool_)) for i in fem_result.get('edge_list', []))
+            or len(edge_list) != len(stresses)
+            or len(np.unique(edge_list)) != len(edge_list)
+            or np.any(edge_list < 0) or np.any(edge_list >= graph.num_edges)):
+        raise ValueError("FEM stress and retained edge rows must be finite and aligned")
+
+    def ordered_map(values, expected, name):
+        if isinstance(values, (set, frozenset)):
+            raise ValueError(name + " must be in input order")
+        values = list(values)
+        if (len(values) != len(expected)
+                or any(isinstance(v, (bool, np.bool_)) or not isinstance(v, (int, np.integer))
+                       for v in values)
+                or set(values) != set(expected)):
+            raise ValueError(name + " must cover graph IDs exactly")
+        return values
+
+    explicit = node_ids is not None or edge_ids is not None
+    if explicit and (node_ids is None or edge_ids is None):
+        raise ValueError("supply both node_ids and edge_ids")
+    node_ids = ordered_map(node_ids, graph.nodes, "node_ids") if explicit else list(graph.nodes)
+    edge_ids = ordered_map(edge_ids, graph.edges, "edge_ids") if explicit else list(graph.edges)
+    def geometry(ids):
+        pos = np.asarray([graph.nodes[n].position for n in ids]).reshape(-1, 3)
+        rows = {n: i for i, n in enumerate(ids)}
+        edges = [graph.edges[edge_ids[i]] for i in edge_list]
+        elements = np.asarray([[rows[e.node_i], rows[e.node_j]] for e in edges],
+                              dtype=int).reshape(-1, 2)
+        return pos, elements
+    pos, elements = geometry(node_ids)
+    digest = fem_result.get('reference_geometry_digest')
+    if digest is not None and reference_digest(pos[:, :dim], elements) != digest:
+        if not explicit:
+            pos, elements = geometry(sorted(graph.nodes))
+        if reference_digest(pos[:, :dim], elements) != digest:
+            raise ValueError("FEM rows disagree with graph; supply correct node_ids and edge_ids")
+    deformed = pos[:, :2] + u[:, :2]
+
+    if show_boundary and not all(key in fem_result for key in ('left_nodes', 'right_nodes')):
+        warnings.warn("FEM left/right grip rows unavailable; no grip markers drawn",
+                      UserWarning, stacklevel=2)
+        show_boundary = False
+    boundary = {}
+    if show_boundary:
+        for key in ('left_nodes', 'right_nodes'):
+            rows = list(fem_result[key])
+            if any(isinstance(i, (bool, np.bool_)) or not isinstance(i, (int, np.integer))
+                   or not 0 <= i < len(deformed) for i in rows):
+                raise ValueError("invalid FEM " + key + " row indices")
+            boundary[key] = rows
+
     colors = _get_theme(theme)
-    
     if ax is None:
         fig, ax = plt.subplots(1, 1, figsize=figsize)
     else:
         fig = ax.figure
-    
     ax.set_facecolor(colors['bg'])
     ax.tick_params(colors=colors['text'])
     for spine in ax.spines.values():
         spine.set_color(colors['grid'])
-    
-    pos, elements, _, _ = _graph_to_arrays(graph)
-    u = fem_result['u']
-    
-    # Deformed positions (2D)
-    if u.shape[1] >= 3:
-        deformed = pos[:, :2] + u[:, :2]
-    else:
-        deformed = pos[:, :2] + u
-    
-    # Select stress type
-    stress_map = {
-        "total": fem_result.get('sigma_total', np.zeros(len(fem_result.get('edge_list', [])))),
-        "axial": fem_result.get('sigma_axial', np.zeros(len(fem_result.get('edge_list', [])))),
-        "bending": fem_result.get('sigma_bending', np.zeros(len(fem_result.get('edge_list', [])))),
-    }
-    stresses = stress_map.get(stress_type, stress_map["total"])
-    edge_list = fem_result.get('edge_list', np.arange(len(stresses)))
-    
-    if len(stresses) == 0:
+    if not len(stresses):
         return fig
-    
+
     # Color scale
     s_max = np.percentile(np.abs(stresses), 95) if len(stresses) > 0 else 1.0
     if s_max < 1e-10:
@@ -1746,30 +1799,19 @@ def render_fem_stress(graph, fem_result, *,
     norm = Normalize(vmin=-s_max, vmax=s_max)
     cmap = cm.coolwarm if stress_type == "axial" else cm.inferno
     
-    # Build line segments
-    segments = []
-    seg_colors = []
-    seg_widths = []
-    
-    for idx, e in enumerate(edge_list):
-        i, j = int(elements[e, 0]), int(elements[e, 1])
-        if 0 <= i < len(deformed) and 0 <= j < len(deformed):
-            segments.append([deformed[i], deformed[j]])
-            s = stresses[idx] if idx < len(stresses) else 0
-            seg_colors.append(cmap(norm(np.clip(s, -s_max, s_max))))
-            # Scale linewidth by absolute stress
-            w = linewidth * (0.5 + 1.5 * abs(s) / s_max)
-            seg_widths.append(w)
-    
-    if segments:
-        lc = LineCollection(segments, colors=seg_colors, linewidths=seg_widths)
-        ax.add_collection(lc)
-        ax.autoscale()
-    
+    # Selected elements are already in stress row order. Keep unclipped
+    # physical values in the collection; Normalize controls color saturation.
+    segments = deformed[elements]
+    widths = linewidth * (0.5 + 1.5 * np.minimum(np.abs(stresses) / s_max, 1.0))
+    lc = LineCollection(segments, cmap=cmap, norm=norm, linewidths=widths)
+    lc.set_array(stresses.copy())
+    ax.add_collection(lc)
+    ax.autoscale()
+
     # Boundary nodes
     if show_boundary:
-        left_nodes = fem_result.get('left_nodes', [])
-        right_nodes = fem_result.get('right_nodes', [])
+        left_nodes = boundary['left_nodes']
+        right_nodes = boundary['right_nodes']
         for ni in left_nodes:
             if 0 <= ni < len(deformed):
                 ax.plot(deformed[ni, 0], deformed[ni, 1], 's',
@@ -1784,7 +1826,8 @@ def render_fem_stress(graph, fem_result, *,
         sm = cm.ScalarMappable(cmap=cmap, norm=norm)
         sm.set_array([])
         cb = plt.colorbar(sm, ax=ax, shrink=0.8, pad=0.02)
-        cb.set_label(f'{stress_type.capitalize()} Stress (Pa)',
+        unit = ' (Pa)' if fem_result.get('material_contract', {}).get('unit_system') == 'SI' else ''
+        cb.set_label(f'{stress_type.capitalize()} Stress{unit}',
                     color=colors['text'], fontsize=9)
         cb.ax.tick_params(colors=colors['text'], labelsize=7)
     

@@ -1,7 +1,7 @@
 """Production batch control flow and CSV checkpoint I/O, inert graph/engine.
 
-No real JSON graph construction, physical solve or result serializer is used
-here; production result serialization has a separate isolated harness.
+Production JSON decoding/admission executes; only graph construction, physical
+solve and result serialization are inert collaborators.
 """
 from __future__ import annotations
 import ast
@@ -22,12 +22,15 @@ class BatchPolicy(unittest.TestCase):
         self.base=Path(self.temp.name);self.inputs=self.base/'in';self.inputs.mkdir();self.out=self.base/'out'
         self.calls=[];self.refs=[];owner=self
         class Graph: pass
-        def parse(raw):
-            # This is checked at parse entry, before constructing the next graph.
+        def parse(item):
+            # This is checked at graph construction, after actual byte decoding
+            # and native-record admission, before constructing the next graph.
             self.assertEqual(sum(r() is not None for r in self.refs),0)
-            item=json.loads(raw);g=Graph();g.num_nodes=3;g.num_edges=2
-            g.edges={9:types.SimpleNamespace(internal_points=[1] if item['internal'] else []),2:types.SimpleNamespace(internal_points=None)}
-            self.refs.append(weakref.ref(g));self.calls.append(('parse',item['internal']));return g
+            g=Graph();g.num_nodes=len(item['nodes']);g.num_edges=len(item['edges'])
+            g.edges={edge['id']:types.SimpleNamespace(internal_points=edge['internal_points'])
+                     for edge in item['edges']}
+            self.refs.append(weakref.ref(g));self.calls.append(('parse',bool(g.edges[9].internal_points)));return g
+        Graph.from_dict=staticmethod(parse)
         class Engine:
             def __init__(self): owner.calls.append(('engine',))
             def stretch_test(self,g,**kw):
@@ -38,17 +41,45 @@ class BatchPolicy(unittest.TestCase):
                         Path(path).write_text(json.dumps({'stubbed_result':True}));owner.calls.append(('save',path))
                 return Result()
         self.ns={**H,'np':NP,'json':json,'Path':Path,'__file__':str(ROOT/'fibernet/easy.py'),'TaichiEngine':Engine}
+        load_functions('fibernet/_json.py',['unique_object_pairs'],self.ns)
+        self.ns['_unique_json_object_pairs']=self.ns['unique_object_pairs']
+        load_functions('fibernet/core/structure_graph.py',['_from_json_record'],self.ns,class_name='StructureGraph')
+        Graph._from_json_record=classmethod(self.ns['_from_json_record'])
+        self.ns['StructureGraph']=Graph
         tree=ast.parse((ROOT/'fibernet/easy.py').read_text(encoding='utf-8'))
+        # Load only the production JSON streaming binding constants; the
+        # separate generated-batch signature is a runtime inspect.signature
+        # call and is not used by this entry point.
+        constants={'_BATCH_BINDING_SCHEMA','_BATCH_SOURCE_RECIPE','_BATCH_SOURCE_FILES'}
+        loaded=set()
         for n in tree.body:
-            if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id.startswith('_BATCH_') for t in n.targets):
-                self.ns[n.targets[0].id]=ast.literal_eval(n.value)
-        names=[n.name for n in tree.body if isinstance(n,ast.FunctionDef) and (n.name.startswith('_batch_') or n.name in {'_taichi_engine_class','batch_simulate_from_json'})]
+            if isinstance(n,ast.Assign) and len(n.targets)==1 and isinstance(n.targets[0],ast.Name) and n.targets[0].id in constants:
+                name=n.targets[0].id
+                self.assertNotIn(name,loaded)
+                self.ns[name]=ast.literal_eval(n.value)
+                loaded.add(name)
+        self.assertEqual(loaded,constants)
+        names=['_batch_canonical_json','_batch_value_sha256','_batch_parameters',
+               '_batch_input_sha256','_batch_implementation_binding','_batch_binding',
+               '_batch_validate_binding','_batch_graph_from_bytes','_batch_saved_sim_result',
+               '_taichi_engine_class','batch_simulate_from_json']
         load_functions('fibernet/easy.py',names,self.ns)
-        self.ns['_batch_graph_from_bytes']=parse
         self.run_batch=self.ns['batch_simulate_from_json']
-    def put(self,name,internal): (self.inputs/name).write_text(json.dumps({'internal':internal}))
+    def put(self,name,internal):
+        data={'nodes':[{'id':i,'position':[float(i),0.,0.]} for i in range(3)],
+              'edges':[{'id':9,'node_i':0,'node_j':1,'internal_points':[1] if internal else []},
+                       {'id':2,'node_i':1,'node_j':2,'internal_points':None}]}
+        (self.inputs/name).write_text(json.dumps(data))
     def rows(self):
         with (self.out/'simulation_results.csv').open() as f:return list(csv.DictReader(f))
+
+    def test_real_byte_decoder_rejects_invalid_record_before_construction(self):
+        for raw,error in ((b'{}','nodes and edges arrays'),
+                          (b'{"nodes":[],"nodes":[],"edges":[]}','duplicate JSON object key')):
+            with self.assertRaisesRegex(ValueError,error):
+                self.ns['_batch_graph_from_bytes'](raw)
+        self.assertEqual(self.calls,[])
+        self.assertEqual(self.refs,[])
 
     def test_stream_failure_continuation_release_and_same_resume(self):
         self.put('a.json',True);self.put('b.json',False)
