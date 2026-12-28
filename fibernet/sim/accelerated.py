@@ -929,6 +929,8 @@ class SimResult:
         for key in ('node_ids', 'edge_ids'):
             if key in d:
                 d[key] = list(d[key])
+        if 'stretch_protocol' in d:
+            d['stretch_protocol'] = deepcopy(d['stretch_protocol'])
         if self.mode == 'fem_beam_frame':
             for key in ('sigma_axial', 'sigma_bending', 'sigma_total', 'reactions',
                         'beam_resultants', 'beam_resultant_contract', 'beam_energy',
@@ -1249,6 +1251,26 @@ def _get_boundary_indices(pos: np.ndarray, tol: float = None, pct: float = 0.10)
             result["back"] = list(z_sorted[:n_bnd_z])
             result["front"] = list(z_sorted[-n_bnd_z:])
     return result
+
+
+def _partial_boundary_ties(pos, selections):
+    """Name selected sides whose exact coordinate tie straddles the cutoff.
+
+    Inspect the existing selected rows without re-sorting or expanding them.
+    The spring bottom anchor is inspected as a single row, not the entire
+    candidate bottom percentile. This is a diagnostic, not a grip policy.
+    """
+    tied = []
+    for side, rows in selections.items():
+        if not len(rows):
+            continue
+        axis = 1 if side == 'bottom' else 0
+        coords = pos[:, axis]
+        selected = coords[np.asarray(rows, dtype=np.intp)]
+        cutoff = selected.min() if side == 'right' else selected.max()
+        if np.count_nonzero(coords == cutoff) > np.count_nonzero(selected == cutoff):
+            tied.append(side)
+    return tied
 
 
 def _element_data(pos, elements):
@@ -2128,7 +2150,10 @@ class TaichiEngine:
         -------
         SimResult
             Result with deformed_positions, trajectory and stretch_protocol metadata
-            recording the actual ramp and boundary node IDs.
+            recording the actual ramp and boundary node IDs. Automatic
+            percentile grips and the single bottom anchor preserve historical
+            row-order ties; partial coordinate ties warn. Use dynamics with
+            explicit fixed_nodes/displacement_schedule for a specific fixture.
         """
         preflight_taichi_geometry(graph, geometry_policy=geometry_policy)
         _check_taichi_owner()
@@ -2152,6 +2177,17 @@ class TaichiEngine:
         if L_x == 0 and target_stretch != 1.0:
             raise ValueError("spring x stretch with a nonunit ratio requires a nonzero x span; use dynamics with explicit displacement_schedule for another axis")
         bnd = _get_boundary_indices(pos)
+        partial_ties = _partial_boundary_ties(
+            pos, {'left': bnd['left'], 'right': bnd['right'],
+                  'bottom': bnd.get('bottom', [])[:1]})
+        if partial_ties:
+            warnings.warn(
+                'Automatic spring grips split tied coordinates at '
+                + ', '.join(partial_ties)
+                + '; selected nodes can depend on graph row order. '
+                  'Use dynamics with explicit fixed_nodes and displacement_schedule '
+                  'for reproducible boundary controls.',
+                UserWarning, stacklevel=2)
         target_disp = L_x * (target_stretch - 1)
 
         # Auto-calculate steps based on graph diameter and declared dimension.
@@ -2225,6 +2261,8 @@ class TaichiEngine:
             "target_displacement": target.tolist(),
             "fixed_node_ids": [int(node_ids[i]) for i in dict.fromkeys(fixed)],
             "loaded_node_ids": [int(node_ids[i]) for i in bnd["right"]],
+            "grip_selection": "automatic",
+            "partial_boundary_ties": partial_ties,
         }
         return result
 

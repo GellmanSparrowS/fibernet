@@ -2578,7 +2578,7 @@
    "_beam_resultant_contract",
    "BeamFrameFEM"
   ],
-  "sha256": "d52e9b8d26c2f4d87b2f8848caff87cf2fb9e76e82858bf873f7eb4e06d03f99"
+  "sha256": "db48070008b9adadf8ff4567b9cfab14fb97918a5abf2550def5a0413babcc24"
  },
  "fibernet/ml/beam_frame_fem_sparse.py": {
   "purpose": "Sparse Beam Frame FEM for large-scale fiber networks",
@@ -2650,7 +2650,7 @@
   "symbols": [
    "_require_torch"
   ],
-  "sha256": "4ee54cff1bf5b9c13f47695083b88b36eb681f1be0bf2dbea888659b24288aa9"
+  "sha256": "89291c75439bc04a352a7101de5744a801f14471310131c240ebca3d07b78b58"
  },
  "fibernet/ml/diffusion.py": {
   "purpose": "Diffusion Models for FiberNet Structure Generation.",
@@ -3739,12 +3739,13 @@
    "_ensure_taichi",
    "_graph_to_arrays",
    "_get_boundary_indices",
+   "_partial_boundary_ties",
    "_element_data",
    "_normalize_spring_stiffness",
    "_prepare_displacement_schedule",
    "TaichiEngine"
   ],
-  "sha256": "d49d865a5a2d43e8a83cb853e998df3e25edf26d6cfb176761f7688fad64c734"
+  "sha256": "76706ed6b64d03f962c0a200d18da77e81543646df5fa665c224b001cfb381f4"
  },
  "fibernet/sim/affine_sphere_contact.py": {
   "purpose": "Optional conservative affine-segment / sphere soft contact, SI units.",
@@ -7532,7 +7533,7 @@
    "test_checkout_accepts_bounded_total_larger_than_one_batch",
    "test_checkout_staging_keeps_exact_inventory_in_small_batches"
   ],
-  "sha256": "ef6e92e662944c353ab73c2a294d8c2b0b2c8c141cb9319ce14404a9573d2f4f"
+  "sha256": "3c8ad121588feb12a4e7dae65064098d606aa290ce26f3c323ac3792f511c579"
  },
  "tests/test_sparse_fiber_connectivity.py": {
   "purpose": "Counts and ordering for the opt-in legacy sparse fiber adjacency.",
@@ -7624,7 +7625,7 @@
    "SolverCapture",
    "GripAdmission"
   ],
-  "sha256": "ff79b9a752359aa70a2dc64ba90192c9bd8d93a24a3e27f0479b39486f3eea6a"
+  "sha256": "daec9d2a58a0e8f9ad8553719e3c2028d982ed021115c266db19b95544b9fabc"
  },
  "tests/test_structure_graph_polyline_coordinates.py": {
   "purpose": "A rejected polyline coordinate leaves the existing graph ready for reuse.",
@@ -7707,6 +7708,9 @@
    "prior_sim_facade",
    "result_detail_method",
    "_result_detail_span",
+   "_sha256_hex",
+   "_replace_unique_bytes",
+   "_identity_source_bytes",
    "reviewed_result_identity_method",
    "reviewed_result_identity_source",
    "reviewed_spring_provenance_source",
@@ -7759,6 +7763,7 @@
    "reviewed_api_p0_source",
    "reviewed_api_p1_source",
    "reviewed_api_149_source",
+   "reviewed_api_018_source",
    "restore_api_p0_accelerated",
    "require_public_source",
    "isolated_spring_runtime_symbols",
@@ -7782,9 +7787,11 @@
    "ApiP0SourceAdmission",
    "ApiP1SourceAdmission",
    "Api149SourceAdmission",
+   "SourceByteCacheExactness",
+   "Api018SourceAdmission",
    "SourceShape"
   ],
-  "sha256": "b96650b9d48c159753df19eec3f961fa98d42ff12a75c4749790caffebb7d7b7"
+  "sha256": "36fc9704192fe179a424b11844010f52295db4ccc796fa304d0e698585c2479a"
  },
  "tests/test_taichi_isolated_bcc_example.py": {
   "purpose": "Provider-free tests of the standalone isolated BCC example.",
@@ -8844,7 +8851,7 @@
    "test_import_process_diagnostics_do_not_disclose_arguments_or_environment",
    "test_result_detail_span_cache_preserves_validation"
   ],
-  "sha256": "f5cd4cfcab05c06e8c67d9de3077bbe44a668f0cd655c31cf5592835e0b73a7e"
+  "sha256": "8a409a52fac28df53d90b7732d9bf23c7d3987fcc237b62846c2b1a7a1596f48"
  },
  "tests/test_taichi_api_dispatch_source.py": {
   "purpose": "Standalone source-only dispatch tests; run directly, without pytest conftest.",
@@ -8936,7 +8943,7 @@
    "DispatchPolicy",
    "DirectPolicy"
   ],
-  "sha256": "1e320557e3eb90ecbe1eca2fe390f5d0a92f65261c3b13c878e15f48107dd6dd"
+  "sha256": "cb1bf528f9e6b1891906304b3e6def49f4bb2d53aab88869fa02d56d321b62ac"
  },
  "tests/geometry_policy/test_streaming_policy.py": {
   "purpose": "Production batch control flow and CSV checkpoint I/O, inert graph/engine.",
@@ -8968,5 +8975,30 @@
    "test_parallel_and_deduplicated_tuple_contract"
   ],
   "sha256": "fb9bd6e3262ca2cff8561b72c70cc61d30cb730ef6796fa02337b237214f783d"
+ },
+ "tests/test_audit_risk018_grips.py": {
+  "purpose": "Automatic tie diagnostics, actual stable grip IDs, and explicit fixtures.",
+  "status": "active",
+  "symbols": [
+   "specimen",
+   "historical_orders",
+   "test_fem_tied_grips_trace_and_explicit_replay",
+   "test_complete_tie_selected_no_cutoff_warning",
+   "test_bottom_single_anchor_partial_tie",
+   "test_spring_tied_grips_and_explicit_dynamics_replay"
+  ],
+  "sha256": "f12f5ba74b567a1fb07995979fac1ce113da17d6f4c5e2d44749a978072ca819"
+ },
+ "tests/test_differentiable_physics_scope.py": {
+  "purpose": "Physical boundary controls for the differentiable linear beam API.",
+  "status": "active",
+  "symbols": [
+   "cantilever",
+   "test_transverse_cantilever_axial_measure_excludes_bending",
+   "test_end_moment_retains_initial_configuration_linear_response",
+   "test_axial_stress_sign_and_legacy_alias_gradient",
+   "test_historical_stress_objective_has_axial_meaning"
+  ],
+  "sha256": "6d02d1b722b1c9d2299ca092af1ae559cbf1fa0a6046472d1e87617468553ec3"
  }
 }

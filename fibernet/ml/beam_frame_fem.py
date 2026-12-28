@@ -1419,7 +1419,9 @@ class BeamFrameFEM:
             grip clamps translations and rotations; the right prescribes only
             translations (axial stroke and zero transverse movement). Stroke
             is (target_stretch - 1) times the full reference x span, not the
-            distance between the selected grips. Omit for automatic selection.
+            distance between the selected grips. Omit for automatic selection;
+            if the cutoff splits a coordinate tie, it warns that the selected
+            nodes can depend on input row order. Results record actual grip IDs.
         nonlinear : bool or None
             In 2-D, None auto-selects incremental updated-geometry solves for
             |stretch-1| > 0.3; True selects this experimental path explicitly.
@@ -1520,9 +1522,20 @@ class BeamFrameFEM:
                 f'{dim}-D FEM x stretch with a nonunit ratio requires a nonzero x span; '
                 f'use solve_{dim}d with explicit loads or prescribed displacements for another axis.'
             )
+        partial_ties = []
         if grip_rows is None:
             left = inp['boundaries'].get('left', [])
             right = inp['boundaries'].get('right', [])
+            from fibernet.sim.accelerated import _partial_boundary_ties
+            partial_ties = _partial_boundary_ties(inp['node_pos'],
+                                                    {'left': left, 'right': right})
+            if partial_ties:
+                warnings.warn(
+                    'Automatic FEM grips split tied coordinates at '
+                    + ', '.join(partial_ties)
+                    + '; selected nodes can depend on graph row order. '
+                      'Pass explicit grip_node_ids for reproducible boundary controls.',
+                    UserWarning, stacklevel=2)
         else:
             left, right = grip_rows
             x = inp['node_pos'][:, 0]
@@ -1567,6 +1580,13 @@ class BeamFrameFEM:
             result['beam_energy']['unit_system'] = 'SI'
         result['left_nodes'] = [int(i) for i in left]
         result['right_nodes'] = [int(i) for i in right]
+        ids = list(graph.nodes)
+        result['stretch_protocol'] = {
+            'grip_selection': 'automatic' if grip_rows is None else 'explicit',
+            'grip_node_ids': {side: [int(ids[i]) for i in rows]
+                              for side, rows in (('left', left), ('right', right))},
+            'partial_boundary_ties': partial_ties,
+        }
         displacement = np.asarray(result['u'])[:, :dim]
         result['max_displacement'] = float(np.linalg.norm(displacement, axis=1).max())
         return result
@@ -1768,7 +1788,8 @@ class BeamFrameFEM:
         # producers currently emit this availability contract.
         from copy import deepcopy
         availability = {key: deepcopy(fem_result[key]) for key in
-                        ('field_status', 'solver_status') if key in fem_result}
+                        ('field_status', 'solver_status', 'stretch_protocol')
+                        if key in fem_result}
         if 'field_status' in fem_result:
             availability['field_status'] = deepcopy(fem_result['field_status'])
             if 'edge_forces' in fem_result['field_status']:

@@ -15,7 +15,7 @@ Features
 --------
 - Backpropagation through simulation (structure → mechanics → loss)
 - Automatic differentiation via PyTorch autograd
-- Linear and nonlinear (geometric) mechanics
+- Initial-configuration linear elastic mechanics (infinitesimal displacement/rotation)
 - Supports truss/beam elements with axial + bending stiffness
 - Gradient-based topology and sizing optimization
 - Compatible with StructureGraph input
@@ -86,7 +86,9 @@ if HAS_TORCH:
         """Differentiable spring/truss network solver.
 
         Solves static equilibrium for a network of spring/truss elements
-        using the direct stiffness method, fully differentiable.
+        using the direct stiffness method, fully differentiable. Stiffness and
+        axial strain are based on the supplied reference geometry, not updated
+        deformed geometry. This is not a finite-rotation solver.
 
         Parameters
         ----------
@@ -226,7 +228,7 @@ if HAS_TORCH:
             Returns
             -------
             displacements : (n_nodes, dim) nodal displacements
-            stresses : (n_edges,) axial stress in each element
+            stresses : (n_edges,) signed cross-section-average axial stress (N/A)
             """
             n_nodes = node_pos.shape[0]
             n_dof = n_nodes * self.dim
@@ -291,7 +293,10 @@ if HAS_TORCH:
         """Differentiable Euler-Bernoulli beam network solver.
 
         Extends spring/truss with bending stiffness for more realistic
-        fiber network mechanics.
+        fiber network mechanics. Uses initial-configuration linear elastic
+        stiffness and infinitesimal rotations, not a geometrically nonlinear
+        or finite-rotation formulation. Bending enters stiffness but is not
+        included in the returned axial stress.
 
         Parameters
         ----------
@@ -337,7 +342,8 @@ if HAS_TORCH:
             Returns
             -------
             displacements : (n_nodes, 3) [ux, uy, theta]
-            stresses : (n_edges,) max axial stress
+            stresses : (n_edges,) signed cross-section-average axial stress (N/A),
+                excluding bending stress
             """
             n_nodes = node_pos.shape[0]
             # 3 DOFs per node: ux, uy, theta (rotation)
@@ -480,7 +486,9 @@ if HAS_TORCH:
         """High-level differentiable FEA wrapper for structure optimization.
 
         Wraps DifferentiableSpringNetwork or DifferentiableBeamNetwork
-        with convenient interface for topology/sizing optimization.
+        with convenient interface for topology/sizing optimization. Both solvers
+        use initial-configuration linear stiffness; neither performs finite
+        rotations or geometrically nonlinear equilibrium.
 
         Parameters
         ----------
@@ -526,9 +534,11 @@ if HAS_TORCH:
             -------
             dict with keys:
                 - displacements: (n_nodes, dim)
-                - stresses: (n_edges,)
+                - stresses: (n_edges,) signed cross-section-average axial stress
                 - compliance: scalar
-                - max_stress: scalar
+                - max_abs_axial_stress: scalar, max(abs(stresses))
+                - max_stress: legacy alias of max_abs_axial_stress, not the
+                  maximum outer-fiber normal stress (bending is excluded)
                 - volume: scalar
             """
             u, sigma = self.solver.solve(edge_index, node_pos, radii, forces, fixed_nodes)
@@ -536,11 +546,13 @@ if HAS_TORCH:
 
             volumes = math.pi * radii ** 2 * self._edge_lengths(edge_index, node_pos)
 
+            max_abs_axial_stress = sigma.abs().max()
             return {
                 "displacements": u,
                 "stresses": sigma,
                 "compliance": compliance,
-                "max_stress": sigma.abs().max(),
+                "max_stress": max_abs_axial_stress,
+                "max_abs_axial_stress": max_abs_axial_stress,
                 "volume": volumes.sum(),
             }
 
@@ -583,7 +595,9 @@ if HAS_TORCH:
         """Gradient-based optimizer for structure design using differentiable physics.
 
         Optimizes cross-section radii (and optionally node positions) to minimize
-        compliance or stress subject to volume constraints.
+        compliance or maximum absolute cross-section-average axial stress
+        subject to volume constraints. The stress objective does not include
+        bending normal stress.
 
         Parameters
         ----------
@@ -628,7 +642,9 @@ if HAS_TORCH:
             ----------
             objective : str
                 "compliance" (minimize compliance) or
-                "stress" (minimize max stress).
+                "stress" (minimize maximum absolute cross-section-average
+                axial stress, excluding bending). Historical history["max_stress"]
+                records this axial measure, not maximum normal stress.
 
             Returns
             -------
@@ -671,7 +687,7 @@ if HAS_TORCH:
                 if verbose and (it % max(n_iterations // 10, 1) == 0 or it == n_iterations - 1):
                     print(f"Iter {it:3d} | obj={obj.item():.6f} | "
                           f"vol={result['volume'].item():.4f} | "
-                          f"max_stress={result['max_stress'].item():.2f}")
+                          f"max_abs_axial_stress={result['max_stress'].item():.2f}")
 
             return {
                 "optimized_radii": radii.detach(),
