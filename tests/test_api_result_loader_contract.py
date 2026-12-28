@@ -98,19 +98,21 @@ def test_dynamics_legacy_damping_warns_only_when_explicit(explicit):
 
 @pytest.mark.parametrize('explicit', [False, True])
 def test_stretch_preserves_omission_and_active_defaults(monkeypatch, explicit):
-    graph = SimpleNamespace(edges={17: SimpleNamespace(internal_points=None)})
+    graph = SimpleNamespace(dimension=3, edges={17: SimpleNamespace(internal_points=None)})
     captured = {}
     class Engine:
         def dynamics(self, graph, **kwargs):
             captured.update(kwargs)
-            return m._legacy_damping(kwargs['damping'])
-    monkeypatch.setattr(m, '_graph_to_arrays', lambda g: (np.array([[0., 0., 0.], [1., 0., 0.]]), np.array([[0, 1]]), None, None))
+            return m.SimResult(metadata={'damping': m._legacy_damping(kwargs['damping'])})
+    monkeypatch.setattr(m, '_graph_to_arrays', lambda g: (np.array([[0., 0., 0.], [1., 0., 0.]]), np.array([[0, 1]]), [17, 83], [91]))
     monkeypatch.setattr(m, '_get_boundary_indices', lambda p: {'left': [0], 'right': [1]})
     kwargs = {'damping': .6} if explicit else {}
     with warnings.catch_warnings(record=True) as seen:
         warnings.simplefilter('always')
         value = m.TaichiEngine.stretch_test(Engine(), graph, num_steps=1, **kwargs)
-    assert value == (.6 if explicit else .3)
+    assert value.metadata['damping'] == (.6 if explicit else .3)
+    assert value.metadata['stretch_protocol']['loaded_node_ids'] == [83]
+    assert value.metadata['stretch_protocol']['num_steps'] == 1
     assert len(seen) == int(explicit)
     assert 'dashpot' not in captured and 'drag' not in captured
     assert captured['geometry_policy'] == 'reject_internal_points'
