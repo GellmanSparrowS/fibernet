@@ -2,7 +2,7 @@
 import ast,pathlib,time,json,types,sys,dataclasses,copy,warnings
 import numpy as np
 from _source_check_support import run_source_check
-from test_taichi_event_compat_source import restore_historical_save
+from test_taichi_event_compat_source import restore_historical_save, require_public_source, isolated_spring_runtime_symbols
 from geometry_policy.support import H as GEOMETRY_HELPERS
 
 def peak_rss_kib():
@@ -28,6 +28,7 @@ def run_checks():
     # Verify exact reviewed source first, then compare the inactive legacy path.
     from test_taichi_event_compat_source import public_baseline, canonical_ast
     expected=public_baseline('fibernet/sim/accelerated.py').read_text(encoding='utf-8')
+    require_public_source("fibernet/sim/accelerated.py", (D.parent/"fibernet/sim/accelerated.py").read_bytes())
     check_tree=parse(NEW)
     assert kernels(check_tree)==kernels(parse(expected)), 'reviewed native kernel changed'
     class LegacyMaterialBranches(ast.NodeTransformer):
@@ -68,6 +69,7 @@ def run_checks():
      tree=parse(txt);wanted={'_legacy_damping','_native_axial_event_dataclass','_finite_real_array','_strict_state_ids','_state_units','_validated_fixed_rows','_resolve_nodal_masses','_normalize_spring_stiffness','NativeAxialObserverEvent','_emit_axial_observation','_spring_coefficient_record','_spring_provenance','_populate_spring_result'}
      nodes=[n for n in tree.body if getattr(n,'name',None) in wanted or (isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id in ('_DAMPING_UNSET','_SPRING_PROVENANCE') for t in n.targets))];method=next(n for n in next(n for n in tree.body if getattr(n,'name',None)=='TaichiEngine').body if isinstance(n,ast.FunctionDef) and n.name=='dynamics');nodes.append(method)
      mod=types.ModuleType(label);sys.modules[label]=mod;ns=mod.__dict__;ns.update(GEOMETRY_HELPERS);ns.update(warnings=warnings,_material_options=lambda f:f,sys=sys,np=np,time=time,os=__import__('os'),dataclass=dataclasses.dataclass,field=dataclasses.field,Optional=__import__('typing').Optional,SimResult=Result,TaichiEngine=types.SimpleNamespace(_field_cache={}),_check_taichi_owner=lambda:None,_ensure_taichi=lambda*a:None,_prepare_displacement_schedule=lambda*a:{},_validate_dynamics_state=lambda s,*a:s,_checked_kinetic_energy=lambda m,v:float(.5*np.sum(m[:,None]*v*v)))
+     ns.update(isolated_spring_runtime_symbols())
      compiled=ast.Module(body=[ast.ImportFrom(module='__future__',names=[ast.alias(name='annotations')],level=0)]+nodes,type_ignores=[]);exec(compile(ast.fix_missing_locations(compiled),'<AST-isolated actual orchestration>','exec'),ns);return ns
     
     BN=load(BASE,'baseline_isolated');CN=load(NEW,'candidate_isolated')

@@ -232,6 +232,10 @@ def simulate(
         raise ValueError("strain is only supported for mode='stretch'; omit it for other modes")
     if not strain_supplied:
         strain = 2.0
+    if mode == "stretch" and (isinstance(strain, (bool, np.bool_)) or
+            not isinstance(strain, (int, float, np.integer, np.floating)) or
+            not np.isfinite(strain) or strain <= 0):
+        raise ValueError("strain must be a finite positive stretch ratio (1.01 = 1% extension)")
     if not isinstance(backend, str) or backend not in ("spring", "taichi", "fem", "lammps"):
         raise ValueError("backend must be 'spring', 'taichi', 'fem', or 'lammps'")
     if backend == "lammps":

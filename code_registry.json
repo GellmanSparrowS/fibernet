@@ -1211,7 +1211,7 @@
    "get_material",
    "list_materials"
   ],
-  "sha256": "3129f432cf7728ae604e1d709bc42f1113f5dda5329bda0d898342beb7be9245"
+  "sha256": "f59965841c79143e79e03acee3996402f395f60cf6baab8a4198489e2a14bbed"
  },
  "fibernet/core/network.py": {
   "purpose": "FiberNetwork - core data structure for a collection of fibers with connectivity.",
@@ -1221,7 +1221,7 @@
    "Crosslink",
    "FiberNetwork"
   ],
-  "sha256": "719c045e62179c9faff1a422c8d90f2e9d115f9f3375aed5ba8b57a05e2e3167"
+  "sha256": "02dc942ac619580d8a9b8c1c68c9e8e1c97bc81003d18e29f21f1f348704e18f"
  },
  "fibernet/core/pbc.py": {
   "purpose": "Periodic boundary conditions for fiber networks.",
@@ -1269,7 +1269,7 @@
    "SEdge",
    "StructureGraph"
   ],
-  "sha256": "e2250a152a093d681848533edb17e42200bfba940f5fd3f80b60fff4ebe1ba2c"
+  "sha256": "dc025702600149f79c4a1ffcfadd9745e7ce45ee3213f52a87b80ee35c462879"
  },
  "fibernet/core/tiling.py": {
   "purpose": "Tiling and welding engine for StructureGraph.",
@@ -1397,7 +1397,7 @@
    "__getattr__",
    "__dir__"
   ],
-  "sha256": "1edc174d12cebb7dc8fe329cde5a8104ffca26b5b3b4f620d8034f2cd13c29c7"
+  "sha256": "84b5ad10c1ae52c5521151121df7830f6d1096fbf2a7166a81c9debeebe8800a"
  },
  "fibernet/examples/__init__.py": {
   "purpose": "__init__",
@@ -2501,7 +2501,7 @@
    "compare_materials",
    "m"
   ],
-  "sha256": "9e0c3f9b6ef750daad55d3b46e8d1fbfe132b97042897a85531f871db814c6e6"
+  "sha256": "5031f4faa50ec15801d7b4dbe759ee69f1f1e71ad2d45b284b1a16ecca3de525"
  },
  "fibernet/ml/__init__.py": {
   "purpose": "Machine Learning Tools for FiberNet — Comprehensive AI Pipeline.",
@@ -2571,7 +2571,7 @@
    "_beam_resultant_contract",
    "BeamFrameFEM"
   ],
-  "sha256": "cf7729a5baaf7a550af79245cdcf45c58664fbb834741d6976ec9f13901d3288"
+  "sha256": "394f8454b9e7b764f78e235c5b7b6f5034f93b428b2eb8fa3bd5cb9774f47941"
  },
  "fibernet/ml/beam_frame_fem_sparse.py": {
   "purpose": "Sparse Beam Frame FEM for large-scale fiber networks",
@@ -3736,7 +3736,7 @@
    "_prepare_displacement_schedule",
    "TaichiEngine"
   ],
-  "sha256": "e010eba339654ba65a8796768ec5871f1fd5b347ad7f010145fdcbc45551e99e"
+  "sha256": "44fc80cd8d3d46f227e28c5423513233f642e41c29ab80efa8eeff9428589f32"
  },
  "fibernet/sim/affine_sphere_contact.py": {
   "purpose": "Optional conservative affine-segment / sphere soft contact, SI units.",
@@ -4401,7 +4401,7 @@
    "create_template_config",
    "run_from_config"
   ],
-  "sha256": "698fab28183963184ae2226d742f41910732146337159d451810966118f3ddfd"
+  "sha256": "9f468f7547a1bb19bc61639d34ee87882f26d0a830735642b9d7fcc3e9b0c939"
  },
  "fibernet/utils/ensemble.py": {
   "purpose": "Statistical ensemble generation for fiber networks.",
@@ -4623,7 +4623,7 @@
    "render_multi_angle_3d",
    "render_fem_stress"
   ],
-  "sha256": "a946ff69132c73194f194922201e5767a5dbfbcddadc31a73197503e4083742f"
+  "sha256": "a193b0f88b181ecbcd4b792950758db21e42c9a854173950a1afa2e45224edd2"
  },
  "fibernet/viz/render3d.py": {
   "purpose": "3D visualization for fiber networks using PyVista.",
@@ -6244,7 +6244,7 @@
    "test_invalid_quadratic_is_unavailable_not_zero",
    "test_nonlinear_inner_energy_is_not_retained_as_final_energy"
   ],
-  "sha256": "d632fa829286f395e51399d274a5eeafb31ef56f097812380707776ec67debc1"
+  "sha256": "a5ca24b161f12edc4967d195d83e93c494aa48c32495fbaaca474079843f540b"
  },
  "tests/test_fem_energy_physics.py": {
   "purpose": "Physical beam energy against analytical laws and independent quadrature.",
@@ -7524,7 +7524,7 @@
    "test_checkout_accepts_bounded_total_larger_than_one_batch",
    "test_checkout_staging_keeps_exact_inventory_in_small_batches"
   ],
-  "sha256": "d4cae7137d17b018ccd71a709a68d11e5f2cad5aefb1a7326e2fc31b2486a7d5"
+  "sha256": "7c7d4cacf7ce92585c785f25170ab110d22dc1b55a22d066f0b32663b227be7f"
  },
  "tests/test_sparse_fiber_connectivity.py": {
   "purpose": "Counts and ordering for the opt-in legacy sparse fiber adjacency.",
@@ -7749,8 +7749,10 @@
    "reviewed_easy_mapped_history_source",
    "restore_reviewed_release_easy_source",
    "reviewed_api_p0_source",
+   "reviewed_api_p1_source",
    "restore_api_p0_accelerated",
    "require_public_source",
+   "isolated_spring_runtime_symbols",
    "remove_public_lammps_branch",
    "restore_historical_save",
    "ReleaseInputSourceAdmission",
@@ -7769,9 +7771,10 @@
    "ResultProcessingSourceAdmission",
    "ComputeDetailedValidationSourceAdmission",
    "ApiP0SourceAdmission",
+   "ApiP1SourceAdmission",
    "SourceShape"
   ],
-  "sha256": "4064e99e448d05bbd473a1ab3b03bcad8c094300bacacdd693af441206940968"
+  "sha256": "f525749b7538290a73fcf705e094cef688ddca739564f6dc0ae4e59d22d378ed"
  },
  "tests/test_taichi_isolated_bcc_example.py": {
   "purpose": "Provider-free tests of the standalone isolated BCC example.",
@@ -8739,5 +8742,120 @@
    "test_declared_2d_keeps_existing_auto_rule"
   ],
   "sha256": "d60fbfd4112c933860c91e32eec227d57870ea493c8c9489bb19c8cd3db5ec9b"
+ },
+ "fibernet/sim/_fem_result_validation.py": {
+  "purpose": "Validate persisted beam attachments without treating absent legacy fields as data.",
+  "status": "active",
+  "symbols": [
+   "validate_fem_attachments"
+  ],
+  "sha256": "fce13a68ab2eb621d0c83fdf37bb0f0fa24a9d1d341204c2e8ac84618c92b8d7"
+ },
+ "fibernet/sim/_spring_runtime_contract.py": {
+  "purpose": "Internal contracts for cached spring dynamics and sorted step waypoints.",
+  "status": "active",
+  "symbols": [
+   "nonreentrant_dynamics",
+   "PreparedSchedule"
+  ],
+  "sha256": "bab6e15bcef23682a505ab675ba1ec2fce0b7e9ced4e87527dd4a9d043d56cd9"
+ },
+ "tests/test_audit_p1_data.py": {
+  "purpose": "Numerical data-contract regressions for the public FEM visualization and archives.",
+  "status": "active",
+  "symbols": [
+   "bars",
+   "test_render_preserves_stress_values_units_and_sorted_geometry",
+   "test_render_si_and_grips",
+   "test_wrong_family_rejected_without_rewrite",
+   "test_empty_and_legacy_native_files",
+   "test_attachments_and_snapshot",
+   "test_raw_and_export_snapshot_detached",
+   "test_historical_missing_force_distinct_from_measured_zero",
+   "test_late_graph_heterogeneous_material_map"
+  ],
+  "sha256": "fb8443d27cb59b7e35f385072f73b9e794f4f9d26f041ac1a64b1bd464d4be8c"
+ },
+ "tests/test_audit_p1_motion.py": {
+  "purpose": "Regression tests for invalid stretch, numerical damping and callback safety.",
+  "status": "active",
+  "symbols": [
+   "chain",
+   "test_nonunit_zero_span",
+   "test_legacy_ratio_validation",
+   "test_raw_fem_ratio",
+   "test_observer_reentry_and_recovery",
+   "test_moving_grip_numeric_dashpot_boundary",
+   "test_sorted_schedule_matches_legacy_interpolation"
+  ],
+  "sha256": "49e9bfa073e41e28090ad8b905c8375e5bb06159c452193efc84b8b69ad45680"
+ },
+ "tests/test_config_audit_p1.py": {
+  "purpose": "Numerical regressions for FN-AUD-137–139.",
+  "status": "active",
+  "symbols": [
+   "cfg",
+   "test_137_separate_material_sources_and_replay",
+   "test_138_reuse_config_not_mutated",
+   "test_138_failed_run_and_conflicts_do_not_mutate",
+   "test_138_direct_material_config_json_preserves_type",
+   "test_139_unsupported_simulation_preflight",
+   "test_139_template_record_roundtrip",
+   "test_139_network_only_and_unsupported_outputs",
+   "test_138_previous_resolved_record_is_not_a_new_input"
+  ],
+  "sha256": "0e18a0b0dcfa3ce237b5d8965cc7215ae7c3d58b8d8c3a5803f782b5d313d0fb"
+ },
+ "tests/test_dynamic_viscoelastic_source.py": {
+  "purpose": "Source-inert checks: actual orchestration, prescribed fields, fake trial.",
+  "status": "active",
+  "symbols": [
+   "run_checks",
+   "test_source_contract"
+  ],
+  "sha256": "6465a71fe9c1ec9b4bf369fb448efa22255935410cbbeeeb60635b0424a405dc"
+ },
+ "tests/test_source_check_harness.py": {
+  "purpose": "Pure controls for child isolation, locale reads and process assertions.",
+  "status": "active",
+  "symbols": [
+   "test_source_checks_ignore_contaminated_parent",
+   "test_source_checks_without_resource_and_non_utf8_default",
+   "test_child_refuses_native_import_attempt",
+   "test_selected_unittest_names_run_under_the_same_child_controls",
+   "test_source_check_rejects_invalid_selectors_before_spawn",
+   "test_source_check_rejects_reserved_control_before_spawn",
+   "test_selected_unittest_cannot_import_native_module",
+   "test_import_process_audit_is_narrow",
+   "test_file_probe_requires_exact_target_environment_and_caller",
+   "test_windows_ver_probe_is_exact_once_per_ancestry",
+   "test_windows_lscpu_audit_string_with_no_executable",
+   "test_windows_ver_probe_refuses_non_system_comspec",
+   "test_import_process_diagnostics_do_not_disclose_arguments_or_environment",
+   "test_result_detail_span_cache_preserves_validation"
+  ],
+  "sha256": "898edaae1ad998e58b05a0ecf0eaab57d11730e5d9318c3af49cecf7c6e55290"
+ },
+ "tests/test_taichi_api_dispatch_source.py": {
+  "purpose": "Standalone source-only dispatch tests; run directly, without pytest conftest.",
+  "status": "active",
+  "symbols": [
+   "FakeInteger",
+   "FakeFloating",
+   "FakeBool",
+   "extract",
+   "DispatchChecks"
+  ],
+  "sha256": "c4bb83ded7fbdce74bdde60ca091fce856e88237f919f80ee1705f5eb334f468"
+ },
+ "tests/test_taichi_observer_source.py": {
+  "purpose": "AST-isolated actual Python orchestration with fake fields; no Taichi/FiberNet import.",
+  "status": "active",
+  "symbols": [
+   "peak_rss_kib",
+   "run_checks",
+   "test_observer_mock_contract"
+  ],
+  "sha256": "80d779ad41fc0e60261422bf2c5470f33e82212c32844df2155d861c1431f516"
  }
 }

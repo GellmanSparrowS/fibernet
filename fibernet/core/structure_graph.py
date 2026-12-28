@@ -1235,6 +1235,11 @@ class StructureGraph:
         Legacy missing materials use a fresh generic Material. Versions 3.0,
         3.1 and version-less records are accepted; unknown versions are rejected.
         """
+        if not isinstance(data, dict) or not all(isinstance(data.get(key), list)
+                                                for key in ('nodes', 'edges')):
+            raise ValueError("StructureGraph JSON requires nodes and edges arrays")
+        if 'fibers' in data or 'crosslinks' in data:
+            raise ValueError("StructureGraph cannot load FiberNetwork fields")
         if data.get('version', '3.0') not in ('3.0', '3.1'):
             raise ValueError('unsupported StructureGraph schema version')
         g = cls(

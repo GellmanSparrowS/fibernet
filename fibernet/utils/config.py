@@ -9,7 +9,8 @@ Provides tools for:
 - Automatic documentation generation
 
 The mechanical template below is retained as a configuration record, not an
-executable mechanical workflow. ``run_from_config`` refuses legacy mechanical,
+executable mechanical workflow. This entry point generates networks only;
+DMA and parametric templates are also records. ``run_from_config`` refuses legacy mechanical,
 morphology and stress-strain execution. For an explicit StructureGraph
 small-deformation linear FEM example, see ``examples/open_source_workflow.py``;
 that model is not an equivalent automatic migration of this configuration.
@@ -82,7 +83,9 @@ class ExperimentConfig:
     simulation : dict
         Simulation parameters
     analysis : dict
-        Analysis to perform
+        Analysis request record
+    parametric : dict
+        Parameter-sweep request record (not an execution backend)
     output : dict
         Output configuration
     metadata : dict
@@ -95,6 +98,8 @@ class ExperimentConfig:
     analysis: Dict[str, Any] = field(default_factory=dict)
     output: Dict[str, Any] = field(default_factory=dict)
     metadata: Dict[str, Any] = field(default_factory=dict)
+    # Retained for template/record round-trip, not an execution backend.
+    parametric: Dict[str, Any] = field(default_factory=dict)
     
     def __post_init__(self):
         """Initialize metadata if not present."""
@@ -115,6 +120,7 @@ class ExperimentConfig:
             analysis=data.get('analysis', {}),
             output=data.get('output', {}),
             metadata=data.get('metadata', {}),
+            parametric=data.get('parametric', {}),
         )
     
     @classmethod
@@ -141,7 +147,11 @@ class ExperimentConfig:
     
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary."""
-        return asdict(self)
+        data = asdict(self)
+        # Existing ordinary configuration hashes and schemas remain stable.
+        if not data['parametric']:
+            data.pop('parametric')
+        return data
     
     def to_yaml(self, filepath: Union[str, Path], include_metadata: bool = True):
         """Save YAML after serialization succeeds, before touching the destination.
@@ -196,7 +206,8 @@ class ExperimentConfig:
     
     def validate(self) -> List[str]:
         """
-        Validate configuration and return list of issues.
+        Validate required network-generation fields and return list of issues.
+        Configuration records may be saved without being executable.
         
         Returns
         -------
@@ -226,8 +237,8 @@ class ExperimentConfig:
         return len(self.validate()) == 0
     
     def copy(self) -> 'ExperimentConfig':
-        """Create a deep copy of the configuration."""
-        return ExperimentConfig.from_dict(copy.deepcopy(self.to_dict()))
+        """Create a deep copy of the configuration, preserving typed inputs."""
+        return copy.deepcopy(self)
     
     def update(self, updates: Dict[str, Any]):
         """
@@ -266,8 +277,8 @@ def create_template_config(
     """
     Create a template configuration record.
 
-    The default mechanical template is retained for configuration storage and
-    editing; ``run_from_config`` refuses its mechanical, morphology and
+    The mechanical, DMA and parametric templates are retained as records for
+    storage and editing, not executable configurations; ``run_from_config`` refuses its mechanical, morphology and
     stress-strain requests. Thermal templates are also explicitly unsupported.
     For an explicit StructureGraph small-deformation linear FEM example, see
     ``examples/open_source_workflow.py``. It is not an equivalent automatic
@@ -439,6 +450,7 @@ def create_template_config(
     
     # Add metadata
     config.metadata['template_type'] = template_type
+    config.metadata['template_execution'] = 'record_only'
     config.metadata['config_hash'] = config.compute_hash()
     
     # Save to file
@@ -453,7 +465,7 @@ def create_template_config(
 
 def run_from_config(config: Union[str, Path, ExperimentConfig]) -> Dict[str, Any]:
     """
-    Execute supported configuration requests.
+    Generate networks from supported configuration requests (no simulation).
 
     Legacy mechanical, thermal, morphology and stress-strain requests are
     refused before network generation or output. A stored mechanical template
@@ -475,8 +487,14 @@ def run_from_config(config: Union[str, Path, ExperimentConfig]) -> Dict[str, Any
     Notes
     -----
     Inspect the configuration's requested capabilities before calling this
-    function. Legacy mechanical templates do not produce a stress-strain
-    result through this entry point.
+    function. All nonempty simulation types, enabled analysis, parameter
+    sweeps and non-VTK outputs are rejected instead of reporting completion.
+    A named material defaults to source='fibernet.materials'; explicitly set
+    source='fibernet.core.material' for the distinct legacy core presets.
+    Values are illustrative SI presets, not calibrated material properties.
+    The returned config is a snapshot; resolved material properties and
+    provenance are available in material_resolution and saved metadata.
+    Legacy mechanical templates do not produce a stress-strain result.
     """
     # Load config if it's a file path
     if isinstance(config, (str, Path)):
@@ -518,6 +536,15 @@ def run_from_config(config: Union[str, Path, ExperimentConfig]) -> Dict[str, Any
             "Legacy implicit stress-strain extraction is unavailable. Select an "
             "explicit solver, load and result definition; no equivalent conversion is provided."
         )
+    if config.simulation and 'type' in config.simulation and config.simulation['type'] not in ('mechanical', 'thermal'):
+        unsupported.append(f"simulation.type={config.simulation['type']}")
+        guidance.append("No simulation backend is executed by run_from_config; select an explicit solver.")
+    if getattr(config, 'parametric', None):
+        unsupported.append('parametric')
+        guidance.append("The parametric template is a record. Use DesignOfExperiments for an explicit generator/response study.")
+    for name, enabled in config.analysis.items():
+        if enabled and name not in ('morphology', 'stress_strain'):
+            unsupported.append(f"analysis.{name}")
     if unsupported:
         raise NotImplementedError(
             "Unsupported legacy execution requests: " + ", ".join(unsupported) + ". "
@@ -529,8 +556,23 @@ def run_from_config(config: Union[str, Path, ExperimentConfig]) -> Dict[str, Any
     if errors:
         raise ValueError(f"Invalid configuration:\n" + "\n".join(errors))
     
+    if config.output:
+        formats = config.output.get('formats', [])
+        if not isinstance(formats, (list, tuple)):
+            raise ValueError("output.formats must be a list of format names")
+        if any(fmt != 'vtk' for fmt in formats) or config.output.get('save_plots'):
+            raise NotImplementedError("Unsupported output request for network-only configuration; "
+                                      "only VTK geometry export and configuration records are supported. "
+                                      "No network was generated and no output was written.")
+
+    # Snapshot the request, not the generated network or global material table.
+    config = config.copy()
+    # A loaded configuration may contain a previous run's resolved record.
+    # It is not an input override, and must not survive a changed request.
+    config.metadata.pop('resolved_material', None)
     results = {
         'config': config,
+        'execution': 'network_only',
         'config_hash': config.compute_hash(),
         'timestamp': datetime.now().isoformat(),
     }
@@ -539,120 +581,62 @@ def run_from_config(config: Union[str, Path, ExperimentConfig]) -> Dict[str, Any
     from .. import gen
     from ..core.material import Material
     from ..materials import get_material
+    from ..core.material import get_material as get_core_material
     
     # Generate network
     gen_name = config.network.get('generator')
     gen_func = getattr(gen, gen_name)
-    gen_params = config.get_network_params()
+    gen_params = copy.deepcopy(config.get_network_params())
     seed = config.network.get('seed')
     
     if seed is not None:
+        if 'seed' in gen_params and gen_params['seed'] not in (None, seed):
+            raise ValueError('network.seed conflicts with network.parameters.seed')
         gen_params['seed'] = seed
     
-    # Get material if specified
+    # Resolve material in a local parameter mapping, never the request.
     if config.material:
-        mat_type = config.material.get('type')
-        mat_params = {k: v for k, v in config.material.items() if k != 'type'}
-        
+        if gen_params.get('material') is not None:
+            raise ValueError("material conflicts with network.parameters.material")
+        mat_type = config.material['type']
+        source = config.material.get('source')
+        mat_params = {k: v for k, v in config.material.items() if k not in ('type', 'source')}
         if mat_type == 'custom':
-            # Create custom material from properties
-            props = config.material.get('properties', {})
-            material = Material(**props)
+            if source not in (None, 'custom') or set(mat_params) - {'properties'}:
+                raise ValueError("custom material accepts only properties and source='custom'")
+            material = Material.from_dict(mat_params.get('properties', {}))
+            source = 'custom'
         else:
-            material = get_material(mat_type, **mat_params)
-        
+            source = 'fibernet.materials' if source is None else source
+            if source not in ('fibernet.materials', 'fibernet.core.material'):
+                raise ValueError("material.source must identify fibernet.materials or fibernet.core.material")
+            if mat_params:
+                raise ValueError("named material presets do not accept additional properties; use type='custom'")
+            lookup = get_material if source == 'fibernet.materials' else get_core_material
+            material = lookup(mat_type)
         gen_params['material'] = material
-    
+        record = {'source': source, 'requested_type': mat_type, 'units': 'SI',
+                  'properties': copy.deepcopy(material.to_dict())}
+        results['material_resolution'] = record
+        config.metadata['resolved_material'] = copy.deepcopy(record)
+    elif isinstance(gen_params.get('material'), dict):
+        # A Material serialized by ExperimentConfig.to_dict/asdict can be
+        # loaded from JSON/YAML as a plain mapping; reconstruct its type.
+        gen_params['material'] = Material.from_dict(gen_params['material'])
+    if not config.material and isinstance(gen_params.get('material'), Material):
+        material = gen_params['material']
+        preset = material.extra.get('fibernet_material_preset', {}) if material.extra else {}
+        record = {'source': preset.get('source', 'network.parameters.material'),
+                  'requested_type': material.name, 'units': 'SI',
+                  'properties': copy.deepcopy(material.to_dict())}
+        results['material_resolution'] = record
+        config.metadata['resolved_material'] = copy.deepcopy(record)
+
     # Generate network
     print(f"Generating network with {gen_name}...")
     network = gen_func(**gen_params)
     results['network'] = network
     print(f"  Generated {network.num_fibers} fibers")
-    
-    # Run simulation if specified
-    if config.simulation:
-        sim_type = config.simulation.get('type')
-        sim_params = config.get_simulation_params()
-        
-        print(f"Running {sim_type} simulation...")
-        
-        if sim_type == 'mechanical':
-            from ..sim import FiberFEM
-            fem = FiberFEM(network, segments_per_fiber=sim_params.get('segments_per_fiber', 5))
-            result = fem.apply_uniaxial_strain(
-                strain=sim_params.get('strain', 0.01),
-                axis=sim_params.get('axis', 0)
-            )
-            results['mechanical'] = result
-            print(f"  Energy: {result.energy:.4e} J")
-        
-        elif sim_type == 'thermal':
-            from ..sim import ThermalSolver
-            solver = ThermalSolver(network)
-            result = solver.steady_state(
-                temperature_diff=sim_params.get('temperature_diff', 100),
-                direction=sim_params.get('direction', 0)
-            )
-            results['thermal'] = result
-            print(f"  Thermal conductivity: {result.effective_conductivity:.4e} W/(m·K)")
-        
-        elif sim_type == 'dma':
-            from ..sim import GeneralizedMaxwell, frequency_sweep, temperature_sweep
-            
-            # Get model parameters
-            if config.material and config.material.get('type') == 'custom':
-                props = config.material.get('properties', {})
-                model = GeneralizedMaxwell(
-                    E_inf=props.get('E_inf', 1e9),
-                    E_i=props.get('E_i', [5e8]),
-                    tau_i=props.get('tau_i', [0.1])
-                )
-            else:
-                raise ValueError("DMA requires custom material with Prony series parameters")
-            
-            sweep_type = config.simulation.get('sweep_type', 'frequency')
-            
-            if sweep_type == 'frequency':
-                result = frequency_sweep(
-                    model,
-                    freq_range=sim_params.get('freq_range', (0.01, 100)),
-                    num_points=sim_params.get('num_points', 50),
-                    temperature=sim_params.get('temperature', 298.15)
-                )
-            else:
-                result = temperature_sweep(
-                    model,
-                    temp_range=sim_params.get('temp_range', (250, 350)),
-                    num_points=sim_params.get('num_points', 50),
-                    frequency=sim_params.get('frequency', 1.0)
-                )
-            
-            results['dma'] = result
-            print(f"  Storage modulus range: {result.storage_modulus.min()/1e9:.2f} - {result.storage_modulus.max()/1e9:.2f} GPa")
-    
-    # Run analysis if specified
-    if config.analysis:
-        if config.analysis.get('stress_strain'):
-            from ..analysis import extract_stress_strain
-            print("Extracting stress-strain curve...")
-            curve = extract_stress_strain(
-                network,
-                strain_range=(0, sim_params.get('strain', 0.01)),
-                num_steps=10
-            )
-            results['stress_strain'] = curve
-            print(f"  Young's modulus: {curve.youngs_modulus/1e9:.2f} GPa")
-        
-        if config.analysis.get('morphology'):
-            from ..analysis import MorphologyAnalyzer
-            print("Analyzing morphology...")
-            analyzer = MorphologyAnalyzer(network)
-            results['morphology'] = {
-                'nematic_order': analyzer.nematic_order_parameter(),
-                'porosity': analyzer.porosity(),
-                'mean_length': analyzer.mean_fiber_length(),
-            }
-            print(f"  Nematic order: {results['morphology']['nematic_order']:.3f}")
     
     # Save outputs if specified
     if config.output:
@@ -667,24 +651,9 @@ def run_from_config(config: Union[str, Path, ExperimentConfig]) -> Dict[str, Any
             to_vtk(results['network'], str(vtk_path))
             print(f"  Saved VTK: {vtk_path}")
         
-        if 'pandas' in formats and 'stress_strain' in results:
-            df = results['stress_strain'].to_dataframe()
-            csv_path = output_dir / 'stress_strain.csv'
-            df.to_csv(csv_path, index=False)
-            print(f"  Saved CSV: {csv_path}")
-        
         # Save config with results
         config.to_yaml(output_dir / 'config.yaml')
         print(f"  Saved config: {output_dir / 'config.yaml'}")
         
-        if config.output.get('save_plots') and 'stress_strain' in results:
-            import matplotlib.pyplot as plt
-            fig, ax = plt.subplots()
-            results['stress_strain'].plot(ax=ax)
-            plot_path = output_dir / 'stress_strain.png'
-            fig.savefig(plot_path, dpi=150, bbox_inches='tight')
-            plt.close(fig)
-            print(f"  Saved plot: {plot_path}")
-    
-    print("\n✓ Experiment complete!")
+    print("\n✓ Network generation complete (no simulation executed).")
     return results

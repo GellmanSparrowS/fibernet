@@ -264,7 +264,11 @@ MATERIAL_DB = {
 
 
 def get_material(name: str) -> Material:
-    """Get a material from the built-in database.
+    """Get a material from the legacy core illustrative SI preset catalog.
+
+    This catalog is distinct from fibernet.materials (the recommended
+    entry point for new configurations). Homonymous entries can have
+    different properties; neither is a calibrated specimen model.
     
     Parameters
     ----------
@@ -290,7 +294,13 @@ def get_material(name: str) -> Material:
     record = MATERIAL_DB[key].to_dict()
     if "extra" in record:
         record = {**record, "extra": deepcopy(record["extra"])}
-    return Material.from_dict(record)
+    material = Material.from_dict(record)
+    material.extra = dict(material.extra or {})
+    material.extra["fibernet_material_preset"] = {
+        "source": "fibernet.core.material", "lookup": key,
+        "units": "SI", "kind": "illustrative_preset",
+    }
+    return material
 
 
 def list_materials() -> list:

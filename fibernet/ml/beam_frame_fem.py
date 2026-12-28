@@ -1359,8 +1359,8 @@ class BeamFrameFEM:
             raise NotImplementedError('3-D beam-frame stretch is linear-only; nonlinear=True is unsupported')
         if (isinstance(target_stretch, (bool, np.bool_))
                 or not isinstance(target_stretch, (int, float, np.integer, np.floating))
-                or not np.isfinite(target_stretch)):
-            raise ValueError('target_stretch must be a finite real stretch ratio')
+                or not np.isfinite(target_stretch) or target_stretch <= 0):
+            raise ValueError('target_stretch must be a finite positive real stretch ratio')
         if not isinstance(material_mode, str) or material_mode not in ('uniform', 'graph'):
             raise ValueError("material_mode must be 'uniform' or 'graph'")
         grip_rows = None
@@ -1416,10 +1416,10 @@ class BeamFrameFEM:
             if not np.isfinite(lengths).all() or np.any(lengths < 1e-12):
                 raise ValueError('graph material mode requires finite member lengths >= 1e-12 m')
         
-        if dim == 3 and inp['x_range'] == 0 and target_stretch != 1.0:
+        if inp['x_range'] == 0 and target_stretch != 1.0:
             raise ValueError(
-                '3-D FEM x stretch with a nonunit ratio requires a nonzero x span; '
-                'use solve_3d with explicit loads or prescribed displacements for another axis.'
+                f'{dim}-D FEM x stretch with a nonunit ratio requires a nonzero x span; '
+                f'use solve_{dim}d with explicit loads or prescribed displacements for another axis.'
             )
         if grip_rows is None:
             left = inp['boundaries'].get('left', [])
@@ -1466,6 +1466,8 @@ class BeamFrameFEM:
         if material_mode == 'graph':
             result['material_contract'].update(source='graph', unit_system='SI')
             result['beam_energy']['unit_system'] = 'SI'
+        result['left_nodes'] = [int(i) for i in left]
+        result['right_nodes'] = [int(i) for i in right]
         displacement = np.asarray(result['u'])[:, :dim]
         result['max_displacement'] = float(np.linalg.norm(displacement, axis=1).max())
         return result
@@ -1604,9 +1606,9 @@ class BeamFrameFEM:
             disp_3d = np.column_stack([u[:, :2], np.zeros(n_nodes)])
         elif u.shape[1] == 6:
             # 3D: u is (n, 6) = [ux, uy, uz, thx, thy, thz]
-            disp_3d = u[:, :3]
+            disp_3d = u[:, :3].copy()
         else:
-            disp_3d = u
+            disp_3d = np.array(u, copy=True)
         
         max_disp = float(np.max(np.linalg.norm(disp_3d, axis=1)))
         
@@ -1665,12 +1667,13 @@ class BeamFrameFEM:
         
         # Do not invent validity for legacy/linear dictionaries. Only nonlinear
         # producers currently emit this availability contract.
-        availability = {key: fem_result[key] for key in
+        from copy import deepcopy
+        availability = {key: deepcopy(fem_result[key]) for key in
                         ('field_status', 'solver_status') if key in fem_result}
         if 'field_status' in fem_result:
-            availability['field_status'] = dict(fem_result['field_status'])
+            availability['field_status'] = deepcopy(fem_result['field_status'])
             if 'edge_forces' in fem_result['field_status']:
-                availability['field_status']['beam_resultants'] = dict(
+                availability['field_status']['beam_resultants'] = deepcopy(
                     fem_result['field_status']['edge_forces'])
             for key in ('K', 'node_moment'):
                 if key in fem_result['field_status'] and fem_result.get(key) is None:
@@ -1696,11 +1699,13 @@ class BeamFrameFEM:
                 **numerical,
                 **resultant_contract,
                 **material_metadata,
-                'sigma_axial': sigma_axial,
-                'sigma_bending': sigma_bending,
-                'sigma_total': fem_result.get('sigma_total', np.array([])),
-                'reactions': fem_result.get('reactions'),
-                'beam_resultants': fem_result.get('edge_forces'),
+                'sigma_axial': np.array(sigma_axial, copy=True),
+                'sigma_bending': np.array(sigma_bending, copy=True),
+                'sigma_total': np.array(fem_result.get('sigma_total', np.array([])), copy=True),
+                'reactions': (None if fem_result.get('reactions') is None else
+                              np.array(fem_result['reactions'], copy=True)),
+                'beam_resultants': (None if fem_result.get('edge_forces') is None else
+                                    beam_forces.copy()),
                 'energy_kind': 'axial_stress_proxy',
             },
         )

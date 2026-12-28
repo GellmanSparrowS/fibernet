@@ -35,6 +35,7 @@ except ModuleNotFoundError as exc:
 from fibernet.core.structure_graph import StructureGraph
 from ._taichi_viscoelastic import material_options as _material_options
 from ._taichi_geometry import preflight_taichi_geometry
+from ._spring_runtime_contract import nonreentrant_dynamics as _nonreentrant_dynamics, PreparedSchedule
 
 
 def _finite_real_array(value, name, shape=None):
@@ -444,7 +445,10 @@ def _validate_mechanical_json(data):
                 for child in item:
                     reject_bool(child)
         reject_bool(value)
-        return _finite_real_array(value, name)
+        try:
+            return _finite_real_array(value, name)
+        except (ValueError, TypeError) as exc:
+            raise ValueError(f'{name}: {exc}') from exc
 
     node_shape = None
 
@@ -495,6 +499,10 @@ def _validate_mechanical_json(data):
     if 'history' in data and (not isinstance(data['history'], list)
                              or any(not isinstance(row, dict) for row in data['history'])):
         raise ValueError('history must be a list of records')
+
+    if data.get('mode') == 'fem_beam_frame':
+        from ._fem_result_validation import validate_fem_attachments
+        validate_fem_attachments(data, array)
 
 
 _SPRING_PROVENANCE = 'spring_coefficient_provenance'
@@ -649,7 +657,7 @@ class SimResult:
     # Detailed fields (populated by compute_detailed or detailed=True)
     edge_forces: np.ndarray = None       # signed per-edge axial force
     edge_stretches: np.ndarray = None    # per-edge stretch ratio (L/L0)
-    max_force: float = 0.0              # maximum absolute axial edge force
+    max_force: Optional[float] = 0.0    # maximum absolute axial edge force; None for unavailable legacy data
     max_stretch: float = 0.0            # maximum edge stretch ratio
     mean_stretch: float = 0.0           # mean edge stretch ratio
     std_stretch: float = 0.0            # std of edge stretch ratios
@@ -845,6 +853,9 @@ class SimResult:
         if attach_reference:
             self.metadata.update(node_ids=list(node_ids), edge_ids=list(edge_ids),
                                  coordinate_status='absolute')
+            if 'material_contract' in self.metadata:
+                # The verified selected edge order also resolves material rows.
+                self.metadata['material_contract']['edge_ids'] = list(edge_ids)
         return self
 
     def lammps_displacement_relationship(self) -> Dict:
@@ -912,6 +923,21 @@ class SimResult:
         # replace result fields (or smuggle detailed arrays into a summary).
         d.update({key: value for key, value in self.metadata.items()
                   if key not in self.__dataclass_fields__ and key != _SPRING_PROVENANCE})
+        from copy import deepcopy
+        # FEM retained attachments are a snapshot; exported mutations must not
+        # change its canonical force/displacement metrics or row identity.
+        for key in ('node_ids', 'edge_ids'):
+            if key in d:
+                d[key] = list(d[key])
+        if self.mode == 'fem_beam_frame':
+            for key in ('sigma_axial', 'sigma_bending', 'sigma_total', 'reactions',
+                        'beam_resultants', 'beam_resultant_contract', 'beam_energy',
+                        'field_status', 'solver_status', 'numerical_diagnostics',
+                        'material_contract'):
+                if key in d:
+                    d[key] = deepcopy(d[key])
+        if self.mode == 'fem_beam_frame' and self.max_force is None:
+            d.pop('max_force', None)
         if _SPRING_PROVENANCE in self.metadata:
             d[_SPRING_PROVENANCE] = _validate_spring_provenance(
                 self.metadata[_SPRING_PROVENANCE], self.n_edges,
@@ -1011,7 +1037,8 @@ class SimResult:
     def load(path: str, *, profile=None) -> "SimResult":
         """Load a mechanical summary/detailed export, not other result families.
 
-        Missing historical fields remain unavailable/defaulted; this is not a
+        Missing historical FEM max_force is None, not measured zero; other
+        historical fields remain unavailable/defaulted. This is not a
         simulation restart API. Viscoelastic history uses ViscoelasticResult.load.
         """
         from fibernet.integrations import _harmonic_profile as hp
@@ -1059,7 +1086,7 @@ class SimResult:
             time_seconds=data.get("time_seconds", 0),
             n_nodes=data.get("n_nodes", 0),
             n_edges=data.get("n_edges", 0),
-            max_force=data.get("max_force", 0),
+            max_force=data.get("max_force", None if data.get("mode") == "fem_beam_frame" else 0),
             max_stretch=data.get("max_stretch", 0),
             mean_stretch=data.get("mean_stretch", 0),
             std_stretch=data.get("std_stretch", 0),
@@ -1293,7 +1320,7 @@ def _prepare_displacement_schedule(schedule, num_nodes, dim):
         rows.sort(key=lambda row: row[0])
         if any(a[0] == b[0] for a, b in zip(rows, rows[1:])):
             raise ValueError("Schedule steps must be unique")
-        prepared[int(node)] = rows
+        prepared[int(node)] = PreparedSchedule(rows)
     return prepared
 
 
@@ -1418,6 +1445,7 @@ class TaichiEngine:
         from ._taichi_viscoelastic import source_capabilities
         return source_capabilities()
 
+    @_nonreentrant_dynamics
     @_material_options
     def dynamics(
         self,
@@ -1485,13 +1513,20 @@ class TaichiEngine:
             conversion from Young's modulus or graph radius is performed.
             Effective coefficients are recorded in spring_coefficient_provenance;
             legacy metadata['stiffness'] retains the possibly inactive argument.
-        dashpot : active dashpot damping coefficient (existing softened direction)
+        dashpot : active numerical dashpot damping coefficient (existing softened direction)
+            Constraint projection sets the clamped-node velocity to zero even
+            when its prescribed displacement moves. Consequently a nonzero
+            dashpot on edges incident to moving clamps can generate spurious
+            relative damping and does not reproduce physical moving-grip
+            viscosity (even under time-step refinement). Use dashpot=0 to
+            isolate elastic motion; the existing integration is unchanged.
         drag : air drag coefficient
         state_observer : optional synchronous callable, keyword-only
             Receives NativeAxialObserverEvent at t=0 and after every completed
             step including fixed projection. Owned immutable float64 snapshots
             carry stable IDs and declared units. Exceptions propagate and stop
             the call. Ledger and nonempty schedules are initially unsupported.
+            Nested dynamics calls are rejected before mutating shared state.
             None adds no snapshot exports and leaves sampling/results unchanged.
         geometry_policy : str, keyword-only
             "reject_internal_points" (default) rejects nonempty edge-owned
@@ -2088,8 +2123,14 @@ class TaichiEngine:
         import networkx as nx
 
         pos, elements, node_ids, _ = _graph_to_arrays(graph)
-        bnd = _get_boundary_indices(pos)
+        if (isinstance(target_stretch, (bool, np.bool_)) or
+                not isinstance(target_stretch, (int, float, np.integer, np.floating)) or
+                not np.isfinite(target_stretch) or target_stretch <= 0):
+            raise ValueError("target_stretch must be a finite positive stretch ratio")
         L_x = pos[:, 0].max() - pos[:, 0].min()
+        if L_x == 0 and target_stretch != 1.0:
+            raise ValueError("spring x stretch with a nonunit ratio requires a nonzero x span; use dynamics with explicit displacement_schedule for another axis")
+        bnd = _get_boundary_indices(pos)
         target_disp = L_x * (target_stretch - 1)
 
         # Auto-calculate steps based on graph diameter and declared dimension.
@@ -2171,17 +2212,23 @@ class TaichiEngine:
         """Linearly interpolate displacement from schedule."""
         if not schedule:
             return np.zeros(3)
-        schedule = sorted(schedule, key=lambda x: x[0])
+        if not isinstance(schedule, PreparedSchedule):
+            schedule = sorted(schedule, key=lambda x: x[0])
         if step <= schedule[0][0]:
             return np.array(schedule[0][1])
         if step >= schedule[-1][0]:
             return np.array(schedule[-1][1])
-        for i in range(len(schedule) - 1):
-            s0, d0 = schedule[i]
-            s1, d1 = schedule[i + 1]
-            if s0 <= step <= s1:
-                t = (step - s0) / (s1 - s0)
-                return np.array(d0) * (1 - t) + np.array(d1) * t
-        return np.array(schedule[-1][1])
+        # Binary search the previously validated, sorted integration steps.
+        lo, hi = 0, len(schedule) - 1
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            if step <= schedule[mid][0]:
+                hi = mid
+            else:
+                lo = mid
+        s0, d0 = schedule[lo]
+        s1, d1 = schedule[hi]
+        t = (step - s0) / (s1 - s0)
+        return np.array(d0) * (1 - t) + np.array(d1) * t
 
 

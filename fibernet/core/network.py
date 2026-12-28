@@ -525,17 +525,19 @@ class FiberNetwork:
     def from_dict(cls, data: Dict[str, Any]) -> "FiberNetwork":
         """Create FiberNetwork from its native dictionary representation.
 
-        Explicit StructureGraph node/edge arrays without either legacy network
-        field are rejected rather than silently discarded. Other legacy header
-        and version handling is unchanged; this is not full schema validation.
+        A native fibers array is required; crosslinks may be omitted in old
+        archives. Empty arrays represent a legal empty network. Other legacy
+        header and version handling is unchanged.
         """
-        if (isinstance(data.get("nodes"), list)
-                and isinstance(data.get("edges"), list)
-                and "fibers" not in data and "crosslinks" not in data):
-            raise ValueError(
-                "StructureGraph nodes/edges cannot be loaded as FiberNetwork; "
-                "use StructureGraph.from_dict(), StructureGraph.load_json(), "
-                "or fibernet.api.load()")
+        if not isinstance(data, dict):
+            raise ValueError("FiberNetwork JSON must be an object")
+        if 'nodes' in data or 'edges' in data:
+            raise ValueError("StructureGraph nodes/edges cannot be loaded as FiberNetwork; "
+                             "use StructureGraph.from_dict(), StructureGraph.load_json(), "
+                             "or fibernet.api.load()")
+        if (not isinstance(data.get('fibers'), list)
+                or not isinstance(data.get('crosslinks', []), list)):
+            raise ValueError("FiberNetwork JSON requires a fibers array and optional crosslinks array")
         net = cls(
             dimension=data.get("dimension", 3),
             periodic=data.get("periodic", False),
