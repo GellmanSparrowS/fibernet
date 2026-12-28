@@ -2578,7 +2578,7 @@
    "_beam_resultant_contract",
    "BeamFrameFEM"
   ],
-  "sha256": "1275c798fa2fa021e025f423add8b98c1e8e69dab87c73a15fe550a1174e0aab"
+  "sha256": "d52e9b8d26c2f4d87b2f8848caff87cf2fb9e76e82858bf873f7eb4e06d03f99"
  },
  "fibernet/ml/beam_frame_fem_sparse.py": {
   "purpose": "Sparse Beam Frame FEM for large-scale fiber networks",
@@ -2586,7 +2586,7 @@
   "symbols": [
    "SparseBeamFrameFEM"
   ],
-  "sha256": "14668501dabca16d6639a99964fdf47ad58256529379d06758db1403848f6732"
+  "sha256": "5c17130ee90ea989399262c5760106a7695013c3d1ce3bbdfe4b43c1da82b672"
  },
  "fibernet/ml/beam_frame_fem_v6.py": {
   "purpose": "Backward-compatibility shim. Use fibernet.ml.beam_frame_fem instead.",
@@ -8944,5 +8944,13 @@
    "BatchPolicy"
   ],
   "sha256": "dc5bf308b07fc1d0722871c965ac9684834dd9257d8545d4182072a79f904af8"
+ },
+ "tests/test_beam_sparse_reduction.py": {
+  "purpose": "Physical and allocation regressions for sparse principal submatrices.",
+  "status": "active",
+  "symbols": [
+   "test_beam_constraints_do_not_construct_cartesian_indices"
+  ],
+  "sha256": "084bfb845e633f7113a8022304656deb090d9cf74773c44d34427ef1e5be6e2f"
  }
 }

@@ -821,7 +821,9 @@ class BeamFrameFEM:
                 col = K_damped[:, dof].toarray().flatten()
                 f_modified -= col * val
         
-        K_reduced = K_damped[np.ix_(free_dofs, free_dofs)]
+        # Slice one sparse axis at a time; Cartesian advanced indexing can
+        # broadcast O(n_free**2) dense index arrays in SciPy.
+        K_reduced = K_damped[free_dofs, :][:, free_dofs]
         f_reduced = f_modified[free_dofs]
         u_reduced = spsolve(K_reduced, f_reduced)
         
@@ -1206,7 +1208,9 @@ class BeamFrameFEM:
             if val != 0.0:
                 f_modified -= K_damped[:, dof].toarray().flatten() * val
         
-        u_reduced = spsolve(K_damped[np.ix_(free_dofs, free_dofs)], f_modified[free_dofs])
+        # As in solve_2d, preserve sparse principal-submatrix extraction.
+        K_reduced = K_damped[free_dofs, :][:, free_dofs]
+        u_reduced = spsolve(K_reduced, f_modified[free_dofs])
         u_full = np.zeros(n_dof); u_full[free_dofs] = u_reduced
         for dof, val in prescribed_dof_values.items(): u_full[dof] = val
         u = u_full.reshape(n_nodes, 6)

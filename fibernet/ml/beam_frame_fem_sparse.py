@@ -189,8 +189,8 @@ class SparseBeamFrameFEM:
         
         free_dofs = np.setdiff1d(all_dofs, fixed_dofs)
         
-        # Reduced system
-        K_reduced = K_global[np.ix_(free_dofs, free_dofs)]
+        # Slice sparse rows and columns separately to avoid quadratic indices.
+        K_reduced = K_global[free_dofs, :][:, free_dofs]
         f_reduced = f_global[free_dofs]
         
         # Solve
@@ -381,8 +381,8 @@ class SparseBeamFrameFEM:
         
         free_dofs = np.setdiff1d(all_dofs, fixed_dofs)
         
-        # Reduced system
-        K_reduced = K_global[np.ix_(free_dofs, free_dofs)]
+        # Slice sparse rows and columns separately to avoid quadratic indices.
+        K_reduced = K_global[free_dofs, :][:, free_dofs]
         f_reduced = f_global[free_dofs]
         
         # Solve
