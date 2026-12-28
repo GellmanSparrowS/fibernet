@@ -249,7 +249,7 @@ dataflow 由调用方衔接，非自动转换或运行时调用；源码列链�
 [api-zh-s81]: https://github.com/GellmanSparrowS/fibernet/blob/e1e5fb17d64392eceb5531866726972c80cee3dc/fibernet/sim/_periodic_frame.py#L303
 [api-zh-s80]: https://github.com/GellmanSparrowS/fibernet/blob/e1e5fb17d64392eceb5531866726972c80cee3dc/fibernet/sim/_periodic_frame.py#L339
 [api-zh-s79]: https://github.com/GellmanSparrowS/fibernet/blob/e1e5fb17d64392eceb5531866726972c80cee3dc/fibernet/sim/_periodic_frame.py#L133
-[api-zh-s78]: https://github.com/GellmanSparrowS/fibernet/blob/e1e5fb17d64392eceb5531866726972c80cee3dc/fibernet/sim/linear_transport.py#L500
+[api-zh-s78]: https://github.com/GellmanSparrowS/fibernet/blob/e1e5fb17d64392eceb5531866726972c80cee3dc/fibernet/sim/linear_transport.py#L546
 [api-zh-s34]: https://github.com/GellmanSparrowS/fibernet/blob/e1e5fb17d64392eceb5531866726972c80cee3dc/fibernet/ml/physical_dataset.py#L208
 [api-zh-s14]: https://github.com/GellmanSparrowS/fibernet/blob/e1e5fb17d64392eceb5531866726972c80cee3dc/fibernet/sim/nodal_controls.py#L28
 [api-zh-s31]: https://github.com/GellmanSparrowS/fibernet/blob/e1e5fb17d64392eceb5531866726972c80cee3dc/fibernet/analysis/tensile_recruitment.py#L184
@@ -965,13 +965,13 @@ graph = fn.pattern_2d(
 <details>
 <summary><code>solve_linear_transport</code> — 电传输</summary>
 
-用显式边电导与电压边界求解电阻网络。
+用显式边电导和电压边界求解电阻网络；默认稀疏直接法，大网络可选 AMG-CG。
 
 - **命名空间:** `fibernet.solve_linear_transport`
-- **输入:** 图、按边 ID 给出的 conductance_S、节点电压、length_unit。
+- **输入:** 图、按边 ID 给出的 conductance_S、节点电压、length_unit、可选 solver。
 - **输出:** 含 ID 对齐电压、电流和功率的 LinearTransportResult。
 
-> 输入是 S 单位的边电导，不从 S/m 电导率推断；浮置分量会被拒绝。
+> 输入边电导单位为 S，不从 S/m 推断；浮置分量拒绝。AMG-CG 需要 solid-iterative 可选依赖，且有资源上限。
 
 <details>
 <summary>文档中的数据传递 · 6</summary>

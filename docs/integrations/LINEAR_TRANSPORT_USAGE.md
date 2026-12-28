@@ -1,7 +1,6 @@
 # Steady electrical conductance on a fiber graph
 
-Implemented in `fibernet/sim/linear_transport.py` with existing NumPy/SciPy only.
-Direct module import; no base dependency or public top-level API changes.
+Implemented in `fibernet/sim/linear_transport.py`. The default sparse direct solver uses NumPy/SciPy; large networks can select the optional PyAMG-backed iterative solver without changing graph or result types.
 
 ## Exact model
 
@@ -38,6 +37,27 @@ result = solve_linear_transport(
 # result.voltage_V = [2, 0.5, 0] V
 # result.current_A = [3, 3] A; dissipated_power_W = 6 W
 ```
+
+## Large finite networks
+
+Select the optional backend on the same function:
+
+```python
+# pip install "fibernet[solid-iterative]"
+result = solve_linear_transport(
+    g, conductance_S, node_voltages, length_unit="mm", solver="amg-cg"
+)
+```
+
+The default remains `solver="direct"`. AMG-CG uses the same component/ID,
+voltage, current and power contract, with extra numerical energy/KCL
+diagnostics in result provenance. Current admission is bounded by 288,000
+nodes, 1,100,000 edges, positive conductance contrast at most 10,000 and
+positive conductance in [1e-100, 1e100] S. Hierarchy and iteration bounds also
+apply. These are resource admission limits, not universal speed or forward
+error guarantees. No material conductivity is inferred and no automatic
+fallback changes the requested solver. The existing bounded MCP electrical
+tool retains its direct solver and request limits; use Python for large graphs.
 
 `conductance_S` must map every stable edge ID exactly once. Unknown/missing
 IDs, booleans, fractional IDs, nonfinite values and negative conductance are

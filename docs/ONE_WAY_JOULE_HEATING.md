@@ -20,6 +20,10 @@ node_heat_W = heating.heat_load.total_source_W
 temperatures_K = heating.thermal.temperature_K
 ```
 
+For large passive networks, the same electrical result can be obtained with
+`solver="amg-cg"` when the optional iterative backend is installed. See
+[finite electrical transport](integrations/LINEAR_TRANSPORT_USAGE.md).
+
 For load assembly without running heat transport, use
 `fn.assemble_joule_heating(graph, electrical, endpoint_weights=..., length_unit=...)`.
 Its source-map properties return copies; row arrays and ledger records are

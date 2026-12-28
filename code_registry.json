@@ -3986,7 +3986,7 @@
    "_periodic_sparse_component",
    "solve_periodic_linear_transport"
   ],
-  "sha256": "359202abe1154b58c54e61e1520a8f6251b2e6637e168d1f7f444079da274141"
+  "sha256": "0d9183e09f5cd9599cccea8e5528f1c0124205d0a1e6b2091793063455d99539"
  },
  "fibernet/sim/nodal_controls.py": {
   "purpose": "Explicit stable-ID control preparation for existing row-based solvers.",
@@ -4511,7 +4511,7 @@
   "purpose": "FiberNet Version Information",
   "status": "active",
   "symbols": [],
-  "sha256": "7354f84a3bf64587455df2915182ee6e4f0bd6449ff56df55fc70471cb566108"
+  "sha256": "91b808daba856faf87fcbddaf8ed09ea0441d1ad0460580673535c4149645642"
  },
  "fibernet/visualization.py": {
   "purpose": "Visualization Module for Fiber Networks",
@@ -9062,5 +9062,54 @@
    "SpringCoefficientProvenanceTests"
   ],
   "sha256": "a156674c0133b160273563e2b040542e0f5a94e15271722552728ed669b3d66f"
+ },
+ "fibernet/sim/_finite_transport_amg.py": {
+  "purpose": "Optional large finite electrode algebra, with numerical dual diagnostics.",
+  "status": "active",
+  "symbols": [
+   "require_amg",
+   "admit_size",
+   "admit",
+   "_solve_block",
+   "solve",
+   "dual_diagnostics"
+  ],
+  "sha256": "266e0a24a4a9c214c16e5e9e3c8c1b672d745c95a85356400aafccee2214a78e"
+ },
+ "fibernet/sim/_transport_roundoff.py": {
+  "purpose": "Bounded vector acceleration of finite-transport binary64 budget checks.",
+  "status": "active",
+  "symbols": [
+   "_ordinary",
+   "_up",
+   "_product",
+   "_sum2",
+   "_grouped_fsum",
+   "finite_roundoff_budgets"
+  ],
+  "sha256": "26c27cf81a5fce35204529ddd56501ccef9726a776edd88babbfa638a849499a"
+ },
+ "tests/test_finite_transport_amg.py": {
+  "purpose": "Optional finite-terminal iterative acceleration uses the same graph owner.",
+  "status": "active",
+  "symbols": [
+   "fixture",
+   "test_compare_direct_and_component_dual",
+   "test_iterative_admission_before_provider",
+   "test_iterative_zero_energy_and_parallel_links",
+   "test_dirichlet_blocks_have_independent_scales"
+  ],
+  "sha256": "c2c1a019b5b9863d700fb0c1ff83c9d10156d9ded5edd44885ff7239718ab46a"
+ },
+ "tests/test_finite_transport_roundoff_vector.py": {
+  "purpose": "Same binary64 roundoff budgets, including the scalar fallback contract.",
+  "status": "active",
+  "symbols": [
+   "scalar",
+   "test_random_multigraph_bitwise",
+   "test_domain_and_empty_edges",
+   "test_owner_fast_path_and_scalar_fallback"
+  ],
+  "sha256": "f7bf0b14b99c51c2bfbb8f30ea6113b00085fbbe66779db6e2c8af9944ba4404"
  }
 }
