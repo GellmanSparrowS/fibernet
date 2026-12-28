@@ -31,8 +31,6 @@ def test_ordered_sparse_lifting_without_dense_columns(monkeypatch):
     A, force, prescribed = fixture()
     expected = legacy(A, force, prescribed)
     assert A.has_canonical_format and A.dtype == force.dtype == np.dtype(np.float64)
-    from fibernet.sim._roundoff import _require_gradual_underflow
-    _require_gradual_underflow()
     one = np.float64(1.0)
     eps = np.float64(np.finfo(np.float64).eps)
     assert np.add(one, eps / 2) == one and np.subtract(one, eps / 4) == one
@@ -45,6 +43,59 @@ def test_ordered_sparse_lifting_without_dense_columns(monkeypatch):
         actual = frame._ordered_prescribed_rhs(A, force, prescribed)
     np.testing.assert_array_equal(actual, expected)
     np.testing.assert_array_equal(np.signbit(actual), np.signbit(expected))
+
+
+def test_lifting_in_no_gradual_underflow_mode(monkeypatch):
+    A, force, prescribed = fixture()
+    expected = legacy(A, force, prescribed)
+    from fibernet.sim import _roundoff
+
+    def no_gradual():
+        raise ArithmeticError("simulated FTZ/DAZ mode")
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("normal finite lifting must remain sparse in FTZ/DAZ")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(_roundoff, "_require_gradual_underflow", no_gradual)
+        patch.setattr(type(A), "toarray", forbidden)
+        actual = frame._ordered_prescribed_rhs(A, force, prescribed)
+    np.testing.assert_array_equal(actual.view(np.uint64), expected.view(np.uint64))
+
+
+def test_no_gradual_exception_restarts_original_dense_lifting(monkeypatch):
+    A, force, prescribed = fixture()
+    from fibernet.sim import _roundoff
+
+    def no_gradual():
+        raise ArithmeticError("simulated FTZ/DAZ mode")
+
+    # First sparse update would generate a negative subnormal in gradual
+    # arithmetic, or a negative zero when FTZ is enabled. Later implicit
+    # zeros must retain the original dense sign behavior.
+    A = sparse.eye(100, format="csr", dtype=np.float64)
+    prescribed = {int(i): 1. for i in range(100)}
+    prescribed[0] = 1.0
+    prescribed[1] = -1.0
+    force = np.ones(100)
+    # Two adjacent *normal* numbers just above DBL_MIN differ by MIN_SUBNORMAL.
+    tiny = np.finfo(np.float64).tiny
+    A.data[0] = np.nextafter(tiny, np.inf)
+    force[0] = tiny
+    expected = legacy(A, force, prescribed)
+    original_toarray = type(A).toarray
+    calls = []
+
+    def observed(self, *args, **kwargs):
+        calls.append(self.shape)
+        return original_toarray(self, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(_roundoff, "_require_gradual_underflow", no_gradual)
+        patch.setattr(type(A), "toarray", observed)
+        actual = frame._ordered_prescribed_rhs(A, force, prescribed)
+    assert len(calls) == len(prescribed)
+    np.testing.assert_array_equal(actual.view(np.uint64), expected.view(np.uint64))
 
 
 @pytest.mark.parametrize("kind", ["small", "zero", "negative_zero", "noncanonical", "unsorted", "subnormal"])

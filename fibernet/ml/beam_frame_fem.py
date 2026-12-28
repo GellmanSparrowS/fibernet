@@ -42,24 +42,47 @@ def _ordered_prescribed_rhs(stiffness, force, prescribed):
         and not np.any((rhs == 0) & np.signbit(rhs))
         and all(type(val) in (float, np.float64) and np.isfinite(val) for _, val in active)
     ):
-        # Skipping implicit zero operations preserves the original sign bits
-        # only with gradual underflow and normal round-to-nearest arithmetic.
+        # Under round-to-nearest, implicit zero subtraction cannot alter
+        # a normal finite value or positive zero. Gradual underflow preserves
+        # this invariant automatically for finite binary64 subtraction.
+        # Some BLAS/native runtimes enable FTZ/DAZ, notably on Windows.
+        # In that mode check stored bits, not float comparisons (which may
+        # themselves flush subnormals); abandon the sparse route if an
+        # exceptional intermediate could be changed by a skipped zero.
         from fibernet.sim._roundoff import _require_gradual_underflow
+        one = np.float64(1.0)
+        eps = np.float64(np.finfo(np.float64).eps)
+        nearest = (np.add(one, eps / 2) == one
+                   and np.subtract(one, eps / 4) == one)
         try:
             _require_gradual_underflow()
-            one = np.float64(1.0)
-            eps = np.float64(np.finfo(np.float64).eps)
-            nearest = (np.add(one, eps / 2) == one
-                       and np.subtract(one, eps / 4) == one)
+            gradual = True
         except ArithmeticError:
-            nearest = False
-        if nearest:
+            gradual = False
+
+        def normal_or_positive_zero(values):
+            bits = values.view(np.uint64)
+            exponent = bits & np.uint64(0x7ff0000000000000)
+            return (not np.any((exponent == 0) & (bits != 0))
+                    and not np.any(exponent == np.uint64(0x7ff0000000000000)))
+
+        if nearest and (gradual or normal_or_positive_zero(rhs)):
             columns = stiffness.tocsc()
             for dof, val in active:
                 start, stop = columns.indptr[dof:dof + 2]
                 rows = columns.indices[start:stop]
-                rhs[rows] -= columns.data[start:stop] * val
-            return rhs
+                if gradual:
+                    rhs[rows] -= columns.data[start:stop] * val
+                else:
+                    updated = rhs[rows] - columns.data[start:stop] * val
+                    if not normal_or_positive_zero(updated):
+                        # Recompute from the original load, before any
+                        # skipped implicit operations could affect a sign.
+                        rhs = force.copy()
+                        break
+                    rhs[rows] = updated
+            else:
+                return rhs
     # Preserve the legacy ordering/IEEE special-value behavior outside the
     # fast path; do not silently alter existing admitted raw inputs.
     for dof, val in active:
