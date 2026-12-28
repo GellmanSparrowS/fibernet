@@ -2584,9 +2584,10 @@
   "purpose": "Sparse Beam Frame FEM for large-scale fiber networks",
   "status": "active",
   "symbols": [
+   "_validated_sparse_inputs",
    "SparseBeamFrameFEM"
   ],
-  "sha256": "5c17130ee90ea989399262c5760106a7695013c3d1ce3bbdfe4b43c1da82b672"
+  "sha256": "2379fa8b91de12f51716baa4c85ac1776904e74b35f48084d704d650d506f906"
  },
  "fibernet/ml/beam_frame_fem_v6.py": {
   "purpose": "Backward-compatibility shim. Use fibernet.ml.beam_frame_fem instead.",
@@ -8952,5 +8953,20 @@
    "test_beam_constraints_do_not_construct_cartesian_indices"
   ],
   "sha256": "084bfb845e633f7113a8022304656deb090d9cf74773c44d34427ef1e5be6e2f"
+ },
+ "tests/test_sparse_beam_raw_admission.py": {
+  "purpose": "Explicit sparse beam compatibility entry uses safe shared row admission.",
+  "status": "active",
+  "symbols": [
+   "bar",
+   "test_sparse_bar_matches_analytic_value",
+   "test_sparse_grid_matches_analytic_nodewise_solution",
+   "test_invalid_sparse_rows_are_rejected_before_assembly",
+   "test_direct_sparse_builder_safe_and_rejects_fractional_edges",
+   "test_sparse_cpu_torch_uint16_reversed",
+   "test_valid_integer_radius_and_zero_load",
+   "test_parallel_and_deduplicated_tuple_contract"
+  ],
+  "sha256": "fb9bd6e3262ca2cff8561b72c70cc61d30cb730ef6796fa02337b237214f783d"
  }
 }
