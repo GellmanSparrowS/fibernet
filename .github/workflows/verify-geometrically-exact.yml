@@ -2,10 +2,10 @@ name: Geometrically exact frame
 
 on:
   pull_request:
-    paths: ['.github/workflows/verify-geometrically-exact.yml', 'pyproject.toml', 'fibernet/sim/geometrically_exact.py', 'fibernet/sim/_native_geometrically_exact.py', 'fibernet/sim/_geometric_reference.py', 'fibernet/sim/_ge_compatible_tangent.py', 'fibernet/sim/_ge_tangent_interval.py', 'fibernet/examples/curved_frame_transport.py', 'fibernet/sim/nodal_controls.py', 'fibernet/units.py', 'docs/GEOMETRICALLY_EXACT_FRAME.md', 'fibernet/core/**', 'tests/test_geometrically_exact_*.py']
+    paths: ['.github/workflows/verify-geometrically-exact.yml', 'pyproject.toml', 'fibernet/sim/geometrically_exact.py', 'fibernet/sim/_native_geometrically_exact.py', 'fibernet/sim/_geometric_reference.py', 'fibernet/sim/_ge_compatible_tangent.py', 'fibernet/sim/_ge_tangent_interval.py', 'fibernet/sim/_compatible*', 'fibernet/sim/_ge_*', 'fibernet/sim/sections.py', 'tests/test_compatible*', 'tests/test_ge_successor_admission.py', 'fibernet/examples/curved_frame_transport.py', 'fibernet/sim/nodal_controls.py', 'fibernet/units.py', 'docs/GEOMETRICALLY_EXACT_FRAME.md', 'fibernet/core/**', 'tests/test_geometrically_exact_*.py']
   push:
     branches: [main]
-    paths: ['.github/workflows/verify-geometrically-exact.yml', 'pyproject.toml', 'fibernet/sim/geometrically_exact.py', 'fibernet/sim/_native_geometrically_exact.py', 'fibernet/sim/_geometric_reference.py', 'fibernet/sim/_ge_compatible_tangent.py', 'fibernet/sim/_ge_tangent_interval.py', 'fibernet/examples/curved_frame_transport.py', 'fibernet/sim/nodal_controls.py', 'fibernet/units.py', 'docs/GEOMETRICALLY_EXACT_FRAME.md', 'fibernet/core/**', 'tests/test_geometrically_exact_*.py']
+    paths: ['.github/workflows/verify-geometrically-exact.yml', 'pyproject.toml', 'fibernet/sim/geometrically_exact.py', 'fibernet/sim/_native_geometrically_exact.py', 'fibernet/sim/_geometric_reference.py', 'fibernet/sim/_ge_compatible_tangent.py', 'fibernet/sim/_ge_tangent_interval.py', 'fibernet/sim/_compatible*', 'fibernet/sim/_ge_*', 'fibernet/sim/sections.py', 'tests/test_compatible*', 'tests/test_ge_successor_admission.py', 'fibernet/examples/curved_frame_transport.py', 'fibernet/sim/nodal_controls.py', 'fibernet/units.py', 'docs/GEOMETRICALLY_EXACT_FRAME.md', 'fibernet/core/**', 'tests/test_geometrically_exact_*.py']
 
 permissions:
   contents: read
@@ -54,3 +54,55 @@ jobs:
                                  cwd=root, check=True)
               subprocess.run([sys.executable, "-I", "-m", "fibernet.examples.curved_frame_transport"],
                              cwd=root, check=True)
+
+  compatible-static:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, windows-latest, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build FiberNet wheel
+        run: python -m pip wheel --no-deps --wheel-dir dist .
+      - name: Verify installed compatible equilibrium with supported CPU providers
+        shell: python
+        run: |
+          import platform
+          import shutil
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          wheel, = Path("dist").glob("fibernet-*.whl")
+          subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:",
+                          str(wheel.resolve()) + "[solid-iterative]", "pytest>=7,<9.2"], check=True)
+          torch_install = [sys.executable, "-m", "pip", "install", "--only-binary=:all:"]
+          if platform.system() != "Darwin":
+              torch_install += ["--index-url", "https://download.pytorch.org/whl/cpu"]
+          subprocess.run(torch_install + ["torch==2.7.1"], check=True)
+          with tempfile.TemporaryDirectory() as root:
+              names = ("test_compatible_finite_geometrically_exact.py",
+                       "test_compatible_periodic_geometrically_exact.py",
+                       "test_compatible_periodic_iterative.py",
+                       "test_compatible_periodic_trust_region.py",
+                       "test_ge_successor_admission.py")
+              for name in names:
+                  shutil.copyfile(Path("tests") / name, Path(root) / name)
+              subprocess.run([sys.executable, "-I", "-c",
+                  "import torch, pyamg, importlib.metadata; "
+                  "assert torch.__version__.split('+')[0] == '2.7.1'; "
+                  "assert torch.version.cuda is None; "
+                  "assert importlib.metadata.version('pyamg') == '5.3.0'"],
+                  cwd=root, check=True)
+              subprocess.run([sys.executable, "-I", "-m", "pytest", "-q", "-p",
+                              "no:cacheprovider", root], cwd=root, check=True)

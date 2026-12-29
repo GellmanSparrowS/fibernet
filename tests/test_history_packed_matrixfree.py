@@ -7,6 +7,7 @@ from fibernet.sim.homogenization import homogenize_periodic_frame_history
 from test_compatible_periodic_geometrically_exact import _fixture
 
 def test_packed_operator_keeps_stable_ids_and_physical_ledger(monkeypatch):
+    pytest.importorskip("pyamg")
     g,cell,sh,_=_fixture(shape=(12,12,12),irregular=True)
     assert len(g.edges)>frame._PACKED_LINEAR_MIN_EDGES
     laws={k:LinearViscoelasticMaterial(0.4e6, ((0.35e6,.05),(0.25e6,.8))) if i%3 else

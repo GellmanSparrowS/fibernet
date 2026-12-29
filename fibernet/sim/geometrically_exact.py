@@ -448,6 +448,13 @@ def solve_periodic_geometrically_exact_frame_3d(
             raise ValueError("checkpoint requires a local directory path") from exc
         if not isinstance(checkpoint_dir, str) or not checkpoint_dir:
             raise ValueError("checkpoint requires a local directory path")
+    # Reject masked geometry in the public periodic admission path even
+    # without an optional solver. The shared preparation independently
+    # validates every value, ID, unit and shape before assembly.
+    if np.ma.isMaskedArray(cell) or (isinstance(cell,(list,tuple)) and any(np.ma.isMaskedArray(row) for row in cell)):
+        raise ValueError("unmasked periods or 3-by-3 cell required")
+    if isinstance(image_shift,Mapping) and any(np.ma.isMaskedArray(v) for v in image_shift.values()):
+        raise ValueError("unmasked image shift required")
     if backend == "compatible":
         _require_compatible_provider()
         from ._compatible_periodic_geometrically_exact import solve

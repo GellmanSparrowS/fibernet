@@ -6,7 +6,11 @@ from test_compatible_periodic_geometrically_exact import _fixture
 from fibernet.sim.geometrically_exact import solve_periodic_geometrically_exact_frame_3d
 from fibernet.sim.sections import RectangularBeamSection,_resolve_rectangular_sections
 
-def test_masked_cell_and_shift_rejection():
+def test_masked_cell_and_shift_rejection(monkeypatch):
+    from fibernet.sim import geometrically_exact as owner
+    def provider_never():
+        pytest.fail("invalid masked geometry reached optional provider")
+    monkeypatch.setattr(owner,"_require_compatible_provider",provider_never)
     g,c,s,_=_fixture()
     kw=dict(length_unit='m',macro_strain=[0.,0.,0.,0.,0.,0.],backend='compatible',subdivisions=1,load_steps=4)
     cell=np.ma.array(c,mask=np.eye(3,dtype=bool))

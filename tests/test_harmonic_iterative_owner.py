@@ -9,6 +9,7 @@ from test_compatible_periodic_geometrically_exact import _fixture
 
 @pytest.mark.parametrize("omega",[0.,2.,12.5])
 def test_iterative_direct_physical_tensor(omega):
+    pytest.importorskip("pyamg")
     g,cell,sh,_=_fixture(shape=(4,4,4),irregular=True)
     fast=LinearViscoelasticMaterial(1.5e6,((2.5e6,.08),))
     slow=LinearViscoelasticMaterial(1.5e6,((2.5e6,.5),))

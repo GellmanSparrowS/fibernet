@@ -4459,7 +4459,7 @@
   },
   "fibernet/sim/geometrically_exact.py": {
     "purpose": "Public geometrically exact welded beam equilibrium, section fields, work and optional computed tangent diagnostics.",
-    "sha256": "18509cd3b1936432767298a6ade7031326cd3d86eb240ace67c72419a2cf5b0a",
+    "sha256": "c4fbb9ef1f92f683fa8743bd80eeca5e8da206f6359e47770d07a99b31b5d7d2",
     "status": "active",
     "symbols": [
       "GeometricallyExactEdgeGeometry",
@@ -7632,7 +7632,7 @@
   },
   "tests/test_ge_successor_admission.py": {
     "purpose": "New helper validates audit-era inputs before optional physics assembly.",
-    "sha256": "b1ae296bb98acee097507f5f68f3ff6781022bace3bd7aa5fb7738d01ffa8614",
+    "sha256": "162748f1b599a9a30e831e3ec9c53b539b0facdfdd58899393be7a8a4400529f",
     "status": "active",
     "symbols": [
       "test_masked_cell_and_shift_rejection",
@@ -7963,7 +7963,7 @@
   },
   "tests/test_harmonic_iterative_owner.py": {
     "purpose": "Existing direct owner versus the private full-winding GMRES route.",
-    "sha256": "605a105ca754aa8b49a33998bcd3f07c7f9b841cb096c208bb1f5ea0663eea49",
+    "sha256": "3253849ae4f7591cbe3f599a29671309d0e12c2ad467b1380a878b8024978b66",
     "status": "active",
     "symbols": [
       "test_iterative_direct_physical_tensor",
@@ -8009,7 +8009,7 @@
   },
   "tests/test_history_packed_matrixfree.py": {
     "purpose": "Same physical API, packed/unpacked compatibility and matrix-free endpoint parity.",
-    "sha256": "4668f57dbbc3be76c78cb0de17c7377f240dc9dd6309cb4c02a7b99fd384741f",
+    "sha256": "72710eecc6567f0c625f328e9ccccb6f9da2eda4eba6a89623a6f2df4df24a39",
     "status": "active",
     "symbols": [
       "test_packed_operator_keeps_stable_ids_and_physical_ledger"
