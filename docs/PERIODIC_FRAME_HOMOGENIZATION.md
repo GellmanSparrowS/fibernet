@@ -37,9 +37,10 @@ The default direct implementation accepts 2500 edges/nodes, initial straight cir
 ### Large linear periodic cells
 
 Install `fibernet[solid-iterative]` and pass `solver="amg-cg"` to the same
-mechanical homogenization function. The optional path admits up to 22,000 nodes
-and 113,000 circular straight beams in a single, fully winding connected cell.
-It reuses the original beam compatibility operator and checks equilibrium
+mechanical homogenization function. The optional path admits up to 120,000 nodes
+and 1,000,000 circular straight beams in a single, fully winding connected cell.
+It uses packed numerical member storage and batched assembly on large cells,
+reuses the original beam compatibility operator, and checks equilibrium
 and all six strain-energy directions with a separate equilibrated dual
 construction. Unresolved weak directions, extreme material/length contrast,
 and non-convergence reject rather than return a tensor.
@@ -51,9 +52,10 @@ or pointwise displacement certificates. Thermal and time-dependent models
 continue to use the direct path.
 
 `python examples/large_periodic_frame_homogenization.py --side 18` runs a
-synthetic heterogeneous skew-cell example with about 30,000 fibers. Use `--side 28` for approximately 112,000
-fibers; the measured six-direction case took about 61 s and 1.2 GiB on
-a single CPU thread. Resource limits are not a convergence or memory guarantee.
+synthetic heterogeneous skew-cell example with about 30,000 fibers.
+Use `--side 48 --diagonal-fraction 1` for 995,328 fibers (requires substantial
+RAM and computation time). Resource limits are not a convergence or memory
+guarantee.
 
 
 ## Uniform-temperature thermoelasticity

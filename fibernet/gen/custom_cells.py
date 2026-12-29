@@ -1,8 +1,10 @@
 """Portable, bounded custom-cell specifications compatible with FiberScope JSON."""
 import json
+from copy import deepcopy
 import math
 import os
 import re
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -65,7 +67,7 @@ class CustomCell:
         if not isinstance(settings, dict):
             raise ValueError("custom-cell settings must be a JSON object")
         return cls(nodes, edges, str(spec.get("zh", "")),
-                   str(spec.get("en", "")), dict(settings))
+                   str(spec.get("en", "")), deepcopy(settings))
 
     def to_mapping(self):
         result = {"nodes": self.nodes, "edges": self.edges,
@@ -128,12 +130,17 @@ class CustomCellRegistry:
         return dict(self.cells)
 
     def save(self, key, cell, reserved=()):
-        if not self._loaded:
-            self.load()
-        key = re.sub(r"[^a-z0-9_]+", "_", str(key).lower()).strip("_") or "cell"
+        # Re-read current strict snapshot to compose sequential instances.
+        self.load()
+        raw_key = str(key)
+        key = re.sub(r"[^a-z0-9_]+", "_", raw_key.lower()).strip("_")
+        if not key:
+            raise ValueError("custom-cell key needs an ASCII letter, digit or underscore")
+        if key in self.cells and raw_key != key:
+            raise ValueError("normalized key collides with an existing cell; use its exact key to replace")
         if key in set(reserved):
             raise ValueError("custom-cell key collides with a built-in unit")
-        cell = cell if isinstance(cell, CustomCell) else CustomCell.from_mapping(cell)
+        cell = CustomCell.from_mapping(cell.to_mapping() if isinstance(cell, CustomCell) else cell)
         if key not in self.cells and len(self.cells) >= self.max_cells:
             raise MemoryError("custom-cell registry exceeds entry budget")
         updated = dict(self.cells)
@@ -143,8 +150,7 @@ class CustomCellRegistry:
         return key
 
     def delete(self, key):
-        if not self._loaded:
-            self.load()
+        self.load()
         if key not in self.cells:
             return False
         updated = dict(self.cells)
@@ -161,8 +167,8 @@ class CustomCellRegistry:
         for key, cell in cells.items():
             if not isinstance(key, str):
                 raise ValueError("cell key must be a string")
-            updated[key] = (cell if isinstance(cell, CustomCell)
-                            else CustomCell.from_mapping(cell))
+            updated[key] = CustomCell.from_mapping(
+                cell.to_mapping() if isinstance(cell, CustomCell) else cell)
         self._write(updated)
         self.cells = updated
         self.invalid_keys = []
@@ -174,9 +180,14 @@ class CustomCellRegistry:
         if len(body.encode("utf-8")) > self.max_bytes:
             raise MemoryError("custom-cell registry exceeds file budget")
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.path.with_suffix(self.path.suffix + ".tmp")
+        temporary = None
         try:
-            temporary.write_text(body, encoding="utf-8")
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8",
+                    dir=self.path.parent, prefix="." + self.path.name + ".",
+                    suffix=".tmp", delete=False) as stream:
+                temporary = Path(stream.name)
+                stream.write(body)
             os.replace(temporary, self.path)
         finally:
-            temporary.unlink(missing_ok=True)
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)

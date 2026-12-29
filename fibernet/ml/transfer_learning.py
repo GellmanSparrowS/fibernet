@@ -523,8 +523,9 @@ if HAS_TORCH:
         ) -> Dict[str, Any]:
             """Adapt model to target domain.
 
-            Uses target data for supervised loss and source data
-            for regularization to prevent catastrophic forgetting.
+            Supervised target-domain fitting with a weighted source-domain
+            replay loss. Each iteration samples minibatches from both domains;
+            source retention must be evaluated on held-out data.
 
             Parameters
             ----------
@@ -533,7 +534,7 @@ if HAS_TORCH:
             n_iter : int
             batch_size : int
             domain_weight : float
-                Weight for domain divergence regularization.
+                Weight for supervised source replay (0 disables replay).
             verbose : bool
 
             Returns
@@ -550,22 +551,38 @@ if HAS_TORCH:
             if yt.dim() == 1:
                 yt = yt.unsqueeze(-1)
 
+            if (isinstance(batch_size,bool) or not isinstance(batch_size,(int,np.integer)) or batch_size < 1
+                    or isinstance(n_iter,bool) or not isinstance(n_iter,(int,np.integer)) or n_iter < 1
+                    or not np.isfinite(domain_weight) or domain_weight < 0):
+                raise ValueError("invalid adaptation batch size, iteration count or replay weight")
+            for x,y in ((Xs,ys),(Xt,yt)):
+                if (x.ndim != 2 or y.ndim != 2 or len(x) != len(y) or len(x) == 0
+                        or not torch.isfinite(x).all() or not torch.isfinite(y).all()):
+                    raise ValueError("adaptation requires finite matching source/target arrays")
+            if Xs.shape[1] != Xt.shape[1] or ys.shape[1] != yt.shape[1]:
+                raise ValueError("source and target input/output widths must agree")
             optimizer = torch.optim.AdamW(self.model.parameters(), lr=self.adaptation_lr)
             losses = []
 
             for it in range(n_iter):
                 self.model.train()
 
-                # Target loss
-                target_pred = self.model(Xt)
-                target_loss = F.mse_loss(target_pred, yt)
-
-                # Regularization: don't deviate too far from source model
-                with torch.no_grad():
-                    source_pred_target = self.source_model(Xt)
-                reg_loss = F.mse_loss(target_pred, source_pred_target)
-
-                loss = target_loss + domain_weight * reg_loss
+                # One actual gradient update per iteration, using both
+                # source and target rows without replacement within a batch.
+                target_idx=torch.randperm(len(Xt))[:batch_size]
+                target_pred = self.model(Xt[target_idx])
+                if target_pred.shape != yt[target_idx].shape:
+                    raise ValueError("target prediction shape mismatch")
+                target_loss = F.mse_loss(target_pred, yt[target_idx])
+                if domain_weight:
+                    source_idx=torch.randperm(len(Xs))[:batch_size]
+                    source_pred=self.model(Xs[source_idx])
+                    if source_pred.shape != ys[source_idx].shape:
+                        raise ValueError("source prediction shape mismatch")
+                    reg_loss=F.mse_loss(source_pred,ys[source_idx])
+                    loss=target_loss+domain_weight*reg_loss
+                else:
+                    loss=target_loss
 
                 optimizer.zero_grad()
                 loss.backward()

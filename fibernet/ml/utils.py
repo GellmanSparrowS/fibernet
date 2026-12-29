@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
+from fibernet.utils._data_validation import reject_masked, validate_csv_header
 
 
 
@@ -78,6 +79,8 @@ def train_predictor(
     except ImportError:
         raise ImportError("scikit-learn required: pip install scikit-learn")
 
+    reject_masked(X, "X")
+    reject_masked(y, "y")
     X = np.asarray(X)
     y = np.asarray(y)
 
@@ -139,6 +142,8 @@ def cross_validate(
     except ImportError:
         raise ImportError("scikit-learn required: pip install scikit-learn")
 
+    reject_masked(X, "X")
+    reject_masked(y, "y")
     X = np.asarray(X)
     y = np.asarray(y)
 
@@ -191,6 +196,8 @@ def compare_models(
     except ImportError:
         raise ImportError("scikit-learn required")
 
+    reject_masked(X, "X")
+    reject_masked(y, "y")
     X_train, X_test, y_train, y_test = train_test_split(
         X, y, test_size=test_size, random_state=random_state
     )
@@ -216,6 +223,25 @@ def compare_models(
 # ======================================================================
 # Visualization
 # ======================================================================
+
+def _scalar_plot_pair(y_true, y_pred):
+    """Avoid integer wrap and loss of integral precision in plot arithmetic."""
+    arrays = []
+    for value in (y_true, y_pred):
+        raw = np.asarray(value)
+        if raw.ndim == 2 and raw.shape[1] == 1:
+            raw = raw[:, 0]
+        if raw.dtype.kind in 'iu' and any(abs(int(v)) > 2**53 for v in raw.flat):
+            raise ValueError("integer observations exceed exact float64 plot precision")
+        if raw.dtype.kind not in 'biuf':
+            raise ValueError("plot observations must be real numeric")
+        arrays.append(raw.astype(float, copy=False))
+    a, b = arrays
+    if (a.shape != b.shape or a.ndim != 1 or not len(a)
+            or not np.isfinite(a).all() or not np.isfinite(b).all()):
+        raise ValueError("actual and predicted values must be finite, matching scalar-output arrays")
+    return a, b
+
 
 def _plot_figure(show, *, figsize, nrows=1, ncols=1):
     """Create a private export figure, or use the caller's interactive backend."""
@@ -257,8 +283,9 @@ def plot_predictions(
         change the pyplot backend, registry, or current figure. Later pyplot.show()
         does not display it; use show=True for pyplot-managed interactive display.
     """
-    y_true = np.asarray(y_true)
-    y_pred = np.asarray(y_pred)
+    reject_masked(y_true, "y_true")
+    reject_masked(y_pred, "y_pred")
+    y_true, y_pred = _scalar_plot_pair(y_true, y_pred)
 
     fig, ax = _plot_figure(show, figsize=(8, 8))
     fig.patch.set_facecolor("#0a0a0f")
@@ -426,8 +453,9 @@ def plot_residuals(
         change the pyplot backend, registry, or current figure. Later pyplot.show()
         does not display it; use show=True for pyplot-managed interactive display.
     """
-    y_true = np.asarray(y_true)
-    y_pred = np.asarray(y_pred)
+    reject_masked(y_true, "y_true")
+    reject_masked(y_pred, "y_pred")
+    y_true, y_pred = _scalar_plot_pair(y_true, y_pred)
     residuals = y_true - y_pred
 
     fig, (ax1, ax2) = _plot_figure(show, ncols=2, figsize=(14, 5))
@@ -494,6 +522,8 @@ def plot_learning_curve(
     if train_sizes is None:
         train_sizes = np.linspace(0.1, 1.0, 8)
 
+    reject_masked(X, "X")
+    reject_masked(y, "y")
     model = _build_model(model_type)
     train_sizes_abs, train_scores, test_scores = learning_curve(
         model, X, y, train_sizes=train_sizes, cv=cv, scoring="r2",
@@ -581,7 +611,8 @@ def predict_from_csv(
     except ImportError:
         raise ImportError("pandas required: pip install pandas")
 
-    df = pd.read_csv(csv_path)
+    validate_csv_header(csv_path)
+    df = pd.read_csv(csv_path, encoding="utf-8-sig")
     if not isinstance(target, str) or not target.strip() or target not in df.columns:
         raise ValueError("Missing or invalid target column; pass its exact name "
                          "explicitly (Dataset CSVs use label_<target>)")
@@ -593,16 +624,23 @@ def predict_from_csv(
                          "choose a feature_prefix that excludes it")
     if any(c.startswith("label_") for c in feature_cols):
         raise ValueError("Selected features must not include reserved label_ columns")
-    df = df.replace([np.inf, -np.inf], np.nan).dropna(subset=[target])
-
-    feature_cols = [c for c in feature_cols if df[c].std() > 1e-12]
+    invalid = [c for c in [*feature_cols, target]
+               if not pd.api.types.is_numeric_dtype(df[c].dtype)
+               or pd.api.types.is_complex_dtype(df[c].dtype)
+               or not np.isfinite(df[c].to_numpy()).all()]
+    if invalid:
+        raise ValueError(f"Selected columns must contain finite real numeric observations: {invalid}")
+    excluded = [c for c in feature_cols if df[c].nunique() <= 1]
+    if excluded:
+        warnings.warn(f"Excluded constant feature columns: {excluded}", stacklevel=2)
+    feature_cols = [c for c in feature_cols if c not in excluded]
     if not feature_cols:
         raise ValueError("No nonconstant feature columns match feature_prefix. "
                          "For batch_simulate CSVs use train_model(csv_path, "
                          "target='max_force', features=['grid_x', 'grid_y', 'strain']); "
                          "otherwise provide varying prefixed input columns")
 
-    X = df[feature_cols].fillna(0).values
+    X = df[feature_cols].values
     y = df[target].values
 
     model, metrics = train_predictor(X, y, model_type=model_type,

@@ -255,6 +255,30 @@ def generate_ensemble(
     return result
 
 
+def _population_mean_std(values):
+    """Compute population mean/std without squaring dimensional extremes.
+
+    Normalize the mean by the magnitude of the observations, then use
+    reference-centered differences for variance to retain small variations
+    on a large common offset. The fallback handles platforms on which
+    longdouble cannot represent a difference of opposite-sign float64 limits.
+    """
+    wide = np.asarray(values, dtype=np.longdouble)
+    magnitude = np.max(np.abs(wide))
+    if magnitude == 0:
+        return 0.0, 0.0
+    scaled = wide / magnitude
+    mean = np.mean(scaled) * magnitude
+    with np.errstate(over="ignore", invalid="ignore"):
+        offsets = wide - wide[0]
+    if np.isfinite(offsets).all():
+        offset_scale = np.max(np.abs(offsets))
+        std = np.std(offsets / offset_scale) * offset_scale if offset_scale else 0.0
+    else:
+        std = np.std(scaled) * magnitude
+    return float(mean), float(std)
+
+
 def ensemble_analysis(
     ensemble: EnsembleResult,
     analysis_func: Callable,
@@ -281,7 +305,9 @@ def ensemble_analysis(
     Returns
     -------
     dict
-        Statistics for each metric: {metric_name: {mean, std, min, max, values}}
+        Statistics for finite scalar metrics, retaining valid row indices, seeds,
+        valid/missing counts and population standard deviation (ddof=0).
+        Missing or failed observations are not imputed.
     
     Examples
     --------
@@ -297,7 +323,8 @@ def ensemble_analysis(
     >>> stats = ensemble_analysis(ensemble, analyze)
     >>> print(f"Nematic order: {stats['nematic_order']['mean']:.3f} ± {stats['nematic_order']['std']:.3f}")
     """
-    results = []
+    # Row slots preserve seed identity despite asynchronous completion or failure.
+    results = [None] * ensemble.num_networks
     
     if parallel:
         executor = ThreadPoolExecutor(max_workers=max_workers)
@@ -315,9 +342,9 @@ def ensemble_analysis(
         for future in future_iter:
             try:
                 result = future.result()
-                results.append(result)
+                results[futures[future]] = result
             except Exception as e:
-                warnings.warn(f"Analysis failed: {e}")
+                warnings.warn(f"Analysis failed for network {futures[future]}: {e}")
         
         executor.shutdown()
     else:
@@ -332,7 +359,7 @@ def ensemble_analysis(
         for i, net in iterator:
             try:
                 result = analysis_func(net)
-                results.append(result)
+                results[i] = result
             except Exception as e:
                 warnings.warn(f"Analysis failed for network {i}: {e}")
     
@@ -349,20 +376,39 @@ def ensemble_analysis(
     # Collect values for each metric
     stats = {}
     for metric_name in metric_names:
-        values = []
-        for result in results:
+        values, indices = [], []
+        for i, result in enumerate(results):
             if isinstance(result, dict) and metric_name in result:
-                values.append(result[metric_name])
-        
-        if values:
-            values = np.array(values)
-            stats[metric_name] = {
-                'mean': np.mean(values),
-                'std': np.std(values),
-                'min': np.min(values),
-                'max': np.max(values),
-                'values': values,
-            }
+                val = result[metric_name]
+                try:
+                    from fibernet.utils._data_validation import reject_masked
+                    reject_masked(val, metric_name)
+                    val = np.asarray(val)
+                    if (val.ndim != 0 or val.dtype.kind not in 'biuf' or not np.isfinite(val)):
+                        raise ValueError('expected a finite scalar metric')
+                    val = float(val)
+                    if not np.isfinite(val):
+                        raise ValueError('metric exceeds finite float64 range')
+                except (ValueError, TypeError, OverflowError) as exc:
+                    warnings.warn(f"Metric {metric_name} unavailable at network {i}: {exc}")
+                    continue
+                values.append(val)
+                indices.append(i)
+        count = len(values)
+        values = np.asarray(values)
+        mean, std = _population_mean_std(values) if count else (None, None)
+        stats[metric_name] = {
+            'mean': mean,
+            'std': std,
+            'min': np.min(values) if count else None,
+            'max': np.max(values) if count else None,
+            'values': values,
+            'indices': indices,
+            'seeds': [ensemble.seeds[i] for i in indices] if len(ensemble.seeds) == len(results) else None,
+            'num_valid': count,
+            'num_missing': len(results) - count,
+            'std_ddof': 0,
+        }
     
     return stats
 
@@ -396,7 +442,11 @@ def convergence_study(
     Returns
     -------
     dict
-        Convergence data with ensemble_size, mean, std, error
+        Convergence data with planned and valid sample counts; error is the
+        population standard deviation divided by sqrt(valid count), not a
+        correction for selective missingness or evidence of unbiased sampling.
+        No valid observations produce None for mean, std and error; a
+        singleton has no estimate of the standard error.
     
     Examples
     --------
@@ -433,14 +483,22 @@ def convergence_study(
         # Run analysis
         stats = ensemble_analysis(ensemble, analysis_func, show_progress=False)
         
-        if metric_name in stats:
-            metric_stats = stats[metric_name]
-            convergence_data[N] = {
-                'mean': metric_stats['mean'],
-                'std': metric_stats['std'],
-                'error': metric_stats['std'] / np.sqrt(N),  # Standard error
-                'num_networks': N,
-            }
-            print(f"  {metric_name}: {metric_stats['mean']:.3f} ± {metric_stats['std']:.3f}")
-    
+        metric_stats = stats.get(metric_name, {})
+        valid = metric_stats.get('num_valid', 0)
+        convergence_data[N] = {
+            'mean': metric_stats.get('mean'),
+            'std': metric_stats.get('std'),
+            'error': metric_stats['std'] / np.sqrt(valid) if valid >= 2 else None,
+            'num_networks': N,
+            'num_valid': valid,
+            'num_missing': N - valid,
+            'indices': metric_stats.get('indices', []),
+            'seeds': metric_stats.get('seeds', []),
+            'std_ddof': 0,
+        }
+        if valid:
+            print(f"  {metric_name}: {metric_stats['mean']:.3f} ± {metric_stats['std']:.3f} ({valid}/{N} valid)")
+        else:
+            print(f"  {metric_name}: unavailable (0/{N} valid)")
+
     return convergence_data

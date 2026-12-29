@@ -305,15 +305,15 @@ def test_schema_constant_and_feature_names_remain_the_canonical_contract():
 
 
 def test_unchanged_cache_identity_and_npz_checkpoint_roundtrip(tmp_path):
-    # Read the unchanged repository sources; hashes pin the cache/NPZ contract.
-    # No separate fixture directory or application-module import is required.
+    # The generation callback now rejects masked fields. Pin the reviewed
+    # complete module and the unchanged historical cache/NPZ methods separately.
     references = ROOT
     adapter = references / 'FiberScope/fslab/dataset_stream.py'
     dataset = references / 'fibernet/ml/physical_dataset.py'
     assert hashlib.sha256(adapter.read_bytes()).hexdigest() == (
         '9de802cb59bad35836864c88bff02e4d47c673ab31604be6c1c5b72ffa427863')
     assert hashlib.sha256(dataset.read_bytes()).hexdigest() == (
-        '01c71485fa5b816a6f3ac934e3ec68972958cdbb4cbbe01a9689e8da2884a5c0')
+        '5578f4190b13e5f7adb4ee08ad72f20bfa07a60fa6949d55db22d7e28ac61f68')
     config = dict(schema=SCHEMA, topology='topnet26', unit='hexagon', amp=.2,
                   pert=.1, seed0=0, mode='physics', acquisition='random',
                   simulation={}, custom_cell=None, engine_source='inert-fixture')
@@ -328,6 +328,16 @@ def test_unchanged_cache_identity_and_npz_checkpoint_roundtrip(tmp_path):
     dataset_tree = ast.parse(dataset.read_text())
     stream_class = next(n for n in dataset_tree.body
                         if isinstance(n, ast.ClassDef) and n.name == 'DatasetStream')
+    historical_methods = {
+        '__init__': '5b9ac9f4e047cf81f9108e2d2b8017e5c816e8422419f39c573205f8f04c4ee0',
+        '_save': '28012676ad188be59b1b44a35e365cb7c19a4902a3f99d343a382d37144822da',
+        'arrays': 'ab5b968305f98926e4cd2cfed84bf77d7c9fb90d37e3d848fe58e001dfe51e9f',
+    }
+    actual = {
+        n.name: hashlib.sha256(ast.get_source_segment(dataset.read_text(), n).encode()).hexdigest()
+        for n in stream_class.body if isinstance(n, ast.FunctionDef) and n.name in historical_methods
+    }
+    assert actual == historical_methods
     namespace = dict(np=np, json=json, os=os, tempfile=tempfile, warnings=warnings)
     exec(compile(ast.Module(body=[stream_class], type_ignores=[]), str(dataset), 'exec'), namespace)
     X, Y = refit._data(14)

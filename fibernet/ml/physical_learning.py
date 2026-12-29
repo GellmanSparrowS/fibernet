@@ -60,7 +60,11 @@ def select_candidate(pool, X, Y, method, rng):
     if not np.isfinite(X).all():
         raise ValueError('labelled feature array X must be finite')
     if method in ACQUISITION_PLUGINS:
-        return int(ACQUISITION_PLUGINS[method](pool, X, Y, rng))
+        idx = ACQUISITION_PLUGINS[method](pool, X, Y, rng)
+        if (isinstance(idx, (bool, np.bool_)) or not isinstance(idx, (int,np.integer))
+                or not 0 <= idx < len(pool)):
+            raise ValueError("acquisition must return an integer index in the candidate pool")
+        return int(idx)
     if method not in ACQUISITIONS:
         raise ValueError('unknown acquisition')
     if method == 'random' or len(X) == 0:

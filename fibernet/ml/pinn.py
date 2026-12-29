@@ -5,7 +5,7 @@ Embeds physical laws into neural network training:
 - Equilibrium conditions (force balance)
 - Constitutive laws (stress-strain relations)
 - Boundary conditions
-- Energy conservation
+- Strain/displacement compatibility
 
 Components
 ----------
@@ -54,7 +54,7 @@ if HAS_TORCH:
         - Equilibrium: ∇·σ + f = 0 (force balance)
         - Constitutive: σ = E·ε (Hooke's law)
         - Boundary conditions (Dirichlet/Neumann)
-        - Energy minimization (strain energy)
+        - Infinitesimal strain/displacement compatibility (2-D, pointwise fields)
 
         Parameters
         ----------
@@ -65,7 +65,8 @@ if HAS_TORCH:
         lambda_bc : float
             Weight for boundary condition loss.
         lambda_energy : float
-            Weight for energy minimization.
+            Legacy setting retained for compatibility; unused. Mean stored
+            energy is a diagnostic, not a valid stand-alone loading loss.
         youngs_modulus : float
             Material Young's modulus (E).
         """
@@ -79,94 +80,70 @@ if HAS_TORCH:
             youngs_modulus: float = 1e9,
         ):
             super().__init__()
+            if not all(np.isfinite(v) and v >= 0 for v in (lambda_eq,lambda_const,lambda_bc,lambda_energy)):
+                raise ValueError("physics loss weights must be finite and nonnegative")
+            if not np.isfinite(youngs_modulus) or youngs_modulus <= 0:
+                raise ValueError("Young's modulus must be finite and positive")
             self.lambda_eq = lambda_eq
             self.lambda_const = lambda_const
             self.lambda_bc = lambda_bc
             self.lambda_energy = lambda_energy
             self.E = youngs_modulus
 
-        def equilibrium_loss(
-            self,
-            pred_stress: torch.Tensor,
-            coords: torch.Tensor,
-        ) -> torch.Tensor:
-            """Force balance: ∂σ_xx/∂x + ∂σ_xy/∂y = 0, etc.
+        @staticmethod
+        def _field(value, width, name, rows=None):
+            if (not isinstance(value, torch.Tensor) or value.ndim != 2
+                    or value.shape[1] != width or value.shape[0] == 0
+                    or (rows is not None and value.shape[0] != rows)
+                    or not torch.is_floating_point(value) or not torch.isfinite(value).all()):
+                raise ValueError(f"{name} must be a nonempty finite (N, {width}) tensor")
 
-            Parameters
-            ----------
-            pred_stress : (N, 3) stress components [σ_xx, σ_yy, σ_xy]
-            coords : (N, 2) spatial coordinates [x, y], requires_grad=True
-            """
-            if not coords.requires_grad:
-                coords = coords.requires_grad_(True)
+        @staticmethod
+        def _pointwise_gradient(values, coords):
+            if not coords.requires_grad or not values.requires_grad:
+                raise ValueError("physics fields must depend on differentiable coordinates")
+            try:
+                return torch.autograd.grad(values.sum(), coords, create_graph=True,
+                                           retain_graph=True)[0]
+            except RuntimeError as exc:
+                raise ValueError("physics field is disconnected from coordinates") from exc
 
-            # Compute gradients via autograd
-            sigma_xx = pred_stress[:, 0:1]
-            sigma_yy = pred_stress[:, 1:2]
-            sigma_xy = pred_stress[:, 2:3]
-
-            grad_sigma_xx = torch.autograd.grad(
-                sigma_xx, coords, grad_outputs=torch.ones_like(sigma_xx),
-                create_graph=True, retain_graph=True,
-            )[0]
-            grad_sigma_xy = torch.autograd.grad(
-                sigma_xy, coords, grad_outputs=torch.ones_like(sigma_xy),
-                create_graph=True, retain_graph=True,
-            )[0]
-            grad_sigma_yy = torch.autograd.grad(
-                sigma_yy, coords, grad_outputs=torch.ones_like(sigma_yy),
-                create_graph=True, retain_graph=True,
-            )[0]
-
-            # ∂σ_xx/∂x + ∂σ_xy/∂y = 0
-            eq_x = grad_sigma_xx[:, 0] + grad_sigma_xy[:, 1]
-            # ∂σ_xy/∂x + ∂σ_yy/∂y = 0
-            eq_y = grad_sigma_xy[:, 0] + grad_sigma_yy[:, 1]
-
-            return (eq_x ** 2).mean() + (eq_y ** 2).mean()
+        def equilibrium_loss(self, pred_stress: torch.Tensor, coords: torch.Tensor) -> torch.Tensor:
+            """Zero body-force equilibrium for 2-D pointwise stress fields."""
+            self._field(coords, 2, "coords")
+            self._field(pred_stress, 3, "stress", len(coords))
+            gx, gy, gxy = [self._pointwise_gradient(pred_stress[:, i], coords)
+                           for i in range(3)]
+            return ((gx[:,0]+gxy[:,1])**2).mean()+((gxy[:,0]+gy[:,1])**2).mean()
 
         def constitutive_loss(
             self,
             pred_stress: torch.Tensor,
             pred_strain: torch.Tensor,
         ) -> torch.Tensor:
-            """Hooke's law: σ = E·ε (1D simplification).
-
-            Parameters
-            ----------
-            pred_stress : (N, ...) predicted stress
-            pred_strain : (N, ...) predicted strain
-            """
+            """2-D isotropic Hooke special case nu=0 with tensor shear epsilon_xy."""
+            self._field(pred_stress, 3, "stress")
+            self._field(pred_strain, 3, "strain", len(pred_stress))
             return F.mse_loss(pred_stress, self.E * pred_strain)
 
-        def boundary_loss(
-            self,
-            pred_displacement: torch.Tensor,
-            target_displacement: torch.Tensor,
-            boundary_mask: torch.Tensor,
-        ) -> torch.Tensor:
-            """Dirichlet BC: u = u_target on boundary.
+        def boundary_loss(self, pred_displacement, target_displacement, boundary_mask):
+            """Prescribed full-component displacement on selected rows."""
+            self._field(pred_displacement, 2, "displacement")
+            self._field(target_displacement, 2, "target_bc", len(pred_displacement))
+            if (not isinstance(boundary_mask, torch.Tensor)
+                    or boundary_mask.dtype != torch.bool
+                    or boundary_mask.shape != (len(pred_displacement),)):
+                raise ValueError("boundary_mask must be a boolean (N,) tensor")
+            if not boundary_mask.any():
+                return pred_displacement.sum()*0.
+            return F.mse_loss(pred_displacement[boundary_mask], target_displacement[boundary_mask])
 
-            Parameters
-            ----------
-            pred_displacement : (N, d) predicted displacement
-            target_displacement : (N, d) target displacement
-            boundary_mask : (N,) boolean mask for boundary nodes
-            """
-            if boundary_mask.sum() == 0:
-                return torch.tensor(0.0)
-            pred_bc = pred_displacement[boundary_mask]
-            target_bc = target_displacement[boundary_mask]
-            return F.mse_loss(pred_bc, target_bc)
-
-        def energy_loss(
-            self,
-            pred_stress: torch.Tensor,
-            pred_strain: torch.Tensor,
-        ) -> torch.Tensor:
-            """Strain energy: U = 0.5 * σ:ε should be minimized."""
-            energy = 0.5 * (pred_stress * pred_strain).sum(dim=-1)
-            return energy.mean() ** 2
+        def energy_loss(self, pred_stress, pred_strain):
+            """Mean strain energy density; diagnostic only, not a minimization objective."""
+            self._field(pred_stress, 3, "stress")
+            self._field(pred_strain, 3, "strain", len(pred_stress))
+            return (0.5*(pred_stress[:,:2]*pred_strain[:,:2]).sum(dim=-1)
+                    + pred_stress[:,2]*pred_strain[:,2]).mean()
 
         def forward(
             self,
@@ -185,7 +162,10 @@ if HAS_TORCH:
                 - "stress": (N, 3) stress field [σ_xx, σ_yy, σ_xy]
                 - "strain": (N, 3) strain field [ε_xx, ε_yy, ε_xy]
             coords : (N, 2), optional
-                Spatial coordinates for equilibrium loss.
+                Differentiable coordinates used by pointwise field predictions
+                (not a separate detached copy). Required for equilibrium and
+                compatibility when active. No nonlocal/batch-coupled fields.
+                Loss weights must account for residual units.
             boundary_mask : (N,), optional
                 Boolean mask for boundary nodes.
             target_bc : (N, 2), optional
@@ -197,31 +177,48 @@ if HAS_TORCH:
                 Loss components and total.
             """
             losses = {}
-            total = torch.tensor(0.0)
+            fields = {"displacement": 2, "stress": 3, "strain": 3}
+            n = None
+            total = None
+            for name, width in fields.items():
+                if name in predictions:
+                    value = predictions[name]
+                    self._field(value, width, name, n)
+                    n = len(value)
+                    if total is None: total = value.new_zeros(())
+            if total is None:
+                raise ValueError("physics loss needs a supported 2-D field")
+            if (boundary_mask is None) != (target_bc is None):
+                raise ValueError("boundary_mask and target_bc must be supplied together")
 
             if "stress" in predictions and "strain" in predictions:
-                # Constitutive
-                losses["constitutive"] = self.constitutive_loss(
-                    predictions["stress"], predictions["strain"],
-                )
+                losses["constitutive"] = self.constitutive_loss(predictions["stress"], predictions["strain"])
                 total = total + self.lambda_const * losses["constitutive"]
+                losses["energy"] = self.energy_loss(predictions["stress"], predictions["strain"]).detach()
 
-                # Energy
-                losses["energy"] = self.energy_loss(
-                    predictions["stress"], predictions["strain"],
-                )
-                total = total + self.lambda_energy * losses["energy"]
+            if "displacement" in predictions and "strain" in predictions:
+                if coords is None:
+                    if self.lambda_const:
+                        raise ValueError("strain/displacement compatibility requires spatial coordinates")
+                elif self.lambda_const:
+                    self._field(coords, 2, "coords", n)
+                    dx, dy = [self._pointwise_gradient(predictions["displacement"][:, i], coords)
+                              for i in range(2)]
+                    derived = torch.stack((dx[:,0],dy[:,1],.5*(dx[:,1]+dy[:,0])),dim=1)
+                    losses["compatibility"] = F.mse_loss(predictions["strain"], derived)
+                    total = total + self.lambda_const * losses["compatibility"]
 
-            if "stress" in predictions and coords is not None:
-                losses["equilibrium"] = self.equilibrium_loss(
-                    predictions["stress"], coords,
-                )
+            if "stress" in predictions and self.lambda_eq:
+                if coords is None:
+                    raise ValueError("stress equilibrium requires spatial coordinates")
+                self._field(coords, 2, "coords", n)
+                losses["equilibrium"] = self.equilibrium_loss(predictions["stress"], coords)
                 total = total + self.lambda_eq * losses["equilibrium"]
 
-            if "displacement" in predictions and boundary_mask is not None and target_bc is not None:
-                losses["boundary"] = self.boundary_loss(
-                    predictions["displacement"], target_bc, boundary_mask,
-                )
+            if boundary_mask is not None:
+                if "displacement" not in predictions:
+                    raise ValueError("boundary loss requires predicted displacement")
+                losses["boundary"] = self.boundary_loss(predictions["displacement"],target_bc,boundary_mask)
                 total = total + self.lambda_bc * losses["boundary"]
 
             losses["total_physics"] = total
@@ -345,7 +342,9 @@ if HAS_TORCH:
             ----------
             x : input features
             y : target values
-            coords : spatial coordinates (for equilibrium)
+            coords : spatial coordinates in final two input columns (2-D
+                pointwise fields only). Without coordinates and boundaries
+                this method is explicitly a supervised-only displacement fit.
             boundary_mask : boundary node mask
             target_bc : target boundary values
             data_weight : weight for data loss vs physics loss
@@ -354,10 +353,45 @@ if HAS_TORCH:
             -------
             dict of loss components
             """
-            predictions = self.forward(x)
+            physics_requested = coords is not None or boundary_mask is not None or target_bc is not None
+            if physics_requested:
+                if self.output_mode != "field" or self.n_spatial_dims != 2:
+                    raise ValueError("physics training supports only 2-D field outputs")
+                if coords is not None:
+                    self.physics_loss._field(coords, 2, "coords", len(x))
+                    if (x.ndim != 2 or x.shape[1] < 2 or coords.dtype != x.dtype
+                            or coords.device != x.device or not torch.equal(x[:,-2:], coords)):
+                        raise ValueError("coords must equal the final two input feature columns")
+                    # The actual forward input depends on the same tensor
+                    # with respect to which the spatial residual is evaluated.
+                    if not coords.requires_grad:
+                        coords = coords.detach().requires_grad_(True)
+                    x = torch.cat((x[:,:-2], coords),dim=1)
+                # BatchNorm training statistics couple distinct spatial
+                # points; freeze these and dropout for a pointwise field
+                # during physics evaluation, while retaining parameter gradients.
+                changed = []
+                for layer in self.modules():
+                    if isinstance(layer, nn.modules.batchnorm._BatchNorm):
+                        if not layer.track_running_stats:
+                            raise ValueError("physics fields require pointwise BatchNorm evaluation")
+                        changed.append((layer,layer.training))
+                    elif isinstance(layer, nn.modules.dropout._DropoutNd):
+                        changed.append((layer,layer.training))
+                try:
+                    for layer,_ in changed: layer.eval()
+                    predictions = self.forward(x)
+                finally:
+                    for layer,training in changed: layer.train(training)
+            else:
+                # No physics input means an explicitly supervised-only loss.
+                predictions = self.forward(x)
             losses = {}
 
             # Data loss
+            key = "displacement" if self.output_mode == "field" else "prediction"
+            if predictions[key].shape != y.shape:
+                raise ValueError("PINN prediction and target shapes must match")
             if self.output_mode == "field":
                 data_loss = F.mse_loss(predictions["displacement"], y)
             else:
@@ -365,7 +399,7 @@ if HAS_TORCH:
             losses["data"] = data_loss
 
             # Physics loss
-            if coords is not None or boundary_mask is not None:
+            if physics_requested:
                 physics_losses = self.physics_loss(
                     predictions, coords, boundary_mask, target_bc,
                 )
@@ -426,6 +460,10 @@ if HAS_TORCH:
         """
         from fibernet.ml.training import TrainingHistory
 
+        if boundary_mask is not None and np.asarray(boundary_mask).dtype != np.bool_:
+            raise ValueError("boundary mask must contain boolean values")
+        if (boundary_mask is None) != (target_bc is None):
+            raise ValueError("boundary_mask and target_bc must be supplied together")
         X_t = torch.tensor(X_train, dtype=torch.float32)
         y_t = torch.tensor(y_train, dtype=torch.float32)
         coords_t = torch.tensor(coords, dtype=torch.float32, requires_grad=True) if coords is not None else None

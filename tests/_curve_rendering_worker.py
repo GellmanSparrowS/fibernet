@@ -100,7 +100,7 @@ class Curves(unittest.TestCase):
             fig=plt.figure();ax=fig.add_subplot(projection='3d');norm=Normalize(0,10)
             if global_scale:render._render_3d_colored_global(ax,g,values,norm,render.THEMES['dark'],1,20,30,'')
             else:
-                render._render_3d_colored(ax,g,values,render.THEMES['dark'],1,20,30,'');norm=Normalize(.5,10)
+                render._render_3d_colored(ax,g,values,render.THEMES['dark'],1,20,30,'');norm=Normalize(0,10)
             expected_colors=[plt.cm.viridis(norm((values[node_row[g.edges[e].node_i]]+values[node_row[g.edges[e].node_j]])/2)) for e in edge_ids]
             np.testing.assert_array_equal(ax.collections[0].get_colors(),expected_colors);self.assert_geometry(ax,g);plt.close(fig)
     def test_edge_field_order_parallel_N_equals_E(self):

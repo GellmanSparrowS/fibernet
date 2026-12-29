@@ -29,7 +29,7 @@ TOOLS = (
     'fibernet_solve_thermoelastic_network_snapshot',
     'fibernet_project_fiber_network_report',
 )
-NATIVE_SOURCE_COUNT = 346
+NATIVE_SOURCE_COUNT = 354
 FORBIDDEN = frozenset((
     'fibernet', 'numpy', 'scipy', 'networkx', 'matplotlib', 'torch',
     'torch_geometric', 'taichi', 'lammps', 'exudyn', 'mujoco', 'pybullet',
@@ -99,6 +99,11 @@ def inspect_wheels(directory, adapter):
     assert 'sim/_spring_runtime_contract.py' in manifest
     assert 'sim/_finite_transport_amg.py' in manifest
     assert 'sim/_transport_roundoff.py' in manifest
+    assert 'ml/_objective_contract.py' in manifest
+    assert 'utils/_data_validation.py' in manifest
+    assert 'sim/interlayer_fiber_contact.py' in manifest
+    assert 'sim/planar_fiber_contact.py' in manifest
+    assert 'sim/_tet4_periodic_stokes_amg.py' in manifest
     license_bytes = (adapter / 'LICENSE').read_bytes()
     adapter_wheels = list(directory.glob('fibernet_mcp-*.whl'))
     core_wheels = list(directory.glob('fibernet-*.whl'))

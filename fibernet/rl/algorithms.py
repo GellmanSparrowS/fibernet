@@ -267,7 +267,9 @@ def train_rl(
     algorithm : str
         Algorithm name: "PPO", "SAC", "TD3", "A2C", "DDPG".
     total_timesteps : int
-        Total training steps.
+        Requested training steps; SB3 may complete a full rollout batch or stop
+        early. Read model.num_timesteps for actual collected steps and
+        model._n_updates (provider-specific) for parameter-update count.
     learning_rate : float, optional
         Override default learning rate.
     policy : str
@@ -315,6 +317,9 @@ def train_rl(
     observations, policies, shapes, bounds, runtime protocols or dependencies.
     See docs/architecture/rl-capability-preflight.md for the precise boundary.
     """
+    if (isinstance(total_timesteps, (bool, np.bool_)) or not isinstance(total_timesteps,(int,np.integer))
+            or total_timesteps <= 0):
+        raise ValueError("total_timesteps must be a positive integer")
     try:
         import stable_baselines3 as sb3
         from stable_baselines3.common.callbacks import EvalCallback, CheckpointCallback
@@ -340,11 +345,11 @@ def train_rl(
     algo_kwargs.update(kwargs)
 
     # Adjust n_steps for short training
-    if "n_steps" in algo_kwargs and total_timesteps < algo_kwargs["n_steps"] * 2:
+    if "n_steps" in algo_kwargs and "n_steps" not in kwargs and total_timesteps < algo_kwargs["n_steps"] * 2:
         algo_kwargs["n_steps"] = max(min(total_timesteps // 4, algo_kwargs["n_steps"]), 32)
 
     # Adjust buffer_size for short training
-    if "buffer_size" in algo_kwargs and total_timesteps < algo_kwargs["buffer_size"]:
+    if "buffer_size" in algo_kwargs and "buffer_size" not in kwargs and total_timesteps < algo_kwargs["buffer_size"]:
         algo_kwargs["buffer_size"] = max(total_timesteps, 1000)
 
     if save_path and eval_env is None:
@@ -526,4 +531,5 @@ def get_algorithm_info(algorithm: str = "PPO") -> Dict[str, Any]:
     algo = algorithm.upper()
     if algo not in ALGORITHM_REGISTRY:
         raise ValueError(f"Unknown: {algorithm}. Options: {list(ALGORITHM_REGISTRY.keys())}")
-    return ALGORITHM_REGISTRY[algo]
+    from copy import deepcopy
+    return deepcopy(ALGORITHM_REGISTRY[algo])

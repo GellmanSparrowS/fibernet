@@ -379,7 +379,8 @@ if HAS_TORCH:
 
         Examples
         --------
-        >>> bayes = BayesianInverseDesign(forward_model, feature_bounds)
+        >>> bayes = BayesianInverseDesign(forward_model, feature_bounds,
+        ...                               property_names=["max_force", "stiffness"])
         >>> best_features = bayes.design(
         ...     target={"max_force": 500, "stiffness": 50},
         ...     n_iter=100,
@@ -390,9 +391,12 @@ if HAS_TORCH:
             self,
             forward_model: Any,
             feature_bounds: Dict[str, Tuple[float, float]],
+            *,
+            property_names: Optional[Sequence[str]] = None,
         ):
             self.forward_model = forward_model
             self.feature_bounds = feature_bounds
+            self.property_names = None if property_names is None else tuple(property_names)
 
         def design(
             self,
@@ -430,21 +434,22 @@ if HAS_TORCH:
                 for name, (low, high) in self.feature_bounds.items()
             ]
 
-            def objective(x):
-                feat_dict = {feature_names[i]: x[i] for i in range(len(x))}
-                feat_array = np.array([[feat_dict[n] for n in feature_names]])
+            from ._objective_contract import finite_scalar
+            names = self.property_names or tuple(f"prop_{i}" for i in range(len(target)))
+            if not target or len(set(names)) != len(names) or set(names) != set(target):
+                raise ValueError("target must match declared property_names or prop_0, prop_1, ...")
+            targets = np.array([finite_scalar(target[name]) for name in names])
+            scale = np.maximum(np.abs(targets), 1e-8)
 
-                try:
-                    pred = self.forward_model.predict(feat_array)
-                    if hasattr(pred, 'flatten'):
-                        pred = pred.flatten()
-                    error = sum(
-                        ((pred[i] - target.get(f"prop_{i}", 0)) / max(abs(target.get(f"prop_{i}", 1)), 1e-8)) ** 2
-                        for i in range(len(target))
-                    )
-                    return float(error)
-                except Exception:
-                    return 1e10
+            def objective(x):
+                pred = self.forward_model.predict(np.array([x]))
+                if np.ma.isMaskedArray(pred):
+                    raise ValueError("forward predictions must not be masked")
+                pred = np.asarray(pred)
+                if pred.shape not in ((len(names),), (1, len(names))):
+                    raise ValueError("forward prediction shape does not match properties")
+                values = np.array([finite_scalar(v) for v in pred.reshape(-1)])
+                return finite_scalar(np.sum(((values - targets) / scale) ** 2))
 
             result = gp_minimize(
                 objective, dimensions,

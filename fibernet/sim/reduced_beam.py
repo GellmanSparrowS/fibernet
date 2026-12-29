@@ -259,6 +259,7 @@ class Engine2:
         self._rest_codes = np.array(
             sorted(int(i) * n + int(j) for i, j in self._rest_close),
             dtype=np.int64)
+        self._geometry_controls = (self.cfg.grip_pct, self.cfg.use_contact, self.cfg.r_contact)
 
     # ---------------- contact candidates ----------------
     def _contact_candidates(self, pos, fresh=False):
@@ -420,6 +421,8 @@ class Engine2:
     def run(self, progress_cb=None) -> Engine2Result:
         cfg = self.cfg
         _validate_config(cfg)
+        if (cfg.grip_pct, cfg.use_contact, cfg.r_contact) != self._geometry_controls:
+            raise ValueError("grip_pct, use_contact or r_contact changed; rebuild the reduced beam solver")
         n = self.n
         pos = self.pos0.copy()
         vel = np.zeros_like(pos)
@@ -467,6 +470,8 @@ class Engine2:
             total = R * M
             x0min = float(self.pos0[:, 0].min())
             done = 0
+            if progress_cb is not None:
+                progress_cb(0, total)
             for inc in range(1, M + 1):
                 disp = target_disp * (inc / M)
                 cur = float(pos[:, 0].max() - x0min)
@@ -496,6 +501,8 @@ class Engine2:
                 if progress_cb is not None:
                     progress_cb(done, total)
         else:
+            if progress_cb is not None:
+                progress_cb(0, total)
             ramp = int(cfg.num_steps * cfg.ramp_fraction)
             for step in range(1, cfg.num_steps + 1):
                 np.multiply(f, free2, out=fbuf)       # keep f for Fg below
@@ -517,13 +524,10 @@ class Engine2:
                     self._record(pos, cand, Fg, vel, W, rec)
                     if progress_cb is not None:
                         progress_cb(step, cfg.num_steps)
-        if progress_cb is not None:
-            progress_cb(total, total)
-
         frames = np.array(rec["frames"], dtype=np.float32)
         span0 = self.pos0[self.right, 0].max() - self.pos0[self.left, 0].min()
-        meta = {"engine": "engine2", "num_steps": cfg.num_steps,
-                "node_ids": self.node_ids, "edge_ids": self.edge_ids,
+        meta = {"engine": "engine2", "num_steps": total, "requested_num_steps": cfg.num_steps,
+                "node_ids": self.node_ids.copy(), "edge_ids": self.edge_ids.copy(),
                 "dt": cfg.dt, "target_stretch": cfg.target_stretch,
                 "use_bending": cfg.use_bending, "use_contact": cfg.use_contact,
                 "n_increments": cfg.n_increments,
@@ -536,7 +540,7 @@ class Engine2:
             edge_strain=np.array(rec["strains"], dtype=np.float32),
             strain_levels=(np.array(rec["spans"]) / span0).astype(np.float32),
             force_curve=np.array(rec["forces"], dtype=np.float32),
-            left_nodes=self.left, right_nodes=self.right,
+            left_nodes=self.left.copy(), right_nodes=self.right.copy(),
             energies={"axial": np.array([float(x.sum()) for x in rec["e_ax"]]),
                       "bend": np.array([float(x.sum()) for x in rec["e_bn"]]),
                       "contact": np.array([float(x.sum()) for x in rec["e_ct"]]),

@@ -36,7 +36,7 @@ from typing import Optional, Sequence, Tuple, Union
 import numpy as np
 
 from fibernet.core.material import Material
-from fibernet.core.structure_graph import StructureGraph
+from fibernet.core.structure_graph import StructureGraph, _reject_masked_coordinates
 from fibernet.core.transforms import translate
 from fibernet.core._grid_contract import normalize_grid
 
@@ -544,23 +544,34 @@ def fit_unit_to_box(
     """
     from fibernet.core.transforms import scale as g_scale, translate as g_translate
 
+    _reject_masked_coordinates(target_box, "target_box")
+    _reject_masked_coordinates(padding, "padding")
     tb = np.asarray(target_box, dtype=np.float64)
+    ndim = graph.dimension
+    if tb.ndim != 1 or len(tb) not in ((2, 3) if ndim == 2 else (3,)):
+        raise ValueError("target_box must specify the active graph dimensions")
     if len(tb) == 2:
         tb = np.append(tb, 0.0)
+    if not np.isfinite(tb).all() or np.any(tb[:ndim] <= 0) or np.any(tb[ndim:] < 0):
+        raise ValueError("target_box must have finite positive active widths")
+    if (np.ndim(padding) != 0 or isinstance(padding, (bool, np.bool_))
+            or not np.isfinite(padding) or padding < 0):
+        raise ValueError("padding must be a finite nonnegative scalar")
+    usable = tb[:ndim] - 2 * padding
+    if np.any(usable <= 0):
+        raise ValueError("padding leaves no positive usable box width")
 
     bb_min, bb_max = _geometry_bounds(graph)
     span = bb_max - bb_min
-
-    # Avoid zero spans
-    for i in range(3):
-        if span[i] < 1e-12:
-            span[i] = 1.0
-
-    usable = tb - 2 * padding
-    # Only consider active dimensions for scale factor (2D ignores z)
-    ndim = graph.dimension if hasattr(graph, 'dimension') else (3 if tb[2] > 0 else 2)
-    factors = usable[:ndim] / span[:ndim]
-    f = float(min(factors))
+    active = span[:ndim] > 0
+    if not np.isfinite(span).all() or not np.any(active):
+        raise ValueError("geometry must have a finite nonzero active span")
+    # A zero-width axis contributes no scaling constraint. In particular,
+    # never substitute an arbitrary unit-bearing length for a degenerate axis.
+    # Divide only nonzero spans, rejecting unrepresentable scales.
+    f = float(np.min(usable[active] / span[:ndim][active]))
+    if not np.isfinite(f) or f <= 0:
+        raise ValueError("box scaling is not representable")
 
     # Center
     scaled = g_scale(graph, f)

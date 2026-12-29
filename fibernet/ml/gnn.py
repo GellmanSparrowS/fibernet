@@ -291,16 +291,6 @@ if HAS_TORCH:
             edge_attn = self.leaky_relu(attn_src[:, src] + attn_dst[:, dst])  # (H, E)
 
             # Softmax per destination node
-            attn_weights = torch.full((self.n_heads, N), float("-inf"))
-            # Scatter-based softmax
-            for h_idx in range(self.n_heads):
-                max_vals = torch.full((N,), float("-inf"))
-                max_vals.scatter_reduce_(0, dst, edge_attn[h_idx], reduce="amax", include_self=False)
-                exp_attn = torch.exp(edge_attn[h_idx] - max_vals[dst])
-                sum_exp = torch.zeros(N).scatter_add_(0, dst, exp_attn)
-                attn_weights[h_idx] = float("-inf")  # will be filled per node
-
-            # Simpler approach: softmax per node via scatter
             attn_weights = self._sparse_softmax(edge_attn, dst, N)
             attn_weights = self.dropout(attn_weights)
 
@@ -309,7 +299,7 @@ if HAS_TORCH:
             weighted_msg = msg * attn_weights.unsqueeze(-1)  # (H, E, out_dim)
 
             # Aggregate to destination
-            out = torch.zeros(self.n_heads, N, self.out_dim)
+            out = h.new_zeros((self.n_heads, N, self.out_dim))
             out.scatter_add_(1, dst.unsqueeze(0).unsqueeze(-1).expand(self.n_heads, -1, self.out_dim),
                             weighted_msg)
 
@@ -323,7 +313,7 @@ if HAS_TORCH:
             H, E = scores.shape
 
             # Max per node
-            max_vals = torch.full((H, n_nodes), float("-inf"))
+            max_vals = scores.new_full((H, n_nodes), float("-inf"))
             max_vals.scatter_reduce_(1, index.unsqueeze(0).expand(H, -1), scores,
                                      reduce="amax", include_self=False)
             max_per_edge = max_vals.gather(1, index.unsqueeze(0).expand(H, -1))
@@ -331,7 +321,7 @@ if HAS_TORCH:
             exp_scores = torch.exp(scores - max_per_edge)
 
             # Sum per node
-            sum_exp = torch.zeros(H, n_nodes).scatter_add_(
+            sum_exp = scores.new_zeros((H, n_nodes)).scatter_add_(
                 1, index.unsqueeze(0).expand(H, -1), exp_scores,
             )
             sum_per_edge = sum_exp.gather(1, index.unsqueeze(0).expand(H, -1))
@@ -364,11 +354,11 @@ if HAS_TORCH:
             src, dst = edge_index[0], edge_index[1]
 
             # Aggregate neighbor features
-            neigh_feat = torch.zeros(N, x.shape[1])
+            neigh_feat = x.new_zeros((N, x.shape[1]))
             if self.aggregator == "mean":
                 neigh_feat.scatter_add_(0, dst.unsqueeze(-1).expand(-1, x.shape[1]), x[src])
                 # Count neighbors
-                count = torch.zeros(N).scatter_add_(0, dst, torch.ones(src.shape[0]))
+                count = x.new_zeros((N,)).scatter_add_(0, dst, x.new_ones((src.shape[0],)))
                 count = count.clamp(min=1).unsqueeze(-1)
                 neigh_feat = neigh_feat / count
             elif self.aggregator == "sum":
@@ -377,7 +367,7 @@ if HAS_TORCH:
                 neigh_feat.fill_(float("-inf"))
                 neigh_feat.scatter_reduce_(0, dst.unsqueeze(-1).expand(-1, x.shape[1]),
                                           x[src], reduce="amax", include_self=False)
-                neigh_feat[neigh_feat == float("-inf")] = 0.0
+                neigh_feat = torch.where(neigh_feat == float("-inf"), torch.zeros_like(neigh_feat), neigh_feat)
 
             out = self.self_weight(x) + self.neigh_weight(neigh_feat) + self.bias
             # L2 normalize

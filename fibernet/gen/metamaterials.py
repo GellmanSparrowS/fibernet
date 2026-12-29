@@ -756,63 +756,42 @@ def diamond_lattice_3d(
     radius: float = 0.15,
     material: Optional[Material] = None,
 ) -> FiberNetwork:
-    """Generate a 3D diamond lattice (tetrahedral coordination)."""
+    """Generate finite diamond cells using exact quarter-lattice keys.
+
+    Preserve the FCC A/B cell inventory and nearest-neighbour bonds at all
+    supported length scales. Boundary sites retain only in-domain neighbours.
+    """
+    from fibernet.core._grid_contract import normalize_grid
+    from fibernet.gen._input_contract import positive_real
+    a = positive_real(spacing, "spacing")
+    positive_real(radius, "radius")
+    if a * np.sqrt(3) / 4 < 1e-12:
+        raise ValueError("diamond bond length is below the supported fiber length")
+    nx, ny, nz = normalize_grid(grid_size, 3)
     mat = material or Material(name="diamond")
-    nx, ny, nz = grid_size
-    a = spacing
-    
-    graph = _NodeGraph(tolerance=a * 0.01)
-    
-    # Diamond = two interpenetrating FCC lattices
-    # FCC basis: (0,0,0), (0.5,0.5,0), (0.5,0,0.5), (0,0.5,0.5)
-    fcc_basis = [
-        np.array([0, 0, 0]),
-        np.array([0.5, 0.5, 0]),
-        np.array([0.5, 0, 0.5]),
-        np.array([0, 0.5, 0.5]),
-    ]
-    
-    # Second sublattice offset
-    offset = np.array([0.25, 0.25, 0.25])
-    
-    node_positions = {}
+    fcc = ((0,0,0), (2,2,0), (2,0,2), (0,2,2))
+    offsets = ((1,1,1), (1,-1,-1), (-1,1,-1), (-1,-1,1))
+    ids, nodes, a_keys = {}, {}, []
     for i in range(nx):
         for j in range(ny):
             for k in range(nz):
-                cell_origin = np.array([i, j, k]) * a
-                for b in fcc_basis:
-                    # Sublattice A
-                    pos_a = cell_origin + b * a
-                    key_a = tuple(np.round(pos_a, 6))
-                    node_positions[key_a] = pos_a
-                    
-                    # Sublattice B
-                    pos_b = cell_origin + (b + offset) * a
-                    key_b = tuple(np.round(pos_b, 6))
-                    node_positions[key_b] = pos_b
-    
-    # Add all nodes
-    node_ids = {}
-    for key, pos in node_positions.items():
-        node_ids[key] = graph.add_node(pos)
-    
-    # Connect nearest neighbors (distance = a * sqrt(3) / 4)
-    nn_dist = a * np.sqrt(3) / 4 * 1.1  # with tolerance
-    keys = list(node_positions.keys())
-    for i_k in range(len(keys)):
-        for j_k in range(i_k + 1, len(keys)):
-            d = np.linalg.norm(node_positions[keys[i_k]] - node_positions[keys[j_k]])
-            if d < nn_dist:
-                graph.add_edge(node_ids[keys[i_k]], node_ids[keys[j_k]])
-    
-    all_pos = np.array(list(graph.nodes.values()))
-    bb = all_pos.max(axis=0) - all_pos.min(axis=0)
-    
-    return graph.to_network(
-        radius=radius, material=mat, dimension=3,
-        metadata={"generator": "diamond_lattice_3d", "spacing": spacing},
-        box_size=bb,
-    )
+                for bx,by,bz in fcc:
+                    key = (4*i+bx,4*j+by,4*k+bz)
+                    a_keys.append(key)
+                    for pos_key in (key, tuple(v+1 for v in key)):
+                        idx = len(nodes)
+                        ids[pos_key] = idx
+                        nodes[idx] = np.asarray(pos_key,dtype=float) * (a/4)
+    edges = set()
+    for key in a_keys:
+        nid = ids[key]
+        for dx,dy,dz in offsets:
+            other = ids.get((key[0]+dx,key[1]+dy,key[2]+dz))
+            if other is not None:
+                edges.add((min(nid,other),max(nid,other)))
+    box = np.array([4*nx-1,4*ny-1,4*nz-1],dtype=float) * (a/4)
+    return _graph_to_network(nodes, edges, radius=radius, material=mat, dimension=3,
+        metadata={"generator":"diamond_lattice_3d","spacing":spacing},box_size=box)
 
 
 # ===========================================================================

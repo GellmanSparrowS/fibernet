@@ -497,6 +497,11 @@ class FiberNetwork:
             )
         return G
 
+    def copy(self):
+        """Return a detached deep copy, preserving all stored fields."""
+        from .copy_utils import copy_network
+        return copy_network(self)
+
     def to_dict(self) -> Dict[str, Any]:
         """Serialize network to dictionary."""
         return {

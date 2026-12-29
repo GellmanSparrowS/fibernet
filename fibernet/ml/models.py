@@ -602,14 +602,27 @@ if HAS_TORCH:
         -------
         loss : scalar
         """
+        if not outputs or outputs.keys() != targets.keys():
+            raise ValueError("outputs and targets must have identical nonempty task names")
         if weights is None:
             weights = {name: 1.0 for name in outputs}
-
-        total_loss = torch.tensor(0.0)
-        for name in outputs:
-            if name in targets:
-                total_loss = total_loss + weights[name] * F.mse_loss(outputs[name], targets[name])
-        return total_loss / max(len(targets), 1)
+        if weights.keys() != outputs.keys():
+            raise ValueError("weights must match the task names")
+        losses = []
+        device = next(iter(outputs.values())).device
+        for name, pred in outputs.items():
+            target = targets[name]
+            weight = weights[name]
+            if not math.isfinite(weight) or weight < 0:
+                raise ValueError(f"task {name!r} weight must be finite and nonnegative")
+            if pred.shape != target.shape or not pred.numel():
+                raise ValueError(f"task {name!r} prediction and target shapes must match and be nonempty")
+            if pred.device != device or target.device != device or pred.dtype != target.dtype:
+                raise ValueError(f"task {name!r} prediction and target dtype/device must match")
+            if not torch.isfinite(pred).all() or not torch.isfinite(target).all():
+                raise ValueError(f"task {name!r} contains nonfinite values")
+            losses.append(weight * F.mse_loss(pred, target))
+        return torch.stack(losses).mean()
 
 else:
     # Stub classes when torch is not available

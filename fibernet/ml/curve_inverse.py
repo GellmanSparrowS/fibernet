@@ -241,8 +241,8 @@ def save_log(path, result):
         for r in result["records"]:
             fh.write(json.dumps({"eval_id": r.eval_id, "stage": r.stage,
                                  "label": r.label, "params": r.params,
-                                 "dist": round(r.dist, 5),
-                                 "best_dist": round(r.best_dist, 5)}) + "\n")
+                                 "dist": float(r.dist),
+                                 "best_dist": float(r.best_dist)}) + "\n")
 
 
 class CurveInverseDesigner:

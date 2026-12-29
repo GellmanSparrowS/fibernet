@@ -56,6 +56,7 @@ PROTECTED = (
     'tests/fixtures/api_p1_contract_v1/accelerated_delta.json',
     'tests/fixtures/api_p1_contract_v1/easy_delta.json',
     'tests/fixtures/api_easy_json_record_v1/easy_delta.json',
+    'tests/fixtures/api_audit_20261229_v1/easy_delta.json',
     'tests/fixtures/result_processing_v1/accelerated_delta.json',
     'tests/fixtures/compute_detailed_validation_v1/accelerated_delta.json',
     'fibernet/integrations/_lammps_cg.py',

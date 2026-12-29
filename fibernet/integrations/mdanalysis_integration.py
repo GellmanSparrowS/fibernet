@@ -193,22 +193,35 @@ class MDAnalysisBridge:
         msd : np.ndarray
             MSD values.
         """
+        from fibernet.io.tet4_meshio import _points
+
+        if (isinstance(dt, (bool, np.bool_)) or not isinstance(dt, (int, float, np.integer, np.floating))
+                or not np.isfinite(dt) or dt <= 0):
+            raise ValueError("dt must be finite and positive")
         n_frames = len(positions_frames)
-        if n_frames < 2:
+        if not n_frames:
             return np.array([0.0]), np.array([0.0])
-        
-        ref = positions_frames[0]
-        times = []
+        ref = _points(positions_frames[0])
+        if n_frames == 1:
+            return np.array([0.0]), np.array([0.0])
+        times = np.arange(1, n_frames, dtype=np.float64) * float(dt)
+        if not np.isfinite(times).all():
+            raise ValueError("trajectory time exceeds float64")
         msd_values = []
-        
-        for lag in range(1, n_frames):
-            if lag < len(positions_frames):
-                disp = positions_frames[lag] - ref
-                msd_val = np.mean(np.sum(disp**2, axis=1))
-                times.append(lag * dt)
-                msd_values.append(msd_val)
-        
-        return np.array(times), np.array(msd_values)
+        for frame in positions_frames[1:]:
+            position = _points(frame)
+            if position.shape != ref.shape:
+                raise ValueError("trajectory frames must have identical shape")
+            with np.errstate(over='raise', invalid='raise'):
+                try:
+                    disp = position - ref
+                    # Divide by row count before summation to avoid overflowing
+                    # an otherwise representable mean on very large networks.
+                    value = np.sum(np.square(disp / np.sqrt(len(ref))))
+                except FloatingPointError as exc:
+                    raise ValueError("trajectory MSD exceeds float64") from exc
+            msd_values.append(value)
+        return times, np.asarray(msd_values)
 
 
 def analyze_fiber_dynamics(network: FiberNetwork, **kwargs) -> MDAnalysisResult:

@@ -126,7 +126,7 @@ def test_edge_colors_follow_ids_with_parallel_fibers():
     graph = graph_fixture(parallel=True); result = synthetic(graph)
     result.metadata['edge_ids'] = [19, 11]
     figure = render.render_stress_3d(graph, result)
-    colors = [c.get_colors()[0] for c in figure.axes[0].collections]
+    colors = np.concatenate([c.get_colors() for c in figure.axes[0].collections], axis=0)
     cmap = plt.get_cmap('RdYlBu_r')
     np.testing.assert_allclose(colors, [cmap(1.), cmap(0.)])
 

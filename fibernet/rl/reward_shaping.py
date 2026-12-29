@@ -37,6 +37,13 @@ from __future__ import annotations
 
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 import numpy as np
+try:
+    from gymnasium import Env as _GymEnv, Wrapper as _GymWrapper
+except ModuleNotFoundError as exc:
+    if exc.name != "gymnasium":
+        raise
+    _GymEnv = ()
+    _GymWrapper = object
 
 
 class RewardFunction:
@@ -76,28 +83,39 @@ class CompositeReward(RewardFunction):
     ):
         self.components = components
         self.weights = weights or {name: 1.0 for name in components}
+        self._last_breakdown = None
 
     def __call__(self, info: Dict[str, Any]) -> float:
-        total = 0.0
-        for name, fn in self.components.items():
-            w = self.weights.get(name, 1.0)
-            try:
-                total += w * fn(info)
-            except Exception:
-                pass
-        return float(total)
-
-    def breakdown(self, info: Dict[str, Any]) -> Dict[str, float]:
-        """Get reward breakdown by component."""
+        from fibernet.ml._objective_contract import finite_scalar
+        # A failed component invalidates the transition and any stale log.
+        # Evaluate each objective once; never substitute a favorable zero.
+        self._last_breakdown = None
+        weights = {name:finite_scalar(self.weights.get(name,1.0))
+                   for name in self.components}
         result = {}
         for name, fn in self.components.items():
-            w = self.weights.get(name, 1.0)
-            try:
-                result[name] = w * fn(info)
-            except Exception:
-                result[name] = 0.0
-        result["total"] = sum(result.values())
-        return result
+            result[name] = finite_scalar(weights[name] * finite_scalar(fn(info)))
+        result["total"] = finite_scalar(sum(result.values()))
+        self._last_breakdown = result
+        return result["total"]
+
+    def breakdown(self, info: Optional[Dict[str, Any]] = None) -> Dict[str, float]:
+        """Read the last scored transition; does not evaluate reward functions.
+
+        Call the reward first. The info argument is retained for compatibility,
+        but does not initiate another evaluation or consume a milestone.
+        """
+        if self._last_breakdown is None:
+            raise ValueError("score the transition before requesting its breakdown")
+        return dict(self._last_breakdown)
+
+    def reset(self):
+        self._last_breakdown = None
+        seen = set()
+        for reward in self.components.values():
+            if id(reward) not in seen and callable(getattr(reward, "reset", None)):
+                reward.reset()
+                seen.add(id(reward))
 
 
 class DistanceReward(RewardFunction):
@@ -189,8 +207,18 @@ class PotentialBasedShaping(RewardFunction):
         self._prev_potential = current_potential
         return float(shaping)
 
-    def reset(self):
-        self._prev_potential = None
+    def reset(self, info=None):
+        """Initialize the initial-state potential from environment reset info."""
+        self._prev_potential = None if info is None else float(self.potential_fn(info))
+
+    def transition(self, info, *, terminated=False):
+        """Zero potential on true terminal states; truncation retains bootstrap potential."""
+        if self._prev_potential is None:
+            raise ValueError("potential shaping requires reset(initial_info)")
+        current = 0.0 if terminated else float(self.potential_fn(info))
+        shaping = self.gamma * current - self._prev_potential
+        self._prev_potential = current
+        return float(shaping)
 
 
 class SparseReward(RewardFunction):
@@ -265,7 +293,7 @@ class RewardNormalizer:
         self.var = 1.0
 
 
-class RewardWrapper:
+class RewardWrapper(_GymWrapper):
     """Apply reward shaping to a gymnasium environment.
 
     Parameters
@@ -293,24 +321,30 @@ class RewardWrapper:
         env: Any,
         reward_fn: RewardFunction,
         base_reward_fn: Optional[Callable] = None,
-        normalize: bool = True,
+        normalize: bool = False,
     ):
-        self.env = env
+        if isinstance(env, _GymEnv):
+            super().__init__(env)
+        else:
+            self.env = env
         self.reward_fn = reward_fn
         self.base_reward_fn = base_reward_fn
         self.normalizer = RewardNormalizer() if normalize else None
 
     def reset(self, **kwargs):
-        self.reward_fn.reset()
-        if self.normalizer:
-            self.normalizer.reset()
-        return self.env.reset(**kwargs)
+        obs, info = self.env.reset(**kwargs)
+        if isinstance(self.reward_fn, PotentialBasedShaping):
+            self.reward_fn.reset(info)
+        else:
+            self.reward_fn.reset()
+        return obs, info
 
     def step(self, action):
         obs, reward, terminated, truncated, info = self.env.step(action)
 
         # Combine base and shaped rewards
-        shaped = self.reward_fn(info)
+        shaped = (self.reward_fn.transition(info, terminated=terminated)
+                  if isinstance(self.reward_fn, PotentialBasedShaping) else self.reward_fn(info))
         if self.base_reward_fn:
             base = self.base_reward_fn(info)
         else:

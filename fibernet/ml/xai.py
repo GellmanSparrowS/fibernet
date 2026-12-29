@@ -25,6 +25,7 @@ from __future__ import annotations
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
+from fibernet.utils._data_validation import reject_masked
 
 
 # ======================================================================
@@ -68,21 +69,33 @@ def permutation_importance(
         Keys: importances_mean, importances_std, importances (per repeat),
         feature_names, sorted_indices.
     """
+    reject_masked(X, "X")
+    reject_masked(y, "y")
     X = np.asarray(X)
     y = np.asarray(y)
+    if y.ndim != 1 or len(y) != len(X) or not np.isfinite(y).all():
+        raise ValueError("permutation importance requires one finite scalar target per row")
     rng = np.random.RandomState(random_state)
 
     if scoring is None:
-        def scoring(yt, yp):
-            ss_res = np.sum((yt - yp) ** 2)
-            ss_tot = np.sum((yt - yt.mean()) ** 2)
-            return 1 - ss_res / max(ss_tot, 1e-12)
+        from fibernet.ml.physical_surrogate import r2_score
+        scoring = r2_score
 
-    # Baseline score
-    y_pred = model.predict(X) if hasattr(model, "predict") else model(X)
-    if hasattr(y_pred, "detach"):
-        y_pred = y_pred.detach().numpy()
-    baseline_score = scoring(y, y_pred.flatten())
+    def predict(values):
+        result = model.predict(values) if hasattr(model, "predict") else model(values)
+        if hasattr(result, "detach"):
+            result = result.detach().cpu().numpy()
+        reject_masked(result, "prediction")
+        result = np.asarray(result)
+        if result.ndim == 2 and result.shape[1] == 1:
+            result = result[:, 0]
+        if result.shape != y.shape or not np.isfinite(result).all():
+            raise ValueError("predictions must match scalar target shape and be finite")
+        return result
+
+    baseline_score = scoring(y, predict(X))
+    if not np.isfinite(baseline_score):
+        raise ValueError("permutation importance baseline score is undefined")
 
     n_features = X.shape[1]
     importances = np.zeros((n_features, n_repeats))
@@ -92,10 +105,9 @@ def permutation_importance(
         for r in range(n_repeats):
             X_perm = X.copy()
             X_perm[:, f] = rng.permutation(X_perm[:, f])
-            y_pred_perm = model.predict(X_perm) if hasattr(model, "predict") else model(X_perm)
-            if hasattr(y_pred_perm, "detach"):
-                y_pred_perm = y_pred_perm.detach().numpy()
-            score = scoring(y, y_pred_perm.flatten())
+            score = scoring(y, predict(X_perm))
+            if not np.isfinite(score):
+                raise ValueError("permutation importance score is undefined")
             scores.append(baseline_score - score)
         importances[f] = scores
 
@@ -267,57 +279,56 @@ def explain_torch_model(
     """
     import torch
 
-    X_t = torch.tensor(X, dtype=torch.float32, requires_grad=True)
-    model.eval()
-
+    reject_masked(X, "X")
+    X = np.asarray(X)
+    parameter = next(iter(model.parameters()), None)
+    dtype = parameter.dtype if parameter is not None else torch.float32
+    device = parameter.device if parameter is not None else None
+    X_t = torch.tensor(X, dtype=dtype, device=device, requires_grad=True)
     if feature_names is None:
         feature_names = [f"feature_{i}" for i in range(X.shape[1])]
 
-    if method == "gradient":
-        output = model(X_t)
+    def heads(values):
+        output = model(values)
         if isinstance(output, dict):
-            output = list(output.values())[0]
-        if output.dim() > 1:
-            output = output.sum(dim=-1)
-        output.sum().backward()
-        importance = (X_t * X_t.grad).abs().mean(dim=0).detach().numpy()
+            output = torch.cat([v.reshape(len(values), -1) for v in output.values()], dim=1)
+        return output.reshape(len(values), -1)
 
-    elif method == "saliency":
-        output = model(X_t)
-        if isinstance(output, dict):
-            output = list(output.values())[0]
-        if output.dim() > 1:
-            output = output.sum(dim=-1)
-        output.sum().backward()
-        importance = X_t.grad.abs().mean(dim=0).detach().numpy()
+    def head_grads(values):
+        out = heads(values)
+        return torch.stack([
+            torch.autograd.grad(out[:, j].sum(), values, retain_graph=j+1 < out.shape[1])[0]
+            for j in range(out.shape[1])
+        ])
 
-    elif method == "integrated_gradients":
-        # Approximate integrated gradients with 10 steps
-        n_steps = 10
-        baseline = torch.zeros_like(X_t)
-        total_grad = torch.zeros_like(X_t)
-
-        for alpha in np.linspace(0, 1, n_steps):
-            interp = baseline + alpha * (X_t.detach() - baseline)
-            interp.requires_grad_(True)
-            out = model(interp)
-            if isinstance(out, dict):
-                out = list(out.values())[0]
-            if out.dim() > 1:
-                out = out.sum(dim=-1)
-            out.sum().backward()
-            total_grad += interp.grad.detach()
-
-        total_grad /= n_steps
-        importance = ((X_t.detach() - baseline) * total_grad).abs().mean(dim=0).numpy()
-
-    else:
-        raise ValueError(f"Unknown method: {method}. Use 'gradient', 'saliency', or 'integrated_gradients'")
+    # Preserve heterogeneous submodule training flags and existing parameter
+    # gradients: autograd.grad differentiates only with respect to inputs.
+    modes = [(module, module.training) for module in model.modules()]
+    model.eval()
+    try:
+        if method in ("gradient", "saliency"):
+            grad = head_grads(X_t)
+            signal = X_t.unsqueeze(0) * grad if method == "gradient" else grad
+        elif method == "integrated_gradients":
+            total_grad = None
+            for alpha in np.linspace(0, 1, 10):
+                interp = (alpha * X_t.detach()).requires_grad_(True)
+                grad = head_grads(interp)
+                total_grad = grad if total_grad is None else total_grad + grad
+            signal = X_t.detach().unsqueeze(0) * total_grad / 10
+        else:
+            raise ValueError(f"Unknown method: {method}. Use 'gradient', 'saliency', or 'integrated_gradients'")
+        by_output = signal.abs().mean(dim=1).detach().cpu().numpy()
+        importance = by_output.mean(axis=0)
+    finally:
+        for module, mode in modes:
+            module.training = mode
 
     sorted_idx = np.argsort(importance)[::-1]
 
     return {
         "importance": importance,
+        "importance_by_output": by_output,
         "feature_names": feature_names,
         "sorted_features": [feature_names[i] for i in sorted_idx],
         "sorted_indices": sorted_idx,
@@ -356,7 +367,8 @@ def partial_dependence(
     dict
         Keys: grid_values, pd_values
     """
-    X = np.asarray(X)
+    reject_masked(X, "X")
+    X = np.asarray(X, dtype=float)
 
     if feature_range is None:
         feature_range = (X[:, feature_idx].min(), X[:, feature_idx].max())
@@ -527,7 +539,7 @@ def explain_model(
                 pd_results = {}
                 for idx in perm["sorted_indices"][:5]:
                     pd_results[feature_names[idx]] = partial_dependence(
-                        model, X, idx, feature_names=feature_names,
+                        model, X, idx,
                     )
                 results["partial_dependence"] = pd_results
         except Exception as e:

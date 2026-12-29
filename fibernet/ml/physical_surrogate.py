@@ -1,8 +1,11 @@
 """NumPy-only structural descriptors and three-target surrogate MLP."""
 import numpy as np
+from fibernet.utils._data_validation import reject_masked
 
 def light_features(pos, edges):
     """Pure-numpy structural descriptors (~14-dim, millisecond cost)."""
+    reject_masked(pos, "positions")
+    reject_masked(edges, "edges")
     pos = np.asarray(pos, float)
     raw_edges = np.asarray(edges)
     if (pos.ndim != 2 or pos.shape[1] < 2 or len(pos) < 2 or
@@ -82,6 +85,8 @@ class MLP:
         is the training set. Callers must keep related source networks together.
         Validation is for model selection, not an untouched final test set.
         """
+        reject_masked(X, "X")
+        reject_masked(Y, "Y")
         X = np.asarray(X, float)
         Y = np.asarray(Y, float)
         n, d = X.shape
@@ -169,6 +174,7 @@ class MLP:
                 'early_stopped': bad >= patience}
 
     def predict(self, x):
+        reject_masked(x, "x")
         x = np.asarray(x, float)
         single = (x.ndim == 1)
         Xn = (x - self.x_mean) / self.x_std
@@ -180,11 +186,59 @@ class MLP:
 
 
 def r2_score(y_true, y_pred):
-    y_true = np.asarray(y_true, float)
-    y_pred = np.asarray(y_pred, float)
-    ss_res = float(((y_true - y_pred) ** 2).sum())
-    ss_tot = float(((y_true - y_true.mean()) ** 2).sum())
-    return 1.0 - ss_res / ss_tot if ss_tot > 1e-12 else float('nan')
+    """Uniform-average per-output R²; constant or singleton targets are undefined.
+
+    A single column and a vector represent the same scalar-output samples.
+    Other mismatched shapes are rejected rather than broadcast.
+    """
+    reject_masked(y_true, "y_true")
+    reject_masked(y_pred, "y_pred")
+    a = np.asarray(y_true, float)
+    b = np.asarray(y_pred, float)
+    if a.ndim == 1:
+        a = a[:, None]
+    if b.ndim == 1:
+        b = b[:, None]
+    if (a.ndim != 2 or a.shape != b.shape or not a.size or
+            not np.isfinite(a).all() or not np.isfinite(b).all()):
+        raise ValueError("R² requires matching finite sample/output arrays")
+    if len(a) < 2 or np.any(np.all(a == a[:1], axis=0)):
+        return float('nan')
+    # Translate both observations and predictions by the SAME reference
+    # before scaling. Scaling a large common offset first can round away
+    # the physically relevant variations even if the scores are representable.
+    a = a.astype(np.longdouble)
+    b = b.astype(np.longdouble)
+    scores = []
+    for col in range(a.shape[1]):
+        target, prediction = a[:, col], b[:, col]
+        origin = target[0]
+        with np.errstate(over="ignore", invalid="ignore"):
+            at, bt = target - origin, prediction - origin
+        if not np.isfinite(at).all() or not np.isfinite(bt).all():
+            # Windows longdouble may have only binary64 range. Opposite-sign
+            # values can overflow on subtraction; prescale only in this case.
+            # A common factor of two is exact for normal binary inputs
+            # and avoids offset-dependent rounding from arbitrary prescaling.
+            at, bt = target * 0.5, prediction * 0.5
+            origin = at[0]
+            at, bt = at - origin, bt - origin
+        scale = max(np.max(np.abs(at)), np.max(np.abs(bt)))
+        if not scale:
+            raise ValueError("R² target variance is below computation precision")
+        at, bt = at / scale, bt / scale
+        centered = at - at.mean()
+        ss_tot = np.sum(centered ** 2)
+        ss_res = np.sum((at - bt) ** 2)
+        if not ss_tot:
+            raise ValueError("R² target variance is below computation precision")
+        with np.errstate(over="ignore", invalid="ignore"):
+            scores.append(1 - ss_res / ss_tot)
+    # Average before summing to avoid unnecessary overflow of a finite mean.
+    score = float(np.sum(np.asarray(scores) / len(scores)))
+    if not np.isfinite(score):
+        raise ValueError("R² is outside the representable numeric range")
+    return score
 
 
 def _partition_validation_indices(n_rows, validation_indices):

@@ -164,7 +164,7 @@ class StructureState:
             i, j = action.source_idx, action.target_idx
             if (0 <= i < self.n_nodes and 0 <= j < self.n_nodes
                     and i != j and (i, j) not in self.edges and (j, i) not in self.edges):
-                self.edges.append((i, j))
+                self.edges.append((min(i,j), max(i,j)))
         elif action.action_type == 2:  # set_pos
             if 0 <= action.target_idx < self.n_nodes and action.features is not None:
                 self.node_positions[action.target_idx] = action.features[:2].astype(np.float64)
@@ -193,10 +193,11 @@ class StructureState:
         adj_size = max_nodes * (max_nodes - 1) // 2
         adj = np.zeros(adj_size)
         for (i, j) in self.edges:
-            if i < j:
-                idx = i * max_nodes - i * (i + 1) // 2 + (j - i - 1)
-                if 0 <= idx < adj_size:
-                    adj[idx] = 1.0
+            i,j = min(i,j),max(i,j)
+            if not 0 <= i < j < min(self.n_nodes,max_nodes):
+                raise ValueError("edge endpoints outside observation node domain")
+            idx = i * max_nodes - i * (i + 1) // 2 + (j - i - 1)
+            adj[idx] = 1.0
         parts.append(adj)
 
         return np.concatenate(parts).astype(np.float32)
@@ -370,6 +371,9 @@ if HAS_TORCH:
             loss_type: str = "tb",
         ):
             super().__init__()
+            if (isinstance(max_nodes, (bool, np.bool_)) or not isinstance(max_nodes,(int,np.integer))
+                    or not 1 <= max_nodes <= 50):
+                raise ValueError("max_nodes must be an integer in [1, 50] for the policy heads")
             self.n_node_features = n_node_features
             self.n_edge_features = n_edge_features
             self.max_nodes = max_nodes
@@ -430,6 +434,7 @@ if HAS_TORCH:
                     break
 
             state._terminal = True
+            states[-1] = state.copy()
             return {
                 "states": states,
                 "actions": actions,
@@ -550,17 +555,15 @@ if HAS_TORCH:
                     obs_s = self.model.get_observation(states[t]).to(total_loss.device)
                     log_f_s = self.model.flow_net(obs_s)
 
-                    if t < len(states) - 1:
+                    if t < len(log_probs) - 1:
                         obs_sp = self.model.get_observation(states[t + 1]).to(total_loss.device)
                         log_f_sp = self.model.flow_net(obs_sp)
-                        # DB: log F(s) + log P_F(s' | s) = log F(s') + log P_B(s | s')
-                        # Simplified: just use forward flow consistency
+                        # Simplified forward-flow consistency, not full DB
+                        # (no learned backward transition probabilities).
                         db_loss = (log_f_s + log_probs[t] - log_f_sp) ** 2
                     else:
-                        # Terminal: log F(s) = log R
-                        log_r = torch.tensor(math.log(max(reward, 1e-8)),
-                                            device=total_loss.device)
-                        db_loss = (log_f_s - log_r) ** 2
+                        log_r = torch.tensor(math.log(reward), device=total_loss.device)
+                        db_loss = (log_f_s + log_probs[t] - log_r) ** 2
 
                     total_loss = total_loss + db_loss
                     count += 1
@@ -583,14 +586,21 @@ if HAS_TORCH:
         def train_step(self, batch_size: int = 16, max_steps: int = 20,
                         temperature: float = 1.0) -> Dict[str, float]:
             """Single training step."""
+            if batch_size < 1 or max_steps < 1:
+                raise ValueError("batch_size and max_steps must be positive")
             self.model.train()
-            trajectories, rewards = self.collect_trajectories(batch_size, max_steps, temperature)
-
-            # Re-run trajectories with gradients for loss computation
-            grad_trajectories = []
+            grad_trajectories, rewards = [], []
+            from ._objective_contract import finite_scalar
             for _ in range(batch_size):
                 traj = self.model.forward_trajectory(max_steps, temperature)
+                # Evaluate exactly the sampled terminal state, not a second
+                # independently sampled trajectory.
+                with torch.no_grad():
+                    reward = finite_scalar(self.reward_fn(traj["final_state"]))
+                if reward < 0:
+                    raise ValueError("GFlowNet rewards must be nonnegative")
                 grad_trajectories.append(traj)
+                rewards.append(max(reward, 1e-8))
 
             if self.model.loss_type == "tb":
                 loss = self._compute_tb_loss(grad_trajectories, rewards)

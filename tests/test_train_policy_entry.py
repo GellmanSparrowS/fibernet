@@ -37,7 +37,7 @@ def resolver(path, owner, failure=None):
     statements = [node for node in tree.body if
                   (isinstance(node, ast.Assign) and any(
                       isinstance(target, ast.Name) and target.id in
-                      {"_LAZY_EXPORTS", "_LAZY_MODULES", "_RENDER_EXPORTS"}
+                      {"_LAZY_EXPORTS", "_LAZY_MODULES", "_RENDER_EXPORTS", "_submodules"}
                       for target in node.targets)) or
                   (isinstance(node, ast.FunctionDef) and node.name == "__getattr__")]
     exec(compile(ast.Module(body=statements, type_ignores=[]), str(path), "exec"), namespace)

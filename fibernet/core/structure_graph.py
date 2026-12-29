@@ -1059,6 +1059,176 @@ class StructureGraph:
         from fibernet.io.networkx_adapter import _from_networkx_lossless
         return _from_networkx_lossless(G, cls)
 
+    @classmethod
+    def from_numpy(
+        cls,
+        positions: Union[np.ndarray, Sequence[Sequence[float]]],
+        edges: Union[np.ndarray, Sequence[Sequence[int]]],
+        radii: Union[float, np.ndarray, Sequence[float]] = 0.1,
+        *,
+        dimension: int = 2,
+        node_ids: Optional[Union[np.ndarray, Sequence[int]]] = None,
+        edge_ids: Optional[Union[np.ndarray, Sequence[int]]] = None,
+        tolerance: float = 1e-6,
+        box_size: Optional[Sequence[float]] = None,
+    ) -> "StructureGraph":
+        """Construct a straight-fiber graph from dense numerical arrays.
+
+        Positions have shape (N, 2) or (N, 3); edges have shape (M, 2)
+        and index *rows* of positions, not stable node IDs. Radii are a
+        positive scalar or one value per edge. Optional nonnegative integer
+        IDs preserve external identity; defaults follow row order. Parallel
+        edges are distinct and coincident nodes are not merged. Each edge
+        starts with its own generic Material and no internal stations.
+        Use from_dict for metadata, materials or full curve persistence.
+
+        Arrays are validated and detached before construction. The spatial
+        hash and next-ID counters have normal StructureGraph semantics.
+        """
+        def real_scalar(value):
+            return (not isinstance(value, (bool, np.bool_))
+                    and isinstance(value, (int, float, np.integer, np.floating))
+                    and (not isinstance(value, np.generic) or value.dtype.kind in 'iuf'))
+
+        def integer_scalar(value):
+            return (not isinstance(value, (bool, np.bool_)) and isinstance(value, (int, np.integer))
+                    and (not isinstance(value, np.generic) or value.dtype.kind in 'iu'))
+
+        if not integer_scalar(dimension) or dimension not in (2, 3):
+            raise ValueError("dimension must be integer 2 or 3")
+        dimension = int(dimension)
+        if not real_scalar(tolerance):
+            raise ValueError("tolerance must be a finite nonnegative scalar")
+        try:
+            tol = float(tolerance)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("tolerance must be a finite nonnegative scalar") from exc
+        if not np.isfinite(tol) or tol < 0:
+            raise ValueError("tolerance must be a finite nonnegative scalar")
+        if ((tolerance != 0 and tol == 0)
+                or (integer_scalar(tolerance) and int(tol) != int(tolerance))
+                or (isinstance(tolerance, np.floating) and tolerance.dtype.itemsize > 8
+                    and type(tolerance)(tol) != tolerance)):
+            raise ValueError("tolerance cannot be represented exactly in float64")
+
+        def reject_masks(values, label):
+            if np.ma.isMaskedArray(values):
+                raise ValueError(f'{label} must not be masked')
+            if isinstance(values, (list, tuple)):
+                for item in values:
+                    reject_masks(item, label)
+            elif isinstance(values, np.ndarray) and values.dtype.kind == 'O':
+                for item in values.flat:
+                    reject_masks(item, label)
+
+        def numeric(values, label):
+            reject_masks(values, label)
+            raw = np.asarray(values if isinstance(values, np.ndarray)
+                             else np.asarray(values, dtype=object))
+            if raw.dtype.kind == 'O':
+                if any(not real_scalar(v) for v in raw.flat):
+                    raise ValueError(f"{label} must contain real numbers")
+            elif raw.dtype.kind not in 'iuf':
+                raise ValueError(f"{label} must contain real numbers")
+            try:
+                with np.errstate(over='raise', invalid='raise', under='ignore'):
+                    a = np.array(raw, dtype=np.float64, copy=True)
+            except (ValueError, OverflowError, TypeError, FloatingPointError) as exc:
+                raise ValueError(f"{label} must contain finite real numbers") from exc
+            if not np.isfinite(a).all():
+                raise ValueError(f"{label} must contain finite real numbers")
+            # The stored graph coordinates are binary64. Reject inexact
+            # integral/extended inputs instead of silently collapsing geometry.
+            if raw.dtype.kind in 'iu' or (raw.dtype.kind == 'f' and raw.dtype.itemsize > 8):
+                with np.errstate(over='ignore', invalid='ignore', under='ignore'):
+                    if np.any(a.astype(raw.dtype) != raw):
+                        raise ValueError(f"{label} contains values not exactly represented in float64")
+            elif raw.dtype.kind == 'O':
+                for before, after in zip(raw.flat, a.flat):
+                    if ((integer_scalar(before) and int(after) != int(before))
+                            or (isinstance(before, np.floating) and before.dtype.itemsize > 8
+                                and type(before)(after) != before)
+                            or (before != 0 and after == 0)):
+                        raise ValueError(f"{label} contains values not exactly represented in float64")
+            return a
+
+        def integer(values, label):
+            reject_masks(values, label)
+            a = np.array(values if isinstance(values, np.ndarray)
+                         else np.asarray(values, dtype=object), copy=True)
+            if a.dtype.kind == 'O':
+                if any(not integer_scalar(v) or v < 0 for v in a.flat):
+                    raise ValueError(f"{label} must contain nonnegative integers")
+            elif a.dtype.kind not in 'iu' or np.any(a < 0):
+                raise ValueError(f"{label} must contain nonnegative integers")
+            return a
+
+        def id_list(values, count, label):
+            if values is None:
+                return list(range(count))
+            a = integer(values, label)
+            if a.shape != (count,):
+                raise ValueError(f"{label} must have shape ({count},)")
+            ids = [int(v) for v in a]
+            if len(set(ids)) != count:
+                raise ValueError(f"{label} must be unique")
+            return ids
+
+        p = numeric(positions, "positions")
+        if p.ndim != 2 or p.shape[1] not in (2, 3):
+            raise ValueError("positions must have shape (N, 2) or (N, 3)")
+        if p.shape[1] == 2:
+            p = np.column_stack((p, np.zeros(len(p))))
+        # Dense row indices are deliberately separate from stable node IDs.
+        ij = integer(edges, "edges")
+        if ij.shape == (0,):
+            ij = ij.reshape(0, 2)
+        if ij.ndim != 2 or ij.shape[1] != 2:
+            raise ValueError("edges must have shape (M, 2)")
+        if np.any(ij >= len(p)):
+            raise ValueError("edge row index is outside positions")
+        ij = ij.astype(np.intp, copy=False)
+        if np.any(ij[:, 0] == ij[:, 1]):
+            raise ValueError("edges must have distinct endpoint rows")
+        r = numeric(radii, "radii")
+        if r.ndim == 0:
+            if r <= 0:
+                raise ValueError("radii must be positive")
+            r = np.full(len(ij), float(r))
+        if r.shape != (len(ij),) or np.any(r <= 0):
+            raise ValueError("radii must be positive and have one value per edge")
+        nids = id_list(node_ids, len(p), "node_ids")
+        eids = id_list(edge_ids, len(ij), "edge_ids")
+        if box_size is not None:
+            box_size = numeric(box_size, "box_size")
+            if box_size.shape not in ((2,), (3,)):
+                raise ValueError("box_size must have two or three coordinates")
+        g = cls(dimension=dimension, tolerance=tol, box_size=box_size)
+
+        # Vectorized spatial keys use precisely the existing ties-to-even
+        # rounding. Very large finite keys may need Python's unbounded integers.
+        with np.errstate(over='ignore', invalid='ignore'):
+            keys = np.rint(p * (1.0 / max(tol, 1e-12)))
+        if not np.isfinite(keys).all():
+            raise ValueError("position exceeds the spatial hash coordinate range")
+        if np.all((keys >= -(2**63)) & (keys < 2**63)):
+            keys = keys.astype(np.int64)
+            for nid, pos, key in zip(nids, p, keys):
+                g._nodes[nid] = SNode(position=pos.copy(), node_id=nid)
+                g._spatial_hash.setdefault(tuple(map(int, key)), []).append(nid)
+        else:
+            for nid, pos in zip(nids, p):
+                key = g._checked_position_key(pos)
+                g._nodes[nid] = SNode(position=pos.copy(), node_id=nid)
+                g._spatial_hash.setdefault(key, []).append(nid)
+        for eid, (a, b), radius in zip(eids, ij, r):
+            i, j = nids[a], nids[b]
+            g._edges[eid] = SEdge(node_i=i, node_j=j, edge_id=eid, radius=float(radius))
+            g._edge_set.setdefault(frozenset((i, j)), eid)
+        g._next_node_id = max(nids, default=-1) + 1
+        g._next_edge_id = max(eids, default=-1) + 1
+        return g
+
     def to_numpy(self) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Export to numpy arrays for simulation.
 

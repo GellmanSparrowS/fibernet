@@ -46,4 +46,9 @@ def test_fiber_curve_resampling_retains_componentwise_scipy_and_metadata():
     expected = np.column_stack([CubicSpline(old, f.centerline[:, i])(new) for i in range(3)])
     np.testing.assert_array_equal(got.centerline, expected)
     assert (got.fiber_id, got.radius, got.segments) == (8, .024, 156)
-    assert got.material is f.material and got.cross_section is f.cross_section
+    assert got.material.to_dict() == f.material.to_dict()
+    assert got.material is not f.material and got.cross_section is f.cross_section
+    got.material.extra["resampling_probe"] = [1]
+    got.cross_section_params["resampling_probe"] = [2]
+    assert "resampling_probe" not in f.material.extra
+    assert "resampling_probe" not in f.cross_section_params

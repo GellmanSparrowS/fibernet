@@ -254,38 +254,91 @@ def merge_coincident_nodes(G: "nx.Graph",
     if not HAS_NETWORKX:
         raise ImportError("networkx is required: pip install networkx")
     
-    pos = nx.get_node_attributes(G, pos_attr)
+    from scipy.spatial import cKDTree
+    from fibernet.core.structure_graph import _reject_masked_coordinates
+    from fibernet.core.tiling import _known_equal
+
+    if isinstance(tolerance, (bool, np.bool_)) or not np.isfinite(tolerance) or tolerance < 0:
+        raise ValueError("tolerance must be finite and nonnegative")
     nodes = list(G.nodes())
-    
-    # Build merge mapping
-    merge_map = {}
-    merged = set()
-    
-    for i, n1 in enumerate(nodes):
-        if n1 in merged:
-            continue
-        p1 = np.array(pos[n1])
-        merge_map[n1] = n1
-        
-        for n2 in nodes[i+1:]:
-            if n2 in merged:
+    if not nodes:
+        return copy.deepcopy(G)
+    pos = []
+    for node in nodes:
+        if pos_attr not in G.nodes[node]:
+            raise ValueError(f"Node {node} missing '{pos_attr}'")
+        value = G.nodes[node][pos_attr]
+        _reject_masked_coordinates(value, pos_attr)
+        p = np.asarray(value, dtype=float)
+        if p.shape not in ((2,), (3,)) or not np.isfinite(p).all():
+            raise ValueError("node positions must be finite 2D or 3D coordinates")
+        pos.append(np.r_[p, 0.] if p.shape == (2,) else p)
+    pos = np.asarray(pos)
+    # Preserve the original greedy first-representative (nontransitive)
+    # policy but query a spatial tree instead of scanning every remaining
+    # node. At exact zero tolerance hash exact coordinates directly.
+    representative = np.arange(len(nodes))
+    if tolerance == 0:
+        first = {}
+        for i, p in enumerate(pos):
+            representative[i] = first.setdefault(tuple(p), i)
+    else:
+        tree = cKDTree(pos)
+        for i, p in enumerate(pos):
+            if representative[i] != i:
                 continue
-            p2 = np.array(pos[n2])
-            if np.linalg.norm(p1 - p2) <= tolerance:
-                merge_map[n2] = n1
-                merged.add(n2)
-    
-    # Build new graph
-    new_G = nx.Graph()
-    for node in G.nodes():
-        target = merge_map.get(node, node)
-        if target not in new_G.nodes:
-            new_G.add_node(target, **G.nodes[node])
-    
-    for u, v in G.edges():
-        new_u = merge_map.get(u, u)
-        new_v = merge_map.get(v, v)
-        if new_u != new_v:
-            new_G.add_edge(new_u, new_v)
-    
+            for j in tree.query_ball_point(p, np.nextafter(float(tolerance), np.inf)):
+                if (j > i and representative[j] == j
+                        and np.linalg.norm(pos[j] - p) <= tolerance):
+                    representative[j] = i
+    targets = dict(zip(nodes, (nodes[i] for i in representative)))
+    if np.array_equal(representative, np.arange(len(nodes))):
+        return copy.deepcopy(G)
+
+    new_G = G.__class__()
+    new_G.graph.update(copy.deepcopy(G.graph))
+    for node, target in targets.items():
+        attrs = G.nodes[node]
+        if node == target:
+            new_G.add_node(target, **copy.deepcopy(attrs))
+            continue
+        for key, value in attrs.items():
+            if key == pos_attr:
+                continue
+            current = new_G.nodes[target]
+            if key not in current:
+                current[key] = copy.deepcopy(value)
+            elif not _known_equal(current[key], value):
+                raise ValueError(f"merged nodes have conflicting attribute {key!r}")
+    # Remapping can turn two simple edges into parallel physical fibers. Use
+    # a multigraph for those collisions instead of discarding either edge.
+    if not G.is_multigraph():
+        pairs = set()
+        parallel = False
+        for u, v in G.edges():
+            a, b = targets[u], targets[v]
+            if a == b and u != v:
+                raise ValueError("node merge would collapse a physical edge")
+            key = (a, b) if G.is_directed() else frozenset((a, b))
+            if key in pairs:
+                parallel = True
+            pairs.add(key)
+        if parallel:
+            typed = nx.MultiDiGraph() if G.is_directed() else nx.MultiGraph()
+            typed.graph.update(new_G.graph)
+            typed.add_nodes_from(new_G.nodes(data=True))
+            new_G = typed
+        for u, v, data in G.edges(data=True):
+            new_G.add_edge(targets[u], targets[v], **copy.deepcopy(data))
+    else:
+        for u, v, key, data in G.edges(keys=True, data=True):
+            a, b = targets[u], targets[v]
+            if a == b and u != v:
+                raise ValueError("node merge would collapse a physical edge")
+            if new_G.has_edge(a, b, key):
+                raise ValueError(f"merged parallel edge key conflict: {key!r}")
+            new_G.add_edge(a, b, key=key, **copy.deepcopy(data))
+    if "fibernet_merge_map" in new_G.graph:
+        raise ValueError("existing fibernet_merge_map conflicts with merge provenance")
+    new_G.graph["fibernet_merge_map"] = targets
     return new_G

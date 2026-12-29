@@ -1189,6 +1189,8 @@ def reviewed_easy_mapped_history_source(reverse=None):
 
 
 def restore_reviewed_release_easy_source(source):
+    if source == reviewed_api_audit_20261229_easy_source():
+        source = reviewed_api_audit_20261229_easy_source(reverse=source)
     if source == reviewed_easy_json_record_source():
         source = reviewed_easy_json_record_source(reverse=source)
     if source == reviewed_api_p1_source('fibernet/easy.py'):
@@ -1301,6 +1303,35 @@ def reviewed_easy_json_record_source(reverse=None):
         assert source == prior, 'reviewed easy JSON record inverse changed historical bytes'
     return source
 
+
+
+def reviewed_api_audit_20261229_easy_source(reverse=None):
+    """Exactly reconstruct the reviewed CSV extraction and batch path ownership."""
+    relative = 'fibernet/easy.py'
+    prior = reviewed_easy_json_record_source()
+    raw = (ROOT/'tests/fixtures/api_audit_20261229_v1/easy_delta.json').read_bytes()
+    assert _sha256_hex(raw) == '885909af271f45c8600e424c2a6509341ab89a8a64bc1380cc02a65841d936e8', 'reviewed audit easy delta fixture changed'
+    delta = json.loads(raw)
+    assert delta['schema'] == 'reviewed_api_audit_20261229_easy_delta/1'
+    assert delta['source'] == relative
+    assert _sha256_hex(prior) == delta['base_sha256']
+    # The CSV validator was moved out of easy.py; its newly reviewed owner
+    # must also be the exact bytes, not an unverified substitute.
+    helper = (ROOT/'fibernet/utils/_data_validation.py').read_bytes()
+    assert _sha256_hex(helper) == '4e87b43633caa92fbd111991cdea00a33f5168fdfce6bd1de35c014b62543872', 'reviewed audit data validator changed'
+    source = prior if reverse is None else reverse
+    if reverse is not None:
+        assert _sha256_hex(source) == delta['result_sha256'], 'unreviewed audit easy inverse input'
+    for hunk in (delta['hunks'] if reverse is None else reversed(delta['hunks'])):
+        before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
+        if reverse is not None:
+            before, after = after, before
+        source = _replace_unique_bytes(source, before, after, 'reviewed audit easy delta is not uniquely located')
+    expected = delta['result_sha256'] if reverse is None else delta['base_sha256']
+    assert _sha256_hex(source) == expected
+    if reverse is not None:
+        assert source == prior
+    return source
 
 def reviewed_api_149_source(reverse=None):
     """Reconstruct or invert the exact input-domain correction over reviewed P1."""
@@ -1415,7 +1446,7 @@ def require_public_source(relative, raw):
         assert raw in (prior_sim_facade(), reviewed_facade(relative), reviewed_nodal_controls_facade(), reviewed_thermoelastic_facade(), reviewed_lammps_capability_facade(), reviewed_archived_ge_facade()), 'public source bytes changed: '+relative
         return
     if relative == 'fibernet/easy.py':
-        assert raw in (public_baseline(relative).read_bytes(), reviewed_easy_stretch_ratio_source(), reviewed_easy_rl_failure_source(), reviewed_taichi_geometry_source(relative), reviewed_easy_show_source(), reviewed_easy_batch_report_source(), reviewed_easy_optional_import_source(), reviewed_easy_train_policy_source(), reviewed_easy_json_source(), reviewed_easy_batch_input_source(), reviewed_easy_collision_source(), reviewed_easy_training_csv_source(), reviewed_easy_training_csv_entry_source(), reviewed_easy_fem_material_source(), reviewed_easy_batch_resume_collision_source(), reviewed_easy_batch_saved_result_source(), reviewed_easy_mapped_history_source(), reviewed_api_p0_source(relative), reviewed_api_p1_source(relative), reviewed_easy_json_record_source()), 'public source bytes changed: '+relative
+        assert raw in (public_baseline(relative).read_bytes(), reviewed_easy_stretch_ratio_source(), reviewed_easy_rl_failure_source(), reviewed_taichi_geometry_source(relative), reviewed_easy_show_source(), reviewed_easy_batch_report_source(), reviewed_easy_optional_import_source(), reviewed_easy_train_policy_source(), reviewed_easy_json_source(), reviewed_easy_batch_input_source(), reviewed_easy_collision_source(), reviewed_easy_training_csv_source(), reviewed_easy_training_csv_entry_source(), reviewed_easy_fem_material_source(), reviewed_easy_batch_resume_collision_source(), reviewed_easy_batch_saved_result_source(), reviewed_easy_mapped_history_source(), reviewed_api_p0_source(relative), reviewed_api_p1_source(relative), reviewed_easy_json_record_source(), reviewed_api_audit_20261229_easy_source()), 'public source bytes changed: '+relative
         return
     if relative == 'fibernet/api.py':
         assert raw in (public_baseline(relative).read_bytes(), reviewed_native_io_source(), reviewed_legacy_analysis_source(), reviewed_api_json_source(), reviewed_api_vtp_fields_source(), reviewed_api_metamaterial_legacy_source()), 'public source bytes changed: '+relative
@@ -1570,7 +1601,7 @@ class ReleaseInputSourceAdmission(unittest.TestCase):
                 require_public_source(relative, prior)
                 with self.assertRaises(AssertionError):
                     build(reverse=prior)
-        self.assertEqual(reviewed_easy_mapped_history_source(), reviewed_api_p0_source('fibernet/easy.py', reverse=reviewed_api_p1_source('fibernet/easy.py', reverse=reviewed_easy_json_record_source(reverse=(ROOT/'fibernet/easy.py').read_bytes()))))
+        self.assertEqual(reviewed_easy_mapped_history_source(), reviewed_api_p0_source('fibernet/easy.py', reverse=reviewed_api_p1_source('fibernet/easy.py', reverse=reviewed_easy_json_record_source(reverse=reviewed_api_audit_20261229_easy_source(reverse=(ROOT/'fibernet/easy.py').read_bytes())))))
         self.assertEqual(reviewed_api_metamaterial_legacy_source(), (ROOT/'fibernet/api.py').read_bytes())
         self.assertEqual(restore_reviewed_release_easy_source((ROOT/'fibernet/easy.py').read_bytes()),
                          reviewed_easy_train_policy_source())
@@ -2576,7 +2607,7 @@ class ApiP0SourceAdmission(unittest.TestCase):
         relative = 'fibernet/easy.py'
         raw = reviewed_api_p0_source(relative)
         prior = reviewed_easy_mapped_history_source()
-        self.assertEqual(raw, reviewed_api_p1_source(relative, reverse=reviewed_easy_json_record_source(reverse=(ROOT/relative).read_bytes())))
+        self.assertEqual(raw, reviewed_api_p1_source(relative, reverse=reviewed_easy_json_record_source(reverse=reviewed_api_audit_20261229_easy_source(reverse=(ROOT/relative).read_bytes()))))
         self.assertEqual(reviewed_api_p0_source(relative, reverse=raw), prior)
         self.assertNotEqual(raw, prior)
         for source in (raw, prior):
@@ -2663,7 +2694,7 @@ class ApiP1SourceAdmission(unittest.TestCase):
                 if relative == 'fibernet/sim/accelerated.py':
                     current = reviewed_api_149_source(reverse=reviewed_api_018_source(reverse=reviewed_spring_bool_compat_source(reverse=current)))
                 else:
-                    current = reviewed_easy_json_record_source(reverse=current)
+                    current = reviewed_easy_json_record_source(reverse=reviewed_api_audit_20261229_easy_source(reverse=current))
                 previous = reviewed_api_p0_source(relative)
                 self.assertEqual(current, reviewed_api_p1_source(relative))
                 self.assertNotEqual(current, previous)
@@ -2694,7 +2725,7 @@ class ApiP1SourceAdmission(unittest.TestCase):
             if relative == 'fibernet/sim/accelerated.py':
                 raw = reviewed_api_149_source(reverse=reviewed_api_018_source(reverse=reviewed_spring_bool_compat_source(reverse=raw)))
             else:
-                raw = reviewed_easy_json_record_source(reverse=raw)
+                raw = reviewed_easy_json_record_source(reverse=reviewed_api_audit_20261229_easy_source(reverse=raw))
             self.assertIn(before, raw)
             changed = raw.replace(before, after, 1)
             with self.assertRaises(AssertionError):
@@ -2721,7 +2752,7 @@ class EasyJsonRecordSourceAdmission(unittest.TestCase):
     relative = 'fibernet/easy.py'
 
     def test_current_and_historical_scope(self):
-        current = (ROOT/self.relative).read_bytes()
+        current = reviewed_api_audit_20261229_easy_source(reverse=(ROOT/self.relative).read_bytes())
         previous = reviewed_api_p1_source(self.relative)
         self.assertEqual(current, reviewed_easy_json_record_source())
         self.assertNotEqual(current, previous)
@@ -2744,7 +2775,7 @@ class EasyJsonRecordSourceAdmission(unittest.TestCase):
         self.assertEqual(unrelated(current), unrelated(previous))
 
     def test_unreviewed_reconstruction_refused(self):
-        raw = (ROOT/self.relative).read_bytes()
+        raw = reviewed_api_audit_20261229_easy_source(reverse=(ROOT/self.relative).read_bytes())
         for before, after in (
                 (b'StructureGraph._from_json_record(', b'StructureGraph.from_dict('),
                 (b'json.load(stream, object_pairs_hook=_unique_json_object_pairs)',
@@ -2777,6 +2808,69 @@ class EasyJsonRecordSourceAdmission(unittest.TestCase):
         self.assertEqual((ROOT/'.gitattributes').read_text(encoding='utf-8').splitlines().count(
             'tests/fixtures/api_easy_json_record_v1/*.json -text'), 1)
 
+
+
+class Audit20261229EasySourceAdmission(unittest.TestCase):
+    relative = 'fibernet/easy.py'
+
+    def test_exact_current_and_previous_scope(self):
+        current = (ROOT/self.relative).read_bytes()
+        previous = reviewed_easy_json_record_source()
+        self.assertNotEqual(current, previous)
+        self.assertEqual(current, reviewed_api_audit_20261229_easy_source())
+        self.assertEqual(previous, reviewed_api_audit_20261229_easy_source(reverse=current))
+        for raw in (current, previous):
+            require_public_source(self.relative, raw)
+        with self.assertRaises(AssertionError):
+            reviewed_api_audit_20261229_easy_source(reverse=previous)
+        old, new = ast.parse(previous), ast.parse(current)
+        expected = {'train_model', 'batch_simulate_from_json'}
+        old_defs = {n.name: n for n in old.body if isinstance(n, ast.FunctionDef)}
+        new_defs = {n.name: n for n in new.body if isinstance(n, ast.FunctionDef)}
+        self.assertEqual(set(old_defs), set(new_defs))
+        self.assertEqual({k for k in old_defs if canonical_ast(old_defs[k]) !=
+                          canonical_ast(new_defs[k])}, expected)
+        for key in expected:
+            self.assertEqual(canonical_ast(old_defs[key].args), canonical_ast(new_defs[key].args))
+            self.assertEqual(canonical_ast(old_defs[key].returns), canonical_ast(new_defs[key].returns))
+        for tree in (old, new):
+            tree.body = [n for n in tree.body if getattr(n, 'name', None) not in expected]
+        self.assertEqual(canonical_ast(old), canonical_ast(new))
+
+    def test_mutations_fixture_and_helper_rejected_with_warm_caches(self):
+        current = (ROOT/self.relative).read_bytes()
+        require_public_source(self.relative, current)
+        variants = [current+b'\n# unreviewed\n', current.replace(b'\n', b'\r\n')]
+        for before, after in (
+                (b'header = validate_csv_header(csv_path)', b'header = []'),
+                (b'if previous is not None and previous != name:', b'if False:'),
+                (b'if row["success"] == "True":', b'if False:')):
+            self.assertIn(before, current)
+            variants.append(current.replace(before, after, 1))
+        for variant in variants:
+            with self.assertRaises(AssertionError):
+                require_public_source(self.relative, variant)
+            with self.assertRaises(AssertionError):
+                reviewed_api_audit_20261229_easy_source(reverse=variant)
+        original = Path.read_bytes
+        for relative, message in (
+                ('tests/fixtures/api_audit_20261229_v1/easy_delta.json',
+                 'reviewed audit easy delta fixture changed'),
+                ('fibernet/utils/_data_validation.py', 'reviewed audit data validator changed')):
+            target = ROOT/relative
+            touched = []
+            def mutated_read(path):
+                data = original(path)
+                if path == target:
+                    touched.append(path)
+                    return data+b'\n'
+                return data
+            with patch.object(Path, 'read_bytes', mutated_read):
+                with self.assertRaisesRegex(AssertionError, message):
+                    require_public_source(self.relative, current)
+            self.assertTrue(touched)
+        self.assertEqual((ROOT/'.gitattributes').read_text(encoding='utf-8').splitlines().count(
+            'tests/fixtures/api_audit_20261229_v1/*.json -text'), 1)
 
 
 class Api149SourceAdmission(unittest.TestCase):

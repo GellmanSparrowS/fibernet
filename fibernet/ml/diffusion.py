@@ -858,6 +858,8 @@ if HAS_TORCH:
                 X = (X - self.scaler_mean) / self.scaler_std
                 if X_val is not None:
                     X_val = (X_val - self.scaler_mean) / self.scaler_std
+            else:
+                self.scaler_mean = self.scaler_std = None
 
             self.trainer = DiffusionTrainer(self.model)
             return self.trainer.fit(
@@ -955,6 +957,7 @@ if HAS_TORCH:
                 "model_class": self.model.__class__.__name__,
                 "n_features": self.n_features,
                 "feature_names": self.feature_names,
+                "schedule_betas": self.model.schedule.betas.detach().cpu().clone(),
                 "scaler_mean": self.scaler_mean,
                 "scaler_std": self.scaler_std,
             }
@@ -966,18 +969,59 @@ if HAS_TORCH:
             torch.save(bundle, path)
 
         def load(self, path: str):
-            """Load model and scaler from disk."""
-            bundle = torch.load(path, weights_only=False)
-            self.model.load_state_dict(bundle["model_state"])
-            self.n_features = bundle.get("n_features", self.n_features)
-            self.feature_names = bundle.get("feature_names", self.feature_names)
-            self.scaler_mean = bundle.get("scaler_mean")
-            self.scaler_std = bundle.get("scaler_std")
+            """Load model, scaler and sampler together.
 
+            Construct the same architecture and noise schedule first. Older
+            archives did not record the schedule and require caller knowledge.
+            """
+            import copy
+            bundle = torch.load(path, weights_only=False)
+            n_features = bundle.get("n_features", self.n_features)
+            if (isinstance(n_features, (bool, np.bool_))
+                    or not isinstance(n_features, (int, np.integer))
+                    or n_features != self.model.n_features):
+                raise ValueError("diffusion feature dimension mismatch")
+            feature_names = bundle.get("feature_names", self.feature_names)
+            if (not isinstance(feature_names, (list, tuple))
+                    or len(feature_names) != n_features
+                    or any(not isinstance(name, str) or not name.strip() for name in feature_names)
+                    or len(set(feature_names)) != n_features):
+                raise ValueError("diffusion feature names must be unique nonempty strings matching n_features")
+            mean, std = bundle.get("scaler_mean"), bundle.get("scaler_std")
+            if (mean is None) != (std is None):
+                raise ValueError("diffusion scaler mean and std must be provided together")
+            if mean is not None:
+                def scaler_vector(value, label):
+                    if np.ma.isMaskedArray(value):
+                        raise ValueError(f"diffusion scaler {label} must be unmasked")
+                    vector = np.asarray(value)
+                    if (vector.shape != (n_features,) or vector.dtype.kind not in "iuf"
+                            or not np.isfinite(vector).all()):
+                        raise ValueError(f"diffusion scaler {label} must contain n_features finite real values")
+                    return vector.copy()
+                mean, std = scaler_vector(mean, "mean"), scaler_vector(std, "std")
+                if np.any(std <= 0):
+                    raise ValueError("diffusion scaler std must be positive")
+            # Validate against a detached model before replacing a live sampler.
+            model = copy.deepcopy(self.model)
+            if bundle.get("model_class", type(model).__name__) != type(model).__name__:
+                raise ValueError("diffusion model class mismatch")
+            if ("schedule_betas" in bundle and not torch.equal(
+                    model.schedule.betas.detach().cpu(), bundle["schedule_betas"].detach().cpu())):
+                raise ValueError("diffusion noise schedule mismatch")
+            model.load_state_dict(bundle["model_state"])
+            trainer = DiffusionTrainer(model)
             if "ema_state" in bundle:
-                import copy
-                self.ema_model = copy.deepcopy(self.model)
-                self.ema_model.load_state_dict(bundle["ema_state"])
+                trainer.ema_model.load_state_dict(bundle["ema_state"])
+            else:
+                trainer.ema_model = None
+            self.model = model
+            self.trainer = trainer
+            self.n_features = int(n_features)
+            self.feature_names = list(feature_names)
+            self.scaler_mean = mean
+            self.scaler_std = std
+            self.ema_model = trainer.ema_model
 
 else:
     class FiberDiffusion:

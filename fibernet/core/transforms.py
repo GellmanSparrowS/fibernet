@@ -30,7 +30,7 @@ from typing import Callable, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
-from fibernet.core.structure_graph import StructureGraph
+from fibernet.core.structure_graph import StructureGraph, _reject_masked_coordinates
 
 
 # ---------------------------------------------------------------------------
@@ -46,6 +46,7 @@ def _rotation_matrix_2d(angle_deg: float) -> np.ndarray:
 
 def _rotation_matrix_3d(angle_deg: float, axis: Sequence[float]) -> np.ndarray:
     """3D rotation matrix (Rodrigues) for angle in degrees around axis."""
+    _reject_masked_coordinates(axis, "axis")
     try:
         raw_axis = np.asarray(axis)
         if (raw_axis.shape != (3,) or np.iscomplexobj(raw_axis)
@@ -118,6 +119,7 @@ def translate(
     -------
     StructureGraph
     """
+    _reject_masked_coordinates(offset, "offset")
     off = np.asarray(offset, dtype=np.float64).ravel()
     if len(off) == 2:
         off = np.append(off, 0.0)
@@ -162,6 +164,7 @@ def rotate(
     """
     ctr = np.zeros(3)
     if center is not None:
+        _reject_masked_coordinates(center, "center")
         ctr = np.asarray(center, dtype=np.float64).ravel()
         if len(ctr) == 2:
             ctr = np.append(ctr, 0.0)
@@ -256,6 +259,9 @@ def scale(
     -------
     StructureGraph
     """
+    if np.ma.isMaskedArray(factor) and np.ndim(factor) == 0 and np.ma.is_masked(factor):
+        raise ValueError("factor must not contain a masked scalar")
+    _reject_masked_coordinates(factor, "factor")
     # Normalize previously unrecognized NumPy scalars once for both branches.
     # Retain existing Python/float64 scalar arithmetic, including promotion
     # with a stored low-precision NumPy radius.
@@ -273,6 +279,7 @@ def scale(
 
     ctr = np.zeros(3)
     if center is not None:
+        _reject_masked_coordinates(center, "center")
         ctr = np.asarray(center, dtype=np.float64).ravel()
         if len(ctr) == 2:
             ctr = np.append(ctr, 0.0)

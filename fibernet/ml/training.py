@@ -28,11 +28,14 @@ from __future__ import annotations
 
 import copy
 import json
+import os
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
+from fibernet.utils._data_validation import reject_masked
 
 try:
     import torch
@@ -426,6 +429,8 @@ if HAS_TORCH:
         -------
         TrainingHistory
         """
+        for value, name in ((X_train, "X_train"), (y_train, "y_train"), (X_val, "X_val"), (y_val, "y_val")):
+            reject_masked(value, name)
         if metric_prediction is not None and not callable(metric_prediction):
             raise TypeError("metric_prediction must be callable or None")
         if device is None:
@@ -637,6 +642,8 @@ if HAS_TORCH:
         """
         from sklearn.model_selection import KFold
 
+        reject_masked(X, "X")
+        reject_masked(y, "y")
         X = np.asarray(X) if not isinstance(X, np.ndarray) else X
         y = np.asarray(y) if not isinstance(y, np.ndarray) else y
 
@@ -723,8 +730,18 @@ if HAS_TORCH:
         if history:
             bundle["history"] = history.to_dict()
 
-        Path(path).parent.mkdir(parents=True, exist_ok=True)
-        torch.save(bundle, path)
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(dir=path.parent, prefix="." + path.name + ".",
+                                             suffix=".pt", delete=False) as stream:
+                temporary = Path(stream.name)
+                torch.save(bundle, stream)
+            os.replace(temporary, path)
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
 
 
     def load_model_bundle(

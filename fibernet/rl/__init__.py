@@ -67,43 +67,46 @@ __all__ = [
 ]
 
 # Lazy imports for heavy submodules
+_submodules = {
+    # Environments
+    "ParametricStructureEnv": "fibernet.rl.parametric",
+    "create_rl_environment": "fibernet.rl.parametric",
+    "FiberStructureEnv": "fibernet.rl.env",
+    "FiberDesignEnv": "fibernet.rl.env",
+    "make_env": "fibernet.rl.env",
+    # Algorithms
+    "train_policy": "fibernet.rl.algorithms",
+    "train_rl": "fibernet.rl.algorithms",
+    "evaluate_rl": "fibernet.rl.algorithms",
+    "replay_best": "fibernet.rl.algorithms",
+    "get_algorithm_info": "fibernet.rl.algorithms",
+    # Hyperparameters
+    "tune_rl_hyperparams": "fibernet.rl.hyperparams",
+    "tune_env_params": "fibernet.rl.hyperparams",
+    "study_summary": "fibernet.rl.hyperparams",
+    
+    # Curriculum
+    "CurriculumScheduler": "fibernet.rl.curriculum",
+    "LinearCurriculum": "fibernet.rl.curriculum",
+    "AdaptiveCurriculum": "fibernet.rl.curriculum",
+    "MultiStageCurriculum": "fibernet.rl.curriculum",
+    "CurriculumWrapper": "fibernet.rl.curriculum",
+    # Reward shaping
+    "CompositeReward": "fibernet.rl.reward_shaping",
+    "DistanceReward": "fibernet.rl.reward_shaping",
+    "PotentialBasedShaping": "fibernet.rl.reward_shaping",
+    "SparseReward": "fibernet.rl.reward_shaping",
+    "RewardNormalizer": "fibernet.rl.reward_shaping",
+    "RewardWrapper": "fibernet.rl.reward_shaping",
+    "create_default_reward": "fibernet.rl.reward_shaping",
+    # Multi-objective
+    "ScalarizedMORL": "fibernet.rl.multi_objective_rl",
+    "ParetoFrontExplorer": "fibernet.rl.multi_objective_rl",
+}
+
+
 def __getattr__(name):
-    _submodules = {
-        # Environments
-        "ParametricStructureEnv": "fibernet.rl.parametric",
-        "create_rl_environment": "fibernet.rl.parametric",
-        "FiberStructureEnv": "fibernet.rl.env",
-        "FiberDesignEnv": "fibernet.rl.env",
-        "make_env": "fibernet.rl.env",
-        # Algorithms
-        "train_policy": "fibernet.rl.algorithms",
-        "train_rl": "fibernet.rl.algorithms",
-        "evaluate_rl": "fibernet.rl.algorithms",
-        "replay_best": "fibernet.rl.algorithms",
-        "get_algorithm_info": "fibernet.rl.algorithms",
-        # Hyperparameters
-        "tune_rl_hyperparams": "fibernet.rl.hyperparams",
-        "tune_env_params": "fibernet.rl.hyperparams",
-        "study_summary": "fibernet.rl.hyperparams",
-        
-        # Curriculum
-        "CurriculumScheduler": "fibernet.rl.curriculum",
-        "LinearCurriculum": "fibernet.rl.curriculum",
-        "AdaptiveCurriculum": "fibernet.rl.curriculum",
-        "MultiStageCurriculum": "fibernet.rl.curriculum",
-        "CurriculumWrapper": "fibernet.rl.curriculum",
-        # Reward shaping
-        "CompositeReward": "fibernet.rl.reward_shaping",
-        "DistanceReward": "fibernet.rl.reward_shaping",
-        "PotentialBasedShaping": "fibernet.rl.reward_shaping",
-        "SparseReward": "fibernet.rl.reward_shaping",
-        "RewardNormalizer": "fibernet.rl.reward_shaping",
-        "RewardWrapper": "fibernet.rl.reward_shaping",
-        "create_default_reward": "fibernet.rl.reward_shaping",
-        # Multi-objective
-        "ScalarizedMORL": "fibernet.rl.multi_objective_rl",
-        "ParetoFrontExplorer": "fibernet.rl.multi_objective_rl",
-    }
+
 
     if name in _submodules:
         import importlib
@@ -114,4 +117,4 @@ def __getattr__(name):
 
 
 def __dir__():
-    return sorted(set(globals()) | {"ParametricStructureEnv", "create_rl_environment"})
+    return sorted(set(globals()) | set(_submodules) | set(__all__))

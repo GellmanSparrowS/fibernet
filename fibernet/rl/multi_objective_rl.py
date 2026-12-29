@@ -39,6 +39,8 @@ from __future__ import annotations
 
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 import numpy as np
+import warnings
+from fibernet.ml._objective_contract import objective_row, hypervolume_max, finite_scalar
 
 
 class ScalarizedMORL:
@@ -76,24 +78,12 @@ class ScalarizedMORL:
 
     def compute_reward(self, info: Dict[str, Any]) -> float:
         """Compute scalarized reward from info dict."""
-        total = 0.0
-        for name, fn in self.objectives.items():
-            w = self.weights.get(name, 1.0)
-            try:
-                total += w * fn(info)
-            except (KeyError, TypeError):
-                pass
-        return float(total)
+        indiv = self.compute_individual_rewards(info)
+        return finite_scalar(sum(self.weights.get(k,1.) * v for k,v in indiv.items()))
 
     def compute_individual_rewards(self, info: Dict[str, Any]) -> Dict[str, float]:
-        """Compute each objective value separately."""
-        result = {}
-        for name, fn in self.objectives.items():
-            try:
-                result[name] = float(fn(info))
-            except (KeyError, TypeError):
-                result[name] = 0.0
-        return result
+        """Compute each objective exactly once; missing or failed objectives are errors."""
+        return {name: finite_scalar(fn(info)) for name,fn in self.objectives.items()}
 
     def sweep_weights(
         self,
@@ -143,20 +133,18 @@ class ScalarizedMORL:
             try:
                 env = env_factory()
 
-                # Wrap env to use scalarized reward
-                class _RewardEnv:
+                from gymnasium import Wrapper
+
+                class _RewardEnv(Wrapper):
                     def __init__(self, base_env, morl):
-                        self._env = base_env
+                        super().__init__(base_env)
                         self._morl = morl
-                    def reset(self, **kw):
-                        return self._env.reset(**kw)
                     def step(self, action):
-                        obs, r, term, trunc, info = self._env.step(action)
-                        shaped_r = self._morl.compute_reward(info)
-                        info["individual_rewards"] = self._morl.compute_individual_rewards(info)
-                        return obs, shaped_r, term, trunc, info
-                    def __getattr__(self, name):
-                        return getattr(self._env, name)
+                        obs,r,term,trunc,info = self.env.step(action)
+                        indiv = self._morl.compute_individual_rewards(info)
+                        shaped_r = finite_scalar(sum(self._morl.weights.get(k,1.)*v for k,v in indiv.items()))
+                        info = dict(info, individual_rewards=indiv)
+                        return obs,shaped_r,term,trunc,info
 
                 wrapped_env = _RewardEnv(env, self)
 
@@ -175,7 +163,7 @@ class ScalarizedMORL:
                     for info in eval_infos:
                         indiv = info.get("individual_rewards", {})
                         for name in obj_names:
-                            obj_values[name].append(indiv.get(name, 0.0))
+                            obj_values[name].append(finite_scalar(indiv[name]))
 
                     result = {
                         "weights": dict(self.weights),
@@ -187,13 +175,7 @@ class ScalarizedMORL:
                     results.append(result)
 
                 except ImportError:
-                    if verbose:
-                        print("  SB3 not available, skipping training")
-                    results.append({
-                        "weights": dict(self.weights),
-                        "mean_reward": 0.0,
-                        "objective_means": {k: 0.0 for k in obj_names},
-                    })
+                    raise
 
             except Exception as e:
                 if verbose:
@@ -232,22 +214,21 @@ class ScalarizedMORL:
             return []
 
         if objective_keys is None:
-            objective_keys = list(valid[0]["objective_means"].keys())
-
+            objective_keys = list(dict.fromkeys(k for r in valid for k in r.get("objective_means", {})))
         if maximize is None:
             maximize = [True] * len(objective_keys)
-
-        # Convert to minimization
-        values = []
+        if not objective_keys or len(maximize) != len(objective_keys):
+            raise ValueError("objective directions must match nonempty objective keys")
+        values, complete = [], []
         for r in valid:
-            vals = []
-            for j, key in enumerate(objective_keys):
-                v = r["objective_means"].get(key, 0.0)
-                if maximize[j]:
-                    v = -v
-                vals.append(v)
-            values.append(vals)
-
+            try:
+                vals = objective_row(r["objective_means"], objective_keys)
+            except (KeyError, ValueError, TypeError) as exc:
+                warnings.warn(f"incomplete objective record omitted: {exc}", RuntimeWarning)
+                continue
+            values.append([-v if m else v for v,m in zip(vals,maximize)])
+            complete.append(r)
+        valid = complete
         values_arr = np.array(values)
         is_pareto = np.ones(len(values_arr), dtype=bool)
 
@@ -347,7 +328,10 @@ class ParetoFrontExplorer:
         )
 
         self.explored_results = results
-        return morl.extract_pareto_front(results)
+        front = morl.extract_pareto_front(results)
+        if not front:
+            raise ValueError("no successful complete multi-objective training results")
+        return front
 
     def hypervolume(self, pareto_front: List[Dict], reference: Optional[Dict] = None) -> float:
         """Compute hypervolume indicator for Pareto front quality.
@@ -369,54 +353,12 @@ class ParetoFrontExplorer:
 
         obj_keys = list(pareto_front[0]["objective_means"].keys())
 
-        if reference is None:
-            reference = {
-                key: min(
-                    r["objective_means"].get(key, float("inf"))
-                    for r in pareto_front
-                ) - 1.0
-                for key in obj_keys
-            }
-
-        # 2D hypervolume (exact)
-        if len(obj_keys) == 2:
-            points = sorted(
-                [(r["objective_means"].get(obj_keys[0], 0), r["objective_means"].get(obj_keys[1], 0))
-                 for r in pareto_front],
-                key=lambda p: p[0],
-            )
-            hv = 0.0
-            ref_y = reference[obj_keys[1]]
-            for i, (x, y) in enumerate(points):
-                if i < len(points) - 1:
-                    width = points[i + 1][0] - x
-                else:
-                    width = 0
-                height = y - ref_y
-                hv += width * max(height, 0)
-            return hv
-
-        # General case: approximate with Monte Carlo
-        rng = np.random.RandomState(42)
-        n_samples = 10000
-        obj_values = np.array([
-            [r["objective_means"].get(k, 0) for k in obj_keys]
-            for r in pareto_front
-        ])
-        ref_values = np.array([reference[k] for k in obj_keys])
-
-        # Sample points in bounding box
-        bounds_min = ref_values
-        bounds_max = obj_values.max(axis=0)
-        samples = rng.uniform(bounds_min, bounds_max, (n_samples, len(obj_keys)))
-
-        # Check dominance
-        dominated = np.zeros(n_samples, dtype=bool)
-        for obj in obj_values:
-            dominated |= np.all(samples <= obj, axis=1)
-
-        volume = np.prod(bounds_max - bounds_min)
-        return float(dominated.mean() * volume)
+        values = [objective_row(r["objective_means"], obj_keys) for r in pareto_front]
+        ref = None if reference is None else objective_row(reference, obj_keys)
+        # Compare different fronts with the same explicit reference.
+        if ref is None:
+            ref = np.min(values, axis=0) - 1.0
+        return hypervolume_max(values, ref)
 
     def plot_pareto(
         self,
@@ -450,13 +392,15 @@ class ParetoFrontExplorer:
         # All results
         for r in all_results:
             if "error" not in r:
-                x = r["objective_means"].get(objective_keys[0], 0)
-                y = r["objective_means"].get(objective_keys[1], 0)
+                try:
+                    x,y = objective_row(r["objective_means"], objective_keys[:2])
+                except (KeyError, ValueError, TypeError):
+                    continue
                 ax.scatter(x, y, c="#666", s=30, alpha=0.5, zorder=1)
 
-        # Pareto front
-        pf_x = [r["objective_means"].get(objective_keys[0], 0) for r in pareto_front]
-        pf_y = [r["objective_means"].get(objective_keys[1], 0) for r in pareto_front]
+        # Require complete actual objectives for each marked Pareto point.
+        xy = [objective_row(r["objective_means"], objective_keys[:2]) for r in pareto_front]
+        pf_x, pf_y = zip(*xy)
         ax.scatter(pf_x, pf_y, c="#b388ff", s=80, edgecolors="#fff", linewidth=1, zorder=2)
 
         # Sort and connect
