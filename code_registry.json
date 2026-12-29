@@ -7784,7 +7784,7 @@
  },
  "tests/test_legacy_lammps_fail_closed.py": {
   "purpose": "Isolated provider-double controls; never imports a real LAMMPS provider.",
-  "sha256": "b82bdcf0a17943eb667f6a671d2fa2b9c288434076f445d758ff2f1fdf332f0a",
+  "sha256": "9ce5f3e75132ace3223c5c280866d0654c271d3ac610321a0d05e7c4cac1e402",
   "status": "active",
   "symbols": [
    "stable_ast",

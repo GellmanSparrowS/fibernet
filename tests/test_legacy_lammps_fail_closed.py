@@ -66,6 +66,9 @@ class LegacyFailureControls(unittest.TestCase):
         self.contexts.enter_context(patch('builtins.__import__', side_effect=guarded_import))
         network_stub = types.ModuleType('fibernet.core.network')
         network_stub.FiberNetwork = type('FiberNetwork', (), {})
+        # The export-only geometry validator now loads the core package.
+        # Keep its public names available in the provider-free stub.
+        network_stub.Crosslink = type('Crosslink', (), {})
         self.contexts.enter_context(patch.dict(sys.modules, {'fibernet.core.network': network_stub}))
         spec = importlib.util.spec_from_file_location('_legacy_lammps_under_test', SOURCE)
         self.module = importlib.util.module_from_spec(spec)
