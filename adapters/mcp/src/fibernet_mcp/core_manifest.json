@@ -302,7 +302,7 @@
   "sim/linear_transport.py": "0d9183e09f5cd9599cccea8e5528f1c0124205d0a1e6b2091793063455d99539",
   "sim/nodal_controls.py": "831fd208ebb14e8f3b98fe4ea414dd244e935ea2172b74f4314adae796bad5bb",
   "sim/planar_fiber_contact.py": "2f31b16dc98a6cc916e9db33ee27ef8e68e4bc975babfc0c68a7761778f0e8c6",
-  "sim/reduced_beam.py": "87d71004040880c826c4d6c47764f774e50e0a14b7f13a4ebc97083d198f5ab1",
+  "sim/reduced_beam.py": "59ce6b1f4770d7f66430534cfef89f13a318e0e2fe442ad42660621e27a31b6e",
   "sim/rl_env.py": "b86256969e2db9b422cf303106de9455d395c006009b0bd972ab37554c1df783",
   "sim/saved_electrothermal.py": "113afa9374e9f63d6376055f139e0ffef14a82f071446790705bbd5924375386",
   "sim/saved_electrothermal_3d.py": "d247ed82e73dea54fef3531d1ac2f89382dd8169afbf3ff7cad1be97e7a2b492",

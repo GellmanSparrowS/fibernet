@@ -1,7 +1,7 @@
 {
  "FiberScope/fslab/simcache.py": {
   "purpose": "Stretch simulation runner on engine2 with per-frame extraction + disk cache.",
-  "sha256": "b43c3b7cc1bc5390a00e8f451916bd3b60f8c9316fa40319adfcfd6f92c752ed",
+  "sha256": "904e4fcbe6d26d70836b25733c75836e4ebf0c1189c793bcd04e92a3f6222931",
   "status": "active",
   "symbols": [
    "engine_src_hash",
@@ -4249,7 +4249,7 @@
  },
  "fibernet/sim/reduced_beam.py": {
   "purpose": "engine2: numpy mass-spring core with bending + contact + energy bookkeeping.",
-  "sha256": "87d71004040880c826c4d6c47764f774e50e0a14b7f13a4ebc97083d198f5ab1",
+  "sha256": "59ce6b1f4770d7f66430534cfef89f13a318e0e2fe442ad42660621e27a31b6e",
   "status": "active",
   "symbols": [
    "Engine2Config",
@@ -8154,7 +8154,7 @@
  },
  "tests/test_reduced_beam_config_validation.py": {
   "purpose": "Admission contracts for the mutable reduced-model configuration.",
-  "sha256": "4fd3a3ff734b9917b5a5619795f6ab9451d7867170a3ca9bd327f3f24cfaf9ac",
+  "sha256": "71df7dc975414dc7d214faee0ac4ad1d9821dd1364f8cd7ac47f1d8876b78c1d",
   "status": "active",
   "symbols": [
    "_bar",
@@ -8173,7 +8173,8 @@
    "test_large_python_integer_coefficient_does_not_require_numpy_int64",
    "test_real_control_outside_float64_conversion_range_is_rejected",
    "test_low_precision_bending_fraction_uses_float64_coefficient_arithmetic",
-   "test_invalid_mutation_does_not_partially_normalize_other_fields"
+   "test_invalid_mutation_does_not_partially_normalize_other_fields",
+   "test_progress_callback_matches_initial_and_saved_configurations"
   ]
  },
  "tests/test_reduced_beam_cross_end.py": {

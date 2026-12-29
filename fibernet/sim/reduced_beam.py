@@ -470,6 +470,8 @@ class Engine2:
             total = R * M
             x0min = float(self.pos0[:, 0].min())
             done = 0
+            if progress_cb is not None:
+                progress_cb(0, total)
             for inc in range(1, M + 1):
                 disp = target_disp * (inc / M)
                 cur = float(pos[:, 0].max() - x0min)
@@ -499,6 +501,8 @@ class Engine2:
                 if progress_cb is not None:
                     progress_cb(done, total)
         else:
+            if progress_cb is not None:
+                progress_cb(0, total)
             ramp = int(cfg.num_steps * cfg.ramp_fraction)
             for step in range(1, cfg.num_steps + 1):
                 np.multiply(f, free2, out=fbuf)       # keep f for Fg below

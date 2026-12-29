@@ -259,3 +259,18 @@ def test_invalid_mutation_does_not_partially_normalize_other_fields():
     with pytest.raises(ValueError, match="use_contact"):
         ReducedBeamSolver(_bar(), config)
     assert type(config.stiffness) is np.float32
+
+@pytest.mark.parametrize("n_increments, expected", [
+    (0, [(0, 5), (2, 5), (4, 5), (5, 5)]),
+    (2, [(0, 4), (2, 4), (4, 4)]),
+    (7, [(0, 7), (1, 7), (2, 7), (3, 7), (4, 7), (5, 7), (6, 7), (7, 7)]),
+])
+def test_progress_callback_matches_initial_and_saved_configurations(n_increments, expected):
+    cfg = ReducedBeamConfig(num_steps=5, save_interval=2,
+                            n_increments=n_increments,
+                            use_contact=False, use_bending=False)
+    calls = []
+    result = ReducedBeamSolver(_bar(), cfg).run(progress_cb=lambda d,t: calls.append((d,t)))
+    assert calls == expected
+    assert len(result.frames_xy) == len(calls)
+    assert result.metadata["num_steps"] == expected[-1][1]
