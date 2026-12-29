@@ -54,26 +54,57 @@ def transform_cell(pos, i, j, rule, size, pattern=None):
 
 
 def expand_graph(base, gx, gy, rule, size, max_nodes, pattern=None):
+    from copy import copy, deepcopy
+    from types import SimpleNamespace
     from fibernet.core.structure_graph import StructureGraph
+    from fibernet.core.tiling import _place_cell_edges
     if rule not in RULES:
         raise ValueError('unknown expansion rule: ' + str(rule))
+    if base.dimension != 2:
+        raise ValueError('cell expansion supports a 2D base graph')
     if base.num_nodes * gx * gy > max_nodes:
         raise MemoryError('expansion exceeds node budget')
-    graph = StructureGraph(dimension=2, box_size=[gx * size, gy * size])
+    node_ids = sorted(base.nodes)
     positions = np.asarray(base.node_positions(), float)
+    # A single cell is a transform, not a weld. Preserve original stable IDs,
+    # independent coincident nodes and all parallel edge identities exactly.
+    if gx == gy == 1:
+        graph = base.copy()
+        graph._spatial_hash = {}
+        for nid, point in zip(node_ids, transform_cell(positions, 0, 0, rule, size, pattern)):
+            graph.nodes[nid].position = point.copy()
+            key = graph._checked_position_key(point)
+            graph._spatial_hash.setdefault(key, []).append(nid)
+        for edge in graph.edges.values():
+            if edge.internal_points is not None:
+                edge.internal_points = transform_cell(edge.internal_points, 0, 0, rule, size, pattern)
+        graph.box_size = [size, size]
+        graph.metadata['expansion_rule'] = rule
+        return graph
+
+    graph = StructureGraph(dimension=2, tolerance=base.tolerance,
+                           box_size=[gx * size, gy * size])
+    edge_groups = {}
     for j in range(gy):
         for i in range(gx):
             pos = transform_cell(positions, i, j, rule, size, pattern)
-            ids = [graph.add_node(p) for p in pos]
-            for edge in base._edges.values():
-                internal = edge.internal_points
-                if internal is not None:
-                    internal = transform_cell(internal, i, j, rule, size, pattern)
-                graph.add_edge(ids[edge.node_i], ids[edge.node_j],
-                               radius=edge.radius, material=edge.material,
-                               internal_points=internal, segments=edge.segments)
-    graph._metadata.update(base._metadata)
-    graph._metadata['expansion_rule'] = rule
+            id_map = {nid: graph.add_node(p) for nid, p in zip(node_ids, pos)}
+            if len(set(id_map.values())) != len(id_map):
+                raise ValueError("cell expansion would weld distinct nodes within a single cell; "
+                                 "reduce the tolerance or explicitly weld the base graph first")
+            # Reuse the native tiling owner for cross-cell physical matching:
+            # preserve within-cell multiplicity; only compatible shared fibers
+            # between cells may coalesce. Its owner detaches material/metadata.
+            transformed = {}
+            for eid, edge in base.edges.items():
+                e = copy(edge)
+                if e.internal_points is not None:
+                    e.internal_points = transform_cell(e.internal_points, i, j, rule, size, pattern)
+                transformed[eid] = e
+            _place_cell_edges(graph, SimpleNamespace(edges=transformed), id_map,
+                              np.zeros(3), edge_groups)
+    graph.metadata.update(deepcopy(base.metadata))
+    graph.metadata['expansion_rule'] = rule
     return graph
 
 

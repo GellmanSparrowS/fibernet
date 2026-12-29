@@ -541,3 +541,10 @@ def _bounded_support_pair(a, b, radius, reach, stiffness, work, lengths,
 @lru_cache(maxsize=4)
 def _support_rule(order):
     return np.polynomial.legendre.leggauss(order)
+
+
+# Prepared history-dependent friction uses a separate constitutive law from
+# the conservative adhesive contact above.
+from ._distributed_material_contact import (
+    prepare_interlayer_friction, InterlayerFrictionState, InterlayerFrictionResult,
+)

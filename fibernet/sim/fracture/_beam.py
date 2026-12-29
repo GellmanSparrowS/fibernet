@@ -74,3 +74,37 @@ def element_stiffness(start, end, section, *, model='timoshenko', kappa=1., roll
     transform = np.kron(np.eye(4), rotation)
     local = local_stiffness(length, section, model=model, kappa=kappa)
     return transform.T@local@transform
+
+
+def _circular_end_stiffness_batch(delta, properties, *, model, kappa=.9):
+    """Batched j-end block of the existing straight circular beam kernel.
+
+    Input is the already-resolved section property vector [E,G,A,Iy,Iz,J].
+    Only the periodic linear iterative owner uses this private fast path.
+    """
+    d=np.asarray(delta,float);pr=np.asarray(properties,float)
+    if d.ndim!=2 or d.shape[1]!=3 or pr.shape!=(len(d),6) or not 1<=len(d)<=8192:
+        raise ValueError("bounded circular end stiffness batch")
+    l=np.linalg.norm(d,axis=1)
+    if not np.isfinite(d).all() or not np.isfinite(pr).all() or np.any(pr<=0) or not np.isfinite(l).all() or np.any(l<=0):
+        raise ValueError("unresolved circular end stiffness data")
+    if model not in ("timoshenko","euler_bernoulli") or not np.isfinite(kappa) or kappa<=0:
+        raise ValueError("unsupported circular beam model")
+    E,G,A,Iy,Iz,J=pr.T
+    x=d/l[:,None];seed=np.eye(3)[np.argmin(np.abs(x),axis=1)]
+    y=np.cross(seed,x);yn=np.linalg.norm(y,axis=1)
+    if np.any(yn<=1e-12):raise ValueError("unresolved circular beam axis")
+    y/=yn[:,None];z=np.cross(x,y)
+    R=np.stack((x,y,z),axis=1)
+    T=np.zeros((len(d),6,6));T[:,:3,:3]=R;T[:,3:,3:]=R
+    local=np.zeros_like(T)
+    local[:,0,0]=E*A/l;local[:,3,3]=G*J/l
+    for t,r,I,sign in ((1,5,Iz,1.),(2,4,Iy,-1.)):
+        phi=12.*E*I/(kappa*G*A*l*l) if model=="timoshenko" else np.zeros(len(l))
+        coeff=E*I/(l**3*(1.+phi))
+        local[:,t,t]=12.*coeff
+        local[:,t,r]=local[:,r,t]=-6.*l*coeff*sign
+        local[:,r,r]=(4.+phi)*l*l*coeff
+    K=T.transpose(0,2,1)@local@T
+    if not np.isfinite(K).all():raise ValueError("nonfinite batched end stiffness")
+    return K

@@ -831,10 +831,13 @@ def visualize_damage_evolution(damage_result: dict, save_path=None, theme="light
     strain = damage_result["strain"]
     stress = damage_result["stress"]
     if len(strain) > 1:
-        stiffness = np.abs(np.diff(stress) / np.diff(strain))
+        delta_strain = np.diff(np.asarray(strain, dtype=float))
+        delta_stress = np.diff(np.asarray(stress, dtype=float))
+        stiffness = np.full(delta_strain.shape, np.nan, dtype=float)
+        np.divide(delta_stress, delta_strain, out=stiffness, where=delta_strain != 0)
         ax.plot(strain[1:], stiffness, color=t["fiber_color"], linewidth=2)
     ax.set_xlabel("Strain", color=t["text_color"], fontsize=9)
-    ax.set_ylabel("Tangent Stiffness", color=t["text_color"], fontsize=9)
+    ax.set_ylabel("Interval Slope", color=t["text_color"], fontsize=9)
     ax.set_title("Stiffness Degradation", color=t["text_color"], fontsize=11)
     ax.tick_params(colors=t["axis_color"], labelsize=8)
     ax.grid(True, alpha=0.2)

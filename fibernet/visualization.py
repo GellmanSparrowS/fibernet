@@ -124,7 +124,8 @@ class NetworkVisualizer:
         show_crosslinks : bool
             Show crosslink points.
         color_by : str, optional
-            Color fibers by property: 'length', 'orientation', 'stress'.
+            Color fibers by property: 'length' or 'orientation'. For measured
+            stresses use fibernet.viz.advanced.plot_stress_field.
         title : str, optional
             Plot title.
         figsize : tuple
@@ -135,6 +136,10 @@ class NetworkVisualizer:
         fig : matplotlib.Figure
             Figure object.
         """
+        if color_by == "stress":
+            raise ValueError("stress requires explicit values; use plot_stress_field")
+        if color_by not in (None, "length", "orientation"):
+            raise ValueError("color_by must be length, orientation, or None")
         self.fig, self.ax = plt.subplots(figsize=figsize)
         
         # Set background

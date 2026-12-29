@@ -100,3 +100,6 @@ tests/fixtures/api_149_contract_v1/*.json -text
 tests/fixtures/api_018_contract_v1/*.json -text
 tests/fixtures/api_easy_json_record_v1/*.json -text
 tests/fixtures/api_spring_bool_compat_v1/*.json -text
+
+# Reviewed audit CSV and batch destination corrections.
+tests/fixtures/api_audit_20261229_v1/*.json -text

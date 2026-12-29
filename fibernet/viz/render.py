@@ -48,6 +48,26 @@ def _display_bounds(graph):
     return lower, upper
 
 
+def _common_3d_bounds(graphs):
+    bounds = [_display_bounds(g) for g in graphs if g.num_nodes]
+    if not bounds:
+        return None
+    return np.min([b[0] for b in bounds], axis=0), np.max([b[1] for b in bounds], axis=0)
+
+
+def _apply_3d_bounds(ax, bounds):
+    if bounds is None:
+        return
+    lower, upper = bounds
+    span = upper - lower
+    margin = np.maximum(np.maximum(span * 0.05, float(span.max()) * 0.01), 1e-12)
+    for setter, lo, hi in zip((ax.set_xlim, ax.set_ylim, ax.set_zlim),
+                              lower - margin, upper + margin):
+        setter(lo, hi)
+    padded = span + 2 * margin
+    ax.set_box_aspect(padded / padded.max())
+
+
 def _edge_polyline_points(graph, edge):
     start = graph.nodes[edge.node_i].position
     end = graph.nodes[edge.node_j].position
@@ -610,7 +630,7 @@ def render_trajectory(
             stretch_vals.append(edge_stretches[ei])
 
         lc = LineCollection(segments, cmap=cmap, norm=norm,
-                           linewidths=line_width, edgecolors='none')
+                           linewidths=line_width)
         lc.set_array(np.array(stretch_vals))
         ax.add_collection(lc)
 
@@ -893,6 +913,8 @@ def render_deformation_3d(
         Scale factor for displacement visualization.
     """
     sim_result = _align_result(graph, sim_result, require_edges=False)
+    if sim_result is not None and sim_result.displacements is None:
+        raise ValueError("displacement field unavailable; save a detailed result")
     if sim_result is not None and sim_result.displacements is not None:
         _require_known_curve_motion(
             graph, graph.node_positions() + displacement_scale * sim_result.displacements)
@@ -919,6 +941,7 @@ def render_deformation_3d(
             pos += displacement_scale * disp[idx]
             deformed.nodes[nid].position = pos
 
+        bounds = _common_3d_bounds((graph, deformed))
         # Color by displacement magnitude
         disp_mags = np.linalg.norm(disp[:, :3], axis=1) if disp.shape[1] >= 3 else np.linalg.norm(disp, axis=1)
         mappable = _render_3d_colored(ax2, deformed, disp_mags, t, line_width,
@@ -929,7 +952,10 @@ def render_deformation_3d(
             cbar.ax.tick_params(colors=t["text"])
             cbar.outline.set_edgecolor(t["text"])
     else:
-        _render_3d_segments(ax2, graph, t, line_width, elevation, azimuth, "Deformed")
+        bounds = _common_3d_bounds((graph,))
+        _render_3d_segments(ax2, graph, t, line_width, elevation, azimuth, "Deformation unavailable")
+    for axes in (ax1, ax2):
+        _apply_3d_bounds(axes, bounds)
 
     if title:
         fig.suptitle(title, color=t["text"], fontsize=14, fontweight="bold", y=0.98)
@@ -958,11 +984,7 @@ def _render_3d_segments(ax, graph, theme, line_width, elev, azim, title):
         ax.add_collection3d(lc3d)
 
     if graph.num_nodes > 0:
-        bb_min, bb_max = _display_bounds(graph)
-        for setter, dim in [(ax.set_xlim, 0), (ax.set_ylim, 1), (ax.set_zlim, 2)]:
-            mn, mx = bb_min[dim], bb_max[dim]
-            margin = max((mx - mn) * 0.05, float((bb_max - bb_min).max()) * 0.01, 1e-12)
-            setter(mn - margin, mx + margin)
+        _apply_3d_bounds(ax, _display_bounds(graph))
 
     ax.view_init(elev=elev, azim=azim)
     ax.set_axis_off()
@@ -983,8 +1005,6 @@ def _render_3d_colored(ax, graph, node_values, theme, line_width, elev, azim, ti
         vmin, vmax = 0, 1
     if vmax - vmin < 1e-12:
         vmax = vmin + 1
-    # Offset vmin by 5% to skip dark end of colormap on dark backgrounds
-    vmin = vmin + 0.05 * (vmax - vmin)
     norm = Normalize(vmin=vmin, vmax=vmax)
 
     node_ids = sorted(graph.nodes.keys())
@@ -1002,11 +1022,7 @@ def _render_3d_colored(ax, graph, node_values, theme, line_width, elev, azim, ti
         ax.add_collection3d(lc3d)
 
     if graph.num_nodes > 0:
-        bb_min, bb_max = _display_bounds(graph)
-        for setter, dim in [(ax.set_xlim, 0), (ax.set_ylim, 1), (ax.set_zlim, 2)]:
-            mn, mx = bb_min[dim], bb_max[dim]
-            margin = max((mx - mn) * 0.05, float((bb_max - bb_min).max()) * 0.01, 1e-12)
-            setter(mn - margin, mx + margin)
+        _apply_3d_bounds(ax, _display_bounds(graph))
 
     ax.view_init(elev=elev, azim=azim)
     ax.set_axis_off()
@@ -1146,8 +1162,12 @@ def render_trajectory_3d(
 
     # Compute global displacement range for consistent coloring
     all_disp_mags = []
+    bounds = _display_bounds(graph) if graph.num_nodes else None
     for frame_idx in indices:
         cur_pos = frames[frame_idx]
+        if bounds is not None:
+            bounds = (np.minimum(bounds[0], cur_pos.min(axis=0)),
+                      np.maximum(bounds[1], cur_pos.max(axis=0)))
         dm = np.linalg.norm(cur_pos - pos_orig, axis=1)
         all_disp_mags.extend(dm.tolist())
     global_vmax = max(all_disp_mags) if all_disp_mags else 1.0
@@ -1172,6 +1192,7 @@ def render_trajectory_3d(
         # Render with global color scale
         _render_3d_colored_global(ax, deformed, disp_mags, norm, t, line_width,
                                   elevation, azimuth, f"Frame {frame_idx}")
+        _apply_3d_bounds(ax, bounds)
 
         # Save individual frame if requested
         if save_dir:
@@ -1184,6 +1205,7 @@ def render_trajectory_3d(
             fax.set_facecolor(t["bg"])
             _render_3d_colored_global(fax, deformed, disp_mags, norm, t, line_width,
                                       elevation, azimuth, f"Frame {frame_idx}")
+            _apply_3d_bounds(fax, bounds)
             frame_fig.savefig(fp, dpi=dpi, facecolor=frame_fig.get_facecolor(),
                             bbox_inches="tight", pad_inches=0.1)
             plt.close(frame_fig)
@@ -1232,11 +1254,7 @@ def _render_3d_colored_global(ax, graph, node_values, norm, theme, line_width, e
         ax.add_collection3d(lc3d)
 
     if graph.num_nodes > 0:
-        bb_min, bb_max = _display_bounds(graph)
-        for setter, dim in [(ax.set_xlim, 0), (ax.set_ylim, 1), (ax.set_zlim, 2)]:
-            mn, mx = bb_min[dim], bb_max[dim]
-            margin = max((mx - mn) * 0.05, float((bb_max - bb_min).max()) * 0.01, 1e-12)
-            setter(mn - margin, mx + margin)
+        _apply_3d_bounds(ax, _display_bounds(graph))
 
     ax.view_init(elev=elev, azim=azim)
     ax.set_axis_off()
@@ -1282,11 +1300,13 @@ def render_gallery_3d(
     fig = plt.figure(figsize=figsize)
     fig.patch.set_facecolor(t["bg"])
 
+    bounds = _common_3d_bounds(graphs)
     for idx, graph in enumerate(graphs):
         ax = fig.add_subplot(nrows, ncols, idx + 1, projection="3d")
         ax.set_facecolor(t["bg"])
         title = titles[idx] if titles and idx < len(titles) else f"Structure {idx + 1}"
         _render_3d_segments(ax, graph, t, line_width, elevation, azimuth, title)
+        _apply_3d_bounds(ax, bounds)
 
     # Hide empty subplots
     for idx in range(n, nrows * ncols):
@@ -1336,7 +1356,13 @@ def render_stress_3d(
     cmap : str
         Matplotlib colormap name.
     """
+    fields = {"force": "edge_forces", "stretch": "edge_stretches",
+              "displacement": "displacements"}
+    if color_by not in fields:
+        raise ValueError("color_by must be force, stretch or displacement")
     sim_result = _align_result(graph, sim_result, require_edges=color_by in ("force", "stretch"))
+    if sim_result is None or getattr(sim_result, fields[color_by]) is None:
+        raise ValueError(f"{color_by} field unavailable; save a detailed result")
     if sim_result is not None:
         _require_known_curve_motion(graph, sim_result.deformed_positions)
     t = _get_theme(theme)
@@ -1358,11 +1384,8 @@ def render_stress_3d(
     elif color_by == "stretch" and sim_result.edge_stretches is not None:
         edge_values = sim_result.edge_stretches
         label = "Stretch Ratio L/L₀"
-    elif sim_result.displacements is not None:
-        edge_values = None  # use displacement magnitude
-        label = "Displacement"
     else:
-        edge_values = None
+        edge_values = None  # use displacement magnitude
         label = "Displacement"
 
     colormap = plt.get_cmap(cmap)
@@ -1377,14 +1400,11 @@ def render_stress_3d(
 
     geometry, owners = _polyline_segments(deformed)
     if edge_values is None:
-        if sim_result.displacements is None:
-            edge_values = np.zeros(deformed.num_edges)
-        else:
-            nodal_values = np.linalg.norm(sim_result.displacements[:, :3], axis=1)
-            edge_values = np.asarray([
-                (nodal_values[node_to_idx[e.node_i]] +
-                 nodal_values[node_to_idx[e.node_j]]) / 2
-                for e in deformed.edges.values()])
+        nodal_values = np.linalg.norm(sim_result.displacements[:, :3], axis=1)
+        edge_values = np.asarray([
+            (nodal_values[node_to_idx[e.node_i]] +
+             nodal_values[node_to_idx[e.node_j]]) / 2
+            for e in deformed.edges.values()])
     segments_3d = [(segment[0], segment[1], edge_values[row])
                    for segment, row in zip(geometry, owners)]
 
@@ -1399,19 +1419,16 @@ def render_stress_3d(
         vmax = vmin + 1.0
     norm = Normalize(vmin=vmin, vmax=vmax)
 
-    for p0, p1, val in segments_3d:
-        c = colormap(norm(val))
-        segments_3d_only = [[p0, p1]]
-        lc = Line3DCollection(segments_3d_only, colors=[c], linewidths=line_width)
-        ax.add_collection3d(lc)
+    segments_3d_only = [[p0, p1] for p0, p1, _ in segments_3d]
+    lc = Line3DCollection(segments_3d_only, colors=colormap(norm(vals)),
+                          linewidths=line_width)
+    ax.add_collection3d(lc)
 
     # Auto-scale
     if deformed.num_nodes > 0:
-        bb_min, bb_max = _display_bounds(deformed)
-        for setter, dim in [(ax.set_xlim, 0), (ax.set_ylim, 1), (ax.set_zlim, 2)]:
-            mn, mx = bb_min[dim], bb_max[dim]
-            margin = max((mx - mn) * 0.05, float((bb_max - bb_min).max()) * 0.01, 1e-12)
-            setter(mn - margin, mx + margin)
+        _apply_3d_bounds(ax, _display_bounds(deformed))
+    if sim_result.deformed_positions is None:
+        ax.set_title("Reference geometry", color=t["text"])
 
     ax.view_init(elev=elevation, azim=azimuth)
     ax.set_axis_off()
@@ -1473,6 +1490,8 @@ def render_comparison_3d(
         Scale factor for deformed view (1.0 = actual deformation).
     """
     sim_result = _align_result(graph, sim_result, require_edges=sim_result.edge_forces is not None)
+    if sim_result.deformed_positions is None or sim_result.displacements is None:
+        raise ValueError("deformed positions or displacement field unavailable; save a detailed result")
     if sim_result.deformed_positions is not None:
         original = graph.node_positions()
         _require_known_curve_motion(
@@ -1484,13 +1503,21 @@ def render_comparison_3d(
     fig = plt.figure(figsize=figsize)
     fig.patch.set_facecolor(t["bg"])
 
+    # Reserve independent colorbar columns; never let a colorbar shrink
+    # just one data panel, which changes the apparent physical scale.
+    grid = fig.add_gridspec(1, 5, width_ratios=(1, 1, 0.045, 1, 0.045),
+                           wspace=0.16)
+    def color_axis(column):
+        return fig.add_subplot(grid[0, column].subgridspec(
+            3, 1, height_ratios=(0.2, 0.6, 0.2), hspace=0)[1, 0])
+
     # Panel 1: Original
-    ax1 = fig.add_subplot(131, projection="3d")
+    ax1 = fig.add_subplot(grid[0, 0], projection="3d")
     ax1.set_facecolor(t["bg"])
     _render_3d_segments(ax1, graph, t, line_width, elevation, azimuth, "Original")
 
     # Panel 2: Deformed (displacement colored)
-    ax2 = fig.add_subplot(132, projection="3d")
+    ax2 = fig.add_subplot(grid[0, 1], projection="3d")
     ax2.set_facecolor(t["bg"])
     if sim_result.deformed_positions is not None:
         deformed = graph.copy()
@@ -1502,13 +1529,20 @@ def render_comparison_3d(
             deformed.nodes[nid].position = orig + displacement_scale * (new - orig)
 
         disp_mags = np.linalg.norm(sim_result.displacements[:, :3], axis=1)
-        _render_3d_colored(ax2, deformed, disp_mags, t, line_width, elevation, azimuth,
-                          "Deformed (displacement)")
+        mappable = _render_3d_colored(ax2, deformed, disp_mags, t, line_width,
+                                      elevation, azimuth, "Deformed (displacement)",
+                                      show_colorbar=False)
+        cbar = fig.colorbar(mappable, cax=color_axis(2))
+        cbar.set_label("Displacement", color=t["text"])
+        cbar.ax.tick_params(colors=t["text"])
+        cbar.outline.set_edgecolor(t["text"])
     else:
         _render_3d_segments(ax2, graph, t, line_width, elevation, azimuth, "Deformed")
 
-    # Panel 3: Stress
-    ax3 = fig.add_subplot(133, projection="3d")
+    bounds = _common_3d_bounds((graph, deformed))
+
+    # Panel 3: Axial force
+    ax3 = fig.add_subplot(grid[0, 3], projection="3d")
     ax3.set_facecolor(t["bg"])
     if sim_result.edge_forces is not None:
         # Render stress on deformed shape
@@ -1537,24 +1571,25 @@ def render_comparison_3d(
             ax3.add_collection3d(lc)
 
         if deformed.num_nodes > 0:
-            bb_min, bb_max = _display_bounds(deformed)
-            for setter, dim in [(ax3.set_xlim, 0), (ax3.set_ylim, 1), (ax3.set_zlim, 2)]:
-                mn, mx = bb_min[dim], bb_max[dim]
-                margin = max((mx - mn) * 0.05, float((bb_max - bb_min).max()) * 0.01, 1e-12)
-                setter(mn - margin, mx + margin)
+            b = _display_bounds(deformed)
+            bounds = (np.minimum(bounds[0], b[0]), np.maximum(bounds[1], b[1]))
 
         ax3.view_init(elev=elevation, azim=azimuth)
         ax3.set_axis_off()
-        ax3.set_title("Stress |F|", color=t["text"], fontsize=12, pad=5)
+        ax3.set_title("Axial Force |F|", color=t["text"], fontsize=12, pad=5)
 
         sm = ScalarMappable(cmap=colormap, norm=norm)
         sm.set_array([])
-        cbar = plt.colorbar(sm, ax=ax3, shrink=0.6, pad=0.05)
+        cbar = fig.colorbar(sm, cax=color_axis(4))
+        cbar.set_label("Axial Force |F|", color=t["text"])
         cbar.ax.yaxis.label.set_color(t["text"])
         cbar.ax.tick_params(colors=t["text"])
         cbar.outline.set_edgecolor(t["text"])
     else:
-        _render_3d_segments(ax3, graph, t, line_width, elevation, azimuth, "Stress (N/A)")
+        _render_3d_segments(ax3, graph, t, line_width, elevation, azimuth, "Axial Force (N/A)")
+
+    for axes in (ax1, ax2, ax3):
+        _apply_3d_bounds(axes, bounds)
 
     if title:
         fig.suptitle(title, color=t["text"], fontsize=14, fontweight="bold", y=0.98)
@@ -1604,9 +1639,9 @@ def render_multi_angle_3d(
     if angles is None:
         angles = [
             (25, -60, "Isometric"),
-            (0, 0, "Front (XY)"),
-            (0, 90, "Side (YZ)"),
-            (90, 0, "Top (XZ)"),
+            (0, 0, "Front (YZ)"),
+            (0, 90, "Side (XZ)"),
+            (90, 0, "Top (XY)"),
             (25, 120, "Back-Right"),
             (25, -150, "Back-Left"),
         ]

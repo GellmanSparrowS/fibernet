@@ -41,6 +41,7 @@ from __future__ import annotations
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
+from ._objective_contract import finite_scalar
 
 
 class UncertaintySampling:
@@ -133,11 +134,10 @@ class UncertaintySampling:
         """
         scores = self.score(X_pool)
 
+        available = np.arange(len(X_pool))
         if exclude_indices is not None:
-            scores[exclude_indices] = -np.inf
-
-        top_idx = np.argsort(scores)[::-1][:batch_size]
-        return top_idx
+            available = available[~np.isin(available, exclude_indices)]
+        return available[np.argsort(scores[available])[::-1][:batch_size]]
 
 
 class DiversitySampling:
@@ -238,9 +238,10 @@ class QueryByCommittee:
         exclude_indices: Optional[np.ndarray] = None,
     ) -> np.ndarray:
         scores = self.score(X_pool)
+        available = np.arange(len(X_pool))
         if exclude_indices is not None:
-            scores[exclude_indices] = -np.inf
-        return np.argsort(scores)[::-1][:batch_size]
+            available = available[~np.isin(available, exclude_indices)]
+        return available[np.argsort(scores[available])[::-1][:batch_size]]
 
 
 class ActiveLearningLoop:
@@ -275,11 +276,15 @@ class ActiveLearningLoop:
         simulator: Optional[Callable] = None,
         model_type: str = "rf",
         random_state: int = 42,
+        *,
+        target_key: Optional[str] = None,
     ):
         self.acquisition = acquisition or UncertaintySampling()
         self.simulator = simulator
         self.model_type = model_type
         self.random_state = random_state
+        self.target_key = target_key
+        self.failed_indices = {}
 
         self.X_labeled: Optional[np.ndarray] = None
         self.y_labeled: Optional[np.ndarray] = None
@@ -305,91 +310,78 @@ class ActiveLearningLoop:
             Number of initial random samples.
         """
         self.X_pool = np.asarray(X_pool)
+        self.iteration_history = []
+        self.failed_indices = {}
+        self.labeled_indices = set()
+        self.X_labeled = self.X_pool[:0]
+        self.y_labeled = np.empty(0)
         n = len(self.X_pool)
-
         if y_initial is not None:
+            if np.ma.isMaskedArray(y_initial) or len(y_initial) > n:
+                raise ValueError("invalid initial labels")
             initial_idx = np.arange(len(y_initial))
-            self.y_labeled = np.asarray(y_initial)
+            labels = np.array([finite_scalar(v) for v in y_initial])
         else:
-            rng = np.random.RandomState(self.random_state)
-            initial_idx = rng.choice(n, min(n_initial, n), replace=False)
-
-            if self.simulator is not None:
-                labels = []
-                for idx in initial_idx:
-                    try:
-                        label = self.simulator(self.X_pool[idx])
-                        if isinstance(label, dict):
-                            label = list(label.values())[0] if label else 0.0
-                        labels.append(float(label))
-                    except Exception:
-                        labels.append(0.0)
-                self.y_labeled = np.array(labels)
-            else:
-                self.y_labeled = np.zeros(len(initial_idx))
-
+            initial_idx = np.random.RandomState(self.random_state).choice(n, min(n_initial,n), replace=False)
+            initial_idx, labels = self._label(initial_idx)
         self.X_labeled = self.X_pool[initial_idx]
+        self.y_labeled = labels
         self.labeled_indices = set(initial_idx.tolist())
+        if not len(labels):
+            raise ValueError("no successful initial label")
+
+    def _label(self, indices):
+        if self.simulator is None:
+            raise ValueError("simulator required to acquire labels")
+        good, labels = [], []
+        for idx in indices:
+            try:
+                label = self.simulator(self.X_pool[idx])
+                if isinstance(label, dict):
+                    if self.target_key is None:
+                        raise ValueError("dict labels require explicit target_key")
+                    label = label[self.target_key]
+                labels.append(finite_scalar(label))
+                good.append(int(idx))
+            except Exception as exc:
+                self.failed_indices[int(idx)] = f"{type(exc).__name__}: {exc}"
+        return np.asarray(good,dtype=int), np.asarray(labels,dtype=float)
 
     def step(self, batch_size: int = 5) -> Dict[str, Any]:
-        """Run one active learning iteration.
-
-        Returns
-        -------
-        dict
-            r2, rmse, n_labeled, selected_indices, acquisition_scores.
-        """
+        """Acquire unique candidates; report failures separately, not as zero."""
         from fibernet.ml.utils import train_predictor
-        from sklearn.metrics import r2_score, mean_squared_error
-
-        # Fit acquisition strategy
-        if hasattr(self.acquisition, 'fit'):
-            self.acquisition.fit(self.X_labeled, self.y_labeled)
-
-        # Select new samples
-        excluded = np.array(list(self.labeled_indices))
-        if hasattr(self.acquisition, 'select'):
-            selected = self.acquisition.select(
-                self.X_pool, batch_size=batch_size, exclude_indices=excluded,
-            )
+        if self.X_pool is None or self.y_labeled is None or not len(self.y_labeled):
+            raise ValueError("initialize with successful labels before step")
+        if batch_size < 1:
+            raise ValueError("batch_size must be positive")
+        excluded = self.labeled_indices | self.failed_indices.keys()
+        available = np.array([i for i in range(len(self.X_pool)) if i not in excluded], dtype=int)
+        if len(available):
+            if hasattr(self.acquisition, 'fit'):
+                self.acquisition.fit(self.X_labeled,self.y_labeled)
+            if hasattr(self.acquisition, 'select'):
+                selected = self.acquisition.select(self.X_pool, batch_size=min(batch_size,len(available)),
+                                                   exclude_indices=np.array(sorted(excluded),dtype=int))
+            else:
+                selected = np.random.choice(available, min(batch_size,len(available)), replace=False)
+            selected = np.asarray(selected)
+            if selected.ndim != 1 or selected.dtype.kind not in 'iu' or len(set(selected)) != len(selected) or not np.isin(selected,available).all() or len(selected) > batch_size:
+                raise ValueError("acquisition returned invalid or previously attempted candidate indices")
+            good,new_y = self._label(selected)
+            self.X_labeled = np.vstack([self.X_labeled,self.X_pool[good]])
+            self.y_labeled = np.concatenate([self.y_labeled,new_y])
+            self.labeled_indices.update(good.tolist())
         else:
-            # Random fallback
-            available = [i for i in range(len(self.X_pool)) if i not in self.labeled_indices]
-            selected = np.random.choice(available, min(batch_size, len(available)), replace=False)
-
-        # Get labels
-        new_X = self.X_pool[selected]
-        if self.simulator is not None:
-            new_y = []
-            for x in new_X:
-                try:
-                    label = self.simulator(x)
-                    if isinstance(label, dict):
-                        label = list(label.values())[0] if label else 0.0
-                    new_y.append(float(label))
-                except Exception:
-                    new_y.append(0.0)
-            new_y = np.array(new_y)
-        else:
-            new_y = np.zeros(len(selected))
-
-        # Update labeled set
-        self.X_labeled = np.vstack([self.X_labeled, new_X])
-        self.y_labeled = np.concatenate([self.y_labeled, new_y])
-        self.labeled_indices.update(selected.tolist())
-
-        # Evaluate
-        model, metrics = train_predictor(
-            self.X_labeled, self.y_labeled, model_type=self.model_type,
-        )
-
-        result = {
-            "r2": metrics["r2"],
-            "rmse": metrics["rmse"],
-            "n_labeled": len(self.X_labeled),
-            "selected_indices": selected.tolist(),
-            "iteration": len(self.iteration_history),
-        }
+            selected = good = np.empty(0,dtype=int)
+        metrics = {"r2":None,"rmse":None}
+        if len(good) and len(self.y_labeled) >= 6:
+            _,metrics = train_predictor(self.X_labeled,self.y_labeled,model_type=self.model_type)
+        result = {"r2": metrics["r2"], "rmse": metrics["rmse"],
+                  "n_labeled":len(self.X_labeled),"selected_indices":good.tolist(),
+                  "attempted_indices":selected.tolist(),
+                  "failed_indices":{int(i):self.failed_indices[int(i)] for i in selected if i in self.failed_indices},
+                  "exhausted":len(self.labeled_indices | self.failed_indices.keys()) == len(self.X_pool),
+                  "iteration":len(self.iteration_history)}
         self.iteration_history.append(result)
         return result
 
@@ -398,13 +390,13 @@ class ActiveLearningLoop:
         if not self.iteration_history:
             return {"n_labeled": len(self.X_labeled) if self.X_labeled is not None else 0}
 
-        r2_history = [h["r2"] for h in self.iteration_history]
+        r2_history = [h["r2"] for h in self.iteration_history if h["r2"] is not None]
         n_labeled = [h["n_labeled"] for h in self.iteration_history]
 
         return {
             "n_iterations": len(self.iteration_history),
             "n_labeled": n_labeled[-1] if n_labeled else 0,
-            "final_r2": r2_history[-1] if r2_history else 0.0,
+            "final_r2": r2_history[-1] if r2_history else None,
             "r2_history": r2_history,
             "n_labeled_history": n_labeled,
             "improvement": r2_history[-1] - r2_history[0] if len(r2_history) > 1 else 0.0,

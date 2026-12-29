@@ -1,3 +1,19 @@
+## [4.92.12]
+
+### Added
+- Bulk numerical graph construction with stable node and edge IDs.
+- Distributed planar contact and adhesion for prescribed straight-fiber poses.
+- Prepared sampled interlayer normal contact and history-dependent Coulomb friction, with explicit material interfaces and immutable trial states.
+
+### Improved
+- Reduce the memory and assembly overhead of large periodic linear welded-beam homogenization while preserving its public interface and existing direct and time-dependent paths.
+- Add optional bounded AMG-MINRES to existing periodic Stokes and Darcy interfaces; default direct behavior is unchanged.
+
+### Fixed
+- Preserve physical geometry, stable IDs, material and measurement semantics in structure generation, data exchange, simulation and plots.
+- Reject invalid optimization results and preserve valid checkpoint state on failed writes.
+- Validate time-grid precision and use stable physical and statistical computations.
+
 ## [4.92.11]
 
 ### Improved

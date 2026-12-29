@@ -299,7 +299,7 @@ class CurriculumWrapper:
     Examples
     --------
     >>> wrapper = CurriculumWrapper(
-    ...     lambda **kw: FiberStructureEnv(unit="honeycomb", **kw),
+    ...     lambda grid_x: FiberStructureEnv(unit="honeycomb", grid=(int(grid_x),3)),
     ...     AdaptiveCurriculum("grid_x", start_value=2, max_value=6),
     ... )
     >>> env = wrapper.create_env()

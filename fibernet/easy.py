@@ -728,47 +728,8 @@ def train_model(
     except ImportError:
         raise ImportError("需要安装 pandas 和 scikit-learn: pip install pandas scikit-learn")
 
-    import csv
-    from itertools import dropwhile
-
-    # Validate the raw header before pandas can silently rename duplicates.
-    # Match read_csv's default comma/quote and initial blank-line behavior.
-    # Retain each record's raw text to distinguish blank physical lines from
-    # quoted empty/whitespace fields; quoted multiline values stay one record.
-    with open(csv_path, "r", encoding="utf-8-sig", newline="") as handle:
-        raw_lines = []
-
-        def tracked_lines():
-            for line in dropwhile(lambda line: not line.strip(), handle):
-                raw_lines.append(line)
-                yield line
-
-        try:
-            reader = csv.reader(tracked_lines(), strict=True)
-            header = next(reader, [])
-            raw_lines.clear()
-            for record_number, row in enumerate(reader, start=2):
-                blank = not "".join(raw_lines).strip()
-                raw_lines.clear()
-                if blank:
-                    continue
-                if len(row) != len(header):
-                    raise ValueError(
-                        f"CSV record {record_number} has {len(row)} fields; "
-                        f"header has {len(header)}. Fix the CSV row width before training."
-                    )
-        except csv.Error as exc:
-            raise ValueError(f"Malformed CSV record near physical line {reader.line_num}: {exc}") from exc
-    if not header or any(not name.strip() for name in header):
-        raise ValueError("CSV header must contain nonempty column names")
-    seen = set()
-    duplicates = []
-    for name in header:
-        if name in seen and name not in duplicates:
-            duplicates.append(name)
-        seen.add(name)
-    if duplicates:
-        raise ValueError(f"CSV header contains duplicate column names: {duplicates}")
+    from fibernet.utils._data_validation import validate_csv_header
+    header = validate_csv_header(csv_path)
 
     if not isinstance(target, str) or not target.strip():
         raise ValueError("target must be a nonempty column name")
@@ -1742,6 +1703,36 @@ def batch_simulate_from_json(
         if source is not None:
             raise ValueError(f"Batch output {destination} aliases input {source}; "
                              "keep input and output directories separate")
+
+    # Historical successes own their destinations even after their source
+    # leaves the input folder. Compare paths and existing file identities
+    # before any engine construction or write. normcase conservatively handles
+    # Windows directory names which differ only by case, including absent files.
+    target_paths, target_ids = {}, {}
+    def reserve_result(name, destination):
+        key = os.path.normcase(str(destination.resolve()))
+        previous = target_paths.get(key)
+        try:
+            st = destination.stat()
+        except FileNotFoundError:
+            identity = None
+        else:
+            identity = (st.st_dev, st.st_ino) if st.st_ino else None
+        if previous is None and identity is not None:
+            previous = target_ids.get(identity)
+        if previous is not None and previous != name:
+            raise ValueError(f"Batch result path collision between {previous!r} and {name!r}; "
+                             "choose a separate output directory")
+        target_paths[key] = name
+        if identity is not None:
+            target_ids[identity] = name
+
+    for row in results:
+        if row["success"] == "True":
+            name = row["filename"]
+            reserve_result(name, output_path / f"{Path(name).stem}_result.json")
+    for source in pending:
+        reserve_result(source.name, output_path / f"{source.stem}_result.json")
 
     if not pending:
         return str(csv_file)

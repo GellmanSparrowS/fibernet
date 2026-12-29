@@ -181,6 +181,13 @@ if HAS_TORCH:
             -------
             q_traj, p_traj : (n_times, n_coords) trajectories
             """
+            if method not in ("symplectic","rk4","euler"):
+                raise ValueError("unknown Hamiltonian integration method")
+            if (q0.ndim != 1 or q0.shape != p0.shape or q0.shape != (self.n_coords,)
+                    or not torch.is_floating_point(q0) or p0.dtype != q0.dtype
+                    or not torch.isfinite(q0).all() or not torch.isfinite(p0).all()
+                    or t_span.ndim != 1 or len(t_span) == 0 or not torch.isfinite(t_span).all()):
+                raise ValueError("Hamiltonian simulation needs finite single-state inputs and time vector")
             q_list = [q0]
             p_list = [p0]
             q, p = q0.clone().detach(), p0.clone().detach()
@@ -189,16 +196,35 @@ if HAS_TORCH:
                 dt = (t_span[i] - t_span[i - 1]).item()
 
                 if method == "symplectic":
-                    # Symplectic Euler (preserves Hamiltonian structure)
-                    dq, dp = self.forward(q.detach().requires_grad_(True),
-                                          p.detach().requires_grad_(True))
-                    dq = dq.detach()
-                    dp = dp.detach()
-                    p = p + dt * dp
-                    # Recompute with updated p
-                    dq2, _ = self.forward(q.detach().requires_grad_(True),
-                                          p.detach().requires_grad_(True))
-                    q = q + dt * dq2.detach()
+                    # Implicit symplectic Euler for a general H(q,p):
+                    # p_next = p + dt*dp(q,p_next), q_next = q + dt*dq(q,p_next).
+                    # The explicit kick is valid only for separable H.
+                    # Bounded fixed-point iteration; never return a falsely
+                    # symplectic step when the implicit equation is unresolved.
+                    guess = p
+                    eps = torch.finfo(p.dtype).eps
+                    for _ in range(128):
+                        _, force = self.forward(q.detach().requires_grad_(True),
+                                                guess.detach().requires_grad_(True))
+                        increment = dt * force.detach()
+                        updated = p + increment
+                        if not torch.isfinite(updated).all():
+                            raise ValueError("nonfinite implicit symplectic step")
+                        scale = torch.maximum(torch.maximum(p.abs(), updated.abs()), increment.abs())
+                        scale = scale.clamp_min(torch.finfo(p.dtype).tiny)
+                        if torch.all((updated-guess).abs() <= 8*eps*scale):
+                            # Re-evaluate the actual candidate's equation;
+                            # a small previous iterate alone is not a residual test.
+                            velocity, force2 = self.forward(q.detach().requires_grad_(True),
+                                                           updated.detach().requires_grad_(True))
+                            residual = updated - (p + dt*force2.detach())
+                            if torch.all(residual.abs() <= 8*eps*scale):
+                                p = updated
+                                q = q + dt*velocity.detach()
+                                break
+                        guess = updated
+                    else:
+                        raise ValueError("implicit symplectic step did not converge; reduce time step")
                 elif method == "rk4":
                     def dynamics(state):
                         s_q = state[:self.n_coords].requires_grad_(True)
@@ -220,6 +246,8 @@ if HAS_TORCH:
                     q = q + dt * dq.detach()
                     p = p + dt * dp.detach()
 
+                if not torch.isfinite(q).all() or not torch.isfinite(p).all():
+                    raise ValueError("nonfinite Hamiltonian trajectory")
                 q_list.append(q.clone().detach())
                 p_list.append(p.clone().detach())
 
@@ -285,49 +313,44 @@ if HAS_TORCH:
             q_ddot : (..., n_coords) accelerations
             """
             n = self.n_coords
+            if (q.ndim < 1 or q.shape != q_dot.shape or q.shape[-1] != n
+                    or not torch.is_floating_point(q) or q.dtype != q_dot.dtype
+                    or q.device != q_dot.device or not torch.isfinite(q).all()
+                    or not torch.isfinite(q_dot).all()):
+                raise ValueError("finite matching Lagrangian coordinate and velocity tensors required")
             q = q.requires_grad_(True)
             q_dot = q_dot.requires_grad_(True)
 
+            def gradients(value, inputs):
+                if not value.requires_grad:
+                    return [torch.zeros_like(x) for x in inputs]
+                g = torch.autograd.grad(value.sum(), inputs, create_graph=True,
+                                        retain_graph=True, allow_unused=True)
+                return [torch.zeros_like(x) if v is None else v for x,v in zip(inputs,g)]
+
             L = self.lagrangian(q, q_dot)
+            dL_dq, dL_dqdot = gradients(L, (q,q_dot))
+            mass_rows = []
+            mixed_rows = []
+            for i in range(n):
+                mixed, mass = gradients(dL_dqdot[...,i], (q,q_dot))
+                mass_rows.append(mass)
+                mixed_rows.append(mixed)
+            M = torch.stack(mass_rows, dim=-2)
+            coupling = torch.stack(mixed_rows, dim=-2)
+            rhs = dL_dq - (coupling@q_dot.unsqueeze(-1)).squeeze(-1)
 
-            # ∂L/∂q̇
-            dL_dqdot = torch.autograd.grad(
-                L.sum(), q_dot, create_graph=True, retain_graph=True
-            )[0]
-
-            # ∂L/∂q
-            dL_dq = torch.autograd.grad(
-                L.sum(), q, create_graph=True, retain_graph=True
-            )[0]
-
-            # ∂²L/∂q̇² (mass matrix M)
-            M = torch.zeros(q.shape[0] if q.dim() > 1 else 1, n, n) if q.dim() > 1 else torch.zeros(n, n)
-
-            if q.dim() == 1:
-                for i in range(n):
-                    grad_i = torch.autograd.grad(
-                        dL_dqdot[i], q_dot, retain_graph=True,
-                        grad_outputs=torch.tensor(1.0)
-                    )[0]
-                    M[i] = grad_i
-
-                # Solve M * q̈ = dL/dq (simplified, ignoring Coriolis terms)
-                q_ddot = torch.linalg.solve(M + 1e-6 * torch.eye(n), dL_dq)
-            else:
-                # Batch version
-                batch_size = q.shape[0]
-                M = torch.zeros(batch_size, n, n, device=q.device)
-                for i in range(n):
-                    for j in range(n):
-                        g = torch.autograd.grad(
-                            dL_dqdot[:, i].sum(), q_dot, retain_graph=True,
-                            create_graph=True
-                        )[0]
-                        M[:, i, j] = g[:, j]
-
-                M = M + 1e-6 * torch.eye(n, device=q.device)
-                q_ddot = torch.linalg.solve(M, dL_dq)
-
+            # Reject singular/numerically unresolved Hessians instead of
+            # adding an arbitrary mass that changes the learned equation.
+            with torch.no_grad():
+                if not torch.isfinite(M).all() or not torch.isfinite(rhs).all():
+                    raise ValueError("nonfinite Lagrangian derivatives")
+                singular = torch.linalg.svdvals(M)
+                if torch.any(singular[...,-1] <= n*torch.finfo(q.dtype).eps*singular[...,0]):
+                    raise ValueError("singular or unresolved Lagrangian mass Hessian")
+            q_ddot = torch.linalg.solve(M,rhs.unsqueeze(-1)).squeeze(-1)
+            if not torch.isfinite(q_ddot).all():
+                raise ValueError("nonfinite Lagrangian acceleration")
             return q_ddot
 
 
@@ -397,7 +420,7 @@ if HAS_TORCH:
             -------
             dx : (..., state_dim) time derivative
             """
-            x_req = x.detach().requires_grad_(True)
+            x_req = x if x.requires_grad else x.detach().requires_grad_(True)
             E = self.get_energy(x_req)
             grad_E = torch.autograd.grad(
                 E.sum(), x_req, create_graph=True
@@ -415,9 +438,9 @@ if HAS_TORCH:
 
             # Project to energy-conserving subspace
             # Remove component along ∇E
-            dot_product = (raw_dyn * grad_E.detach()).sum(dim=-1, keepdim=True)
-            grad_norm_sq = (grad_E.detach() ** 2).sum(dim=-1, keepdim=True) + 1e-12
-            correction = (dot_product / grad_norm_sq) * grad_E.detach()
+            dot_product = (raw_dyn * grad_E).sum(dim=-1, keepdim=True)
+            grad_norm_sq = (grad_E ** 2).sum(dim=-1, keepdim=True) + 1e-12
+            correction = (dot_product / grad_norm_sq) * grad_E
 
             dx = raw_dyn - correction
 
@@ -712,7 +735,7 @@ if HAS_TORCH:
             E_before = model.get_energy(states)
             dx = model(states)
             states_after = states + dt * dx
-            E_after = model.get_energy(states_after.detach())
+            E_after = model.get_energy(states_after)
             return (E_after - E_before).pow(2).mean()
 
         def momentum_loss(
@@ -731,9 +754,13 @@ if HAS_TORCH:
             model: DivergenceFreeNet,
             coords: torch.Tensor,
         ) -> torch.Tensor:
-            """Penalty for non-zero divergence."""
+            """Numerical divergence diagnostic (no training gradient).
+            
+            The curl/stream-function construction is analytically
+            divergence-free; this diagnostic checks floating-point evaluation.
+            """
             div = model.check_divergence(coords)
-            return (div ** 2).mean()
+            return (div ** 2).mean().detach()
 
 
     class ConservativeTrainer:

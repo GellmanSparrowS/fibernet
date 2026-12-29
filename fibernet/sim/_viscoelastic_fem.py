@@ -96,6 +96,8 @@ class ViscoelasticResult:
             raise ValueError('result/final displacement mismatch')
         if not np.array_equal(_finite(state['section_strain'],(e,3),'final strain'),data['section_strain'][-1]):
             raise ValueError('result/final strain mismatch')
+        if not np.array_equal(_finite(state['last_stress'], (e,3), 'final stress')[:,0], data['axial_stress'][-1]):
+            raise ValueError('result/final axial stress mismatch')
         if state['stored_energy'] != data['energies']['stored'][-1] or any(
                 state['cumulative'][key] != data['energies'][key][-1] for key in ('physical_dissipation','numerical_dissipation','work')):
             raise ValueError('result/final ledger mismatch')

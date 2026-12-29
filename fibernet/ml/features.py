@@ -535,6 +535,11 @@ class GNNFeatureExtractor:
         -------
         Dataset object
         """
+        if labels is not None:
+            from fibernet.utils._data_validation import reject_masked
+            reject_masked(labels, "labels")
+            if len(labels) != len(networks):
+                raise ValueError("labels must contain exactly one entry per network")
         if format == 'pyg':
             try:
                 from torch_geometric.data import InMemoryDataset

@@ -15,6 +15,7 @@ subdivided).  Contact detection is a pairwise segment test with a bbox
 prefilter (O(E^2); fine for E < 800).
 '''
 import numpy as np
+from fibernet.utils._data_validation import reject_masked
 from .width_contact import ContactConfig, candidate_pairs
 
 ORIENT_BINS = 12
@@ -742,6 +743,9 @@ def compute_features(pos, edges, rect=None, contact_config=None, include_contact
     to their containing pore; areas do not overlap and perimeters include
     both sides of zero-width interior branches.
     '''
+    reject_masked(pos, "positions")
+    reject_masked(edges, "edges")
+    reject_masked(rect, "rect")
     pos, edges = _filter_region(pos, edges, rect)
     feats, lens, ang, deg = _structure_features(pos, edges)
     feats.update(_structure_extra(pos, edges, lens, ang, deg, rect))
@@ -790,7 +794,9 @@ class SnapshotFeatureExtractor:
             raise ValueError("feature graph budgets must be positive")
 
     def extract(self, positions, edges, rect=None):
+        reject_masked(positions, "positions")
         positions = np.asarray(positions, dtype=float)
+        reject_masked(edges, "edges")
         raw_edges = np.asarray(edges)
         if positions.ndim != 2 or positions.shape[1] != 2 or not np.isfinite(positions).all():
             raise ValueError("positions must be a finite (N, 2) array")
@@ -806,6 +812,7 @@ class SnapshotFeatureExtractor:
                             np.any(edges[:, 0] == edges[:, 1]))):
             raise ValueError("edges contain invalid node indices or self-loops")
         if rect is not None:
+            reject_masked(rect, "rect")
             region = np.asarray(rect, dtype=float)
             if region.shape != (4,) or not np.isfinite(region).all():
                 raise ValueError("rect must contain four finite bounds")
@@ -846,6 +853,7 @@ class SnapshotFeatureExtractor:
             positions, edges, _ = graph.to_numpy()
         else:
             positions = graph.node_positions()
+        reject_masked(positions, "positions")
         positions = np.asarray(positions, dtype=float)
         # Validate every source coordinate before the planar XY projection.
         # In particular, NaN/constant infinity in Z must not disappear here.

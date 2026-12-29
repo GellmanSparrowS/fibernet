@@ -3,6 +3,7 @@ from dataclasses import dataclass, asdict
 from pathlib import Path
 import csv
 import json
+import math
 import struct
 import zipfile
 import numpy as np
@@ -169,6 +170,60 @@ def _first_zero_area_face(vertices, faces):
     return None
 
 
+def _has_masked_entries(value):
+    """Check missing values before a numerical conversion can expose storage."""
+    if value is np.ma.masked or (np.ma.isMaskedArray(value) and np.ma.is_masked(value)):
+        return True
+    if isinstance(value, (list, tuple)):
+        return any(_has_masked_entries(item) for item in value)
+    if isinstance(value, np.ndarray) and value.dtype.kind == 'O':
+        return any(_has_masked_entries(item) for item in value.flat)
+    return False
+
+
+def _local_signed_volume(vertices, faces):
+    """Signed tetrahedron sum in local binary64 coordinates, with a sign guard."""
+    origin = vertices[0]
+    sums, bounds = [], []
+    for start in range(0, len(faces), 65536):
+        triangle = vertices[faces[start:start+65536]]
+        if vertices.dtype.kind in 'iu' and vertices.dtype.itemsize == 8:
+            # Subtract very large integer offsets exactly, in bounded chunks.
+            delta = triangle.astype(object) - origin.astype(object)
+            local = delta.astype(np.float64)
+            if np.any(local.astype(object) != delta):
+                raise ValueError('solid local integer coordinates are not exactly representable')
+        else:
+            with np.errstate(over='ignore', invalid='ignore'):
+                local = triangle.astype(np.float64) - origin.astype(np.float64)
+        a, b, c = local[:, 0], local[:, 1], local[:, 2]
+        with np.errstate(over='ignore', invalid='ignore', under='ignore'):
+            terms = np.einsum('ij,ij->i', a, np.cross(b, c))
+            absolute = np.abs(a) * (
+                np.abs(b[:, [1,2,0]] * c[:, [2,0,1]]) +
+                np.abs(b[:, [2,0,1]] * c[:, [1,2,0]]))
+            bound = np.sum(absolute, axis=1)
+        if not (np.isfinite(terms).all() and np.isfinite(bound).all()):
+            raise ValueError('solid signed volume is not finite')
+        try:
+            sums.append(math.fsum(terms))
+            bounds.append(math.fsum(bound))
+        except OverflowError as exc:
+            raise ValueError('solid signed volume is not finite') from exc
+    try:
+        volume = math.fsum(sums) / 6
+        magnitude = math.fsum(bounds) / 6
+    except OverflowError as exc:
+        raise ValueError('solid signed volume is not finite') from exc
+    if not (math.isfinite(volume) and math.isfinite(magnitude)):
+        raise ValueError('solid signed volume is not finite')
+    if abs(volume) < 1e-9:
+        raise ValueError('solid has no volume')
+    if abs(volume) <= 32 * np.finfo(np.float64).eps * magnitude:
+        raise ValueError('solid signed volume orientation is numerically uncertain')
+    return volume
+
+
 @dataclass
 class FiberSolid:
     vertices: np.ndarray
@@ -184,6 +239,8 @@ class FiberSolid:
         IEEE binary16/32/64. Wider or non-real dtypes are explicitly refused.
         Exactly zero-area triangles are rejected without a size tolerance.
         """
+        if any(_has_masked_entries(value) for value in (self.vertices, self.faces)):
+            raise ValueError('solid vertices and faces must not contain masked entries')
         vertices = np.asarray(self.vertices)
         faces = np.asarray(self.faces)
         _coordinate_layout(vertices.dtype)
@@ -199,15 +256,12 @@ class FiberSolid:
         zero_area = _first_zero_area_face(vertices, faces)
         if zero_area is not None:
             raise ValueError(f'solid face {zero_area} has exactly zero area')
-        self.vertices, self.faces = vertices, faces
-        edges = np.sort(np.concatenate([self.faces[:, [0,1]], self.faces[:, [1,2]], self.faces[:, [2,0]]]), axis=1)
+        edges = np.sort(np.concatenate([faces[:, [0,1]], faces[:, [1,2]], faces[:, [2,0]]]), axis=1)
         _, count = np.unique(edges, axis=0, return_counts=True)
         if np.any(count != 2):
             raise ValueError('solid is not a closed two-manifold mesh')
-        v = self.vertices[self.faces]
-        volume = float(np.einsum('ij,ij->i', v[:, 0], np.cross(v[:, 1], v[:, 2])).sum()/6)
-        if abs(volume) < 1e-9:
-            raise ValueError('solid has no volume')
+        volume = _local_signed_volume(vertices, faces)
+        self.vertices, self.faces = vertices, faces
         if volume < 0:
             self.faces = self.faces[:, [0,2,1]]
         return abs(volume)
@@ -323,12 +377,19 @@ def export_solid(path, solid):
     equal positions. Refusal preserves any existing destination. This is not a
     self-intersection or manufacturing suitability certificate. 3MF decimal
     coordinates roundtrip stored binary64 values through a binary64 XML parser;
-    downstream readers may use lower precision. Integer storage beyond binary64
-    exactness is not covered by that coordinate-fidelity guarantee.
+    downstream readers may use lower precision. Integer positions that cannot
+    roundtrip through the binary64 3MF representation are refused.
     """
     path = Path(path)
     if path.suffix.lower() not in ('.stl', '.3mf'):
         raise ValueError('solid export requires .stl or .3mf')
+    if path.suffix.lower() == '.3mf':
+        raw = np.asarray(solid.vertices)
+        if raw.dtype.kind in 'iu' and raw.dtype.itemsize == 8:
+            for start in range(0, len(raw), 65536):
+                block = raw[start:start+65536]
+                if np.any(block.astype(object) != block.astype(np.float64).astype(object)):
+                    raise ValueError('3MF integer coordinates are not exactly representable in binary64')
     solid.validate()
     packed = _binary_stl_vertices(solid) if path.suffix.lower() == '.stl' else None
     with _owned_export_file(path) as temporary:
@@ -375,6 +436,9 @@ def export_solid(path, solid):
 
 def export_route(path, network, centers):
     """Write finite millimetre centers in a verified closed all-edge route."""
+    if any(_has_masked_entries(value) for value in (
+            centers, network.positions, network.route_nodes, network.route_edges, network.edges)):
+        raise ValueError('route coordinates and indices must not contain masked entries')
     centers = np.asarray(centers, dtype=float)
     nodes = np.asarray(network.route_nodes)
     route = np.asarray(network.route_edges)

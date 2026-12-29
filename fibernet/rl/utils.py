@@ -16,10 +16,14 @@ from __future__ import annotations
 import inspect as _inspect
 import json
 import pickle
+import os
+import tempfile
+import zipfile
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
+from fibernet.utils._data_validation import reject_masked
 
 
 # ======================================================================
@@ -69,6 +73,7 @@ def plot_reward_curve(
         current figure. Edit/save the returned figure directly. With show=True,
         the figure is pyplot-managed and uses the caller's backend.
     """
+    reject_masked(rewards, "rewards")
     rewards = np.asarray(rewards)
     episodes = np.arange(1, len(rewards) + 1)
 
@@ -144,6 +149,7 @@ def plot_convergence(
         current figure. Edit/save the returned figure directly. With show=True,
         the figure is pyplot-managed and uses the caller's backend.
     """
+    reject_masked(values, "values")
     values = np.asarray(values)
     iters = np.arange(1, len(values) + 1)
 
@@ -272,6 +278,12 @@ def plot_action_distribution(
 
 def _evaluation_action(agent: Any) -> Callable[[Any], Any]:
     """Resolve the declared action protocol without invoking the agent."""
+    if isinstance(agent, dict) and "agent" in agent:
+        if "model" in agent or agent["agent"] is agent:
+            raise ValueError("Ambiguous or recursive agent bundle")
+        agent = agent["agent"]
+        if isinstance(agent, dict):
+            raise ValueError("Agent bundle must contain a policy object")
     if hasattr(agent, "predict"):
         predict = agent.predict
     elif hasattr(agent, "act"):
@@ -402,75 +414,92 @@ def evaluate_agent(
 # Serialization
 # ======================================================================
 
+_SB3_RECORD = "fibernet_agent.json"
+
+
+def _sb3_classes():
+    from stable_baselines3 import A2C, PPO, SAC, TD3, DDPG, DQN
+    return {cls.__name__: cls for cls in (A2C, PPO, SAC, TD3, DDPG, DQN)}
+
+
 def save_agent(
     agent: Any,
     path: str,
     *,
     metadata: Optional[Dict] = None,
 ):
-    """Save an RL agent to disk.
+    """Atomically save a trusted policy (.pkl or an SB3 .zip).
 
-    Supports both sklearn-style agents and stable-baselines3 agents.
+    ZIP archives remain readable by the native SB3 algorithm; the additional
+    FiberNet record carries algorithm identity and JSON metadata. Generic
+    pickle archives retain their historical bundle format.
+    """
+    path = Path(path)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=path.parent, prefix="." + path.name + ".",
+                                         suffix=path.suffix, delete=False) as stream:
+            temporary = Path(stream.name)
+            if path.suffix != ".zip":
+                pickle.dump({"agent": agent, "metadata": metadata or {}}, stream)
+        if path.suffix == ".zip":
+            classes = _sb3_classes()
+            algorithm = type(agent).__name__
+            if classes.get(algorithm) is not type(agent):
+                raise ValueError("ZIP agent must be a supported native SB3 algorithm")
+            if metadata is not None and not isinstance(metadata, dict):
+                raise ValueError("ZIP agent metadata must be a dictionary")
+            record = json.dumps({"schema": 1, "algorithm": algorithm,
+                                 "metadata": metadata or {}}, allow_nan=False)
+            agent.save(str(temporary))
+            with zipfile.ZipFile(temporary, "a") as archive:
+                archive.writestr(_SB3_RECORD, record)
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
-    Parameters
-    ----------
-    agent : object
-        The agent to save.
-    path : str
-        File path (.pkl or .zip for SB3).
-    metadata : dict, optional
-        Extra metadata to store alongside the agent.
+
+def load_agent(path: str, *, algorithm: Optional[str] = None, **load_kwargs) -> Any:
+    """Load a trusted archive; old SB3 ZIPs require an explicit algorithm.
+
+    Loaded SB3 policies retain their native type and expose saved extra
+    metadata as fibernet_metadata. Legacy generic pickle bundles are
+    unchanged and can be passed directly to evaluate_agent.
     """
     path = str(path)
-
-    # Stable-baselines3 agents have their own save method
-    if hasattr(agent, "save") and path.endswith(".zip"):
-        agent.save(path)
-        return
-
-    # Generic pickle
-    bundle = {
-        "agent": agent,
-        "metadata": metadata or {},
-    }
-    with open(path, "wb") as f:
-        pickle.dump(bundle, f)
-
-
-def load_agent(path: str) -> Any:
-    """Load an RL agent from disk.
-
-    Parameters
-    ----------
-    path : str
-        File path (.pkl or .zip).
-
-    Returns
-    -------
-    agent : object
-    """
-    path = str(path)
-
     if path.endswith(".zip"):
-        # SB3 format
-        try:
-            from stable_baselines3 import A2C, PPO, SAC, TD3
-            # Try each algorithm
-            for cls in [A2C, PPO, SAC, TD3]:
-                try:
-                    return cls.load(path)
-                except Exception:
-                    continue
-            raise ValueError(f"Could not load SB3 agent from {path}")
-        except ImportError:
-            raise ImportError("stable-baselines3 required for .zip agents")
-
+        classes = _sb3_classes()
+        if algorithm is not None and not isinstance(algorithm, str):
+            raise ValueError("algorithm must be a string")
+        chosen = algorithm.upper() if algorithm is not None else None
+        with zipfile.ZipFile(path) as archive:
+            if _SB3_RECORD in archive.namelist():
+                if archive.namelist().count(_SB3_RECORD) != 1:
+                    raise ValueError("Duplicate FiberNet algorithm record")
+                record = json.loads(archive.read(_SB3_RECORD))
+                if (not isinstance(record, dict) or record.get("schema") != 1
+                        or not isinstance(record.get("algorithm"), str)
+                        or record["algorithm"] not in classes
+                        or not isinstance(record.get("metadata"), dict)):
+                    raise ValueError("Invalid FiberNet algorithm record")
+                if chosen is not None and chosen != record["algorithm"]:
+                    raise ValueError("Requested algorithm conflicts with archive")
+                chosen = record["algorithm"]
+                metadata = record["metadata"]
+            else:
+                metadata = {}
+        if chosen is None:
+            raise ValueError("Legacy SB3 ZIP has no algorithm identity; specify algorithm explicitly")
+        if chosen not in classes:
+            raise ValueError(f"Unsupported SB3 algorithm {chosen!r}")
+        model = classes[chosen].load(path, **load_kwargs)
+        model.fibernet_metadata = metadata
+        return model
+    if algorithm is not None or load_kwargs:
+        raise ValueError("algorithm and load options apply only to SB3 ZIP archives")
     with open(path, "rb") as f:
-        bundle = pickle.load(f)
-
-    if isinstance(bundle, dict) and "agent" in bundle:
-        return bundle
-    return bundle
+        return pickle.load(f)
 
 
 # ======================================================================
@@ -526,7 +555,7 @@ def run_bayesian_optimization(
     """
     try:
         from skopt import gp_minimize
-        from skopt.space import Real, Integer
+        from skopt.space import Real, Integer, Categorical
     except ImportError:
         raise ImportError("scikit-optimize required: pip install scikit-optimize")
 
@@ -535,27 +564,21 @@ def run_bayesian_optimization(
     dim_names = []
     for name, spec in param_space.items():
         dim_names.append(name)
-        if isinstance(spec, (list, tuple)) and len(spec) == 2:
+        if isinstance(spec, list):
+            dimensions.append(Categorical(spec, name=name))
+        elif isinstance(spec, tuple) and len(spec) == 2:
             low, high = spec
             if isinstance(low, int) and isinstance(high, int):
                 dimensions.append(Integer(low, high, name=name))
             else:
                 dimensions.append(Real(float(low), float(high), name=name))
-        elif isinstance(spec, list):
-            # Categorical
-            from skopt.space import Categorical
-            dimensions.append(Categorical(spec, name=name))
         else:
             raise ValueError(f"Invalid spec for {name}: {spec}")
 
     def _objective(x):
         params = {dim_names[i]: x[i] for i in range(len(x))}
-        try:
-            return float(objective_fn(params))
-        except Exception as e:
-            if verbose:
-                print(f"  Warning: objective failed: {e}")
-            return 1e10  # Large penalty
+        from fibernet.ml._objective_contract import finite_scalar
+        return finite_scalar(objective_fn(params))
 
     if verbose:
         print(f"Bayesian Optimization: {n_iter} iterations, "
@@ -591,8 +614,10 @@ def run_bayesian_optimization(
     if save_path:
         # JSON-safe output
         safe_output = {
-            "best_params": {k: float(v) if isinstance(v, (int, float, np.integer, np.floating)) else v
+            "best_params": {k: v.item() if isinstance(v, np.generic) else v
                            for k, v in best_params.items()},
+            "all_params": [{k: v.item() if isinstance(v, np.generic) else v
+                            for k,v in params.items()} for params in all_params],
             "best_value": output["best_value"],
             "all_values": output["all_values"],
             "n_iter": n_iter,

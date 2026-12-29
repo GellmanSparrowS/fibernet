@@ -596,19 +596,32 @@ def defected_lattice(
         Arguments for base generator.
     defect_type : str
         'vacancy' (remove fibers), 'interstitial' (add fibers),
-        'substitution' (change material), 'displacement' (shift nodes).
+        'vacancy', 'interstitial', or 'displacement'. Material substitution
+        requires an explicit replacement-material policy and is unsupported.
+        Displacing a fiber with existing crosslinks is refused rather than
+        dropping or silently relocating its joints.
     defect_fraction : float
         Fraction of fibers affected (0 to 1).
     """
+    if defect_type not in ("vacancy", "interstitial", "displacement"):
+        raise ValueError("unsupported defect_type; choose vacancy, interstitial or displacement")
+    if (isinstance(defect_fraction, (bool, np.bool_))
+            or not isinstance(defect_fraction, (int, float, np.integer, np.floating))
+            or not np.isfinite(defect_fraction) or not 0 <= defect_fraction <= 1):
+        raise ValueError("defect_fraction must be a finite real scalar in [0,1]")
     rng = np.random.default_rng(seed)
     net = base_generator(**base_kwargs)
-    
+    if defect_fraction == 0:
+        return net
+    affected = set()
     if defect_type == "vacancy":
         num_remove = int(defect_fraction * net.num_fibers)
         remove_idx = rng.choice(net.num_fibers, num_remove, replace=False)
         for idx in sorted(remove_idx, reverse=True):
             net.remove_fiber(idx)
-    
+        # Removing members cannot create new contact in unchanged geometry.
+        return net
+
     elif defect_type == "interstitial":
         num_add = int(defect_fraction * net.num_fibers)
         bb_min, bb_max = net.bounding_box()
@@ -621,18 +634,30 @@ def defected_lattice(
             end = start + length * direction
             
             r = defect_radius or net.mean_radius
-            net.add_fiber(Fiber.straight(start, end, radius=r, fiber_id=net.num_fibers))
-    
+            affected.add(net.add_fiber(Fiber.straight(start, end, radius=r, fiber_id=net.num_fibers)))
+
     elif defect_type == "displacement":
         bb_min, bb_max = net.bounding_box()
         L = np.max(bb_max - bb_min) * 0.01
         
-        for fiber in net.fibers:
+        moves = {}
+        for i, fiber in enumerate(net.fibers):
             if rng.uniform() < defect_fraction:
-                displacement = rng.normal(0, L, 3)
-                fiber.centerline += displacement
-    
-    net.auto_crosslink(threshold=3.0 * (defect_radius or net.mean_radius))
+                moves[i] = rng.normal(0, L, 3)
+        if any(link.fiber_i in moves or link.fiber_j in moves
+               for link in net.crosslinks):
+            raise ValueError("displacement would relocate existing crosslinks; "
+                             "an explicit joint-remapping policy is required")
+        for i, displacement in moves.items():
+            net.fibers[i].centerline += displacement
+        affected.update(moves)
+
+    if affected:
+        # Retain all unrelated existing joints (even multiple joints per pair).
+        for contact in net.detect_contacts(threshold=3.0 * (defect_radius or net.mean_radius)):
+            if contact.fiber_i in affected or contact.fiber_j in affected:
+                contact.crosslink_type = "welded"
+                net.add_crosslink(contact)
     return net
 
 
@@ -652,18 +677,14 @@ def composite_network(
     networks : list of FiberNetwork
         Sub-networks to combine.
     volume_fractions : list of float, optional
-        Volume fractions for each sub-network.
+        Only None is supported: the inputs are merged without changing
+        their physical material amounts. Prescribed volume fractions require
+        a separate, explicit geometry/material design policy.
     """
     from fibernet.core.transform import merge
     
-    rng = np.random.default_rng(seed)
-    
     if volume_fractions is not None:
-        vf = np.array(volume_fractions)
-        vf = vf / vf.sum()
-    else:
-        vf = np.ones(len(networks)) / len(networks)
-    
+        raise ValueError("prescribed volume_fractions are unsupported; use None to merge the given material amounts")
     result = merge(networks, merge_crosslinks=True, proximity_threshold=1.0)
     result.box_size = np.array(box_size)
     result.metadata["generator"] = "composite_network"
@@ -688,18 +709,32 @@ def graded_network(
     gradient_axis : int
         Axis along which to grade (0=x, 1=y, 2=z).
     property_name : str
-        Property to grade: 'radius', 'length', 'density'.
+        Property to grade: currently only 'radius' is supported.
     gradient_func : str
         'linear', 'exponential', 'step', 'gaussian'.
     value_range : tuple
         (min_value, max_value) for the graded property.
     """
+    if property_name != "radius":
+        raise ValueError("graded_network currently supports only property_name='radius'")
+    if gradient_func not in ("linear", "exponential", "step", "gaussian"):
+        raise ValueError("unknown gradient_func")
+    if (isinstance(gradient_axis, (bool, np.bool_))
+            or not isinstance(gradient_axis, (int, np.integer))
+            or gradient_axis not in (0, 1, 2)):
+        raise ValueError("gradient_axis must be 0, 1 or 2")
+    if num_bins != 10:
+        raise ValueError("num_bins does not discretize the current continuous radius gradient; leave it at its default")
+    vmin, vmax = value_range
+    from fibernet.gen._input_contract import positive_real
+    positive_real(vmin, "minimum radius")
+    positive_real(vmax, "maximum radius")
+    if vmax < vmin:
+        raise ValueError("radius value_range must be increasing")
     net = base_generator(**base_kwargs)
     
     bb_min, bb_max = net.bounding_box()
     L = bb_max[gradient_axis] - bb_min[gradient_axis]
-    
-    vmin, vmax = value_range
     
     for fiber in net.fibers:
         center = 0.5 * (fiber.start_point + fiber.end_point)
@@ -713,13 +748,10 @@ def graded_network(
             factor = 1.0 if t > 0.5 else 0.0
         elif gradient_func == "gaussian":
             factor = np.exp(-((t - 0.5) / 0.2)**2)
-        else:
-            factor = t
         
         new_val = vmin + factor * (vmax - vmin)
         
-        if property_name == "radius":
-            fiber.radius = new_val
+        fiber.radius = new_val
     
     net.metadata["gradient"] = {
         "axis": gradient_axis,

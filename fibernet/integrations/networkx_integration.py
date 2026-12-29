@@ -325,10 +325,17 @@ class NetworkXBridge:
         elif method == 'degree':
             return dict(G.degree())
         elif method == 'eigenvector':
-            try:
-                return self.nx.eigenvector_centrality_numpy(G)
-            except Exception:
-                return {n: 0.0 for n in G.nodes()}
+            connected = (self.nx.is_strongly_connected(G) if G.is_directed()
+                         else self.nx.is_connected(G))
+            if not connected:
+                raise ValueError("eigenvector centrality requires a connected graph "
+                                 "(strongly connected for directed graphs)")
+            if G.number_of_nodes() == 1:
+                return {next(iter(G)): 1.0}
+            if G.number_of_nodes() == 2:
+                # ARPACK's sparse eigensolver cannot resolve k=1 at N=2.
+                return self.nx.eigenvector_centrality(G, max_iter=1000, tol=1e-12)
+            return self.nx.eigenvector_centrality_numpy(G)
         else:
             raise ValueError(f"Unknown centrality method: {method}")
     

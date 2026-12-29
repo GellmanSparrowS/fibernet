@@ -598,12 +598,12 @@ class FiberNetDataset:
         y : torch.Tensor (n_samples,) or (n_samples, n_targets)
         """
         import torch
-        X = torch.tensor(self.features, dtype=torch.float32)
-        if target:
-            y = torch.tensor(self.labels(target), dtype=torch.float32)
-        else:
-            y = torch.tensor(self.all_labels, dtype=torch.float32)
-        return X, y
+        from fibernet.ml.features import _float32_features
+        X = self.features
+        y = self.labels(target) if target else self.all_labels
+        X = _float32_features(X, X.shape, "dataset features")
+        y = _float32_features(y, y.shape, "dataset labels")
+        return torch.from_numpy(X), torch.from_numpy(y)
 
     def __repr__(self) -> str:
         return (f"FiberNetDataset(n_samples={self.n_samples}, "

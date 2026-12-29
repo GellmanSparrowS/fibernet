@@ -76,7 +76,7 @@ def summarize(result, time_step):
                                       end_s=float(min(b, len(gap) - 1) * time_step),
                                       recontact=recontact,
                                       peak_gap_m=float(np.max(gap[a:b]))))
-    total = result.energy_J[:, 3]
+    total = result.energy_ledger_J
     peak = float(np.max(abs(total - total[0])))
     return dict(first_compression_s=None if onset is None else onset * time_step,
                 above_gap_intervals=intervals,

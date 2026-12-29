@@ -608,6 +608,16 @@ def _assert_distinct_lazy_train_rl_routes(root_api, rl_api, fail_owner=None):
             exec(compile(ast.Module(body=declarations, type_ignores=[]),
                          "<isolated-facade-declarations>", "exec"), namespace)
             assert namespace["_LAZY_EXPORTS"].get("train_rl") == "fibernet.easy"
+        else:
+            matches = [node for node in tree.body if isinstance(node, ast.Assign)
+                       and len(node.targets) == 1
+                       and isinstance(node.targets[0], ast.Name)
+                       and node.targets[0].id == "_submodules"]
+            assert len(matches) == 1, "Ambiguous RL lazy declaration"
+            declarations.extend(matches)
+            exec(compile(ast.Module(body=declarations, type_ignores=[]),
+                         "<isolated-rl-declarations>", "exec"), namespace)
+            assert namespace["_submodules"].get("train_rl") == "fibernet.rl.algorithms"
         functions = [node for node in tree.body if isinstance(node, ast.FunctionDef)
                      and node.name == "__getattr__"]
         assert len(functions) == 1
@@ -624,13 +634,13 @@ def _assert_distinct_lazy_train_rl_routes(root_api, rl_api, fail_owner=None):
             'for _name in ("ParametricStructureEnv", "create_rl_environment"):\n'
             '    globals().pop(_name, None)',
             'def __dir__():\n'
-            '    return sorted(set(globals()) | {"ParametricStructureEnv", "create_rl_environment"})',
+            '    return sorted(set(globals()) | set(_submodules) | set(__all__))',
         )
         allowed = {ast.dump(ast.parse(source).body[0]) for source in
                    (allowed_root_uses if root else allowed_rl_uses)}
         seen_allowed = {statement: 0 for statement in allowed}
         dependencies = {"_LAZY_EXPORTS", "_LAZY_MODULES", "_RENDER_EXPORTS",
-                        "__getattr__", "__dir__", "train_rl"}
+                        "__getattr__", "__dir__", "train_rl", "_submodules"}
         for statement in tree.body:
             if statement in declarations or statement in functions:
                 continue
@@ -703,6 +713,7 @@ def test_lazy_train_rl_routes_reject_adverse_rebindings():
         "root_getter_rebind", "rl_getter_rebind", "root_alias", "root_dynamic",
         "rl_cleanup_alias", "rl_cleanup_rebind", "rl_cleanup_duplicate", "rl_cleanup_missing",
         "rl_dir_alias", "rl_dir_rebind", "rl_dir_duplicate", "rl_dir_missing",
+        "rl_map_rebind", "rl_map_update", "rl_map_alias",
     ):
         root_api, rl_api = ast.parse(root_source), ast.parse(rl_source)
         target = rl_api if mutation.startswith("rl_") else root_api
@@ -715,6 +726,13 @@ def test_lazy_train_rl_routes_reject_adverse_rebindings():
                 "rl_getter_rebind": '__getattr__ = lambda name: None',
                 "root_alias": 'routes = _LAZY_EXPORTS; routes["train_rl"] = "fibernet.rl.algorithms"',
                 "root_dynamic": 'globals()["train_rl"] = None',
+            }[mutation]
+            target.body.extend(ast.parse(statement).body)
+        elif mutation in ("rl_map_rebind", "rl_map_update", "rl_map_alias"):
+            statement = {
+                "rl_map_rebind": '_submodules = {"train_rl": "fibernet.easy"}',
+                "rl_map_update": '_submodules["train_rl"] = "fibernet.easy"',
+                "rl_map_alias": 'routes = _submodules; routes["train_rl"] = "fibernet.easy"',
             }[mutation]
             target.body.extend(ast.parse(statement).body)
         elif mutation.startswith("rl_cleanup_"):
@@ -732,8 +750,8 @@ def test_lazy_train_rl_routes_reject_adverse_rebindings():
                              if isinstance(node, ast.FunctionDef) and node.name == "__dir__")
             if mutation == "rl_dir_alias":
                 name = next(node for node in ast.walk(directory)
-                            if isinstance(node, ast.Constant) and node.value == "ParametricStructureEnv")
-                name.value = "train_rl"
+                            if isinstance(node, ast.Name) and node.id == "_submodules")
+                name.id = "train_rl"
             elif mutation == "rl_dir_rebind":
                 directory.body.insert(0, ast.parse('globals()["train_rl"] = None').body[0])
             elif mutation == "rl_dir_duplicate":

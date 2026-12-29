@@ -318,59 +318,9 @@ def diamond_lattice_3d(
     radius: float = 0.1,
     material: Optional[Material] = None,
 ) -> FiberNetwork:
-    """Generate a 3D diamond lattice (tetrahedral bonding)."""
-    mat = material or Material(name="diamond")
-    nx, ny, nz = grid_size
-    a = spacing
-    
-    net = FiberNetwork(
-        dimension=3,
-        box_size=np.array([nx * a, ny * a, nz * a]),
-        metadata={"generator": "diamond_lattice_3d", "spacing": spacing},
-    )
-    
-    basis = [
-        np.array([0.0, 0.0, 0.0]),
-        np.array([0.25, 0.25, 0.25]) * a,
-    ]
-    
-    fid = 0
-    node_positions = {}
-    
-    for i in range(nx + 1):
-        for j in range(ny + 1):
-            for k in range(nz + 1):
-                for b_idx, b in enumerate(basis):
-                    pos = np.array([i * a, j * a, k * a]) + b
-                    key = (i, j, k, b_idx)
-                    node_positions[key] = pos
-    
-    bond_vectors = [
-        np.array([0.25, 0.25, 0.25]) * a,
-        np.array([0.25, -0.25, -0.25]) * a,
-        np.array([-0.25, 0.25, -0.25]) * a,
-        np.array([-0.25, -0.25, 0.25]) * a,
-    ]
-    
-    edge_set = set()
-    for key, pos in node_positions.items():
-        i, j, k, b_idx = key
-        
-        if b_idx == 0:
-            for bv in bond_vectors:
-                target = pos + bv
-                for key2, pos2 in node_positions.items():
-                    if np.linalg.norm(pos2 - target) < 0.1 * a:
-                        edge_key = tuple(sorted([key, key2]))
-                        if edge_key not in edge_set:
-                            edge_set.add(edge_key)
-                            net.add_fiber(Fiber.straight(
-                                pos, pos2, radius=radius, material=mat, fiber_id=fid
-                            ))
-                            fid += 1
-    
-    net.auto_crosslink(threshold=2.5 * radius)
-    return net
+    """Compatibility entry point for the canonical finite FCC diamond network."""
+    from .metamaterials import diamond_lattice_3d as canonical
+    return canonical(spacing=spacing, grid_size=grid_size, radius=radius, material=material)
 
 
 def foam_like_3d(

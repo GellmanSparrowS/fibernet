@@ -42,6 +42,7 @@ import math
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
+from fibernet.utils._data_validation import reject_masked
 
 try:
     import torch
@@ -444,7 +445,8 @@ if HAS_TORCH:
                 For FNO: (N, C_out, H, W) output fields.
                 For DeepONet: (N, n_points) or (N, n_points, n_outputs).
             coords : array-like, optional
-                For DeepONet: (N, n_points, trunk_dim) evaluation points.
+                For DeepONet: required (N, n_points, trunk_dim) evaluation points
+                in the exact same order as the labels.
             X_val, y_val, coords_val : optional
                 Validation data.
             epochs, batch_size : training params.
@@ -457,11 +459,35 @@ if HAS_TORCH:
             """
             from fibernet.ml.training import TrainingHistory
 
-            X_t = torch.tensor(X_train, dtype=torch.float32)
-            y_t = torch.tensor(y_train, dtype=torch.float32)
-            C_t = torch.tensor(coords, dtype=torch.float32) if coords is not None else None
-
             is_deeponet = isinstance(self.model, FiberDeepONet)
+
+            def tensors(X, y, C, name):
+                for value, label in ((X, "X"), (y, "y"), (C, "coords")):
+                    reject_masked(value, f"{name} {label}")
+                if is_deeponet and C is None:
+                    raise ValueError(f"{name} DeepONet requires explicit coordinates paired with labels")
+                X_t = torch.tensor(X, dtype=torch.float32)
+                y_t = torch.tensor(y, dtype=torch.float32)
+                C_t = torch.tensor(C, dtype=torch.float32) if C is not None else None
+                if not len(X_t) or len(X_t) != len(y_t):
+                    raise ValueError(f"{name} input and label sample counts must match")
+                if is_deeponet:
+                    if y_t.ndim == 2:
+                        y_t = y_t.unsqueeze(-1)
+                    if (X_t.ndim != 2 or X_t.shape[1] != self.model.branch_dim
+                            or C_t.ndim != 3 or C_t.shape[0] != len(X_t)
+                            or C_t.shape[1] == 0 or C_t.shape[2] != self.model.trunk_dim
+                            or y_t.shape != (*C_t.shape[:2], self.model.n_outputs)):
+                        raise ValueError(f"{name} DeepONet coordinates and label shapes must pair exactly")
+                for value in (X_t, y_t, C_t):
+                    if value is not None and not torch.isfinite(value).all():
+                        raise ValueError(f"{name} data must contain finite observations")
+                return X_t, y_t, C_t
+
+            X_t, y_t, C_t = tensors(X_train, y_train, coords, "training")
+            if (X_val is None) != (y_val is None):
+                raise ValueError("X_val and y_val must be provided together")
+            validation = tensors(X_val, y_val, coords_val, "validation") if X_val is not None else None
 
             optimizer = torch.optim.AdamW(
                 self.model.parameters(), lr=self.lr, weight_decay=self.weight_decay
@@ -487,19 +513,12 @@ if HAS_TORCH:
                     optimizer.zero_grad()
 
                     if is_deeponet:
-                        cb = C_t[idx] if C_t is not None else None
-                        if cb is None:
-                            # Generate default coordinates
-                            bs = end - start
-                            n_pts = y_t.shape[1] if y_t.dim() > 1 else 1
-                            cb = torch.rand(bs, n_pts, self.model.trunk_dim)
-                        pred = self.model(xb, cb)
-                        yb = y_t[idx]
-                        if yb.dim() == 2:
-                            yb = yb.unsqueeze(-1)
+                        pred = self.model(xb, C_t[idx])
                     else:
                         pred = self.model(xb)
-                        yb = y_t[idx]
+                    yb = y_t[idx]
+                    if pred.shape != yb.shape:
+                        raise ValueError("prediction and target shapes must match")
 
                     loss = F.mse_loss(pred, yb)
                     loss.backward()
@@ -511,27 +530,18 @@ if HAS_TORCH:
 
                 scheduler.step()
                 epoch_loss /= max(n_batches, 1)
-                history.update(epoch, epoch_loss, lr=optimizer.param_groups[0]["lr"])
 
                 # Validation
                 val_loss = None
-                if X_val is not None and y_val is not None:
+                if validation is not None:
                     self.model.eval()
                     with torch.no_grad():
-                        X_v = torch.tensor(X_val, dtype=torch.float32)
-                        y_v = torch.tensor(y_val, dtype=torch.float32)
-                        if is_deeponet:
-                            C_v = torch.tensor(coords_val, dtype=torch.float32) if coords_val is not None else None
-                            if C_v is None:
-                                n_pts = y_v.shape[1] if y_v.dim() > 1 else 1
-                                C_v = torch.rand(len(X_v), n_pts, self.model.trunk_dim)
-                            pred_v = self.model(X_v, C_v)
-                            if y_v.dim() == 2:
-                                y_v = y_v.unsqueeze(-1)
-                        else:
-                            pred_v = self.model(X_v)
+                        X_v, y_v, C_v = validation
+                        pred_v = self.model(X_v, C_v) if is_deeponet else self.model(X_v)
+                        if pred_v.shape != y_v.shape:
+                            raise ValueError("validation prediction and target shapes must match")
                         val_loss = F.mse_loss(pred_v, y_v).item()
-                    history.update(epoch, epoch_loss, val_loss, lr=optimizer.param_groups[0]["lr"])
+                history.update(epoch, epoch_loss, val_loss, lr=optimizer.param_groups[0]["lr"])
 
                 if verbose and (epoch % max(epochs // 10, 1) == 0 or epoch == epochs - 1):
                     val_str = f" | val={val_loss:.4f}" if val_loss else ""
@@ -542,16 +552,25 @@ if HAS_TORCH:
             return {"history": history, "final_loss": epoch_loss}
 
         def predict(self, X: np.ndarray, coords: Optional[np.ndarray] = None) -> np.ndarray:
-            """Run inference."""
+            """Run inference; DeepONet requires explicit evaluation coordinates."""
+            reject_masked(X, "X")
+            reject_masked(coords, "coords")
+            X_t = torch.tensor(X, dtype=torch.float32)
+            if not torch.isfinite(X_t).all():
+                raise ValueError("X must contain finite observations")
+            C_t = None
+            if isinstance(self.model, FiberDeepONet):
+                if coords is None:
+                    raise ValueError("DeepONet prediction requires explicit coordinates")
+                C_t = torch.tensor(coords, dtype=torch.float32)
+                if (X_t.ndim != 2 or X_t.shape[1] != self.model.branch_dim
+                        or C_t.ndim != 3 or C_t.shape[0] != len(X_t)
+                        or C_t.shape[1] == 0 or C_t.shape[2] != self.model.trunk_dim
+                        or not torch.isfinite(C_t).all()):
+                    raise ValueError("DeepONet requires matching sample and coordinate shapes with finite values")
             self.model.eval()
             with torch.no_grad():
-                X_t = torch.tensor(X, dtype=torch.float32)
-                if isinstance(self.model, FiberDeepONet):
-                    if coords is None:
-                        n_pts = 100
-                        C_t = torch.rand(len(X_t), n_pts, self.model.trunk_dim)
-                    else:
-                        C_t = torch.tensor(coords, dtype=torch.float32)
+                if C_t is not None:
                     return self.model(X_t, C_t).cpu().numpy()
                 return self.model(X_t).cpu().numpy()
 

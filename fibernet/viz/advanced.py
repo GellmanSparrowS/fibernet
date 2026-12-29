@@ -12,6 +12,19 @@ Provides:
 import numpy as np
 from typing import Optional, List, Tuple, Dict
 from fibernet.core.network import FiberNetwork
+from fibernet.core.fiber import _centerline_has_mask
+
+
+def _field_array(value, name):
+    if _centerline_has_mask(value):
+        raise ValueError(f"{name} must not contain missing values")
+    raw = np.asarray(value)
+    if raw.dtype.kind not in "iuf" or not np.isfinite(raw).all():
+        raise ValueError(f"{name} must be finite real numbers")
+    result = raw.astype(float, copy=False)
+    if not np.isfinite(result).all():
+        raise ValueError(f"{name} exceeds floating-point range")
+    return result
 
 
 def plot_stress_field(
@@ -29,7 +42,7 @@ def plot_stress_field(
     network : FiberNetwork
         Fiber network.
     stresses : np.ndarray
-        Stress values for each element/fiber.
+        One stress per fiber, or per centerline segment in fiber/segment order.
     filename : str, optional
         Output filename for saving.
     colormap : str
@@ -44,20 +57,19 @@ def plot_stress_field(
         print("matplotlib required for stress visualization")
         return
     
+    stresses = _field_array(stresses, "stresses")
+    counts = [len(fiber.centerline) - 1 for fiber in network.fibers]
+    if stresses.shape == (len(counts),):
+        colors = np.repeat(stresses, counts)
+    elif stresses.shape == (sum(counts),):
+        colors = stresses
+    else:
+        raise ValueError("stresses must include every fiber or every centerline segment")
+    segments = [[pts[j][:2], pts[j + 1][:2]]
+                for fiber in network.fibers for pts in [fiber.centerline]
+                for j in range(len(pts) - 1)]
     fig, ax = plt.subplots(figsize=(10, 8))
-    
-    segments = []
-    colors = []
-    
-    for i, fiber in enumerate(network.fibers):
-        pts = fiber.centerline
-        for j in range(len(pts) - 1):
-            segments.append([pts[j][:2], pts[j+1][:2]])
-            if i < len(stresses):
-                colors.append(stresses[i])
-            else:
-                colors.append(0.0)
-    
+
     if not segments:
         print("No segments to plot")
         return
@@ -65,7 +77,7 @@ def plot_stress_field(
     lc = LineCollection(segments, cmap=colormap, linewidths=2)
     lc.set_array(np.array(colors))
     
-    if vmin is not None:
+    if vmin is not None or vmax is not None:
         lc.set_clim(vmin, vmax)
     
     line = ax.add_collection(lc)
@@ -98,7 +110,7 @@ def plot_temperature_field(
     network : FiberNetwork
         Fiber network.
     temperatures : np.ndarray
-        Temperature values at nodes.
+        Temperature values at centerline points, concatenated in fiber order.
     filename : str, optional
         Output filename.
     colormap : str
@@ -111,23 +123,20 @@ def plot_temperature_field(
         print("matplotlib required")
         return
     
-    fig, ax = plt.subplots(figsize=(10, 8))
-    
-    segments = []
-    colors = []
-    
-    node_id = 0
+    temperatures = _field_array(temperatures, "temperatures")
+    if temperatures.shape != (sum(len(f.centerline) for f in network.fibers),):
+        raise ValueError("temperatures must include every centerline point")
+    segments, colors = [], []
+    offset = 0
     for fiber in network.fibers:
         pts = fiber.centerline
+        values = temperatures[offset:offset + len(pts)]
         for j in range(len(pts) - 1):
-            segments.append([pts[j][:2], pts[j+1][:2]])
-            # Average temperature of two nodes
-            if node_id < len(temperatures) and node_id + 1 < len(temperatures):
-                colors.append((temperatures[node_id] + temperatures[node_id + 1]) / 2)
-            else:
-                colors.append(0.0)
-            node_id += 1
-    
+            segments.append([pts[j][:2], pts[j + 1][:2]])
+            colors.append(0.5 * values[j] + 0.5 * values[j + 1])
+        offset += len(pts)
+    fig, ax = plt.subplots(figsize=(10, 8))
+
     if not segments:
         return
     
@@ -165,7 +174,7 @@ def plot_displacement_field(
     network : FiberNetwork
         Fiber network.
     displacements : np.ndarray
-        Displacement vectors (N, 3).
+        Displacement vectors (N, 3), all centerline points in fiber order.
     filename : str, optional
         Output filename.
     scale : float
@@ -179,36 +188,30 @@ def plot_displacement_field(
         print("matplotlib required")
         return
     
+    from matplotlib.colors import Normalize
+    displacements = _field_array(displacements, "displacements")
+    n = sum(len(f.centerline) for f in network.fibers)
+    if displacements.shape != (n, 3):
+        raise ValueError("displacements must have shape (total centerline points, 3)")
+    if n == 0:
+        return
+    magnitudes = np.linalg.norm(displacements, axis=1)
+    if not np.isfinite(magnitudes).all() or not np.isfinite(scale):
+        raise ValueError("displacement magnitudes and scale must be finite")
+    lo, hi = float(magnitudes.min()), float(magnitudes.max())
+    norm = Normalize(lo, hi)
     fig, ax = plt.subplots(figsize=(10, 8))
-    
-    # Plot original network (gray)
+    offset = 0
     for fiber in network.fibers:
         pts = fiber.centerline
+        end = offset + len(pts)
+        displaced = pts + displacements[offset:end] * scale
         ax.plot(pts[:, 0], pts[:, 1], 'gray', alpha=0.3, linewidth=1)
-    
-    # Plot displaced network (colored by magnitude)
-    node_id = 0
-    for fiber in network.fibers:
-        pts = fiber.centerline
-        displaced = []
-        mags = []
-        
-        for pt in pts:
-            if node_id < len(displacements):
-                disp = displacements[node_id]
-                new_pt = pt + disp * scale
-                displaced.append(new_pt[:2])
-                mags.append(np.linalg.norm(disp))
-            else:
-                displaced.append(pt[:2])
-                mags.append(0.0)
-            node_id += 1
-        
-        displaced = np.array(displaced)
-        scatter = ax.scatter(displaced[:, 0], displaced[:, 1], 
-                           c=mags, cmap=colormap, s=10)
+        scatter = ax.scatter(displaced[:, 0], displaced[:, 1],
+                             c=magnitudes[offset:end], cmap=colormap, norm=norm, s=10)
         ax.plot(displaced[:, 0], displaced[:, 1], 'b-', alpha=0.5, linewidth=1)
-    
+        offset = end
+
     ax.set_aspect('equal')
     ax.set_xlabel('X')
     ax.set_ylabel('Y')

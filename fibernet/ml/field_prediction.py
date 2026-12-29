@@ -423,7 +423,9 @@ if HAS_TORCH:
         Computes the difference in spatial gradients between
         predicted and target fields.
         """
-        # Sobel-like gradient approximation
+        if pred.shape != target.shape or pred.ndim != 4 or min(pred.shape[-2:]) < 2:
+            raise ValueError("gradient loss requires matching (N,C,H,W) grids with H,W >= 2")
+        # Spatial finite differences, not a Sobel stencil.
         pred_dx = pred[:, :, :, 1:] - pred[:, :, :, :-1]
         pred_dy = pred[:, :, 1:, :] - pred[:, :, :-1, :]
         target_dx = target[:, :, :, 1:] - target[:, :, :, :-1]
@@ -453,7 +455,13 @@ if HAS_TORCH:
         grad_weight : float
             Weight for gradient term.
         """
-        total_loss = torch.tensor(0.0, device=pred.device)
+        if pred.shape != target.shape or pred.ndim != 4 or min(pred.shape[-2:]) < 2:
+            raise ValueError("multi-scale loss requires matching grids with H,W >= 2")
+        if isinstance(n_scales,bool) or not isinstance(n_scales,int) or n_scales < 1:
+            raise ValueError("n_scales must be a positive integer")
+        total_loss = pred.new_zeros(())
+        # Only count spatial resolutions actually present in the grid.
+        n_scales = min(n_scales, int(math.floor(math.log2(min(pred.shape[-2:]))))+1)
 
         for s in range(n_scales):
             if s > 0:
@@ -488,7 +496,7 @@ if HAS_TORCH:
         epochs: int = 100,
         lr: float = 1e-3,
         batch_size: int = 16,
-        loss_fn: str = "multi_scale",
+        loss_fn: Optional[str] = None,
         verbose: bool = True,
     ) -> Dict[str, Any]:
         """Train a field prediction model.
@@ -514,7 +522,8 @@ if HAS_TORCH:
         batch_size : int
             Batch size.
         loss_fn : str
-            "mse", "gradient", or "multi_scale".
+            "mse" for vector outputs, or "mse", "gradient", "multi_scale"
+            for grid outputs. Default: mse for vectors, multi_scale for grids.
         verbose : bool
             Print progress.
 
@@ -528,6 +537,20 @@ if HAS_TORCH:
         X_t = torch.tensor(X_train, dtype=torch.float32)
         y_t = torch.tensor(y_train, dtype=torch.float32)
 
+        if X_t.ndim not in (2,4) or y_t.ndim != X_t.ndim or len(X_t) != len(y_t) or len(X_t) == 0:
+            raise ValueError("field training requires matching nonempty vector or grid batches")
+        if not torch.isfinite(X_t).all() or not torch.isfinite(y_t).all():
+            raise ValueError("field training inputs and targets must be finite")
+        grid = y_t.ndim == 4
+        if isinstance(model,FiberFieldMLP) and grid or isinstance(model,FiberUNet) and not grid:
+            raise ValueError("field model and data layout do not match")
+        if loss_fn is None:
+            loss_fn = "multi_scale" if grid else "mse"
+        if loss_fn not in ("mse","gradient","multi_scale"):
+            raise ValueError("unknown field loss")
+        if loss_fn != "mse" and (not grid or min(y_t.shape[-2:]) < 2):
+            raise ValueError("spatial gradient and multi-scale losses require grid targets")
+
         optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
         scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs)
         history = TrainingHistory()
@@ -535,9 +558,9 @@ if HAS_TORCH:
         loss_fns = {
             "mse": field_mse_loss,
             "gradient": lambda p, t: field_mse_loss(p, t) + 0.1 * field_gradient_loss(p, t),
-            "multi_scale": field_multi_scale_loss if isinstance(model, FiberUNet) else field_mse_loss,
+            "multi_scale": field_multi_scale_loss,
         }
-        criterion = loss_fns.get(loss_fn, field_mse_loss)
+        criterion = loss_fns[loss_fn]
 
         n = len(X_t)
 
@@ -554,6 +577,8 @@ if HAS_TORCH:
 
                 optimizer.zero_grad()
                 pred = model(xb)
+                if pred.shape != yb.shape:
+                    raise ValueError("field prediction and target shapes do not match")
                 loss = criterion(pred, yb)
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -572,7 +597,9 @@ if HAS_TORCH:
                     X_v = torch.tensor(X_val, dtype=torch.float32)
                     y_v = torch.tensor(y_val, dtype=torch.float32)
                     pred_v = model(X_v)
-                    val_loss = F.mse_loss(pred_v, y_v).item()
+                    if pred_v.shape != y_v.shape:
+                        raise ValueError("field validation prediction shape mismatch")
+                    val_loss = criterion(pred_v, y_v).item()
 
             history.update(epoch, epoch_loss, val_loss, lr=optimizer.param_groups[0]["lr"])
 
@@ -580,7 +607,7 @@ if HAS_TORCH:
                 val_str = f" | val={val_loss:.4f}" if val_loss else ""
                 print(f"Epoch {epoch:3d} | loss={epoch_loss:.4f}{val_str}")
 
-        return {"history": history, "final_loss": epoch_loss}
+        return {"history": history, "final_loss": epoch_loss, "loss_fn": loss_fn}
 
 
     def structure_to_field_input(

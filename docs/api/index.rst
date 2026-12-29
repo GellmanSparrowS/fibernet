@@ -14,6 +14,8 @@ edge IDs. Use the solver's mesh type for solid analysis.
   Prepare ID-keyed forces and supports with
   :func:`fibernet.sim.nodal_controls.prepare_nodal_controls`, or prescribed displacement
   with :func:`fibernet.sim.nodal_controls.prepare_taichi_schedule_by_id`.
+* **Sampled interlayer friction:** :func:`fibernet.sim.interlayer_fiber_contact.prepare_interlayer_friction`.
+  Prescribed-pose contact wrench and accepted friction history.
 * **Tetrahedral solid mechanics:** :mod:`fibernet.sim.tet4`.
   Volume elements, not a beam frame.
 * **Coupled fields and backend selection:** see the

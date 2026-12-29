@@ -90,6 +90,11 @@ class Material:
         mu = self.shear_modulus
         return lam, mu
 
+    def copy(self):
+        """Return a detached deep copy, preserving all stored fields."""
+        from .copy_utils import copy_material
+        return copy_material(self)
+
     def to_dict(self) -> Dict[str, Any]:
         """Serialize material to dictionary."""
         data = {

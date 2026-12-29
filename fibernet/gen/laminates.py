@@ -98,7 +98,9 @@ def unidirectional_laminate(
     fiber_radius : float
         Fiber cross-section radius
     fiber_spacing : float
-        Spacing between fibers
+        Centre-to-centre spacing of primary fibers, measured normal to the
+        layer direction. The group is centred within box_width; any requested
+        centre span exceeding box_width is refused.
     orientation : float
         Fiber orientation angle (radians, 0 = x-axis)
     box_width : float
@@ -117,9 +119,14 @@ def unidirectional_laminate(
     --------
     >>> net = unidirectional_laminate(num_layers=4, fibers_per_layer=20)
     """
-    if seed is not None:
-        np.random.seed(seed)
-    
+    from fibernet.gen._input_contract import positive_real, nonnegative_count
+    nonnegative_count(fibers_per_layer, "fibers_per_layer")
+    positive_real(fiber_spacing, "fiber_spacing")
+    positive_real(box_width, "box_width")
+    span = max(fibers_per_layer - 1, 0) * fiber_spacing
+    if span > box_width and not np.isclose(span, box_width, rtol=1e-12, atol=0.0):
+        raise ValueError("fiber_spacing and fibers_per_layer exceed the requested box_width")
+    # No randomness is used by primary UD placement.
     net = FiberNetwork(dimension=3)
     
     # Direction vectors
@@ -132,7 +139,7 @@ def unidirectional_laminate(
         
         for i in range(fibers_per_layer):
             # Position across layer width
-            offset = (i / max(fibers_per_layer - 1, 1) - 0.5) * box_width
+            offset = (i - (fibers_per_layer - 1) / 2) * fiber_spacing
             
             # Center of fiber
             center = np.array([box_width / 2, box_width / 2, z_offset])

@@ -11,6 +11,7 @@ import warnings
 from dataclasses import asdict, dataclass
 from pathlib import Path
 import numpy as np
+from fibernet.utils._data_validation import reject_masked
 from .physical_learning import FEATURE_SCHEMA, select_candidate
 from .physical_surrogate import light_features
 from fibernet.gen.manufacturing import PlanarManufacturingConfig, manufacturable_graph
@@ -80,6 +81,7 @@ class DatasetStream:
 
     @staticmethod
     def _feature_row(x):
+        reject_masked(x, "features")
         x = np.array(x, dtype=float, copy=True)
         if x.shape != (14,) or not np.isfinite(x).all():
             raise ValueError('features must be a finite 14-element vector')
@@ -136,6 +138,8 @@ class DatasetStream:
                             edges = edges.reshape(0, 2)
                     else:
                         positions, edges = graph.node_positions(), graph.edge_array()
+                    reject_masked(positions, "positions")
+                    reject_masked(edges, "edges")
                     x = self._feature_row(self.feature_fn(positions, edges))
                     candidates.append(factory)
                     features.append(x)
@@ -161,6 +165,7 @@ class DatasetStream:
                 # Stage every callback result before committing any part of a row.
                 # Own the arrays: callbacks may reuse mutable working buffers.
                 x = self._feature_row(x)
+                reject_masked(y, "labels")
                 y = np.array(y, dtype=float, copy=True)
                 if y.shape != (3,) or (cfg['mode'] != 'generate' and
                                        not np.isfinite(y).all()):

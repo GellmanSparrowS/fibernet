@@ -37,10 +37,9 @@ def test_valid_tetrahedron_preserves_dtype_and_orientation(dtype):
     vertices = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], dtype=dtype)
     instance = solid(vertices)
     original_faces = instance.faces.copy()
-    triangles = vertices[original_faces]
-    expected = float(np.einsum('ij,ij->i', triangles[:, 0],
-                              np.cross(triangles[:, 1], triangles[:, 2])).sum() / 6)
-    assert instance.validate() == expected
+    # Independent geometric volume, never an overflow/roundoff-prone
+    # computation in the coordinate storage dtype.
+    assert instance.validate() == 1 / 6
     assert instance.vertices is vertices and instance.vertices.dtype == vertices.dtype
     assert np.array_equal(instance.faces, original_faces)
 

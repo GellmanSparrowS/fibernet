@@ -67,22 +67,52 @@ def test_public_options_frozen_equivalence(kwargs, expected, monkeypatch):
     monkeypatch.setattr(pattern, "_bridge_owned_components", original)
     monkeypatch.setattr(pattern, "_bridge_small_components", original)
     reference = _value(pattern.pattern_2d(**kwargs))
-    assert bool(calls) == (kwargs["unit"] == "voronoi")
+    assert bool(calls) == (isinstance(kwargs["unit"], str) and kwargs["unit"].lower() == "voronoi")
     assert value == reference  # Every parsed field, including numerical leaves.
     assert _raw(value) == _raw(reference)  # Strict same-environment bytes.
     assert _raw(value) == _raw(_value(pattern.pattern_2d(**kwargs)))
     record = next(r for r in _FROZEN if r["kwargs"] == kwargs)
     assert record["sha256"] == expected
     assert hashlib.sha256(_raw(record["value"])).hexdigest() == expected
+    # The historical fixture remains byte-pinned. Four explicitly identified
+    # corrections change current output; compare all unrelated fields against
+    # the immutable old sample rather than silently regenerating it.
+    compared = copy.deepcopy(value)
+    historical = record["value"]
+    historical_sha = expected
+    if kwargs.get("boundary_mode") == "extend":
+        # Every side already touched; the old extension laid extra physical
+        # rods. The repaired case must be identical to the frozen no-extension
+        # specimen, not the old redundant geometry.
+        no_extension = {k: v for k, v in kwargs.items() if k != "boundary_mode"}
+        assert value == _value(pattern.pattern_2d(**no_extension))
+        assert len(historical["graph"]["edges"]) == 48
+        base_record = next(r for r in _FROZEN if r["kwargs"] == no_extension)
+        historical = base_record["value"]
+        historical_sha = base_record["sha256"]
+        assert hashlib.sha256(_raw(historical)).hexdigest() == historical_sha
+        assert len(compared["graph"]["edges"]) == 40
+    if kwargs.get("seed") == 7 and "seed" not in kwargs.get("unit_kwargs", {}):
+        repair = compared["graph"]["metadata"].pop("voronoi_connectivity_repair")
+        assert repair == {"reason": "small_disconnected_component",
+                          "component_count_before": 2, "added_edge_ids": [44]}
+        edge = next(e for e in compared["graph"]["edges"] if e["id"] == 44)
+        assert edge["metadata"].pop("connectivity_repair") == "voronoi_small_component"
+    if "n_internal" in kwargs.get("unit_kwargs", {}):
+        assert compared["graph"]["metadata"]["pattern"]["n_internal"] == 1
+        compared["graph"]["metadata"]["pattern"]["n_internal"] = 0
+    if kwargs.get("unit") == "Voronoi":
+        assert compared["graph"]["metadata"]["pattern"]["unit"] == "voronoi"
+        compared["graph"]["metadata"]["pattern"]["unit"] = "Voronoi"
     differences = []
-    _compare_frozen(value, record["value"], differences=differences)
+    _compare_frozen(compared, historical, differences=differences)
     print("Voronoi reference comparison:", platform.platform(), platform.python_version(),
           "numpy", np.__version__, "scipy", scipy.__version__,
           "float differences", len(differences),
           "max absolute delta", max((d[3] for d in differences), default=0.),
           "first differences", differences[:3])
     if _REFERENCE_STACK or kwargs["unit"] is None:
-        assert hashlib.sha256(_raw(value)).hexdigest() == expected
+        assert hashlib.sha256(_raw(compared)).hexdigest() == historical_sha
 
 
 class CountingMaterial(Material):

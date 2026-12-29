@@ -77,6 +77,10 @@ _MIB=1024**2
 _MAX_NODES=2300
 _MAX_TETS=3400
 _MAX_DOF=14000
+_MAX_AMG_NODES=50000
+_MAX_AMG_TETS=160000
+_MAX_AMG_DOF=900000
+_MAX_AMG_WORKSPACE=6*1024*_MIB
 # Charge the one retained factor, row layout and warm vector separately
 # from the normal per-case work estimate, including during a cold retry.
 _REFERENCE_RESERVE_BYTES=32*_MIB
@@ -98,19 +102,26 @@ class _PeriodicReference:
 
 
 
-def _stokes_admission(bundle,cap_bytes):
+def _check_solver(solver):
+    if not isinstance(solver,str) or solver not in ("direct","amg-minres"):
+        raise ValueError("periodic Stokes solver must be direct or amg-minres")
+
+
+def _stokes_admission(bundle,cap_bytes,solver="direct"):
+    _check_solver(solver)
     if not isinstance(bundle,Tet4Bundle):
         raise TypeError('expected a Tet4Bundle for the pore domain')
     if isinstance(cap_bytes,(bool,np.bool_)) or not isinstance(cap_bytes,(int,np.integer)):
         raise TypeError('periodic Stokes workspace limit must be integer bytes')
-    if not 64*_MIB<=cap_bytes<=512*_MIB:
+    if not 64*_MIB<=cap_bytes<=(_MAX_AMG_WORKSPACE if solver=='amg-minres' else 512*_MIB):
         raise ValueError('periodic Stokes workspace limit outside supported range')
     n=core._row_count(bundle.points,'points')
     t=core._row_count(bundle.tetrahedra,'tetrahedra')
-    if not 4<=n<=_MAX_NODES or not 1<=t<=_MAX_TETS:
+    limits=(_MAX_AMG_NODES,_MAX_AMG_TETS) if solver=='amg-minres' else (_MAX_NODES,_MAX_TETS)
+    if not 4<=n<=limits[0] or not 1<=t<=limits[1]:
         raise ValueError('periodic Stokes point/cell admission limit')
     # Modeled admission separate from allocator/actual high-water memory.
-    plan=192*_MIB+62000*t+8192*n
+    plan=192*_MIB+(32000 if solver=='amg-minres' else 62000)*t+8192*n
     if plan>cap_bytes:
         raise ValueError('periodic Stokes planned work buffers exceed requested limit')
     return n,t,plan
@@ -178,15 +189,20 @@ def solve_x_periodic_stokes(
     viscosity_Pa_s: float,
     pressure_gradient_Pa_per_m: float,
     workspace_limit_bytes: int = 512 * _MIB,
+    solver: str = "direct",
 ) -> PeriodicStokesResult:
     """Periodic fluctuation pressure, signed unit-aligned driving, and SI flux.
 
     A uniform body force represents the prescribed axial pressure gradient.
     The sign is the force exerted on the fluid in +x, i.e. minus dp/dx.
+    Optional solver="amg-minres" admits bounded larger conforming meshes
+    with a workspace limit up to 6 GiB, and no direct factor fallback.
     """
+    _check_solver(solver)
+    settings={} if solver=="direct" else {"solver":solver}
     return _solve_x_periodic_stokes(bundle, viscosity_Pa_s=viscosity_Pa_s,
                                     pressure_gradient_Pa_per_m=pressure_gradient_Pa_per_m,
-                                    workspace_limit_bytes=workspace_limit_bytes)
+                                    workspace_limit_bytes=workspace_limit_bytes,**settings)
 
 
 def solve_x_periodic_darcy(
@@ -196,6 +212,7 @@ def solve_x_periodic_darcy(
     viscosity_Pa_s: float,
     pressure_gradient_Pa_per_m: float,
     workspace_limit_bytes: int = 512 * _MIB,
+    solver: str = "direct",
 ) -> PeriodicDarcyResult:
     """Compute axial apparent permeability from an x-periodic Stokes solve.
 
@@ -212,9 +229,11 @@ def solve_x_periodic_darcy(
         raise ValueError("bulk cross-sectional area in m² must be positive")
     visc = core._float64(viscosity_Pa_s, "dynamic viscosity in Pa s")
     driver = core._float64(pressure_gradient_Pa_per_m, "signed driver in Pa/m")
+    _check_solver(solver)
+    settings={} if solver=="direct" else {"solver":solver}
     result = solve_x_periodic_stokes(
         bundle, viscosity_Pa_s=visc, pressure_gradient_Pa_per_m=driver,
-        workspace_limit_bytes=workspace_limit_bytes,
+        workspace_limit_bytes=workspace_limit_bytes,**settings,
     )
     bulk, left, right = [v / area for v in (result.axial_flow_m3_s, *result.cap_flow_m3_s)]
     k, kl, kr = [v * (visc / driver) for v in (bulk, left, right)]
@@ -224,12 +243,16 @@ def solve_x_periodic_darcy(
 
 
 def _solve_x_periodic_stokes(bundle, *, viscosity_Pa_s, pressure_gradient_Pa_per_m,
-                             workspace_limit_bytes, reference=None, record_reference=False):
-    n,t,plan=_stokes_admission(bundle,workspace_limit_bytes)
+                             workspace_limit_bytes, reference=None, record_reference=False,solver="direct"):
+    _check_solver(solver)
+    n,t,plan=(_stokes_admission(bundle,workspace_limit_bytes,solver) if solver=="amg-minres" else _stokes_admission(bundle,workspace_limit_bytes))
     visc=core._float64(viscosity_Pa_s,'dynamic viscosity in Pa s')
     pg=core._float64(pressure_gradient_Pa_per_m,'signed driver in Pa/m')
     if not 1e-9<=visc<=1e5 or not _in_gradient_range(pg):
         raise ValueError('fluid viscosity or axial pressure gradient outside pilot range')
+    if solver=="amg-minres":
+        from ._tet4_periodic_stokes_amg import require_amg
+        require_amg()
     m=core._validate(bundle.points,bundle.tetrahedra,bundle.node_ids,bundle.cell_ids,
                      bundle.material_ids,bundle.materials,bundle.length_unit)
     core._validate_topology(m.tetrahedra)
@@ -260,10 +283,12 @@ def _solve_x_periodic_stokes(bundle, *, viscosity_Pa_s, pressure_gradient_Pa_per
     from scipy.sparse.csgraph import connected_components
     if connected_components(graph,directed=False,return_labels=False)!=1:
         raise ValueError('periodic Stokes disconnected pore body')
+    if solver=="amg-minres" and 3*(n+mesh.edges.shape[1])+n>_MAX_AMG_DOF:
+        raise ValueError("periodic Stokes reduced-operator size exceeds pilot")
     sv=Basis(mesh,ElementTetP2(),intorder=4)
     bp=Basis(mesh,ElementTetP1(),intorder=4)
     nv=3*sv.N
-    if nv+bp.N>_MAX_DOF:
+    if nv+bp.N>(_MAX_AMG_DOF if solver=="amg-minres" else _MAX_DOF):
         raise ValueError('periodic Stokes reduced-operator size exceeds pilot')
     A=kron(asm(laplace,sv),eye(3,format='csr'),format='csr')
     def derivative(axis):
@@ -319,7 +344,10 @@ def _solve_x_periodic_stokes(bundle, *, viscosity_Pa_s, pressure_gradient_Pa_per
     def solve_and_check(mode):
         u=np.zeros(len(reduced))
         try:
-            if mode == 'warm-block':
+            if mode == 'amg-minres':
+                from ._tet4_periodic_stokes_amg import solve_amg_minres
+                u[free]=solve_amg_minres(system,reduced[free],velocity_dofs)
+            elif mode == 'warm-block':
                 u[free] = _solve_stokes_block(system, reduced[free], velocity_dofs,
                                              initial=reference.seed, velocity_factor=reference.factor)
             elif mode == 'block':
@@ -357,6 +385,9 @@ def _solve_x_periodic_stokes(bundle, *, viscosity_Pa_s, pressure_gradient_Pa_per
         return PeriodicStokesResult(flux*flux_scale,tuple(map(float,caps*flux_scale)),E*power_scale,cost,
                                     float(res),float(cont),capbalance,capdelta,int(npair),int(nv),plan)
 
+    if solver=="amg-minres":
+        return solve_and_check("amg-minres")
+
     # The saddle operator is symmetric but indefinite. Test each candidate
     # against the same physical gates, and keep both direct LU paths.
     if reference is not None and not record_reference and reference.can_reuse(layout, x):
@@ -388,25 +419,37 @@ class MatchedPoreFlow:
     min_cell_volume_ratio: float
     max_cell_volume_ratio: float
 
-def _validated_matched_mesh(bundle, budget):
-    _stokes_admission(bundle, budget)
+def _validated_matched_mesh(bundle, budget,solver='direct'):
+    if solver=='direct':_stokes_admission(bundle,budget)
+    else:
+        _stokes_admission(bundle,budget,solver)
+        from ._tet4_periodic_stokes_amg import require_amg
+        require_amg()
     return core._validate(bundle.points, bundle.tetrahedra, bundle.node_ids,
                           bundle.cell_ids, bundle.material_ids, bundle.materials,
                           bundle.length_unit)
 
 
 def _matched_volume_range(a, b):
+    def stable(ids):
+        z=np.asarray(ids)
+        if z.dtype.kind not in "iu" or np.any(z<0):
+            raise ValueError("matched geometry requires nonnegative exact integer IDs")
+        # NumPy promotes mixed int64/uint64 searches to float64, losing
+        # distinct IDs above 2**53. A common unsigned exact dtype avoids it.
+        return z.astype(np.uint64,copy=False)
     def aligned_rows(old,new):
+        old,new=stable(old),stable(new)
         k=np.argsort(new); new_sorted=new[k]
-        if not np.array_equal(np.sort(old),new_sorted):
+        if not np.array_equal(np.sort(old),new_sorted) or (len(new_sorted)>1 and np.any(new_sorted[:-1]==new_sorted[1:])):
             raise ValueError('matched geometry requires identical stable node and cell IDs')
         return k[np.searchsorted(new_sorted,old)]
     nodes=aligned_rows(a.node_ids,b.node_ids)
     cells=aligned_rows(a.cell_ids,b.cell_ids)
     # Topology comparison via stable IDs rather than incidental row orders.
-    if not np.array_equal(a.node_ids[a.tetrahedra],b.node_ids[b.tetrahedra[cells]]):
+    if not np.array_equal(stable(a.node_ids)[a.tetrahedra],stable(b.node_ids)[b.tetrahedra[cells]]):
         raise ValueError('matched geometry requires identical ordered tetrahedra')
-    if not np.array_equal(a.material_ids,b.material_ids[cells]) or a.materials!=b.materials:
+    if not np.array_equal(stable(a.material_ids),stable(b.material_ids)[cells]) or a.materials!=b.materials:
         raise ValueError('matched geometry uses the same pore labels and fluid side')
     x=a.points*core._LENGTH_TO_M[a.length_unit]
     y=b.points[nodes]*core._LENGTH_TO_M[b.length_unit]
@@ -425,19 +468,21 @@ def _matched_volume_range(a, b):
 
 def solve_matched_pore_geometry(reference, reshaped, *, viscosity_Pa_s,
                                 pressure_gradient_Pa_per_m=None, pressure_drop_Pa=None,
-                                workspace_limit_bytes=512*_MIB):
+                                workspace_limit_bytes=512*_MIB,solver="direct"):
     """Compare a fixed geometry pair at an equal pressure gradient or drop."""
+    _check_solver(solver)
+    settings={} if solver=="direct" else {"solver":solver}
     return solve_matched_pore_geometry_cases(
         reference, (reshaped,), viscosity_Pa_s=viscosity_Pa_s,
         pressure_gradient_Pa_per_m=pressure_gradient_Pa_per_m,
         pressure_drop_Pa=pressure_drop_Pa,
-        workspace_limit_bytes=workspace_limit_bytes,
+        workspace_limit_bytes=workspace_limit_bytes,**settings,
     )[0]
 
 
 def solve_matched_pore_geometry_cases(reference, reshaped_cases, *, viscosity_Pa_s,
                                       pressure_gradient_Pa_per_m=None, pressure_drop_Pa=None,
-                                      workspace_limit_bytes=512*_MIB):
+                                      workspace_limit_bytes=512*_MIB,solver="direct"):
     """Reuse reference Stokes flow for 1–8 ordered fixed-geometry cases.
 
     Each case uses the same stable mesh IDs, ordered tetrahedra and pore
@@ -455,10 +500,12 @@ def solve_matched_pore_geometry_cases(reference, reshaped_cases, *, viscosity_Pa
         raise ValueError("reshaped_cases must be an ordered list or tuple of 1 to 8 geometries")
     if (pressure_gradient_Pa_per_m is None) == (pressure_drop_Pa is None):
         raise ValueError("specify exactly one pressure_gradient_Pa_per_m or pressure_drop_Pa")
-    a = _validated_matched_mesh(reference, workspace_limit_bytes)
+    _check_solver(solver)
+    settings={} if solver=="direct" else {"solver":solver}
+    a = _validated_matched_mesh(reference, workspace_limit_bytes,**settings)
     candidates = []
     for geom in tuple(reshaped_cases):
-        b = _validated_matched_mesh(geom, workspace_limit_bytes)
+        b = _validated_matched_mesh(geom, workspace_limit_bytes,**settings)
         bounds = _matched_volume_range(a, b)
         candidates.append((b, bounds))
 
@@ -476,7 +523,8 @@ def solve_matched_pore_geometry_cases(reference, reshaped_cases, *, viscosity_Pa
         gradients = tuple(computed)
     settings = dict(viscosity_Pa_s=viscosity_Pa_s,
                     workspace_limit_bytes=workspace_limit_bytes)
-    can_reserve = len(candidates) > 1 and all(
+    if solver!="direct":settings["solver"]=solver
+    can_reserve = solver=="direct" and len(candidates) > 1 and all(
         _stokes_admission(mesh, workspace_limit_bytes)[2] + _REFERENCE_RESERVE_BYTES <= workspace_limit_bytes
         for mesh in meshes
     )

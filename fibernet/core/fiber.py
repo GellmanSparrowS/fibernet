@@ -5,6 +5,7 @@ A fiber is defined by a centerline (3D curve), a cross-section profile, and a ma
 Supports straight, curved (Bezier/spline), helical, and arbitrary parametric paths.
 """
 
+from copy import deepcopy
 from array import array as typed_array
 from collections.abc import Sequence
 from inspect import getattr_static
@@ -173,9 +174,9 @@ class Fiber:
         new_fiber = Fiber(
             centerline=new_centerline,
             radius=self.radius,
-            material=self.material,
+            material=deepcopy(self.material),
             cross_section=self.cross_section,
-            cross_section_params=self.cross_section_params,
+            cross_section_params=deepcopy(self.cross_section_params),
             fiber_id=self.fiber_id,
             segments=num_points - 1,
         )
@@ -246,9 +247,9 @@ class Fiber:
         """Translate fiber by offset vector. Returns new Fiber."""
         new_cl = self.centerline + np.asarray(offset)
         return Fiber(
-            centerline=new_cl, radius=self.radius, material=self.material,
+            centerline=new_cl, radius=self.radius, material=deepcopy(self.material),
             cross_section=self.cross_section,
-            cross_section_params=self.cross_section_params,
+            cross_section_params=deepcopy(self.cross_section_params),
             fiber_id=self.fiber_id, segments=self.segments,
         )
 
@@ -259,11 +260,16 @@ class Fiber:
         centered = self.centerline - o
         new_cl = (R @ centered.T).T + o
         return Fiber(
-            centerline=new_cl, radius=self.radius, material=self.material,
+            centerline=new_cl, radius=self.radius, material=deepcopy(self.material),
             cross_section=self.cross_section,
-            cross_section_params=self.cross_section_params,
+            cross_section_params=deepcopy(self.cross_section_params),
             fiber_id=self.fiber_id, segments=self.segments,
         )
+
+    def copy(self, new_id=None):
+        """Return a detached deep copy, preserving all stored fields."""
+        from .copy_utils import copy_fiber
+        return copy_fiber(self, new_id)
 
     def to_dict(self) -> Dict[str, Any]:
         """Serialize fiber to dictionary."""

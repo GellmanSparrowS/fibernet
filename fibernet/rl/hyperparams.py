@@ -27,6 +27,7 @@ from __future__ import annotations
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 import numpy as np
+from fibernet.ml._objective_contract import finite_scalar
 
 
 def tune_rl_hyperparams(
@@ -109,12 +110,12 @@ def tune_rl_hyperparams(
             )
 
             rewards, _ = evaluate_rl(model, env, n_episodes=eval_episodes)
-            return float(np.mean(rewards))
+            return finite_scalar(np.mean(rewards))
 
         except Exception as e:
             if verbose:
                 print(f"  Trial {trial.number} failed: {e}")
-            return float("-inf")
+            raise
 
     study.optimize(objective, n_trials=n_trials, timeout=timeout)
 
@@ -194,11 +195,11 @@ def tune_env_params(
         try:
             env = env_class(**env_kwargs)
             score = objective_fn(env)
-            return float(score)
+            return finite_scalar(score)
         except Exception as e:
             if verbose:
                 print(f"  Trial {trial.number} failed: {e}")
-            return float("-inf")
+            raise
 
     study.optimize(objective, n_trials=n_trials)
 

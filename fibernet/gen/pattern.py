@@ -178,10 +178,14 @@ def _generate_polygon_perimeter(
                 )
             disp = list(point_displacements)
         elif perturbation > 0:
-            # Cn symmetric perturbation
+            # The first perimeter edge defines the common reference length,
+            # as for the existing automatic displacement rule.
+            edge_len = np.hypot(corners[1][0] - corners[0][0],
+                                corners[1][1] - corners[0][1])
             effective_seed = seed if seed is not None else 0
             disp = _cn_symmetric_displacements(
-                perimeter, polygon_type, n_pts_per_side, perturbation, effective_seed,
+                perimeter, polygon_type, n_pts_per_side,
+                perturbation * edge_len, effective_seed,
             )
         elif seed is not None:
             # Auto-generate deterministic displacements
@@ -1943,6 +1947,8 @@ def pattern_2d(
         Rotate the unit (degrees) before tiling.
     perturbation : float
         Cn-symmetric perturbation magnitude (fraction of edge length).
+        For square/hexagon perimeters the first perimeter side is the
+        reference, including rectangular/nonregular cells.
     seed : int, optional
         Random seed for deterministic displacements. For ``unit="voronoi"``,
         an omitted or None seed uses 42 for both tessellation and displacements.
@@ -1993,6 +1999,7 @@ def pattern_2d(
     ukw = unit_kwargs or {}
 
     # Step 1: Create unit cell
+    unit_name = None
     if unit is not None:
         unit_name = unit.lower()
         if unit_name not in _UNIT_FACTORIES:
@@ -2025,6 +2032,13 @@ def pattern_2d(
             factory_kwargs["seed"] = 42
         factory = _UNIT_FACTORIES[unit_name]
         unit_cell = factory(**factory_kwargs)
+        # Boundary/repair operations and execution metadata use the actual
+        # factory controls, not shadowed top-level defaults.
+        radius = factory_kwargs["radius"]
+        factory_material = factory_kwargs["material"]
+        mat = factory_material if factory_material is not None else Material()
+        n_internal = factory_kwargs["n_internal"]
+        n_pts_per_side = factory_kwargs["n_pts_per_side"]
     else:
         # Custom points with intermediate node support
         pts = [tuple(p) for p in points]
@@ -2086,15 +2100,32 @@ def pattern_2d(
         result = rotate(result, rotation, center=center)
 
     # Step 6: Bridge small disconnected components (Voronoi artifacts)
-    if unit == "voronoi":
+    if unit_name == "voronoi":
         bridge = (_bridge_owned_components
                   if material is None and 'material' not in (unit_kwargs or {})
                   and factory is _unit_voronoi
                   else _bridge_small_components)
+        before_count = len(result.connected_components())
+        before_ids = set(result.edges)
         result = bridge(result, min_component_size=5, radius=radius, material=mat)
+        added = [eid for eid in result.edges if eid not in before_ids]
+        if added:
+            result._metadata["voronoi_connectivity_repair"] = {
+                "reason": "small_disconnected_component",
+                "component_count_before": before_count,
+                "added_edge_ids": added,
+            }
+            for eid in added:
+                edge = result.edges[eid]
+                edge.metadata["connectivity_repair"] = "voronoi_small_component"
+                if n_internal:
+                    pi = result.nodes[edge.node_i].position
+                    pj = result.nodes[edge.node_j].position
+                    t = np.linspace(0, 1, n_internal + 2)[1:-1, None]
+                    edge.internal_points = (1-t)*pi + t*pj
 
     result._metadata["pattern"] = {
-        "unit": unit or "custom",
+        "unit": unit_name or "custom",
         "box": list(box),
         "grid": list(grid) if isinstance(grid, (list, tuple)) else [grid, grid],
         "n_internal": n_internal,
@@ -2679,14 +2710,17 @@ def _extend_to_boundary(
         (centroid[0], h, 0),
     ]
 
-    for tx, ty, tz in targets:
+    for index, (tx, ty, tz) in enumerate(targets):
         target = np.array([tx, ty, tz])
-        already = False
-        for node in g.nodes.values():
-            if np.linalg.norm(node.position - target) < graph.tolerance * 10:
-                already = True
-                break
-        if already:
+        # A side is already connected if any node touches it. Adding a
+        # centroid port in that case can lay an extra rod over an existing one.
+        axis = 0 if index < 2 else 1
+        transverse = 1 - axis
+        side_tol = min(graph.tolerance * 10, min(w, h) * 1e-4)
+        width = h if axis == 0 else w
+        if any(abs(node.position[axis] - target[axis]) <= side_tol
+               and -side_tol <= node.position[transverse] <= width + side_tol
+               for node in g.nodes.values()):
             continue
 
         min_dist = float("inf")
@@ -2700,7 +2734,7 @@ def _extend_to_boundary(
         if nearest_nid is not None and min_dist > graph.tolerance:
             bn = g.add_node(target, merge=False)
             g.add_edge(nearest_nid, bn, radius=radius, material=material,
-                       n_internal=n_internal)
+                       n_internal=n_internal, boundary_extension=True)
 
     g.box_size = np.array([w, h, 0.0])
     return g

@@ -17,6 +17,7 @@ from fibernet.units import LENGTH_FACTORS
 
 __all__ = ["PeriodicFrameHomogenization", "PeriodicFrameIterativeHomogenization", "PeriodicFrameThermoelastic", "PeriodicFrameViscoelastic", "PeriodicFrameRelaxation", "PeriodicFrameCreep", "homogenize_periodic_creep_frame", "homogenize_periodic_relaxation_frame", "homogenize_periodic_frame", "homogenize_periodic_viscoelastic_frame"]
 _ORDER = ("xx","yy","zz","yz","xz","xy")
+_PACKED_LINEAR_MIN_EDGES = 4096
 _I = np.eye(3)
 _O = np.zeros((3,3))
 _VOIGT = ((0,0),(1,1),(2,2),(1,2),(0,2),(0,1))
@@ -798,7 +799,7 @@ def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material
 
     solver="direct" is the unchanged reference (2500 nodes/edges).
     solver="amg-cg" uses the optional solid-iterative dependency for a
-    single connected full-winding mechanical cell (22000 nodes / 113000
+    single connected full-winding mechanical cell (120000 nodes / 1000000
     edges), with numerical primal and independent routed-dual diagnostics.
     It does not estimate a normal-matrix condition number; the direct-only
     condition and roundoff fields are None. It rejects unresolved directions,
@@ -905,14 +906,29 @@ def _homogenize_periodic_frame_impl(graph, cell, image_shift, *, length_unit,
         if len(v)!=3 or not all(_finite_real(x) for x in v):
             raise ValueError("expected finite three-dimensional coordinates")
         xyz[k]=tuple(Fraction(float(x))*fac for x in v)
-    inc={k:[] for k in ids}; prepared=[]
+    # The existing direct/thermal/harmonic routes retain their original
+    # list-based owner. Only the bounded large linear AMG route packs rows.
+    packed=solver=="amg-cg" and len(edges)>=_PACKED_LINEAR_MIN_EDGES
+    if packed:
+        from ._periodic_storage import _PackedPeriodicMembers
+        inc=None;prepared=_PackedPeriodicMembers(len(edges),ids,rows,shifts)
+        from functools import lru_cache
+        @lru_cache(maxsize=128)
+        def exact_translation(shift):
+            return tuple(sum(x*s for x,s in zip(row,shift)) for row in c_exact)
+    else:
+        inc={k:[] for k in ids};prepared=[]
     for key,e in sorted(graph.edges.items()):
         if e.internal_points is not None and np.size(e.internal_points):
             raise ValueError("subdivide curved geometry into explicit straight edges")
         i,j=e.node_i,e.node_j; shift=shifts.get(key,(0,0,0))
-        inc[i].append((j,shift));inc[j].append((i,tuple(-x for x in shift)))
-        d=np.array([float(b-a+sum(x*s for x,s in zip(row,shift)))
-                    for a,b,row in zip(xyz[i],xyz[j],c_exact)])
+        if packed:
+            offset=exact_translation(shift)
+            d=np.array([float(b-a+c) for a,b,c in zip(xyz[i],xyz[j],offset)])
+        else:
+            inc[i].append((j,shift));inc[j].append((i,tuple(-x for x in shift)))
+            d=np.array([float(b-a+sum(x*s for x,s in zip(row,shift)))
+                        for a,b,row in zip(xyz[i],xyz[j],c_exact)])
         L=float(np.linalg.norm(d))
         if not _finite_real(e.radius):raise ValueError("finite real radius required")
         radius=float(e.radius)*float(fac)
@@ -926,7 +942,10 @@ def _homogenize_periodic_frame_impl(graph, cell, image_shift, *, length_unit,
             raise ValueError("material outside supported isotropic range")
         if not np.isclose(G,E/(2*(1+nu)),rtol=1e-10,atol=0):
             raise ValueError("inconsistent isotropic shear modulus")
-        prepared.append((i,j,d,circular_properties(radius,float(E),float(nu)),key))
+        member=(i,j,d,circular_properties(radius,float(E),float(nu)),key)
+        if packed:prepared.append(member,L)
+        else:prepared.append(member)
+    if packed:inc=prepared.seal()
     comp={}; roots={}; gauge=set(); ignored=0; strain_pivots={}
     # Exact integer winding from a spanning-tree lift. Rank-one components
     # retain one free common rigid rotation; pin one nonzero axis component.
@@ -955,9 +974,14 @@ def _homogenize_periodic_frame_impl(graph, cell, image_shift, *, length_unit,
     if solver=="amg-cg":
         if len(strain_pivots)!=6 or gauge!={0,1,2} or ignored:
             raise ValueError("amg-cg requires one connected full-winding periodic cell")
-        lengths=np.array([np.linalg.norm(d) for i,j,d,section,key in prepared])
-        radii=np.sqrt(np.array([section["A"] for i,j,d,section,key in prepared])/np.pi)
-        moduli=np.array([(section["E"],section["G"]) for i,j,d,section,key in prepared])
+        if packed:
+            lengths=prepared.lengths
+            radii=np.sqrt(prepared.properties[:,2]/np.pi)
+            moduli=prepared.properties[:,:2]
+        else:
+            lengths=np.array([np.linalg.norm(d) for i,j,d,section,key in prepared])
+            radii=np.sqrt(np.array([section["A"] for i,j,d,section,key in prepared])/np.pi)
+            moduli=np.array([(section["E"],section["G"]) for i,j,d,section,key in prepared])
         if (np.any(radii/lengths<.002) or lengths.max()/lengths.min()>1000. or
                 np.any(moduli.max(axis=0)/moduli.min(axis=0)>1000.)):
             raise ValueError("iterative periodic frame length, slenderness or material contrast outside supported range")
@@ -975,7 +999,37 @@ def _homogenize_periodic_frame_impl(graph, cell, image_shift, *, length_unit,
         a0=alpha[min(winding)] if winding else 0.
         ascale=max((abs(alpha[k]-a0) for k in winding),default=0.)
         theta_ref=np.array([a0,a0,a0,0.,0.,0.])
-    for i,j,d,section,key in prepared:
+    if packed:
+        # Full-rank connected linear AMG cells include every member.
+        # Assemble ordered compatibility COO into fixed numeric buffers.
+        from .fracture._beam import _circular_end_stiffness_batch
+        count=len(prepared);rr=np.empty(72*count,dtype=np.int32)
+        cc=np.empty(72*count,dtype=np.int32);vv=np.empty(72*count)
+        blocks=np.empty((count,6,6));cursor=0;block_count=0
+        for start in range(0,count,4096):
+            stop_member=min(start+4096,count)
+            d=prepared.deltas[start:stop_member];props=prepared.properties[start:stop_member]
+            first=prepared.row_indices[start:stop_member,0];second=prepared.row_indices[start:stop_member,1]
+            K=_circular_end_stiffness_batch(d,props,model=beam_model,kappa=.9)
+            try:L=np.linalg.cholesky(.5*(K+K.transpose(0,2,1))).transpose(0,2,1)
+            except np.linalg.LinAlgError as exc:raise ValueError("edge section energy is not numerically resolved") from exc
+            n=len(d);cross=np.zeros((n,3,3));x,y,z=d.T
+            cross[:,0,1]=-z;cross[:,0,2]=y;cross[:,1,0]=z
+            cross[:,1,2]=-x;cross[:,2,0]=-y;cross[:,2,1]=x
+            P=np.zeros((n,6,12));P[:,:3,:3]=-_I;P[:,:3,3:6]=cross/h
+            P[:,:3,6:9]=_I;P[:,3:,3:6]=-_I/h;P[:,3:,9:12]=_I/h
+            affine=np.zeros((n,6,6))
+            for k,(a,b) in enumerate(_VOIGT):
+                affine[:,a,k]=d[:,b] if a==b else .5*d[:,b]
+                if a!=b:affine[:,b,k]=.5*d[:,a]
+            Q=L@affine;affine_sum+=np.sum(Q.transpose(0,2,1)@Q,axis=0)
+            T=L@P;mi,r,cj=np.nonzero(T)
+            dof=np.concatenate((6*first[:,None]+np.arange(6),6*second[:,None]+np.arange(6)),axis=1)
+            stop=cursor+len(r);rr[cursor:stop]=6*(block_count+mi)+r
+            cc[cursor:stop]=dof[mi,cj];vv[cursor:stop]=T[mi,r,cj]
+            blocks[block_count:block_count+n]=Q;cursor=stop;block_count+=n
+        del d,props,first,second,K,L,cross,P,affine,Q,T,mi,r,cj,dof
+    for i,j,d,section,key in (() if packed else prepared):
         K=element_stiffness(np.zeros(3),d,section,model=beam_model,kappa=.9)[6:,6:]
         try:L=np.linalg.cholesky(.5*(K+K.T)).T
         except np.linalg.LinAlgError as exc:raise ValueError("edge section energy is not numerically resolved") from exc
@@ -1006,7 +1060,7 @@ def _homogenize_periodic_frame_impl(graph, cell, image_shift, *, length_unit,
         if not np.isfinite(nonwind):
             raise ValueError("nonfinite nonwinding mismatch energy")
         return nonwind,max((b for a,b,c in terms),default=0.),max((c for a,b,c in terms),default=0.)
-    if not blocks:
+    if len(blocks)==0:
         if harmonic is not None:
             return _harmonic_periodic_result(None,None,None,volume,[],harmonic,0,ignored)
         if relaxation is not None:
@@ -1016,8 +1070,13 @@ def _homogenize_periodic_frame_impl(graph, cell, image_shift, *, length_unit,
         if not thermal:return mechanical
         nonwind,neq,nhm=checklocals()
         return PeriodicFrameThermoelastic(mechanical,_readonly(np.zeros(6)),nonwind,None,None,neq,nhm,nonwind,_readonly(np.zeros((0,3))),_readonly(np.zeros((0,3))))
-    B=coo_matrix((vv,(rr,cc)),shape=(6*len(blocks),6*len(ids))).tocsc()
-    G=np.vstack(blocks)
+    if packed:
+        if block_count!=len(prepared):raise ValueError("unresolved iterative member assembly")
+        B=coo_matrix((vv[:cursor],(rr[:cursor],cc[:cursor])),shape=(6*block_count,6*len(ids))).tocsc()
+        G=blocks.reshape(-1,6)
+    else:
+        B=coo_matrix((vv,(rr,cc)),shape=(6*len(blocks),6*len(ids))).tocsc()
+        G=np.vstack(blocks)
     keep=np.array([i for i in range(B.shape[1]) if i not in gauge],dtype=int)
     if harmonic is not None:
         return _harmonic_periodic_result(B,G,keep,volume,harmonic_edges,harmonic,len(strain_pivots),ignored)
@@ -1026,6 +1085,8 @@ def _homogenize_periodic_frame_impl(graph, cell, image_shift, *, length_unit,
     if solver=="amg-cg":
         from ._periodic_frame_amg import solve_amg
         del rr,cc,vv,blocks
+        if packed:
+            del xyz,inc,comp,roots,gauge,edges,lift,todo,wind,basis,strain_pivots,lengths,radii,moduli,override
         return solve_amg(B,G,keep,volume,affine_sum,prepared,ids,rows,shifts,h,beam_model)
     B0=B[:,keep]
     A,lu,cond,norm=_factor_residual(B0)

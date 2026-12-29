@@ -6,6 +6,7 @@ import numpy as np
 from .cell_rules import transform_cell, graph_health
 from .cell_cycles import closed_cell_edges
 from .spectrum import fit_spectrum
+from .solid_export import _has_masked_entries
 
 CELL = 10.0
 MAX_NODES = 40000
@@ -157,6 +158,9 @@ class ManufacturingNetwork:
     bridges: int = 0
 
     def __post_init__(self):
+        for name in ('reference', 'positions', 'edges'):
+            if _has_masked_entries(getattr(self, name)):
+                raise ValueError(f'manufacturing {name} must not contain masked entries')
         self.reference = np.asarray(self.reference, float)
         self.positions = np.asarray(self.positions, float)
         for coordinates in (self.reference, self.positions):
