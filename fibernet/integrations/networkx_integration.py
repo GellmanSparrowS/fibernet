@@ -33,6 +33,8 @@ class GraphAnalysisResult:
     average_path_length: float = 0.0
     diameter: int = 0
     communities: List[List[int]] = field(default_factory=list)
+    connection_method: str = 'unspecified'
+    connection_threshold: Optional[str] = None
     
     def to_dict(self) -> Dict:
         return {
@@ -45,6 +47,8 @@ class GraphAnalysisResult:
             'average_path_length': self.average_path_length,
             'diameter': self.diameter,
             'num_communities': len(self.communities),
+            'connection_method': self.connection_method,
+            'connection_threshold': self.connection_threshold,
         }
 
 
@@ -84,7 +88,9 @@ class NetworkXBridge:
         Parameters
         ----------
         node_type : str
-            Node representation: 'fiber' or 'crosslink'
+            Node representation: 'fiber' or 'crosslink'. Declared crosslinks
+            take precedence over sampled geometric proximity. The graph's
+            connection_method records the actual projection used.
         include_fiber_attrs : bool
             Include fiber attributes as node/edge attributes.
         
@@ -119,6 +125,17 @@ class NetworkXBridge:
                 }
             G.add_node(i, **attrs)
         
+        if self.network.num_crosslinks:
+            G.graph['connection_method'] = 'declared_crosslinks'
+            for link in self.network.crosslinks:
+                i, j = self._link_fiber_ids(link)
+                G.add_edge(i, j)
+            return G
+
+        # No declared crosslinks: retain the historical sampled proxy,
+        # not a claim of exact geometric contact or explicitly welded topology.
+        G.graph.update(connection_method='sampled_point_proximity',
+                       threshold='2*(radius_i+radius_j)')
         # Add edges between fibers that intersect or are close
         for i in range(len(self.network.fibers)):
             for j in range(i + 1, len(self.network.fibers)):
@@ -145,42 +162,91 @@ class NetworkXBridge:
             # No crosslinks - use fiber endpoints as nodes
             return self._crosslink_graph_from_endpoints(include_attrs)
     
+    def _link_fiber_ids(self, link):
+        ids = (link.fiber_i, link.fiber_j)
+        n = len(self.network.fibers)
+        if any(isinstance(v, (bool, np.bool_, np.timedelta64)) or not isinstance(v, (int, np.integer))
+               or not -n <= int(v) < n for v in ids):
+            raise ValueError("crosslink fiber indices are invalid")
+        # Match existing FiberNetwork connectivity index and self-link semantics.
+        return tuple(int(v) % n for v in ids)
+
     def _crosslink_graph_from_crosslinks(self, include_attrs: bool):
-        """Create graph from existing crosslinks."""
-        G = self.nx.Graph()
-        
-        # Add crosslinks as nodes
-        for i, cl in enumerate(self.network.crosslinks):
-            attrs = {'position': cl.position.tolist()}
-            G.add_node(i, **attrs)
-        
-        # Build fiber-to-crosslinks mapping
+        """Connect adjacent declared junctions along each polyline's arc length.
+
+        Crosslink parameters use FiberNet's normalized sample-index
+        convention, including fractional positions between samples. A
+        coincident station may connect two records by a zero-length arc.
+        Distinct parallel fiber arcs are retained as multiedges.
+        """
+        from fibernet.utils._data_validation import reject_masked
+        G = self.nx.Graph(connection_method='declared_crosslink_arcs')
         fiber_crosslinks = {}
-        for cl_idx, cl in enumerate(self.network.crosslinks):
-            # Each crosslink connects two fibers
-            for fiber_idx in [cl.fiber_i, cl.fiber_j]:
-                if fiber_idx not in fiber_crosslinks:
-                    fiber_crosslinks[fiber_idx] = []
-                fiber_crosslinks[fiber_idx].append(cl_idx)
-        
-        # Add edges: fibers with multiple crosslinks connect them
-        for fiber_idx, cl_indices in fiber_crosslinks.items():
-            if len(cl_indices) >= 2:
-                fiber = self.network.fibers[fiber_idx]
-                # Connect all crosslinks on this fiber
-                for i in range(len(cl_indices) - 1):
-                    cl_start = cl_indices[i]
-                    cl_end = cl_indices[i + 1]
-                    attrs = {}
-                    if include_attrs:
-                        attrs = {'length': fiber.length, 'radius': fiber.radius}
-                    G.add_edge(cl_start, cl_end, **attrs)
-        
+        for k, link in enumerate(self.network.crosslinks):
+            reject_masked(link.position, 'crosslink position')
+            position = np.asarray(link.position, dtype=float)
+            if position.shape != (3,) or not np.isfinite(position).all():
+                raise ValueError('crosslink position must be a finite 3-vector')
+            G.add_node(k, position=position.tolist())
+            for fi, param in zip(self._link_fiber_ids(link), (link.param_i, link.param_j)):
+                reject_masked(param, 'crosslink parameter')
+                if (isinstance(param, (bool, np.bool_)) or not isinstance(param, (int, float, np.integer, np.floating))
+                        or not np.isfinite(param) or not 0 <= param <= 1):
+                    raise ValueError('crosslink parameter must be finite in [0, 1]')
+                fiber_crosslinks.setdefault(fi, []).append((float(param), k))
+        for fi, links in fiber_crosslinks.items():
+            if len(links) < 2:
+                continue
+            fiber = self.network.fibers[fi]
+            reject_masked(fiber.centerline, 'fiber centerline')
+            points = np.asarray(fiber.centerline, dtype=float)
+            if points.ndim != 2 or points.shape[1] != 3 or len(points) < 2 or not np.isfinite(points).all():
+                raise ValueError('fiber centerline requires finite Nx3 coordinates')
+            spans = np.diff(points, axis=0)
+            segment_lengths = np.hypot(np.hypot(spans[:,0], spans[:,1]), spans[:,2])
+            if not np.isfinite(segment_lengths).all():
+                raise ValueError('fiber segment length exceeds numeric range')
+            # Use sample parameters, not cumulative arc lengths, for ordering.
+            # Summing the local interval directly prevents a short arc after a
+            # long fiber prefix from vanishing through subtractive cancellation.
+            import math
+            from itertools import chain
+            located = sorted((param, tuple(G.nodes[cl_id]['position']), cl_id)
+                             for param, cl_id in links)
+            nseg = len(segment_lengths)
+            for (p0, _, a), (p1, _, b) in zip(located, located[1:]):
+                idx0, idx1 = p0*nseg, p1*nseg
+                i0, i1 = min(int(idx0), nseg-1), min(int(idx1), nseg-1)
+                if i0 == i1:
+                    fraction = idx1 - idx0
+                    # A multiplication can round two distinct parameters to
+                    # the same index, but their local difference is observable.
+                    if fraction == 0 and p0 != p1:
+                        fraction = (p1-p0)*nseg
+                    length = fraction*float(segment_lengths[i0])
+                else:
+                    try:
+                        length = math.fsum(chain(
+                            ((i0+1-idx0)*float(segment_lengths[i0]),),
+                            map(float, segment_lengths[i0+1:i1]),
+                            ((idx1-i1)*float(segment_lengths[i1]),),
+                        ))
+                    except OverflowError as exc:
+                        raise ValueError('fiber arc length exceeds numeric range') from exc
+                if not math.isfinite(length):
+                    raise ValueError('fiber arc length exceeds numeric range')
+                if a == b and length == 0:
+                    continue
+                attrs = {'length': length, 'radius': fiber.radius, 'fiber_index': fi} if include_attrs else {}
+                if G.has_edge(a,b) and not G.is_multigraph():
+                    G = self.nx.MultiGraph(G)
+                G.add_edge(a,b,**attrs)
         return G
-    
+
     def _crosslink_graph_from_endpoints(self, include_attrs: bool):
         """Create graph using fiber endpoints as nodes."""
-        G = self.nx.Graph()
+        G = self.nx.Graph(connection_method='endpoint_proximity',
+                          threshold='2*fiber_radius')
         
         node_id = 0
         fiber_endpoints = {}
@@ -263,10 +329,14 @@ class NetworkXBridge:
         if G is None:
             G = self.to_networkx()
         
-        result = GraphAnalysisResult()
+        result = GraphAnalysisResult(connection_method=G.graph.get('connection_method','unspecified'),
+                                     connection_threshold=G.graph.get('threshold'))
         
         result.num_nodes = G.number_of_nodes()
         result.num_edges = G.number_of_edges()
+        # Density/clustering/path metrics concern simple adjacency even when
+        # physically distinct arcs have the same endpoints.
+        G = self.nx.Graph(G) if G.is_multigraph() else G
         result.density = self.nx.density(G) if result.num_nodes > 1 else 0.0
         
         # Connected components

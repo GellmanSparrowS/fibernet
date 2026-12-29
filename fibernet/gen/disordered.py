@@ -72,12 +72,15 @@ def _count_components(net):
     return n_comp
 
 
-def _ensure_connected(net, max_gap_factor=3.0):
+def _ensure_connected(net, max_gap_factor=3.0, *, rng=None):
     """Ensure network is connected, bridging components if needed."""
     n_comp = _count_components(net)
     if n_comp > 1:
         max_gap = max_gap_factor * net.mean_fiber_length if net.mean_fiber_length > 0 else 50.0
-        net.connect_components(max_gap=max_gap)
+        if rng is None:
+            net.connect_components(max_gap=max_gap)
+        else:
+            net._connect_components(max_gap=max_gap, rng=rng)
     return net
 
 

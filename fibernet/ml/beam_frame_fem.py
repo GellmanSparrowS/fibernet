@@ -17,7 +17,7 @@ import sys
 import warnings
 
 from fibernet.core._nodal_moments import _validated_moment_components
-from fibernet.core._fem_row_identity import reference_digest, validate_prepared_rows
+from fibernet.core._fem_row_identity import reference_digest, validate_prepared_rows, graph_reference_digest
 
 
 def _ordered_prescribed_rhs(stiffness, force, prescribed):
@@ -1697,8 +1697,12 @@ class BeamFrameFEM:
             sorted(graph.nodes) and list(graph.edges), respectively (and apply
             any input-row permutations to the maps too).
             For new solver results the reference fingerprint detects row
-            geometry/connectivity mismatches. Legacy dictionaries lack this
-            capability, and neither path attests material identity.
+            geometry/connectivity mismatches. A supplied graph also receives
+            a separate specimen fingerprint (coordinates, selected members,
+            material records, boundary flags and declared units). This binds
+            the conversion snapshot, not a claim that an external solver used
+            every graph material field. Non-JSON custom materials lack that
+            full fingerprint; graph-free raw conversions bind geometry only.
         
         Returns
         -------
@@ -1763,6 +1767,10 @@ class BeamFrameFEM:
                 edge_vals = list(graph.edges.values())
             identity = {'node_ids': list(node_ids),
                         'edge_ids': [graph_edge_ids[int(i)] for i in selected]}
+            specimen = graph_reference_digest(graph, identity['node_ids'], identity['edge_ids'],
+                                              pos, elements[selected])
+            if specimen is not None:
+                identity['reference_graph_digest'] = specimen
 
         numerical = {}
         if 'numerical_diagnostics' in fem_result:

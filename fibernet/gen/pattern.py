@@ -99,6 +99,13 @@ def _apply_displacements(
     return result
 
 
+def _validate_unit_displacements(unit, values, primitive_count, n_pts_per_side):
+    expected = primitive_count * n_pts_per_side
+    if values is not None and len(values) != expected:
+        raise ValueError(f"{unit}: Expected {expected} point_displacements "
+                         f"({primitive_count} edges x {n_pts_per_side} pts), got {len(values)}")
+
+
 def _generate_polygon_perimeter(
     box: Tuple[float, float],
     polygon_type: str,
@@ -150,6 +157,7 @@ def _generate_polygon_perimeter(
         raise ValueError(f"Unknown polygon_type: {polygon_type}")
 
     n_sides = len(corners)
+    _validate_unit_displacements(polygon_type, point_displacements, n_sides, n_pts_per_side)
 
     # Build perimeter: corners + intermediate points per edge
     perimeter = []
@@ -169,13 +177,6 @@ def _generate_polygon_perimeter(
     if n_intermediate > 0:
         # Determine displacements
         if point_displacements is not None:
-            # Explicit displacements
-            if len(point_displacements) != n_intermediate:
-                raise ValueError(
-                    f"Expected {n_intermediate} displacements "
-                    f"({n_sides} sides × {n_pts_per_side} pts), "
-                    f"got {len(point_displacements)}"
-                )
             disp = list(point_displacements)
         elif perturbation > 0:
             # The first perimeter edge defines the common reference length,
@@ -479,6 +480,7 @@ def _unit_square(
         box, 'square', n_pts_per_side, point_displacements, perturbation, seed,
     )
     g = StructureGraph(dimension=2, box_size=[w, h])
+    g._displacement_slot_count = (len(pts) - 1) // (n_pts_per_side + 1)
     nids = [g.add_node(p) for p in pts]
     for i in range(len(nids)):
         g.add_edge(nids[i], nids[(i + 1) % len(nids)],
@@ -512,6 +514,8 @@ def _unit_triangle(
     edge_pairs = [(n00, n10), (n10, n01), (n01, n00), (n10, n11), (n11, n01)]
 
     # Generate displacements for all edges
+    g._displacement_slot_count = len(edge_pairs)
+    _validate_unit_displacements("triangle", point_displacements, g._displacement_slot_count, n_pts_per_side)
     n_total_pts = len(edge_pairs) * n_pts_per_side
     if n_pts_per_side > 0:
         if point_displacements is not None:
@@ -557,6 +561,7 @@ def _unit_hexagon(
         box, 'hexagon', n_pts_per_side, point_displacements, perturbation, seed,
     )
     g = StructureGraph(dimension=2, box_size=[w, h])
+    g._displacement_slot_count = (len(pts) - 1) // (n_pts_per_side + 1)
     nids = [g.add_node(p) for p in pts]
     for i in range(len(nids)):
         g.add_edge(nids[i], nids[(i + 1) % len(nids)],
@@ -593,6 +598,8 @@ def _unit_honeycomb(
         ((w, 3 * b), (a, h)),        # bottom-right diagonal
     ]
 
+    g._displacement_slot_count = len(segments)
+    _validate_unit_displacements("honeycomb", point_displacements, g._displacement_slot_count, n_pts_per_side)
     n_total_pts = len(segments) * n_pts_per_side
     if n_pts_per_side > 0:
         if point_displacements is not None:
@@ -655,6 +662,8 @@ def _unit_kagome(
         (nm_b, nc), (nm_t, nc), (nm_l, nc), (nm_r, nc),
     ]
 
+    g._displacement_slot_count = len(edge_node_pairs)
+    _validate_unit_displacements("kagome", point_displacements, g._displacement_slot_count, n_pts_per_side)
     n_total_pts = len(edge_node_pairs) * n_pts_per_side
     if n_pts_per_side > 0:
         if point_displacements is not None:
@@ -725,6 +734,8 @@ def _unit_reentrant(
         (n_indent_hi, n_t),     # indent to top
     ]
 
+    g._displacement_slot_count = len(edge_pairs)
+    _validate_unit_displacements("reentrant", point_displacements, g._displacement_slot_count, n_pts_per_side)
     n_total_pts = len(edge_pairs) * n_pts_per_side
     if n_pts_per_side > 0:
         if point_displacements is not None:
@@ -800,6 +811,8 @@ def _unit_chiral(
         edge_pairs.append((cn, rn))
         edge_pairs.append((cn, rn2))
 
+    g._displacement_slot_count = len(edge_pairs)
+    _validate_unit_displacements("chiral", point_displacements, g._displacement_slot_count, n_pts_per_side)
     n_total_pts = len(edge_pairs) * n_pts_per_side
     if n_pts_per_side > 0:
         if point_displacements is not None:
@@ -856,6 +869,7 @@ def _unit_star(
 
     # Build perimeter with intermediate points
     n_sides = len(corners)
+    _validate_unit_displacements("star", point_displacements, n_sides, n_pts_per_side)
     perimeter = []
     for i in range(n_sides):
         p1 = corners[i]
@@ -894,6 +908,7 @@ def _unit_star(
         g.add_edge(nids[i], nids[(i + 1) % len(nids)],
                   radius=radius, material=material, n_internal=n_internal)
 
+    g._displacement_slot_count = n_sides
     g._metadata["unit_type"] = "star"
     g._metadata["n_arms"] = n_arms
     g._metadata["n_pts_per_side"] = n_pts_per_side
@@ -928,6 +943,7 @@ def _unit_cross(
 
     # Build perimeter with intermediate points
     n_sides = len(corners)
+    _validate_unit_displacements("cross", point_displacements, n_sides, n_pts_per_side)
     perimeter = []
     for i in range(n_sides):
         p1 = corners[i]
@@ -965,6 +981,7 @@ def _unit_cross(
         g.add_edge(nids[i], nids[(i + 1) % len(nids)],
                   radius=radius, material=material, n_internal=n_internal)
 
+    g._displacement_slot_count = n_sides
     g._metadata["unit_type"] = "cross"
     g._metadata["n_pts_per_side"] = n_pts_per_side
     return g
@@ -995,6 +1012,8 @@ def _unit_missing_rib(
         ((w, 3 * b), (a, h)),        # bottom-right diagonal
     ]
 
+    g._displacement_slot_count = len(segments)
+    _validate_unit_displacements("missing_rib", point_displacements, g._displacement_slot_count, n_pts_per_side)
     n_total_pts = len(segments) * n_pts_per_side
     if n_pts_per_side > 0:
         if point_displacements is not None:
@@ -1036,6 +1055,7 @@ def _unit_diamond(
     corners = [(w / 2, 0), (w, h / 2), (w / 2, h), (0, h / 2)]
 
     n_sides = len(corners)
+    _validate_unit_displacements("diamond", point_displacements, n_sides, n_pts_per_side)
     perimeter = []
     for i in range(n_sides):
         p1 = corners[i]
@@ -1074,6 +1094,7 @@ def _unit_diamond(
         g.add_edge(nids[i], nids[(i + 1) % len(nids)],
                   radius=radius, material=material, n_internal=n_internal)
 
+    g._displacement_slot_count = n_sides
     g._metadata["unit_type"] = "diamond"
     g._metadata["n_pts_per_side"] = n_pts_per_side
     return g
@@ -1124,6 +1145,8 @@ def _unit_cubic_3d(
     **kwargs,
 ):
     """Cubic lattice unit cell."""
+    if kwargs:
+        raise ValueError("cubic_3d: unknown unit_kwargs: " + ", ".join(sorted(kwargs)))
     mat = material or Material()
     w, h, d = box
     g = StructureGraph(dimension=3, box_size=[w, h, d])
@@ -1154,6 +1177,8 @@ def _unit_octet_3d(
     **kwargs,
 ):
     """Octet truss: explicit displacements cover 12 outer then 8 center edges."""
+    if kwargs:
+        raise ValueError("octet_3d: unknown unit_kwargs: " + ", ".join(sorted(kwargs)))
     n_total_pts = 20 * n_pts_per_side
     n_displacements = 0 if point_displacements is None else len(point_displacements)
     if n_displacements and n_displacements != n_total_pts:
@@ -1200,6 +1225,8 @@ def _unit_diamond_3d(
     **kwargs,
 ):
     """Diamond lattice unit cell (cubic + face centers)."""
+    if kwargs:
+        raise ValueError("diamond_3d: unknown unit_kwargs: " + ", ".join(sorted(kwargs)))
     mat = material or Material()
     w, h, d = box
     g = StructureGraph(dimension=3, box_size=[w, h, d])
@@ -1252,6 +1279,8 @@ def _unit_bcc_3d(
     8 corner atoms + 1 body center. Each corner connected to center
     (8 nearest-neighbor bonds). Plus 12 cube edges for structural integrity.
     """
+    if kwargs:
+        raise ValueError("bcc_3d: unknown unit_kwargs: " + ", ".join(sorted(kwargs)))
     mat = material or Material()
     w, h, d = box
     g = StructureGraph(dimension=3, box_size=[w, h, d])
@@ -1293,6 +1322,8 @@ def _unit_fcc_3d(
     8 corner atoms + 6 face center atoms.
     Face centers connect to their 4 face corners + adjacent face centers.
     """
+    if kwargs:
+        raise ValueError("fcc_3d: unknown unit_kwargs: " + ", ".join(sorted(kwargs)))
     mat = material or Material()
     w, h, d = box
     g = StructureGraph(dimension=3, box_size=[w, h, d])
@@ -1350,6 +1381,8 @@ def _unit_hcp_3d(
     Bottom hexagonal layer (z=0) + middle offset layer (z=d/2) +
     top hexagonal layer (z=d). ABAB stacking.
     """
+    if kwargs:
+        raise ValueError("hcp_3d: unknown unit_kwargs: " + ", ".join(sorted(kwargs)))
     mat = material or Material()
     w, h, d = box
     g = StructureGraph(dimension=3, box_size=[w, h, d])
@@ -1633,6 +1666,8 @@ def _make_tpms_factory(tpms_kind):
         voxel_factor=2.0,
         **kwargs,
     ):
+        if kwargs:
+            raise ValueError(f"{tpms_kind}: unknown unit_kwargs: " + ", ".join(sorted(kwargs)))
         if (n_internal != 0 or n_pts_per_side != 0 or
                 (point_displacements is not None and len(point_displacements) != 0)):
             raise ValueError(
@@ -1672,15 +1707,20 @@ def _unit_chiral_3d(
     
     Central ring of nodes on a sphere connected to 8 corner nodes
     via tangent (chiral) ligaments. The ``chirality`` parameter controls
-    the tangent offset angle, creating auxetic twist behavior.
+    the tangent offset angle. The legacy nonlocal corner-to-ring
+    mapping is retained for reproducibility; zero offset is not a verified
+    mirror-symmetric reference and opposite offsets are not mirror pairs.
+    No auxetic or twist-response guarantee follows from this geometry.
     
     Parameters
     ----------
     chirality : float
-        Tangent offset fraction (0=radial, 1=full tangent). Default 0.3.
+        Legacy tangent offset fraction (0=no offset, 1=full tangent). Default 0.3.
     node_radius : float, optional
         Radius of the central node ring. Default = min(box)/3.
     """
+    if kwargs:
+        raise ValueError("chiral_3d: unknown unit_kwargs: " + ", ".join(sorted(kwargs)))
     mat = material or Material()
     w, h, d = box
     g = StructureGraph(dimension=3, box_size=[w, h, d])
@@ -1717,15 +1757,15 @@ def _unit_chiral_3d(
     for i, j in ring_edges:
         edge_pairs.append((ring_nids[i], ring_nids[j]))
     
-    # Chiral (tangent) ligaments from corners to ring nodes
-    # Each corner connects to its 3 nearest ring nodes, but offset by chirality
+    # Legacy nonlocal corner-to-ring ligament mapping. Corner and ring
+    # orderings differ, so these are not necessarily nearest neighbors.
     for ci in range(8):
         # Corner binary representation (which octant)
         cx_b = (ci >> 2) & 1  # x bit
         cy_b = (ci >> 1) & 1  # y bit  
         cz_b = ci & 1         # z bit
         
-        # Find the 3 nearest ring nodes (same octant neighbors)
+        # Preserve historical index-XOR mapping (not a spatial nearest search).
         for axis in range(3):
             # Flip one bit to get the neighbor ring node
             ri = ci ^ (1 << axis)
@@ -1773,14 +1813,19 @@ def _unit_reentrant_3d(
     """3D reentrant (auxetic) metamaterial unit cell.
     
     Extends the 2D reentrant arrowhead concept to 3D.
-    Internal indentation nodes create negative Poisson's ratio
-    when the structure is stretched.
+    Reentrant is a geometry label, not a guaranteed negative Poisson ratio.
+    The legacy center-axis rods overlap: mechanical independent-beam
+    inventory and a fused physical solid are different models. No geometry
+    or material is removed automatically. Periodic response depends on
+    loading, sections, connections, and strain regime.
     
     Parameters
     ----------
     angle : float
         Reentrant angle in degrees (0-40). Controls indentation depth.
     """
+    if kwargs:
+        raise ValueError("reentrant_3d: unknown unit_kwargs: " + ", ".join(sorted(kwargs)))
     mat = material or Material()
     w, h, d = box
     g = StructureGraph(dimension=3, box_size=[w, h, d])
@@ -1849,6 +1894,15 @@ def _unit_reentrant_3d(
                   point_displacements, radius, mat, n_internal, seed)
     g._metadata["unit_type"] = "reentrant_3d"
     g._metadata["reentrant_angle"] = angle
+    # Report intended undeformed center-axis intervals, not a claim about
+    # union volume after subdivision/offset or tiling.
+    g._metadata["legacy_center_axis"] = {
+        "intervals": [[0., float(cz-indent)], [0., float(cz+indent)],
+                      [float(cz-indent), float(d)], [float(cz+indent), float(d)],
+                      [float(cz-indent), float(cz+indent)]],
+        "meaning": "primitive candidates; overlapping independent beam paths, not fused solid",
+        "undeformed_only": True,
+    }
     return g
 
 
@@ -2049,11 +2103,12 @@ def pattern_2d(
             unit_cell = fit_unit_to_box(raw, target_box=list(box) + [0.0])
         else:
             unit_cell = StructureGraph(dimension=2, box_size=list(box) + [0.0])
+            pairs = list(zip(pts[:-1], pts[1:]))
+            if closed and len(pts) > 2:
+                pairs.append((pts[-1], pts[0]))
+            _validate_unit_displacements("custom points", point_displacements, len(pairs), n_pts_per_side)
             if n_pts_per_side > 0:
                 # Build polyline with intermediate nodes on each segment
-                pairs = list(zip(pts[:-1], pts[1:]))
-                if closed and len(pts) > 2:
-                    pairs.append((pts[-1], pts[0]))
                 n_total_pts = len(pairs) * n_pts_per_side
                 if point_displacements is not None:
                     all_disp = list(point_displacements)
@@ -2397,7 +2452,13 @@ def pattern_3d(
         intermediate node; mismatches raise ValueError, including when zero
         nodes are requested. None or an empty sequence retains seeded automatic
         displacement generation when n_pts_per_side > 0, and is a no-op at 0.
+        Automatic offsets use the historical absolute coordinate range
+        [-0.3, 0.3] in each axis, not a relative fraction. For a straight
+        subdivided cubic unit, pass [(0, 0, 0)] * (12*n_pts_per_side).
+        Explicit physical offsets must be converted with the box units.
         For octet, entries cover the 12 outer edges then the 8 center edges.
+        Degenerate source edges keep their historical displacement slots but
+        do not produce bars; explicit nonzero offsets for them are rejected.
         TPMS units support only None or an empty sequence.
     radius : float
         Beam radius.
@@ -2517,7 +2578,12 @@ def _add_3d_edges(
             # Auto-generate 3D displacements
             effective_seed = seed if seed is not None else 0
             rng = np.random.default_rng(effective_seed)
-            mag = 0.3  # 30% default
+            mag = 0.3  # historical absolute coordinate magnitude
+            if isinstance(effective_seed, Integral):
+                g._metadata["automatic_displacement"] = {
+                    "seed": int(effective_seed), "coordinate_amplitude": mag,
+                    "semantics": "absolute per axis",
+                }
             all_disp = []
             for _ in range(n_total_pts):
                 dx = rng.uniform(-mag, mag)
@@ -2535,6 +2601,15 @@ def _add_3d_edges(
         ni, nj = nids[i], nids[j]
         pi = g.nodes[ni].position
         pj = g.nodes[nj].position
+
+        if n_pts_per_side > 0 and np.array_equal(pi, pj):
+            # Keep old candidate indexing and automatic sequence for every
+            # other edge. Explicit nonzero offsets would create a new bar,
+            # not subdivide this zero-span primitive, so reject the request.
+            if n_displacements and any(np.any(np.asarray(d) != 0) for d in
+                    all_disp[idx*n_pts_per_side:(idx+1)*n_pts_per_side]):
+                raise ValueError(f"Nonzero point_displacements on zero-span edge {idx}")
+            continue
 
         if n_pts_per_side > 0:
             start = idx * n_pts_per_side
@@ -2926,6 +3001,8 @@ def _unit_voronoi(
                     edge_pairs.append((p0, p1))
 
     # Generate displacements for all edges
+    g._displacement_slot_count = len(edge_pairs)
+    _validate_unit_displacements("voronoi", point_displacements, g._displacement_slot_count, n_pts_per_side)
     n_total_pts = len(edge_pairs) * n_pts_per_side
     if n_pts_per_side > 0:
         if point_displacements is not None:
@@ -2957,3 +3034,26 @@ def _unit_voronoi(
 
 # Register Voronoi
 _UNIT_FACTORIES["voronoi"] = _unit_voronoi
+
+
+_BUILTIN_UNIT_FACTORIES_2D = dict(_UNIT_FACTORIES)
+
+
+def _unit_displacement_count(unit, *, box=(10.0, 10.0), unit_kwargs=None, seed=None):
+    """Number of original primitive displacement slots per intermediate node.
+
+    The actual built-in unit determines the count (including seeded Voronoi
+    ridges), not a separate topology table. Custom registered factories must
+    define their own action layout.
+    """
+    name = unit.lower()
+    factory = _BUILTIN_UNIT_FACTORIES_2D.get(name)
+    if factory is None or _UNIT_FACTORIES.get(name) is not factory:
+        raise ValueError(f"Cannot infer displacement slots for custom unit {unit!r}")
+    options = dict(unit_kwargs or {})
+    options.setdefault("box", box)
+    options.setdefault("seed", seed)
+    if name == "voronoi" and options["seed"] is None:
+        options["seed"] = 42
+    options.update(n_pts_per_side=0, point_displacements=None, n_internal=0)
+    return factory(**options)._displacement_slot_count

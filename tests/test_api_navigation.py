@@ -152,8 +152,8 @@ class APINavigationTests(unittest.TestCase):
                 ('doc', 'docsUrl', '文档' if language == 'zh' else 'Documentation'),
                 ('export', 'publicExportUrl', '公共导出' if language == 'zh' else 'Public export'),
             ):
-                prefix = f'api-{language}-{kind}-'
-                definitions = re.findall(r'^\[(' + prefix + r'[^\]]+)\]: (\S+)$',
+                prefix = f'{language[0]}{kind[0]}'
+                definitions = re.findall(r'^\[(' + prefix + r'\d+)\]: (\S+)$',
                                          section, flags=re.MULTILINE)
                 targets = dict(definitions)
                 self.assertEqual(len(targets), len(definitions))
@@ -162,7 +162,7 @@ class APINavigationTests(unittest.TestCase):
                     start = section.index(f'<a name="api-{language}-{node["id"]}"></a>')
                     end = section.find('<a name=', start + 1)
                     entry = section[start:None if end < 0 else end]
-                    refs = re.findall(r'\[' + label + r'\]\[(' + prefix + r'[^\]]+)\]', entry)
+                    refs = re.findall(r'\[' + label + r'\]\[(' + prefix + r'\d+)\]', entry)
                     self.assertEqual(len(refs), 1)
                     self.assertEqual(targets[refs[0]], node[attr])
 
@@ -439,7 +439,7 @@ class APINavigationTests(unittest.TestCase):
         self.assertEqual(len(labels), len(set(labels)))
         pattern = r'<a name="(api-(?:en|zh)-[a-z][a-z0-9_]*)"></a>'
         for language in ('en', 'zh'):
-            source_refs = {n["id"]: f"api-{language}-s{i}"
+            source_refs = {n["id"]: f"{language[0]}s{i}"
                            for i, n in enumerate(self.data["nodes"], 1)}
             section = self._resolve_compact_entry_links(NAV.section(self.data, language), language)
             anchors = re.findall(pattern, section)
@@ -450,6 +450,7 @@ class APINavigationTests(unittest.TestCase):
             entries = dict(zip(chunks[1::2], chunks[2::2]))
             for node in self.data['nodes']:
                 entry = entries[NAV.entry_anchor(node['id'], language)]
+                self.assertIn(f'`{node["namespace"]}`', entry)
                 expected_links = []
                 for edge in self.data['edges']:
                     if edge['type'] != 'dataflow' or node['id'] not in (edge['source'], edge['target']):
@@ -555,7 +556,7 @@ class APINavigationTests(unittest.TestCase):
     def test_linear_handoff_list_has_one_row_per_edge_and_sources(self):
         nodes, handoffs, _, ownership = NAV.relationships(self.data)
         for language in ('en', 'zh'):
-            source_refs = {n["id"]: f"api-{language}-s{i}"
+            source_refs = {n["id"]: f"{language[0]}s{i}"
                            for i, n in enumerate(self.data["nodes"], 1)}
             block = self._resolve_compact_entry_links(NAV.handoff_list(self.data, language), language)
             rows = [line for line in block.splitlines() if line.startswith('| [`')]
@@ -564,7 +565,7 @@ class APINavigationTests(unittest.TestCase):
                 for key in ('source', 'target'):
                     node_id = edge[key]
                     href = NAV.entry_href(node_id, language)
-                    self.assertIn(f'[`{nodes[node_id]["namespace"]}`]({href})', row)
+                    self.assertIn(f'[`{nodes[node_id]["label"]}`]({href})', row)
                     self.assertIn(f'[{source_refs[node_id]}]', row)
                     self.assertIn(f'[{source_refs[node_id]}]: {nodes[node_id]["sourceUrl"]}', block)
                 self.assertIn(edge['label'][language].replace('|', r'\|').replace('\n', ' '), row)

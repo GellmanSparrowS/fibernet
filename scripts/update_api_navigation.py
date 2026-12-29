@@ -214,7 +214,7 @@ def overview(data, l):
 
 def source_reference_keys(data, l):
     """Short Markdown labels; stable API anchors remain independent."""
-    return {node["id"]: f"api-{l}-s{i}" for i, node in enumerate(data["nodes"], 1)}
+    return {node["id"]: f"{l[0]}s{i}" for i, node in enumerate(data["nodes"], 1)}
 
 
 def entry_reference_keys(data, l):
@@ -236,7 +236,7 @@ def handoff_list(data, l):
             '| --- | --- | --- | --- |']
     def node_link(node_id):
         node = nodes[node_id]
-        return f'[`{node["namespace"]}`][{entry_keys[node_id]}]'
+        return f'[`{node["label"]}`][{entry_keys[node_id]}]'
     used = set()
     for edge in handoffs:
         source, target = edge['source'], edge['target']
@@ -262,7 +262,7 @@ def section(data, l):
     entry_keys = entry_reference_keys(data, l)
     refs = {}
     def link(kind, url, label):
-        ref = refs.setdefault((kind, url), f'api-{l}-{kind}-{len(refs)+1}')
+        ref = refs.setdefault((kind, url), f'{l[0]}{kind[0]}{len(refs)+1}')
         return f'[{label}][{ref}]'
     s += ['## '+('API 关系导航' if zh else 'API relationship map'),'']
     s += [(f'按 {len(data["groups"])} 类工作流程浏览 {len(data["nodes"])} 个代表性接口。展开查看命名空间、输入输出及关系。模块清单：[`code_registry.json`](../../code_registry.json)。' if zh else f'Browse {len(data["nodes"])} representative interfaces across {len(data["groups"])} workflows. Expand entries for contracts and handoffs. Module inventory: [`code_registry.json`](../../code_registry.json).'),'']

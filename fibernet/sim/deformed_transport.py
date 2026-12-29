@@ -4,6 +4,7 @@ The existing StructureGraph remains authoritative. This module neither accepts
 mechanical results nor imports/calls a solver. Its detached report binds the
 returned values at preparation time, not after subsequent caller mutation.
 """
+from collections import OrderedDict
 import hashlib
 import json
 import math
@@ -107,8 +108,15 @@ def _index_gate(graph, max_nodes):
     edge_set = graph._edge_set
     if type(edge_set) is not dict or len(edge_set) > len(graph.edges):
         raise ValueError('edge lookup exceeds edge admission limit')
-    expected = {frozenset((edge.node_i, edge.node_j)) for edge in graph.edges.values()}
-    if set(edge_set) != expected:
+    expected = {}
+    parallels = {}
+    for eid, edge in graph.edges.items():
+        key = frozenset((edge.node_i, edge.node_j))
+        if key in expected:
+            parallels.setdefault(key, {expected[key]: None})[eid] = None
+        else:
+            expected[key] = eid
+    if set(edge_set) != set(expected):
         raise ValueError('edge lookup does not cover endpoint pairs')
     for key, eid in edge_set.items():
         if type(key) is not frozenset:
@@ -119,6 +127,14 @@ def _index_gate(graph, max_nodes):
         if (type(key) is not frozenset or eid not in graph.edges or
                 frozenset((graph.edges[eid].node_i, graph.edges[eid].node_j)) != key):
             raise ValueError('edge lookup has an invalid representative')
+    actual = graph._parallel_edges
+    if type(actual) is not dict or len(actual) != len(parallels):
+        raise ValueError('invalid parallel edge lookup')
+    for key, members in actual.items():
+        if (type(members) is not OrderedDict or key not in parallels
+                or set(members) != set(parallels[key])
+                or any(value is not None for value in members.values())):
+            raise ValueError('parallel edge lookup does not match live edges')
 
 
 def _preflight(graph, length_unit, limits, dimension):
@@ -136,7 +152,7 @@ def _preflight(graph, length_unit, limits, dimension):
     if type(graph.dimension) is not int or graph.dimension != dimension:
         raise ValueError(f'preparation requires dimension={dimension}')
     if set(vars(graph)) != {'_dimension', '_tolerance', '_box_size', '_nodes', '_edges',
-                           '_next_node_id', '_next_edge_id', '_metadata', '_spatial_hash', '_edge_set'}:
+                           '_next_node_id', '_next_edge_id', '_metadata', '_spatial_hash', '_edge_set', '_parallel_edges'}:
         raise ValueError('preparation requires ordinary StructureGraph fields only')
     _number(graph.tolerance, 'tolerance', positive=True)
     for field, ids in (('_next_node_id', graph.nodes), ('_next_edge_id', graph.edges)):
@@ -403,7 +419,8 @@ def _prepare_deformed_transport(graph, *, dimension, translations_m_by_id,
             raise RuntimeError('derived graph changed non-coordinate node fields')
     comparison = dict(derived_record, nodes=source_record['nodes'])
     if (comparison != source_record or list(derived.nodes) != node_order or
-            list(derived.edges) != edge_order or derived._edge_set != graph._edge_set):
+            list(derived.edges) != edge_order or derived._edge_set != graph._edge_set or
+            derived._parallel_edges != graph._parallel_edges):
         raise RuntimeError('derived graph changed non-coordinate fields or order')
     if _hash({'graph': graph.to_dict(), 'node_insertion_order': list(graph.nodes),
               'edge_insertion_order': list(graph.edges)}) != report['source_graph_order_envelope_sha256']:

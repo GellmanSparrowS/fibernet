@@ -72,8 +72,7 @@ def density_gradient_2d(
     >>> net = density_gradient_2d(num_fibers=100, gradient_direction='x')
     >>> print(f"Fibers: {net.num_fibers}")
     """
-    if seed is not None:
-        np.random.seed(seed)
+    rng = np.random.RandomState(seed) if seed is not None else np.random
     
     net = FiberNetwork(dimension=2)
     Lx, Ly = box_size
@@ -112,19 +111,19 @@ def density_gradient_2d(
         attempts += 1
         
         # Random position
-        x = np.random.uniform(0, Lx)
-        y = np.random.uniform(0, Ly)
+        x = rng.uniform(0, Lx)
+        y = rng.uniform(0, Ly)
         
         # Accept based on local density
         density = get_density(x, y)
-        if np.random.uniform(0, max_density) > density:
+        if rng.uniform(0, max_density) > density:
             continue
         
         # Random orientation
-        theta = np.random.uniform(0, 2 * np.pi)
+        theta = rng.uniform(0, 2 * np.pi)
         
         # Fiber endpoints
-        length = fiber_length * np.random.uniform(0.8, 1.2)
+        length = fiber_length * rng.uniform(0.8, 1.2)
         dx = length / 2 * np.cos(theta)
         dy = length / 2 * np.sin(theta)
         
@@ -145,7 +144,7 @@ def density_gradient_2d(
     net.auto_crosslink(threshold=3.0)
     # Ensure connected
     from fibernet.gen.disordered import _ensure_connected
-    _ensure_connected(net)
+    _ensure_connected(net, rng=rng)
 
     return net
 
@@ -195,8 +194,7 @@ def property_gradient_2d(
     >>> net = property_gradient_2d(num_fibers=100, min_property=1e9, max_property=1e10)
     >>> print(f"Fibers: {net.num_fibers}")
     """
-    if seed is not None:
-        np.random.seed(seed)
+    rng = np.random.RandomState(seed) if seed is not None else np.random
     
     net = FiberNetwork(dimension=2)
     Lx, Ly = box_size
@@ -229,8 +227,8 @@ def property_gradient_2d(
     # Generate fibers
     for fiber_id in range(num_fibers):
         # Random position
-        x = np.random.uniform(0, Lx)
-        y = np.random.uniform(0, Ly)
+        x = rng.uniform(0, Lx)
+        y = rng.uniform(0, Ly)
         
         # Get local property
         E = get_property(x, y)
@@ -243,10 +241,10 @@ def property_gradient_2d(
         )
         
         # Random orientation
-        theta = np.random.uniform(0, 2 * np.pi)
+        theta = rng.uniform(0, 2 * np.pi)
         
         # Fiber endpoints
-        length = fiber_length * np.random.uniform(0.8, 1.2)
+        length = fiber_length * rng.uniform(0.8, 1.2)
         dx = length / 2 * np.cos(theta)
         dy = length / 2 * np.sin(theta)
         
@@ -266,7 +264,7 @@ def property_gradient_2d(
     net.auto_crosslink(threshold=3.0)
     # Ensure connected
     from fibernet.gen.disordered import _ensure_connected
-    _ensure_connected(net)
+    _ensure_connected(net, rng=rng)
 
     return net
 
@@ -288,7 +286,8 @@ def multi_zone_2d(
         - 'radius': fiber radius (optional)
         - 'material': Material object (optional)
     box_size : tuple
-        (Lx, Ly) domain size.
+        (Lx, Ly) domain size, retained in the result. Zones must lie
+        inside the domain; changing the empty outer area does not move fibers.
     seed : int, optional
         Random seed.
     
@@ -307,10 +306,21 @@ def multi_zone_2d(
     >>> net = multi_zone_2d(zones, box_size=(50, 50))
     >>> print(f"Fibers: {net.num_fibers}")
     """
-    if seed is not None:
-        np.random.seed(seed)
+    rng = np.random.RandomState(seed) if seed is not None else np.random
     
-    net = FiberNetwork(dimension=2)
+    zones = list(zones)
+    from ._input_contract import positive_real
+    if len(box_size) != 2:
+        raise ValueError("box_size must contain two positive domain dimensions")
+    Lx, Ly = [positive_real(v, "box_size dimension") for v in box_size]
+    for zone in zones:
+        x0, y0, width, height = zone['region']
+        positive_real(width, "zone width")
+        positive_real(height, "zone height")
+        if (not np.isfinite(x0) or not np.isfinite(y0) or
+                x0 < 0 or y0 < 0 or x0 + width > Lx or y0 + height > Ly):
+            raise ValueError("zone region must lie inside box_size")
+    net = FiberNetwork(dimension=2, box_size=np.array([Lx, Ly, 0.0]))
     fiber_id = 0
     
     for zone in zones:
@@ -323,14 +333,14 @@ def multi_zone_2d(
         # Generate fibers in this zone
         for _ in range(num_fibers):
             # Random position within zone
-            x = np.random.uniform(x0, x0 + width)
-            y = np.random.uniform(y0, y0 + height)
+            x = rng.uniform(x0, x0 + width)
+            y = rng.uniform(y0, y0 + height)
             
             # Random orientation
-            theta = np.random.uniform(0, 2 * np.pi)
+            theta = rng.uniform(0, 2 * np.pi)
             
             # Fiber endpoints
-            length = fiber_length * np.random.uniform(0.8, 1.2)
+            length = fiber_length * rng.uniform(0.8, 1.2)
             dx = length / 2 * np.cos(theta)
             dy = length / 2 * np.sin(theta)
             

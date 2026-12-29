@@ -151,34 +151,48 @@ def render_deformation(
     save_path: Optional[str] = None,
     off_screen: bool = True,
 ) -> Optional[object]:
-    """Render deformed fiber network."""
+    """Render displacement of every centerline point in fiber/point order.
+
+    Supply one six-DOF row [ux,uy,uz,rx,ry,rz] per stored centerline sample,
+    flattened or (N,6). Rotations are not applied to this centerline-only
+    rendering. It is not an adapter for deduplicated StructureGraph nodes.
+    """
     pv = _require_pyvista()
-    
+    from .advanced import _field_array
+    values = _field_array(displacements,"displacements")
+    scale = _field_array(scale_factor,"scale_factor")
+    if scale.ndim != 0:
+        raise ValueError("scale_factor must be a finite scalar")
+    count = sum(len(f.centerline) for f in network.fibers)
+    if values.shape == (6*count,):
+        values = values.reshape(count,6)
+    if values.shape != (count,6):
+        raise ValueError("displacements must contain one complete six-DOF row per centerline point")
+
+    # Validate all coordinates before creating a scene or output file.
+    prepared=[];offset=0
+    for fiber in network.fibers:
+        original = _field_array(fiber.centerline,"centerline")
+        if original.ndim!=2 or original.shape[1]!=3 or len(original)<2:
+            raise ValueError("rendered centerlines require at least two 3D points")
+        n_pts=len(original)
+        pts=original+float(scale)*values[offset:offset+n_pts,:3]
+        if not np.isfinite(pts).all():
+            raise ValueError("deformed centerline coordinates must be finite")
+        prepared.append((fiber,original,pts))
+        offset+=n_pts
     plotter = pv.Plotter(off_screen=off_screen)
     plotter.background_color = "white"
-    
-    offset = 0
-    for fiber in network.fibers:
-        n_pts = len(fiber.centerline)
-        pts = fiber.centerline.copy()
-        
-        for p_idx in range(n_pts):
-            node_idx = offset + p_idx
-            if node_idx * 6 + 2 < len(displacements):
-                pts[p_idx, 0] += scale_factor * displacements[node_idx * 6]
-                pts[p_idx, 1] += scale_factor * displacements[node_idx * 6 + 1]
-                pts[p_idx, 2] += scale_factor * displacements[node_idx * 6 + 2]
-        
+
+    for fiber,original,pts in prepared:
         spline = pv.Spline(pts, n_points=max(len(pts), 10))
         tube = spline.tube(radius=fiber.radius, capping=True)
         plotter.add_mesh(tube, color="orangered", opacity=0.9)
         
-        spline_orig = pv.Spline(fiber.centerline, n_points=max(len(fiber.centerline), 10))
+        spline_orig = pv.Spline(original, n_points=max(len(original), 10))
         tube_orig = spline_orig.tube(radius=fiber.radius * 0.3, capping=True)
         plotter.add_mesh(tube_orig, color="lightgray", opacity=0.3)
         
-        offset += n_pts
-    
     plotter.add_axes()
     
     if save_path:

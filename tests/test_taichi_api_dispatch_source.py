@@ -196,10 +196,12 @@ class DispatchChecks(unittest.TestCase):
                 self.calls.clear(); self.assertIs(self.simulate(self.graph, backend='fem', strain=1.02, **options), self.result)
                 self.assertEqual(self.calls, before)
 
-    def legacy(self, base=False):
+    def legacy(self, base=False, registered=None):
         def builder(graph): self.calls.append(('builder', graph)); return ('edges', 'rest', 'stiffness', 'masses', 'positions')
         def recurrence(*args, **kwargs): self.calls.append(('numpy', args, kwargs)); return self.result
-        return extract('fibernet/api.py', 'simulate_dynamics', {'np': self.np, '_build_mass_spring_system': builder, '_numpy_dynamics': recurrence}, base=base)
+        registry = types.SimpleNamespace(backends={} if registered is None else registered)
+        return extract('fibernet/api.py', 'simulate_dynamics', {'np': self.np, '_build_mass_spring_system': builder,
+                       '_numpy_dynamics': recurrence, '_registry': registry}, base=base)
 
     def test_legacy_default_and_taichi_fail_before_builder(self):
         legacy = self.legacy()
@@ -214,6 +216,14 @@ class DispatchChecks(unittest.TestCase):
         for value in ('typo', 'spring', '', None, [], 1, True):
             with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'backend'):
                 legacy(self.graph, backend=value)
+        self.assertEqual(self.calls, [])
+
+    def test_legacy_registered_name_is_not_dispatched(self):
+        def unexpected(*args, **kwargs):
+            self.fail('legacy registry does not provide a dispatcher')
+        legacy = self.legacy(registered={'research_backend': unexpected})
+        with self.assertRaisesRegex(ValueError, 'registered legacy backend has no public dispatcher'):
+            legacy(self.graph, backend='research_backend')
         self.assertEqual(self.calls, [])
 
     def test_legacy_numpy_arguments_and_return_match_original(self):

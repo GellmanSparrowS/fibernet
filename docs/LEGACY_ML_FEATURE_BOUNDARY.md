@@ -88,3 +88,46 @@ must choose any rescaling and maintain its units and model-input contract.
 No implicit `StructureGraph` conversion occurs. `api.analyze` and the public
 94-feature implementation are unchanged by this repair. Archived predictors,
 dataset builders and PyG/DGL workflows are not declared restored by this boundary.
+
+## Versioned raster inputs for field prediction
+
+For a newly trained **planar** field model:
+
+```python
+from fibernet.ml.field_prediction import structure_to_field_input, FiberUNet
+image = structure_to_field_input(graph, grid_size=(64, 64),
+                                 representation="normalized_v2")
+model = FiberUNet(in_channels=4, out_channels=1)
+```
+
+The four default planes are density (pixel-arclength per cell), axial
+orientation cos(2θ), sin(2θ), and arclength-weighted endpoint connectivity.
+The optional radius plane uses radius divided by the maximum planar extent.
+The fit is isotropic and centered; edge-owned intermediate points are included.
+The image preserves relative geometry, not physical size in meters: a model
+that requires absolute size or material parameters must receive those separately.
+Curves are interpreted as piecewise-straight stored centerlines; 3-D graphs are
+rejected rather than silently projected. Geometric resampling of a straight
+edge does not represent changes to graph connectivity.
+
+Store the representation string, channel order, grid size and model
+configuration with trained weights. Pre-existing models must explicitly use
+`representation="legacy_v1"` with their original three-channel contract and
+original length units; omission retains that encoding with a warning.
+Normalized v2 changes the input semantics and requires retraining.
+
+## Named tabular prediction and score availability
+
+When training a tabular predictor, provide column names in the exact order of
+the feature matrix. The fitted predictor retains those names; explicit conflicting
+plot or inference labels are rejected. A CSV prediction workflow returns and
+saves an artifact with canonical features, target and version, accepted by
+`predict_named` with already-loaded trusted artifacts. Its historical
+feature_names key is also retained. Older unversioned CSV artifacts can be
+replayed with their saved feature_names but cannot recover an omitted target.
+
+R² requires at least two test observations and a nonconstant target in every
+scored output/fold. The convenience training workflows reject unavailable R²
+before fitting; five-fold CSV evaluation therefore requires at least ten rows.
+Choose a larger independent holdout or fewer folds where supported. A singleton
+prediction can still be plotted, but the figure does not report a numerical R².

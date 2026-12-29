@@ -552,6 +552,11 @@ def create_pattern(
     FiberNetwork
         Patterned network.
     """
+    if (isinstance(num_units, (bool, np.bool_)) or
+            not isinstance(num_units, (int, np.integer)) or num_units < 1):
+        raise ValueError("num_units must be a positive integer")
+    if pattern_type not in ("circular", "linear", "grid", "spiral"):
+        raise ValueError("unknown pattern_type")
     copies = []
     offsets = []
     
@@ -573,14 +578,24 @@ def create_pattern(
             copies.append(deepcopy(base_network))
     
     elif pattern_type == "grid":
-        nx = kwargs.get("nx", int(np.sqrt(num_units)))
-        ny = kwargs.get("ny", num_units // nx)
+        nx, ny = kwargs.get("nx"), kwargs.get("ny")
+        for count in (nx, ny):
+            if count is not None and (isinstance(count, (bool, np.bool_))
+                    or not isinstance(count, (int, np.integer)) or count < 1):
+                raise ValueError("grid counts must be positive integers")
+        if nx is None and ny is None:
+            nx = int(np.sqrt(num_units))
+        if nx is None:
+            nx = (num_units + ny - 1)//ny
+        if ny is None:
+            ny = (num_units + nx - 1)//nx
+        if nx*ny < num_units or (nx-1)*ny >= num_units:
+            raise ValueError("grid dimensions conflict with num_units")
         spacing = kwargs.get("spacing", 10.0)
-        
-        for i in range(nx):
-            for j in range(ny):
-                offsets.append(np.array([i * spacing, j * spacing, 0]))
-                copies.append(deepcopy(base_network))
+        for k in range(num_units):
+            i, j = divmod(k, ny)
+            offsets.append(np.array([i * spacing, j * spacing, 0]))
+            copies.append(deepcopy(base_network))
     
     elif pattern_type == "spiral":
         turns = kwargs.get("turns", 2.0)

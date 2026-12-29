@@ -57,6 +57,7 @@ PROTECTED = (
     'tests/fixtures/api_p1_contract_v1/easy_delta.json',
     'tests/fixtures/api_easy_json_record_v1/easy_delta.json',
     'tests/fixtures/api_audit_20261229_v1/easy_delta.json',
+    'tests/fixtures/api_audit_20261229_p1_v1/source_delta.json',
     'tests/fixtures/result_processing_v1/accelerated_delta.json',
     'tests/fixtures/compute_detailed_validation_v1/accelerated_delta.json',
     'fibernet/integrations/_lammps_cg.py',
@@ -417,8 +418,12 @@ def test_roundtrip_stops_before_checkout_when_staging_fails(tmp_path, monkeypatc
 
     # Force two batches even if the protected source inventory later shrinks
     # below the production test helper's per-invocation limit.
-    monkeypatch.setitem(globals(), 'BULK_ADD_MAX_FILES', 200)
-    monkeypatch.setitem(globals(), 'CHECKOUT_STAGE_TARGET_FILES', 200)
+    # This full release now exceeds 400 inputs. Use two bounded balanced
+    # batches, rather than lowering the actual checkout inventory limit.
+    batch_cap = (len(PROTECTED) + 4 + 1) // 2
+    assert 1 <= batch_cap <= BULK_ADD_MAX_FILES
+    monkeypatch.setitem(globals(), 'BULK_ADD_MAX_FILES', batch_cap)
+    monkeypatch.setitem(globals(), 'CHECKOUT_STAGE_TARGET_FILES', batch_cap)
     monkeypatch.setattr(subprocess, 'run', run)
     with pytest.raises(subprocess.TimeoutExpired) as caught:
         test_byte_sealed_checkout_preserves_raw_hashes(tmp_path, autocrlf)
@@ -431,7 +436,7 @@ def test_roundtrip_stops_before_checkout_when_staging_fails(tmp_path, monkeypatc
     assert (repo / 'fibernet/checkout_probe/nested/raw_crlf.py').read_bytes() == b'first line\r\nsecond line\r\n'
     tracked = real_run(['git', 'ls-files', '-z'], cwd=repo, env=envs[0], check=True,
                        capture_output=True, timeout=GIT_TIMEOUT_SECONDS).stdout
-    assert tracked.count(b'\0') == (200 if fail_batch == 2 else 0)
+    assert tracked.count(b'\0') == (batch_cap if fail_batch == 2 else 0)
 
 
 def test_checkout_staging_prevalidates_cross_batch_duplicates_and_total_bytes(tmp_path,

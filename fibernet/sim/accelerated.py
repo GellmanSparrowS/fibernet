@@ -771,6 +771,24 @@ class SimResult:
 
         pos_def = node_array(self.deformed_positions, 'deformed_positions')
         displacements = node_array(self.displacements, 'displacements')
+        specimen = self.metadata.get('reference_graph_digest')
+        if specimen is not None:
+            from fibernet.core._fem_row_identity import graph_reference_digest
+            actual = graph_reference_digest(graph, node_ids, edge_ids, pos_orig, elements)
+            if actual != specimen:
+                raise ValueError('supplied graph is not the reference specimen recorded during FEM conversion')
+        if (mapped_nodes and self.mode == 'fem_beam_frame'
+                and self.metadata.get('energy_kind') == 'axial_stress_proxy'
+                and pos_def is not None and displacements is not None):
+            # Older detailed FEM exports can still verify the geometric
+            # relationship, but not the material specimen identity.
+            dim = min(pos_def.shape[1], displacements.shape[1])
+            expected = pos_orig[:, :dim] + displacements[:, :dim]
+            scale = np.abs(pos_orig[:, :dim]) + np.abs(displacements[:, :dim]) + np.abs(pos_def[:, :dim])
+            if (not np.isfinite(expected).all() or not np.isfinite(scale).all()
+                    or np.any(np.abs(expected - pos_def[:, :dim]) > 16*np.finfo(float).eps*scale)):
+                raise ValueError('FEM reference coordinates disagree with displacement and deformed positions')
+
         for name in ('edge_forces', 'edge_stretches'):
             value = getattr(self, name)
             if value is not None:

@@ -545,17 +545,15 @@ def plot_statistics(
     fig, axes = plt.subplots(1, 3, figsize=figsize)
     fig.patch.set_facecolor(t["bg_color"])
     
-    # 1. Degree distribution (from crosslinks)
+    # 1. Degree distribution includes the entire fiber population.
     ax = axes[0]
-    degrees = {}
+    degrees = np.zeros(network.num_fibers,dtype=int)
     for cl in network.crosslinks:
-        degrees[cl.fiber_i] = degrees.get(cl.fiber_i, 0) + 1
-        degrees[cl.fiber_j] = degrees.get(cl.fiber_j, 0) + 1
-    
-    if degrees:
-        deg_vals = list(degrees.values())
-        ax.hist(deg_vals, bins=max(5, max(deg_vals) - min(deg_vals) + 1),
-               color=t["fiber_color"], alpha=0.7, edgecolor="none")
+        degrees[cl.fiber_i] += 1
+        degrees[cl.fiber_j] += 1
+    if len(degrees):
+        ax.hist(degrees,bins=np.arange(degrees.min()-.5,degrees.max()+1.5),
+               color=t["fiber_color"],alpha=0.7,edgecolor="none")
     ax.set_xlabel("Degree", color=t["text_color"], fontsize=9)
     ax.set_ylabel("Count", color=t["text_color"], fontsize=9)
     ax.set_title("Degree Distribution", color=t["text_color"], fontsize=11)
@@ -567,7 +565,7 @@ def plot_statistics(
     # 2. Edge length histogram
     ax = axes[1]
     lengths = [f.length for f in network.fibers]
-    n_bins = min(30, max(5, int(np.ptp(lengths) * 10))) if np.ptp(lengths) > 1e-10 else 1
+    n_bins = min(30, max(5, int(np.ptp(lengths) * 10))) if lengths and np.ptp(lengths) > 1e-10 else 1
     ax.hist(lengths, bins=n_bins, color=t["fiber_color"], alpha=0.7, edgecolor="none")
     ax.set_xlabel("Fiber Length", color=t["text_color"], fontsize=9)
     ax.set_ylabel("Count", color=t["text_color"], fontsize=9)

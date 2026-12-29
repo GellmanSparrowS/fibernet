@@ -56,6 +56,146 @@ def _require_torch():
         raise ImportError("PyTorch required: pip install torch")
 
 
+
+def _normalized_field_input(g, grid_size, channels):
+    """Planar raster with exact per-cell chord-length integration (up to roundoff)."""
+    from fibernet.core.structure_graph import StructureGraph
+    from fibernet.utils._data_validation import reject_masked
+    from scipy.ndimage import gaussian_filter
+
+    if not isinstance(g, StructureGraph) or g.dimension != 2:
+        raise ValueError("normalized_v2 requires a 2-D StructureGraph; 3-D projection is unsupported")
+    if (not isinstance(grid_size, (list, tuple)) or len(grid_size) != 2
+            or any(isinstance(v, (bool, np.bool_)) or not isinstance(v, (int, np.integer))
+                   or v < 2 for v in grid_size)):
+        raise ValueError("grid_size must contain two integers >= 2")
+    H, W = map(int, grid_size)
+    default = ["density", "orientation_cos2", "orientation_sin2", "connectivity"]
+    if channels is None:
+        channels = default
+    supported = {*default, "radius"}
+    if (not isinstance(channels, (list, tuple)) or not channels
+            or any(not isinstance(ch, str) or ch not in supported for ch in channels)
+            or len(set(channels)) != len(channels)):
+        raise ValueError("normalized_v2 channels must be distinct supported planes: density, "
+                         "orientation_cos2, orientation_sin2, connectivity, radius")
+    density = np.zeros((H, W), dtype=float)
+    weighted = {ch: np.zeros_like(density) for ch in channels if ch != "density"}
+    lower, upper = np.full(2, np.inf), np.full(2, -np.inf)
+
+    def xy(value):
+        reject_masked(value, "field geometry")
+        raw = np.asarray(value)
+        if raw.ndim != 2 or raw.shape[1] not in (2, 3) or raw.dtype.kind not in "iuf":
+            raise ValueError("normalized_v2 requires finite planar geometry")
+        arr = raw.astype(float, copy=False)
+        if not np.isfinite(arr).all() or (arr.shape[1] == 3 and np.any(arr[:, 2] != 0)):
+            raise ValueError("normalized_v2 requires finite planar XY geometry without a z component")
+        return arr[:, :2]
+
+    # Include isolated nodes in the reference bounds. Validate every node
+    # before examining edge paths, never flatten unsupported out-of-plane data.
+    positions = {nid: xy([node.position])[0] for nid, node in g.nodes.items()}
+    for point in positions.values():
+        lower = np.minimum(lower, point)
+        upper = np.maximum(upper, point)
+    if not g.edges:
+        return np.zeros((len(channels), H, W), dtype=np.float32)
+    degrees = dict.fromkeys(positions, 0)
+    for edge in g.edges.values():
+        if edge.node_i not in positions or edge.node_j not in positions:
+            raise ValueError("field edge references missing nodes")
+        degrees[edge.node_i] += 1
+        degrees[edge.node_j] += 1
+        internal = edge.internal_points
+        if internal is not None and len(internal):
+            points = xy(internal)
+            lower = np.minimum(lower, points.min(axis=0))
+            upper = np.maximum(upper, points.max(axis=0))
+    with np.errstate(over="ignore", invalid="ignore"):
+        span = upper - lower
+    extent = float(span.max())
+    if not np.isfinite(extent) or extent <= 0:
+        raise ValueError("normalized_v2 geometry extent is zero or outside finite float64 range")
+    normalized_span = span / extent
+    # Pixel aspect is isotropic even for nonsquare images; center unused space.
+    unit_per_pixel = max(normalized_span[0] / (W - 1), normalized_span[1] / (H - 1))
+    pixel_center = np.array([(W - 1) / 2, (H - 1) / 2])
+
+    # Do not retain a second copy of all edge centerlines: integrate each
+    # physical edge in the second linear pass, with one path in memory.
+    for edge in g.edges.values():
+        internal = edge.internal_points
+        middle = xy(internal) if internal is not None and len(internal) else np.empty((0, 2))
+        path = np.vstack([positions[edge.node_i], middle, positions[edge.node_j]])
+        pixel = ((path - lower) / extent - normalized_span / 2) / unit_per_pixel + pixel_center
+        if not np.isfinite(pixel).all():
+            raise ValueError("normalized_v2 pixel coordinates are not representable")
+        connectivity = (degrees[edge.node_i] + degrees[edge.node_j]) / 2
+        if "radius" in weighted:
+            reject_masked(edge.radius, "radius")
+            raw_radius = np.asarray(edge.radius)
+            if (raw_radius.ndim != 0 or raw_radius.dtype.kind not in "iuf"
+                    or not np.isfinite(raw_radius) or raw_radius < 0):
+                raise ValueError("radius must be a finite nonnegative scalar")
+            radius = float(raw_radius) / extent
+            if not np.isfinite(radius) or (raw_radius != 0 and radius == 0):
+                raise ValueError("normalized radius is outside representable range")
+        else:
+            radius = 0.
+        nonzero = False
+        for start, stop, start_physical, stop_physical in zip(
+                pixel[:-1], pixel[1:], path[:-1], path[1:]):
+            # Canonical endpoint order ensures that reversal follows exactly
+            # the same crossing computation and same axial-vector components.
+            if tuple(start) > tuple(stop):
+                start, stop = stop, start
+            delta = stop - start
+            length = np.hypot(delta[0], delta[1])
+            if length == 0:
+                if not np.array_equal(start_physical, stop_physical):
+                    raise ValueError("nonzero segment is below normalized pixel precision")
+                continue
+            nonzero = True
+            direction = delta / length
+            values = {"orientation_cos2": direction[0]**2-direction[1]**2,
+                      "orientation_sin2": 2*direction[0]*direction[1],
+                      "connectivity": connectivity, "radius": radius}
+            # Integrate segment pieces separated by cell half-integer
+            # boundaries. Density is arclength, not number of sample points.
+            cuts = [np.array([0., 1.])]
+            for k in (0, 1):
+                if delta[k] != 0:
+                    lo, hi = sorted((start[k], stop[k]))
+                    boundaries = np.arange(np.floor(lo)+.5, np.ceil(hi)+.5)
+                    crossing = (boundaries - start[k])/delta[k]
+                    cuts.append(crossing[(crossing > 0.) & (crossing < 1.)])
+            t = np.unique(np.concatenate(cuts))
+            weights = np.diff(t) * length
+            mid = start + ((t[1:] + t[:-1])/2)[:, None] * delta
+            cells = np.floor(mid+.5).astype(np.intp)
+            ix, iy = cells[:, 0].clip(0, W-1), cells[:, 1].clip(0, H-1)
+            np.add.at(density, (iy, ix), weights)
+            for ch, numerator in weighted.items():
+                np.add.at(numerator, (iy, ix), weights * values[ch])
+        if not nonzero:
+            raise ValueError("normalized_v2 cannot rasterize an edge with zero centerline length")
+
+    smooth = gaussian_filter(density, sigma=1.0)
+    planes = []
+    for ch in channels:
+        if ch == "density":
+            planes.append(smooth)
+        else:
+            numerator = gaussian_filter(weighted[ch], sigma=1.0)
+            planes.append(np.divide(numerator, smooth, out=np.zeros_like(smooth), where=smooth > 0))
+    field = np.stack(planes)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        output = field.astype(np.float32)
+    if not np.isfinite(output).all() or np.any((field != 0) & (output == 0)):
+        raise ValueError("normalized field is outside float32 representable range")
+    return output
+
 if HAS_TORCH:
 
     # ==================================================================
@@ -614,23 +754,45 @@ if HAS_TORCH:
         g,
         grid_size: Tuple[int, int] = (64, 64),
         channels: Optional[List[str]] = None,
+        *,
+        representation: Optional[str] = None,
     ) -> np.ndarray:
-        """Convert a StructureGraph to a multi-channel field image.
+        """Convert a StructureGraph to a versioned, multi-channel field image.
 
-        Parameters
-        ----------
-        g : StructureGraph
-            Input structure.
-        grid_size : (H, W)
-            Output grid resolution.
-        channels : list of str, optional
-            Channel types: "density", "orientation", "connectivity", "radius".
-            Default: ["density", "orientation", "connectivity"].
+        representation="legacy_v1" preserves the historical three-channel
+        default (density, directed angle, connectivity), including its
+        input-unit-dependent sampling. Use only with existing trained models.
+        Omission retains the legacy encoding and emits a migration warning.
 
-        Returns
-        -------
-        (C, H, W) numpy array
+        representation="normalized_v2" is a planar, dimensionless encoding.
+        Its default planes are density, orientation_cos2, orientation_sin2,
+        and connectivity. Isotropic fit preserves aspect and uses a centered
+        bounding box; density integrates pixel-space arclength through cells.
+        The two orientation planes and optional connectivity/radius planes
+        are smoothed arclength-weighted means. Radius is normalized by the
+        maximum planar span. Explicit channels must name supported planes;
+        the legacy single orientation plane is not an alias in v2.
+        Stored internal points are included. Reversing an undirected edge or
+        subdividing its straight centerline does not change the geometric
+        encoding, and consistently changing length units leaves it unchanged.
+        Spatial 3-D input is unsupported by this version.
+
+        The result is float32 with shape (C, H, W). Store representation,
+        grid_size, channel order and model architecture together; v2 requires
+        retraining, not feeding new rasters into v1 weights.
         """
+        if representation is None:
+            import warnings
+            warnings.warn(
+                "structure_to_field_input defaults to legacy_v1 for existing models; "
+                "use representation='normalized_v2' for new models with geometric/unit invariance",
+                FutureWarning, stacklevel=2,
+            )
+            representation = "legacy_v1"
+        if representation == "normalized_v2":
+            return _normalized_field_input(g, grid_size, channels)
+        if representation != "legacy_v1":
+            raise ValueError("representation must be legacy_v1 or normalized_v2")
         if channels is None:
             channels = ["density", "orientation", "connectivity"]
 

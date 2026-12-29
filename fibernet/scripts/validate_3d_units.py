@@ -3,8 +3,7 @@ Comprehensive validation script for all 14 3D unit types.
 Tests: generation → tiling → simulation → feature extraction → visualization.
 
 Usage:
-    cd fibernet && source .venv/bin/activate
-    python fibernet/scripts/validate_3d_units.py
+    python -m fibernet.scripts.validate_3d_units --output-dir output_data/3d_validation
 
 Results are saved to output_data/3d_validation/
 """
@@ -16,20 +15,15 @@ import time
 import traceback
 import numpy as np
 
-# Ensure fibernet is importable
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
-
 import fibernet as fn
 from fibernet.analysis.graph_features import GraphFeatureExtractor
 
 TPMS_UNITS = {"gyroid", "schwarz_p", "schwarz_d", "iwp", "neovius", "lidinoid"}
 
-OUTPUT_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'output_data', '3d_validation')
-os.makedirs(OUTPUT_DIR, exist_ok=True)
-os.makedirs(os.path.join(OUTPUT_DIR, 'viz'), exist_ok=True)
+OUTPUT_DIR = os.path.join('output_data', '3d_validation')
 
 
-def validate_unit(unit_name, unit_kwargs=None):
+def validate_unit(unit_name, unit_kwargs=None, *, output_dir=None):
     """Validate a single 3D unit type through the full pipeline."""
     result = {
         'unit': unit_name,
@@ -121,7 +115,9 @@ def validate_unit(unit_name, unit_kwargs=None):
     
     # 5. Visualization (save PyVista render)
     try:
-        viz_path = os.path.join(OUTPUT_DIR, 'viz', f'{unit_name}_3d.png')
+        viz_dir=os.path.join(OUTPUT_DIR if output_dir is None else output_dir,'viz')
+        os.makedirs(viz_dir,exist_ok=True)
+        viz_path = os.path.join(viz_dir, f'{unit_name}_3d.png')
         fig = fn.render_graph_3d(g_tiled, save_path=viz_path)
         result['visualization'] = {
             'saved': os.path.exists(viz_path),
@@ -153,8 +149,10 @@ def validate_unit(unit_name, unit_kwargs=None):
     return result
 
 
-def main():
+def main(output_dir=None):
     """Run validation for all 3D unit types."""
+    output_dir=OUTPUT_DIR if output_dir is None else os.fspath(output_dir)
+    os.makedirs(os.path.join(output_dir,'viz'),exist_ok=True)
     units_3d = fn.list_units_3d()
     print(f"FiberNet v{fn.__version__} — 3D Unit Validation")
     print(f"Testing {len(units_3d)} unit types: {', '.join(units_3d)}\n")
@@ -169,7 +167,7 @@ def main():
     for unit_name in units_3d:
         kwargs = special_kwargs.get(unit_name, {})
         print(f"Validating {unit_name}...", end=' ', flush=True)
-        result = validate_unit(unit_name, kwargs)
+        result = validate_unit(unit_name, kwargs,output_dir=output_dir)
         all_results.append(result)
         
         status = '✅' if not result['errors'] else f'⚠️ {len(result["errors"])} errors'
@@ -198,7 +196,7 @@ def main():
         print(f"Features extracted: min={min(feat_counts)}, max={max(feat_counts)}")
     
     # Save results
-    results_path = os.path.join(OUTPUT_DIR, 'validation_results.json')
+    results_path = os.path.join(output_dir, 'validation_results.json')
     with open(results_path, 'w') as f:
         json.dump(all_results, f, indent=2, default=str)
     print(f"\nResults saved to: {results_path}")
@@ -219,5 +217,8 @@ def main():
 
 
 if __name__ == '__main__':
-    success = main()
+    import argparse
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output-dir',default=OUTPUT_DIR)
+    success = main(parser.parse_args().output_dir)
     sys.exit(0 if success else 1)

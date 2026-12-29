@@ -276,7 +276,7 @@ def tpms_sheet(
     mat = material or Material(name=f"tpms_{kind}")
     
     if seed is not None:
-        np.random.seed(seed)
+        np.random.RandomState(seed)  # validate; this geometry uses no random draws
     
     verts, edges = _extract_tpms_edges(kind, box_size, num_periods, resolution)
     
@@ -318,7 +318,7 @@ def tpms_lattice(
     mat = material or Material(name=f"tpms_lattice_{kind}")
     
     if seed is not None:
-        np.random.seed(seed)
+        np.random.RandomState(seed)  # validate; this geometry uses no random draws
     
     Lx, Ly, Lz = box_size
     nx, ny, nz = num_periods

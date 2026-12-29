@@ -143,7 +143,16 @@ class MDAnalysisBridge:
         )
     
     def compute_contacts(self, u=None, cutoff: float = 5.0) -> np.ndarray:
-        """Compute contact matrix between fibers.
+        """Compute centerline proximity matrix between fibers.
+        
+        A pair is adjacent when any two polyline segments are strictly closer
+        than cutoff in the supplied coordinate units. Radii, masses, periodic
+        images and mechanical welding are not inferred; this is a geometric
+        proximity screen with a dense result, not a physical contact solver.
+        When u is omitted, use original network coordinates; an explicit
+        Universe uses its current residue coordinates. Cutoffs below the
+        segment-scale numerical resolution, near-threshold ambiguity and
+        unrepresentable geometry raise rather than silently imply separation.
         
         Parameters
         ----------
@@ -157,23 +166,71 @@ class MDAnalysisBridge:
         contacts : np.ndarray
             Contact matrix (num_fibers, num_fibers).
         """
-        if u is None:
-            u = self.to_universe()
-        
-        centers = []
-        for res in u.residues:
-            centers.append(res.atoms.center_of_mass())
-        centers = np.array(centers)
-        
-        n = len(centers)
-        contacts = np.zeros((n, n))
-        for i in range(n):
-            for j in range(i + 1, n):
-                dist = np.linalg.norm(centers[i] - centers[j])
-                if dist < cutoff:
-                    contacts[i, j] = 1.0
-                    contacts[j, i] = 1.0
-        
+        from fibernet.utils.geometry import segment_distance
+        from fibernet.io.tet4_meshio import _points
+
+        if isinstance(cutoff, (bool, np.bool_)) or not isinstance(cutoff, (int, float, np.integer, np.floating)):
+            raise ValueError("cutoff must be finite and nonnegative")
+        try:
+            cutoff64 = float(cutoff)
+        except (OverflowError, ValueError) as exc:
+            raise ValueError("cutoff must be representable in float64") from exc
+        if not np.isfinite(cutoff64) or cutoff64 < 0 or (cutoff != 0 and cutoff64 == 0):
+            raise ValueError("cutoff must be finite, nonnegative and representable in float64")
+        # Default to source float64 geometry, not the Universe's float32
+        # positions. Explicit Universe input still uses its current frame.
+        fibers = [_points(f.centerline) for f in self.network.fibers] if u is None else [
+            _points(res.atoms.positions) for res in u.residues]
+        bounds = [(f.min(axis=0), f.max(axis=0)) for f in fibers]
+        segments = [list(zip(f[:-1], f[1:])) if len(f) > 1 else [(f[0], f[0])] for f in fibers]
+        contacts = np.zeros((len(fibers), len(fibers)))
+        # This floating-point proximity screen cannot resolve arbitrarily
+        # tiny thresholds relative to segment spans. Reject the numerically
+        # ambiguous band instead of treating rounding/NaN as separation.
+        eps = 64 * np.finfo(np.float64).eps
+        cutoff = cutoff64
+        min_uncertainty = 64 * np.finfo(np.float64).smallest_subnormal
+        try:
+            with np.errstate(over="raise", invalid="raise", divide="raise"):
+                for lo, hi in bounds:
+                    if not np.isfinite(hi - lo).all():
+                        raise ValueError("centerline span exceeds float64")
+                if cutoff == 0:
+                    return contacts
+                for i, (lo_i, hi_i) in enumerate(bounds):
+                    for j in range(i + 1, len(fibers)):
+                        lo_j, hi_j = bounds[j]
+                        gap = np.maximum(np.maximum(lo_i - hi_j, lo_j - hi_i), 0)
+                        if np.any(gap >= cutoff):
+                            continue
+                        found = False
+                        for a, b in segments[i]:
+                            for c, d in segments[j]:
+                                # Screen segment-level bounds before testing a
+                                # small threshold against potentially long spans.
+                                seg_gap = np.maximum(np.maximum(np.minimum(a,b)-np.maximum(c,d),
+                                                                np.minimum(c,d)-np.maximum(a,b)), 0)
+                                if np.any(seg_gap >= cutoff):
+                                    continue
+                                scale = max(np.max(np.abs(b-a)), np.max(np.abs(d-c)),
+                                            np.max(np.abs(a-c)))
+                                uncertainty = max(eps * scale, min_uncertainty)
+                                if cutoff <= uncertainty:
+                                    raise ValueError("contact cutoff is not numerically resolved at segment scale")
+                                distance = segment_distance(a,b,c,d)[0]
+                                if not np.isfinite(distance):
+                                    raise ValueError("centerline distance exceeds float64")
+                                if abs(distance-cutoff) <= uncertainty:
+                                    raise ValueError("centerline distance is numerically unresolved at cutoff")
+                                if distance < cutoff:
+                                    found = True
+                                    break
+                            if found:
+                                break
+                        if found:
+                            contacts[i,j] = contacts[j,i] = 1.
+        except FloatingPointError as exc:
+            raise ValueError("centerline proximity geometry exceeds float64 range") from exc
         return contacts
     
     def compute_msd(self, positions_frames: List[np.ndarray], dt: float = 1.0) -> Tuple[np.ndarray, np.ndarray]:

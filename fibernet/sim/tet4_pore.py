@@ -243,9 +243,14 @@ def solve_x_periodic_darcy(
 
 
 def _solve_x_periodic_stokes(bundle, *, viscosity_Pa_s, pressure_gradient_Pa_per_m,
-                             workspace_limit_bytes, reference=None, record_reference=False,solver="direct"):
+                             workspace_limit_bytes, reference=None, record_reference=False,solver="direct",_wall_load_callback=None):
     _check_solver(solver)
     n,t,plan=(_stokes_admission(bundle,workspace_limit_bytes,solver) if solver=="amg-minres" else _stokes_admission(bundle,workspace_limit_bytes))
+    if _wall_load_callback is not None:
+        if not callable(_wall_load_callback) or reference is not None or record_reference:
+            raise ValueError("wall load recovery requires an exclusive checked Stokes solve")
+        plan+=2048*n+4096*t
+        if plan>workspace_limit_bytes:raise ValueError("wall load workspace estimate exceeds budget")
     visc=core._float64(viscosity_Pa_s,'dynamic viscosity in Pa s')
     pg=core._float64(pressure_gradient_Pa_per_m,'signed driver in Pa/m')
     if not 1e-9<=visc<=1e5 or not _in_gradient_range(pg):
@@ -382,8 +387,12 @@ def _solve_x_periodic_stokes(bundle, *, viscosity_Pa_s, pressure_gradient_Pa_per
         if (res>2e-8 or cont>2e-8 or abs(cost)>2e-8 or capbalance>1e-9 or capdelta>1e-2 or
             np.any(~np.isfinite([flux_scale,power_scale]))):
             raise ValueError(f'periodic Stokes failed residual, flow or work closure: {res=}, {cont=}, {cost=}, {capdelta=}')
-        return PeriodicStokesResult(flux*flux_scale,tuple(map(float,caps*flux_scale)),E*power_scale,cost,
+        result=PeriodicStokesResult(flux*flux_scale,tuple(map(float,caps*flux_scale)),E*power_scale,cost,
                                     float(res),float(cont),capbalance,capdelta,int(npair),int(nv),plan)
+        if _wall_load_callback is not None:
+            return _wall_load_callback(result,dict(mesh=mesh,sv=sv,bp=bp,M=M,rhs=rhs,
+                reconstructed=reconstructed,nv=nv,width=width,x=x,m=m,walls=walls,left=left,right=right))
+        return result
 
     if solver=="amg-minres":
         return solve_and_check("amg-minres")

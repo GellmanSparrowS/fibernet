@@ -1067,6 +1067,10 @@ class FiberNetwork:
         -------
         int : Number of components successfully joined.
         """
+        return self._connect_components(max_gap=max_gap, strategy=strategy, rng=np.random)
+
+    def _connect_components(self, *, max_gap=None, strategy="nearest", rng):
+        """Internal bridge operation with a caller-owned random stream."""
         from collections import defaultdict
         
         # Build adjacency from crosslinks
@@ -1118,11 +1122,11 @@ class FiberNetwork:
             
             # Sample to keep computation reasonable
             if len(main_fibers) > 50:
-                main_sample = np.random.choice(main_fibers, 50, replace=False)
+                main_sample = rng.choice(main_fibers, 50, replace=False)
             else:
                 main_sample = main_fibers
             if len(other_fibers) > 50:
-                other_sample = np.random.choice(other_fibers, 50, replace=False)
+                other_sample = rng.choice(other_fibers, 50, replace=False)
             else:
                 other_sample = other_fibers
             

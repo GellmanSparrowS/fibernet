@@ -52,6 +52,7 @@ import hashlib
 import json
 from fibernet._json import unique_object_pairs as _unique_json_object_pairs
 from numbers import Real
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple, Union
 
@@ -303,6 +304,16 @@ class StructureGraph:
         self._spatial_hash: Dict[Tuple[int, int, int], List[int]] = {}
         # Edge set for deduplication: frozenset({node_i, node_j}) → edge_id
         self._edge_set: Dict[frozenset, int] = {}
+        # Only repeated endpoint pairs need an ordered membership index.
+        self._parallel_edges: Dict[frozenset, OrderedDict] = {}
+
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+        if "_parallel_edges" not in state:
+            self._edge_set = {}
+            self._parallel_edges = {}
+            for eid, edge in self._edges.items():
+                self._index_edge(frozenset((edge.node_i, edge.node_j)), eid)
 
     # ------------------------------------------------------------------
     # Properties
@@ -644,23 +655,35 @@ class StructureGraph:
             metadata=dict(metadata),
         )
         self._edges[eid] = edge
-        self._edge_set.setdefault(edge_key, eid)
+        self._index_edge(edge_key, eid)
         self._next_edge_id += 1
         return eid
+
+    def _index_edge(self, key, eid):
+        if key not in self._edge_set:
+            self._edge_set[key] = eid
+        else:
+            members = self._parallel_edges.get(key)
+            if members is None:
+                members = OrderedDict(((self._edge_set[key], None),))
+                self._parallel_edges[key] = members
+            members[eid] = None
 
     def remove_edge(self, edge_id: int):
         """Remove an edge by ID; unknown valid IDs are ignored."""
         edge_id = _graph_identifier(edge_id, "edge ID")
         edge = self._edges.pop(edge_id, None)
         if edge is not None:
-            key = frozenset({edge.node_i, edge.node_j})
-            if self._edge_set.get(key) == edge_id:
-                replacement = next((eid for eid, other in self._edges.items()
-                                    if frozenset({other.node_i, other.node_j}) == key), None)
-                if replacement is None:
-                    self._edge_set.pop(key, None)
-                else:
-                    self._edge_set[key] = replacement
+            key = frozenset((edge.node_i, edge.node_j))
+            members = self._parallel_edges.get(key)
+            if members is None:
+                self._edge_set.pop(key, None)
+            else:
+                members.pop(edge_id)
+                if self._edge_set[key] == edge_id:
+                    self._edge_set[key] = next(iter(members))
+                if len(members) == 1:
+                    del self._parallel_edges[key]
 
     # ------------------------------------------------------------------
     # Bulk operations
@@ -725,11 +748,7 @@ class StructureGraph:
             # IDs allocated by this call are monotonic. Remove only those
             # elements, preserving existing objects and parallel representatives.
             for eid in range(self._next_edge_id - 1, edge_start - 1, -1):
-                edge = self._edges.pop(eid, None)
-                if edge is not None:
-                    key = frozenset({edge.node_i, edge.node_j})
-                    if self._edge_set.get(key) == eid:
-                        self._edge_set.pop(key)
+                self.remove_edge(eid)
             for nid in range(self._next_node_id - 1, node_start - 1, -1):
                 node = self._nodes.pop(nid, None)
                 if node is not None:
@@ -904,6 +923,7 @@ class StructureGraph:
             g._spatial_hash.setdefault(key, []).append(nid)
         g._next_node_id = self._next_node_id
         g._edge_set = dict(self._edge_set)
+        g._parallel_edges = {key: OrderedDict(members) for key, members in self._parallel_edges.items()}
         for eid, edge in self._edges.items():
             new_edge = SEdge(
                 node_i=edge.node_i,
@@ -1224,7 +1244,7 @@ class StructureGraph:
         for eid, (a, b), radius in zip(eids, ij, r):
             i, j = nids[a], nids[b]
             g._edges[eid] = SEdge(node_i=i, node_j=j, edge_id=eid, radius=float(radius))
-            g._edge_set.setdefault(frozenset((i, j)), eid)
+            g._index_edge(frozenset((i, j)), eid)
         g._next_node_id = max(nids, default=-1) + 1
         g._next_edge_id = max(eids, default=-1) + 1
         return g
@@ -1591,7 +1611,10 @@ class StructureGraph:
 
         def record_for(base):
             _reject_masked_coordinates(base.stiffness_tensor, "stiffness_tensor")
-            return _material_record(base.to_dict())
+            # The checked material record already detaches standard
+            # containers, and each replacement is copied once below.
+            return _material_record(base._as_dict(detach_extra=False)
+                                    if type(base) is Material else base.to_dict())
 
         template = record_for(material) if material is not None else None
 
@@ -1615,16 +1638,30 @@ class StructureGraph:
             if replacement is not None:
                 edge.material = copy.deepcopy(replacement)
                 continue
-            record = record_for(edge.material) if template is None else template.copy()
+            base_material = edge.material if template is None else material
+            record = record_for(base_material) if template is None else template.copy()
             if update_elastic and record.get("stiffness_tensor") is not None and "stiffness_tensor" not in patches:
                 raise ValueError("elastic overrides on anisotropic materials require an explicit stiffness_tensor")
-            if update_isotropic:
+            if update_isotropic or (not update_elastic
+                    and getattr(base_material, "_shear_origin", "unknown") == "derived"
+                    and record.get("shear_modulus") is not None):
+                # The material record normalizes numeric scalars to binary64.
+                # For known-derived G, recompute using those same E/nu values
+                # rather than retaining a rounded lower-precision G.
                 record["shear_modulus"] = None
             record.update(patches)
             try:
                 edited = Material.from_dict(copy.deepcopy(record))
             except ZeroDivisionError as exc:
                 raise ValueError("cannot derive shear_modulus when poissons_ratio is -1") from exc
+            # Runtime provenance is not serialized in the historical schema.
+            # Preserve a known source through non-elastic edits/replacement,
+            # without inferring the source of numeric G read from old files.
+            if "shear_modulus" in patches and patches["shear_modulus"] is not None:
+                object.__setattr__(edited, "_shear_origin", "explicit")
+            elif not update_elastic and record.get("shear_modulus") is not None:
+                object.__setattr__(edited, "_shear_origin",
+                                   getattr(base_material, "_shear_origin", "unknown"))
             _material_record(edited.to_dict())
             edge.material = edited
             if reuse_template:

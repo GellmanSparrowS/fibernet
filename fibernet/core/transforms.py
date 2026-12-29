@@ -21,7 +21,8 @@ Examples
 >>> g2 = translate(g, [20, 0])
 >>> g3 = rotate(g, angle=45)
 >>> g4 = mirror_x(g)
->>> g5 = compose(g, translate([5,0]), rotate(90), mirror_x())
+>>> from fibernet.core.transforms import make_translate, make_rotate
+>>> g5 = compose(g, make_translate([5,0]), make_rotate(90), mirror_x)
 """
 
 from __future__ import annotations
@@ -288,14 +289,25 @@ def scale(
         sf = np.array([factor, factor, factor], dtype=np.float64)
     else:
         sf = np.asarray(factor, dtype=np.float64).ravel()
-        if len(sf) == 2:
+        if len(sf) == 1:
+            sf = np.repeat(sf, 3)
+        elif len(sf) == 2:
             sf = np.append(sf, 1.0)
+        elif len(sf) != 3:
+            raise ValueError("scale factor requires one, two, or three components")
 
     def t_node(pos):
         return (pos - ctr) * sf + ctr
 
     # Scale radius of edges if uniform
-    g = _apply_transform_to_graph(graph, t_node, t_node, lambda b: b)
+    def t_bnd(boundary):
+        b = list(boundary)
+        for axis in range(3):
+            if sf[axis] < 0:
+                b[2*axis], b[2*axis+1] = b[2*axis+1], b[2*axis]
+        return tuple(b)
+
+    g = _apply_transform_to_graph(graph, t_node, t_node, t_bnd)
 
     # Adjust edge radii for uniform scaling
     if isinstance(factor, (int, float)):
@@ -304,7 +316,7 @@ def scale(
 
     # Update box_size if present
     if g.box_size is not None:
-        g.box_size = g.box_size * sf
+        g.box_size = g.box_size * np.abs(sf)
 
     return g
 
@@ -327,9 +339,9 @@ def compose(
 
     Examples
     --------
-    >>> g2 = compose(g, translate([5, 0]), rotate(45), mirror_x())
+    >>> g2 = compose(g, make_translate([5, 0]), make_rotate(45), mirror_x)
     """
-    result = graph
+    result = graph if transforms else graph.copy()
     for t in transforms:
         result = t(result)
     return result

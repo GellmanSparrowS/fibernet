@@ -21,7 +21,7 @@ Examples
 --------
 >>> from fibernet.rl.env import FiberStructureEnv, FiberDesignEnv
 >>> import gymnasium as gym
->>> env = FiberStructureEnv(unit="honeycomb", grid=(3,3))
+>>> env = FiberStructureEnv(unit="honeycomb", grid=(3,3), action_layout="complete")
 >>> obs, info = env.reset(seed=42)
 >>> action = env.action_space.sample()
 >>> obs, reward, terminated, truncated, info = env.step(action)
@@ -33,6 +33,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 import numpy as np
+from ._design_action_layout import UnitActionLayout
 
 from fibernet.sim._taichi_geometry import (
     GeometryPolicyError, preflight_taichi_geometry, validate_geometry_policy,
@@ -99,6 +100,16 @@ if HAS_GYM:
             "reject_internal_points" (default) rejects edge-owned internal_points.
             "endpoint_chord" explicitly ignores them mechanically. Actual graph
             nodes joined by straight edges remain eligible under either policy.
+        action_layout : str, keyword-only
+            "legacy" (default) preserves old policy action sizes and the generator
+            prefix, holds unused geometry slots at zero, and reports unused action
+            tails. Legacy solver-failure penalties remain unchanged for replay
+            and are not evidence of feasibility. "complete" exposes every
+            built-in primitive slot, propagates evaluation failures and rejects
+            nonfinite results. Train a new policy for changed action sizes.
+        action_seed : int, optional
+            Fix generator geometry. Complete mode defaults to seed=0 unless
+            an explicit nested factory seed is supplied.
         """
 
         metadata = {"render_modes": ["human"], "render_fps": 4}
@@ -121,6 +132,8 @@ if HAS_GYM:
             render_mode: Optional[str] = None,
             *,
             geometry_policy: str = "reject_internal_points",
+            action_layout: str = "legacy",
+            action_seed: Optional[int] = None,
         ):
             _require_gym()
             self.geometry_policy = validate_geometry_policy(geometry_policy)
@@ -146,7 +159,12 @@ if HAS_GYM:
             self.engine = None
 
             # Calculate dimensions
-            self.n_sides = self._get_n_sides()
+            self.action_layout = action_layout
+            self._layout = UnitActionLayout(
+                self.unit, self.box, n_pts_per_side, self.unit_kwargs,
+                mode=action_layout, fixed_seed=action_seed, legacy_count=self._get_n_sides,
+            )
+            self.n_sides = self._layout.primitive_count
             self.n_disp_points = self.n_sides * n_pts_per_side
             self.n_actions = self.n_disp_points * 2
 
@@ -241,8 +259,7 @@ if HAS_GYM:
             return self._get_obs(), {"step": 0}
 
         def step(self, action: np.ndarray) -> Tuple[np.ndarray, float, bool, bool, dict]:
-            action = np.asarray(action, dtype=np.float32).flatten()
-            assert len(action) == self.n_actions
+            action = self._layout.action_vector(action, np.float32)
 
             # Convert to displacement pairs
             displacements = []
@@ -251,12 +268,16 @@ if HAS_GYM:
                 dy = float(np.clip(action[2*i+1], -self.displacement_range, self.displacement_range))
                 displacements.append((dx, dy))
 
+            applied, generator_seed, action_record = self._layout.expand(
+                displacements, self._step_count + self.np_random.integers(0, 10000),
+                self.unit_kwargs, self.unit, self.box,
+            )
             try:
                 g = pattern_2d(
                     unit=self.unit, box=self.box, grid=self.grid,
                     n_pts_per_side=self.n_pts_per_side,
-                    point_displacements=displacements,
-                    seed=self._step_count + self.np_random.integers(0, 10000),
+                    point_displacements=applied,
+                    seed=generator_seed,
                     **self.unit_kwargs,
                 )
 
@@ -274,6 +295,9 @@ if HAS_GYM:
                 )
 
                 reward = self._compute_reward(r)
+                if self.action_layout == "complete" and not np.isfinite([
+                        reward, r.max_force, r.max_stretch, r.mean_stretch, r.std_stretch]).all():
+                    raise ValueError("complete action evaluation requires finite physical results")
                 self._current_graph = g
                 self._last_result = r
 
@@ -287,14 +311,19 @@ if HAS_GYM:
                     "graph": g,
                     "step": self._step_count,
                     "taichi_geometry": geometry_record,
+                    "action_layout": action_record,
+                    "applied_displacements": applied,
                 }
 
             except GeometryPolicyError:
                 # Rejected geometry is a contract failure, not a poor reward.
                 raise
             except Exception as e:
+                if self.action_layout == "complete":
+                    raise
                 reward = -10.0
-                info = {"error": str(e), "step": self._step_count}
+                info = {"error": str(e), "step": self._step_count, "action_layout": action_record,
+                        "applied_displacements": applied}
 
             self._step_count += 1
             terminated = True  # Single-step episode by default

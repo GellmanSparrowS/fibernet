@@ -119,6 +119,22 @@ class RLPolicy(unittest.TestCase):
                                         asarray=lambda value, dtype: Vector(value),
                                         clip=lambda value, low, high: max(low, min(high, value))),
         }
+        # The isolated tests exercise the production action layout with a
+        # deliberately inert four-slot square registry; native generator
+        # and policy geometry coverage is separate.
+        square = object()
+        self.namespace.update({
+            'Integral': int,
+            '_BUILTIN_UNIT_FACTORIES_2D': {'square': square},
+            '_UNIT_FACTORIES': {'square': square},
+            '_unit_displacement_count': lambda *a, **kw: 4,
+        })
+        self.namespace['np'].bool_ = bool
+        self.namespace['np'].ndarray = type('InertArray', (), {})
+        self.namespace['np'].ma = types.SimpleNamespace(isMaskedArray=lambda v: False)
+        self.namespace['np'].isfinite = lambda v: types.SimpleNamespace(all=lambda: True)
+        self.namespace['warnings'] = types.SimpleNamespace(warn=lambda *a, **kw: None)
+        load_functions('fibernet/rl/_design_action_layout.py', ['UnitActionLayout'], self.namespace)
         self.classes = {name: load_environment(name, self.namespace) for name in SOURCES}
 
     def action(self, env, n_internal=0):

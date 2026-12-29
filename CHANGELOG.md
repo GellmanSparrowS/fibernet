@@ -1,3 +1,13 @@
+## [4.92.13]
+
+### Added
+- Quasi-static compressible Gent and Neo-Hookean solid Tet4 mechanics.
+- Exact conforming pore remeshing and signed stationary wall-force evaluation, with separate driven and uniform-pressure components.
+- Explicit complete displacement-slot layouts for design environments and a versioned normalized axial-orientation grid representation.
+
+### Improved
+- Efficient edge deletion, stable material and graph identity, physical-unit consistency, robust legacy I/O and scientific visualization.
+
 ## [4.92.12]
 
 ### Added

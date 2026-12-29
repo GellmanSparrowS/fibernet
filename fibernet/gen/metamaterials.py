@@ -189,6 +189,8 @@ def reentrant_honeycomb_2d(
     - >120° = re-entrant (auxetic, negative Poisson's ratio)
     - 150° = strongly auxetic
     """
+    if vertical_thickness != 1.0:
+        raise ValueError("reentrant_honeycomb_2d: vertical_thickness is not implemented; retain the default 1.0")
     mat = material or Material(name="reentrant")
     theta = np.radians(reentrant_angle)
     nx, ny = grid_size
@@ -294,6 +296,8 @@ def chiral_honeycomb_2d(
     num_node_points: int = 6,
 ) -> FiberNetwork:
     """Generate a 2D chiral honeycomb with rotating nodes connected by ligaments."""
+    if num_node_points != 6:
+        raise ValueError("chiral_honeycomb_2d: num_node_points is not implemented; retain the default 6")
     mat = material or Material(name="chiral")
     nx, ny = grid_size
     r = node_radius
@@ -389,6 +393,8 @@ def star_honeycomb_2d(
     star_inner_angle: float = 30.0,
 ) -> FiberNetwork:
     """Generate a 2D star-shaped honeycomb (star tessellation)."""
+    if star_inner_angle != 30.0:
+        raise ValueError("star_honeycomb_2d: star_inner_angle is not implemented; retain the default 30.0")
     mat = material or Material(name="star")
     nx, ny = grid_size
     a = cell_size
@@ -449,6 +455,8 @@ def arrowhead_auxetic_2d(
     arm_angle: float = None,
 ) -> FiberNetwork:
     """Generate a 2D arrowhead auxetic structure."""
+    if arm_angle is not None:
+        raise ValueError("arrowhead_auxetic_2d: arm_angle is not implemented; retain the default None")
     mat = material or Material(name="arrowhead")
     nx, ny = grid_size
     a = cell_size
@@ -506,6 +514,8 @@ def hierarchical_lattice_2d(
     Uses alternating up/down triangles for proper edge sharing,
     then applies recursive subdivision at each hierarchy level.
     """
+    if base_type != 'triangular':
+        raise ValueError("hierarchical_lattice_2d: base_type is not implemented; retain the default triangular")
     mat = material or Material(name="hierarchical")
     nx, ny = grid_size
     a = cell_size
@@ -583,6 +593,8 @@ def missing_rib_auxetic_2d(
     material: Optional[Material] = None,
 ) -> FiberNetwork:
     """Generate a 2D missing-rib auxetic structure."""
+    if rib_angle != 45.0:
+        raise ValueError("missing_rib_auxetic_2d: rib_angle is not implemented; retain the default 45.0")
     mat = material or Material(name="missing_rib")
     nx, ny = grid_size
     a = cell_size
@@ -820,6 +832,8 @@ def gyroid_lattice_3d(
     resolution : int
         Grid points per unit cell edge (higher = smoother).
     """
+    if threshold != 0.0:
+        raise ValueError("gyroid_lattice_3d: threshold is not implemented; retain the default 0.0")
     mat = material or Material(name="gyroid")
     nx, ny, nz = grid_size
     a = cell_size
@@ -995,7 +1009,12 @@ def plate_lattice_3d(
     material: Optional[Material] = None,
     radius: float = 0.1,
 ) -> FiberNetwork:
-    """Generate a 3D plate lattice (cubic + octahedral plates)."""
+    """Generate a 3D line-network representation of a plate-like lattice.
+
+    This is not a solid plate model; plate_thickness is unsupported beyond
+    its historical default and radius controls the actual fiber section."""
+    if plate_thickness != 0.5:
+        raise ValueError("plate_lattice_3d: plate_thickness is not implemented; retain the default 0.5")
     mat = material or Material(name="plate_lattice")
     nx, ny, nz = grid_size
     a = spacing

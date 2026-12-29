@@ -82,9 +82,9 @@ def test_valid_numeric_and_boolean_fields_keep_legacy_format(tmp_path):
     assert returned == path
     text = path.read_text()
     assert 'SCALARS field.with-dots float 1\nLOOKUP_TABLE default\n' in text
-    assert '-3.402823e+38\n0.000000e+00\n5.000000e-01\n3.402823e+38\n' in text
-    assert 'VECTORS vectors float\n' in text
-    assert '9.000000e+00 1.000000e+01 1.100000e+01\n' in text
+    np.testing.assert_array_equal(np.array(text.split('LOOKUP_TABLE default\n')[1].splitlines()[:4], dtype=np.float32), floats.astype(np.float32))
+    assert 'VECTORS vectors int\n' in text
+    assert '9 10 11\n' in text
     assert 'SCALARS flags float 1\nLOOKUP_TABLE default\n1.000000e+00\n0.000000e+00\n1.000000e+00\n' in text
     for array, before in zip((floats, vectors, flags), original):
         np.testing.assert_array_equal(array, before)
@@ -100,7 +100,7 @@ def test_255_character_name_is_supported(tmp_path):
     name = 'x' * 255
     path = tmp_path / 'network.vtk'
     to_vtk(_network(), path, point_data={name: np.arange(4)})
-    assert f'SCALARS {name} float 1' in path.read_text()
+    assert f'SCALARS {name} int 1' in path.read_text()
 
 
 @pytest.mark.parametrize('dtype', [np.float16, np.float32, np.float64, np.longdouble,
@@ -113,6 +113,12 @@ def test_valid_numpy_dtypes_do_not_warn(tmp_path, dtype):
         point[-1] = np.iinfo(dtype).max
     with warnings.catch_warnings():
         warnings.simplefilter('error')
-        to_vtk(_network(), tmp_path / 'network.vtk',
-               point_data={'s': point, 'v': np.repeat(point[:, None], 3, axis=1)},
-               cell_data={'s': cell})
+        if np.dtype(dtype).kind in 'iu' and int(point[-1]) > np.iinfo(np.uint32).max:
+            with pytest.raises(ValueError, match='to_vtk_xml'):
+                to_vtk(_network(), tmp_path / 'network.vtk',
+                       point_data={'s': point, 'v': np.repeat(point[:, None], 3, axis=1)},
+                       cell_data={'s': cell})
+        else:
+            to_vtk(_network(), tmp_path / 'network.vtk',
+                   point_data={'s': point, 'v': np.repeat(point[:, None], 3, axis=1)},
+                   cell_data={'s': cell})

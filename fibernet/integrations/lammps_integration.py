@@ -114,7 +114,9 @@ class LAMMPSBridge:
         filename : str
             Output filename.
         atom_style : str
-            LAMMPS atom style.
+            Only bond style is supported. Coordinates are raw values in the
+            script's angstrom-based real units; no unit conversion is applied.
+            Crosslinked networks are not representable by this legacy bridge.
         segments_per_fiber : int
             Number of segments per fiber.
         
@@ -123,6 +125,13 @@ class LAMMPSBridge:
         filename : str
             Path to written file.
         """
+        if getattr(self.network, "crosslinks", ()):
+            raise ValueError("legacy LAMMPSBridge cannot represent crosslinks; use the qualified StructureGraph LAMMPS compiler")
+        if atom_style != "bond":
+            raise ValueError("legacy LAMMPSBridge supports only atom_style='bond'")
+        if (isinstance(segments_per_fiber, (bool, np.bool_))
+                or not isinstance(segments_per_fiber, Integral) or segments_per_fiber < 2):
+            raise ValueError("segments_per_fiber must be an integer >= 2")
         lines = []
         
         # Header
@@ -136,8 +145,9 @@ class LAMMPSBridge:
         bond_id = 1
         fiber_atom_ranges = {}
         
+        from fibernet.io.vtk import _export_centerline
         for fi, fiber in enumerate(self.network.fibers):
-            cl = fiber.centerline
+            cl = _export_centerline(fiber.centerline)
             # Resample centerline to segments_per_fiber points
             t = np.linspace(0, 1, segments_per_fiber)
             if len(cl) > 1:
@@ -150,8 +160,10 @@ class LAMMPSBridge:
             
             start_id = atom_id
             for pi, point in enumerate(points):
-                # atom_id type x y z
-                atoms.append(f"{atom_id} 1 {point[0]:.6f} {point[1]:.6f} {point[2]:.6f}")
+                # LAMMPS bond style: atom-ID molecule-ID atom-type x y z.
+                if not np.isfinite(point).all():
+                    raise ValueError("fiber coordinates must be finite")
+                atoms.append(f"{atom_id} {fi + 1} 1 {point[0]:.17g} {point[1]:.17g} {point[2]:.17g}")
                 atom_id += 1
             fiber_atom_ranges[fi] = (start_id, atom_id - 1)
             
@@ -166,7 +178,9 @@ class LAMMPSBridge:
         n_bond_types = 1
         
         # Compute bounds
-        all_coords = np.array([a.split()[2:5] for a in atoms], dtype=float)
+        if not atoms:
+            raise ValueError("legacy LAMMPSBridge requires at least one fiber")
+        all_coords = np.array([a.split()[3:6] for a in atoms], dtype=float)
         xlo, xhi = all_coords[:, 0].min() - 1, all_coords[:, 0].max() + 1
         ylo, yhi = all_coords[:, 1].min() - 1, all_coords[:, 1].max() + 1
         zlo, zhi = all_coords[:, 2].min() - 1, all_coords[:, 2].max() + 1
@@ -183,15 +197,15 @@ class LAMMPSBridge:
         lines.append(f"0 dihedral types")
         lines.append(f"0 improper types")
         lines.append("")
-        lines.append(f"{xlo:.6f} {xhi:.6f} xlo xhi")
-        lines.append(f"{ylo:.6f} {yhi:.6f} ylo yhi")
-        lines.append(f"{zlo:.6f} {zhi:.6f} zlo zhi")
+        lines.append(f"{xlo:.17g} {xhi:.17g} xlo xhi")
+        lines.append(f"{ylo:.17g} {yhi:.17g} ylo yhi")
+        lines.append(f"{zlo:.17g} {zhi:.17g} zlo zhi")
         lines.append("")
         lines.append("Masses")
         lines.append("")
         lines.append("1 1.0")
         lines.append("")
-        lines.append("Atoms")
+        lines.append("Atoms # bond")
         lines.append("")
         lines.extend(atoms)
         lines.append("")
@@ -240,6 +254,10 @@ class LAMMPSBridge:
         """
         temperature, timestep, nsteps, dump_freq = _checked_legacy_controls(
             temperature, timestep, nsteps, dump_freq)
+        if getattr(self.network, "crosslinks", ()):
+            raise ValueError("legacy LAMMPSBridge cannot represent crosslinks; use the qualified StructureGraph LAMMPS compiler")
+        if force_field not in ("harmonic", "fene", "morse"):
+            raise ValueError("force_field must be harmonic, fene, or morse")
         script = f"""# FiberNet LAMMPS Input Script
 # Generated automatically
 

@@ -48,7 +48,7 @@ def test_generated_radius_workflow(tmp_path):
     for name, value in report["cylinder_features"].items():
         assert float(csv_row[name]) == value
 
-    # Parse the actual VTK float fields; check edge-row identity and radii.
+    # Parse integer stable IDs without a float round-trip, and physical float fields.
     tokens = (output / "member_fields.vtk").read_text().split()
     cell_count = int(tokens[tokens.index("CELL_DATA") + 1])
     parsed = {}
@@ -57,13 +57,14 @@ def test_generated_radius_workflow(tmp_path):
         assert tokens[index - 1 : index + 5] == [
             "SCALARS",
             name,
-            "float",
+            "int" if name == "source_edge_id" else "float",
             "1",
             "LOOKUP_TABLE",
             "default",
         ]
         parsed[name] = np.array(
-            tokens[index + 5 : index + 5 + cell_count], dtype=np.float32
+            tokens[index + 5 : index + 5 + cell_count],
+            dtype=np.int64 if name == "source_edge_id" else np.float32
         )
     expected_ids, expected_radii, expected_forces = [], [], []
     edge_rows = {eid: i for i, eid in enumerate(result.metadata["edge_ids"])}
@@ -73,7 +74,8 @@ def test_generated_radius_workflow(tmp_path):
         expected_radii.extend([edge.radius] * count)
         expected_forces.extend([result.edge_forces[edge_rows[eid]]] * count)
     for name, expected in zip(parsed, (expected_ids, expected_radii, expected_forces)):
-        serialized = np.array([f"{v:.6e}" for v in expected], dtype=np.float32)
+        serialized = (np.asarray(expected, dtype=np.int64) if name == "source_edge_id"
+                      else np.asarray(expected, dtype=np.float32))
         np.testing.assert_array_equal(parsed[name], serialized)
     before = {p.name: p.read_bytes() for p in output.iterdir()}
     with pytest.raises(FileExistsError):

@@ -108,8 +108,7 @@ def parallel_bundle_2d(
     >>> net = parallel_bundle_2d(num_fibers=10, bundle_length=50.0)
     >>> print(f"Created bundle with {len(net.fibers)} fibers")
     """
-    if seed is not None:
-        np.random.seed(seed)
+    rng = np.random.RandomState(seed) if seed is not None else np.random
     
     net = FiberNetwork(dimension=2)
     
@@ -124,7 +123,7 @@ def parallel_bundle_2d(
         offset = (i / (num_fibers - 1) - 0.5) * bundle_width if num_fibers > 1 else 0.0
         
         # Small random perturbation
-        perturbation = np.random.normal(0, 0.05 * bundle_width) if seed is not None else 0.0
+        perturbation = rng.normal(0, 0.05 * bundle_width) if seed is not None else 0.0
         offset += perturbation
         
         # Fiber endpoints
@@ -200,7 +199,7 @@ def twisted_bundle_2d(
     >>> net = twisted_bundle_2d(num_fibers=8, bundle_length=50.0, twist_pitch=20.0)
     """
     if seed is not None:
-        np.random.seed(seed)
+        np.random.RandomState(seed)  # validate; this geometry uses no random draws
     
     net = FiberNetwork(dimension=2)
     
@@ -282,8 +281,7 @@ def random_bundle_3d(
     --------
     >>> net = random_bundle_3d(num_fibers=20, bundle_length=50.0, orientation_variance=0.2)
     """
-    if seed is not None:
-        np.random.seed(seed)
+    rng = np.random.RandomState(seed) if seed is not None else np.random
     
     net = FiberNetwork(dimension=3)
     
@@ -305,13 +303,13 @@ def random_bundle_3d(
     fiber_id = 0
     for i in range(num_fibers):
         # Random position in bundle cross-section
-        r = bundle_radius * np.sqrt(np.random.uniform(0, 1))
-        theta = np.random.uniform(0, 2 * np.pi)
+        r = bundle_radius * np.sqrt(rng.uniform(0, 1))
+        theta = rng.uniform(0, 2 * np.pi)
         offset = r * (np.cos(theta) * perp1 + np.sin(theta) * perp2)
         
         # Random orientation (Gaussian angular spread)
-        angle_x = np.random.normal(0, orientation_variance)
-        angle_y = np.random.normal(0, orientation_variance)
+        angle_x = rng.normal(0, orientation_variance)
+        angle_y = rng.normal(0, orientation_variance)
         
         # Perturbed direction
         fiber_dir = (
@@ -322,7 +320,7 @@ def random_bundle_3d(
         fiber_dir = fiber_dir / np.linalg.norm(fiber_dir)
         
         # Random length
-        length = bundle_length * np.random.uniform(0.8, 1.2)
+        length = bundle_length * rng.uniform(0.8, 1.2)
         
         # Fiber endpoints
         start = center + offset - 0.5 * length * fiber_dir
@@ -381,8 +379,7 @@ def braided_bundle_3d(
     --------
     >>> net = braided_bundle_3d(num_strands=6, bundle_length=50.0)
     """
-    if seed is not None:
-        np.random.seed(seed)
+    rng = np.random.RandomState(seed) if seed is not None else np.random
     
     net = FiberNetwork(dimension=3)
     center = np.array(center)
@@ -432,8 +429,8 @@ def braided_bundle_3d(
         # Add fibers within this strand
         for fiber_idx in range(fibers_per_strand):
             # Position within strand
-            r = strand_radius * np.sqrt(np.random.uniform(0.3, 1.0))
-            theta = np.random.uniform(0, 2 * np.pi)
+            r = strand_radius * np.sqrt(rng.uniform(0.3, 1.0))
+            theta = rng.uniform(0, 2 * np.pi)
             offset = r * (np.cos(theta) * perp1 + np.sin(theta) * perp2)
             
             # Fiber endpoints
@@ -446,7 +443,7 @@ def braided_bundle_3d(
     
     # Ensure connected
     from fibernet.gen.disordered import _ensure_connected
-    _ensure_connected(net, max_gap_factor=5.0)
+    _ensure_connected(net, max_gap_factor=5.0, rng=rng)
     
     return net
 
@@ -498,8 +495,7 @@ def tendon_like_bundle_3d(
     --------
     >>> net = tendon_like_bundle_3d(num_fibers=30, bundle_length=80.0, crimp_amplitude=1.0)
     """
-    if seed is not None:
-        np.random.seed(seed)
+    rng = np.random.RandomState(seed) if seed is not None else np.random
     
     net = FiberNetwork(dimension=3)
     center = np.array(center)
@@ -514,24 +510,24 @@ def tendon_like_bundle_3d(
     fiber_id = 0
     for i in range(num_fibers):
         # Random position in cross-section
-        r = bundle_radius * np.sqrt(np.random.uniform(0, 1))
-        theta = np.random.uniform(0, 2 * np.pi)
+        r = bundle_radius * np.sqrt(rng.uniform(0, 1))
+        theta = rng.uniform(0, 2 * np.pi)
         offset = r * (np.cos(theta) * perp1 + np.sin(theta) * perp2)
         
         # Random phase for crimp
-        phase = np.random.uniform(0, 2 * np.pi)
+        phase = rng.uniform(0, 2 * np.pi)
         
         # Start position
         z_start = -bundle_length / 2
         crimp_start = crimp_amplitude * np.sin(2 * np.pi * z_start / crimp_wavelength + phase)
-        crimp_dir_start = np.random.uniform(0, 2 * np.pi)
+        crimp_dir_start = rng.uniform(0, 2 * np.pi)
         crimp_offset_start = crimp_start * (np.cos(crimp_dir_start) * perp1 + np.sin(crimp_dir_start) * perp2)
         start = center + offset + z_start * main_dir + crimp_offset_start
         
         # End position
         z_end = bundle_length / 2
         crimp_end = crimp_amplitude * np.sin(2 * np.pi * z_end / crimp_wavelength + phase)
-        crimp_dir_end = np.random.uniform(0, 2 * np.pi)
+        crimp_dir_end = rng.uniform(0, 2 * np.pi)
         crimp_offset_end = crimp_end * (np.cos(crimp_dir_end) * perp1 + np.sin(crimp_dir_end) * perp2)
         end = center + offset + z_end * main_dir + crimp_offset_end
         
@@ -544,6 +540,6 @@ def tendon_like_bundle_3d(
     
     # Ensure connected
     from fibernet.gen.disordered import _ensure_connected
-    _ensure_connected(net, max_gap_factor=5.0)
+    _ensure_connected(net, max_gap_factor=5.0, rng=rng)
     
     return net
