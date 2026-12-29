@@ -259,6 +259,8 @@ def scale(
     -------
     StructureGraph
     """
+    if np.ma.isMaskedArray(factor) and np.ndim(factor) == 0 and np.ma.is_masked(factor):
+        raise ValueError("factor must not contain a masked scalar")
     _reject_masked_coordinates(factor, "factor")
     # Normalize previously unrecognized NumPy scalars once for both branches.
     # Retain existing Python/float64 scalar arithmetic, including promotion

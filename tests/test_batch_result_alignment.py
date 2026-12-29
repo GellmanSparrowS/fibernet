@@ -6,7 +6,7 @@ from fibernet.utils.batch import parameter_study
 from fibernet.sim._viscoelastic_fem import ViscoelasticResult,_UNITS,_hash
 
 def fixture():
- state=dict(schema='fibernet.viscoelastic_state/1',node_ids=[0,1],edge_ids=[0],units=_UNITS,fingerprint='synthetic-container-only',displacement=[0.]*6,section_strain=[[0.,0.,0.]],time=0.,stored_energy=0.,cumulative={k:0. for k in ('physical_dissipation','numerical_dissipation','work')});state['checksum']=_hash(state)
+ state=dict(schema='fibernet.viscoelastic_state/1',node_ids=[0,1],edge_ids=[0],units=_UNITS,fingerprint='synthetic-container-only',displacement=[0.]*6,section_strain=[[0.,0.,0.]],last_stress=[[0.,0.,0.]],last_strain_rate=[[0.,0.,0.]],time=0.,stored_energy=0.,cumulative={k:0. for k in ('physical_dissipation','numerical_dissipation','work')});state['checksum']=_hash(state)
  return ViscoelasticResult(dict(schema='fibernet.viscoelastic_result/1',node_ids=[0,1],edge_ids=[0],times=[0.],displacements=[[[0.,0.,0.],[0.,0.,0.]]],reactions=[[[0.,0.,0.],[0.,0.,0.]]],section_strain=[[[0.,0.,0.]]],axial_stress=[[0.]],axial_force=[[0.]],bending_moment=[[[0.,0.]]],free_residual=[0.],energies={k:[0.] for k in ('stored','physical_dissipation','numerical_dissipation','work','balance_residual')},metadata=dict(units=_UNITS,fingerprint='synthetic-container-only'),final_state=state))
 class BatchTests(unittest.TestCase):
  def study(self,parallel=False):

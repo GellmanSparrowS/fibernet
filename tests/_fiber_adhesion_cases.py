@@ -638,6 +638,7 @@ def test_web_reports_compression_not_merely_a_smaller_positive_gap(gap_um, expec
 
     gap = np.asarray(gap_um) * 1e-6
     result = SimpleNamespace(minimum_surface_gap_m=gap, energy_J=np.zeros((len(gap), 4)),
+                             energy_ledger_J=np.zeros(len(gap)),
                              sphere_velocities_m_per_s=np.zeros((len(gap), 3)))
     report = summarize(result, 2e-6)
     assert [interval["recontact"] for interval in report["above_gap_intervals"]] == expected

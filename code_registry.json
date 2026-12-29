@@ -1,4 +1,23 @@
 {
+ "FiberScope/fslab/simcache.py": {
+  "purpose": "Stretch simulation runner on engine2 with per-frame extraction + disk cache.",
+  "sha256": "b43c3b7cc1bc5390a00e8f451916bd3b60f8c9316fa40319adfcfd6f92c752ed",
+  "status": "active",
+  "symbols": [
+   "engine_src_hash",
+   "atomic_replace",
+   "_probe_cache_dir",
+   "default_cache_dir",
+   "_engine_input_digest",
+   "cache_tag",
+   "_load_cache",
+   "_save_cache",
+   "RunConfig",
+   "StretchRun",
+   "_downsample",
+   "run_stretch"
+  ]
+ },
  "benchmarks/_archive_phase5_fem_rebuild_v1.py": {
   "purpose": "Phase 5 Rebuild: Proper FEM Integration with Graph-Level Verification",
   "sha256": "940e4281a7fe133c56c25db88a325dc4972f62e41adff34c13dfefd2a5381860",
@@ -1351,7 +1370,7 @@
  },
  "fibernet/core/transforms.py": {
   "purpose": "Geometric transforms for StructureGraph.",
-  "sha256": "45eb3c2c73592fc27807e66de45d240977bdab7b311374193b73881651e3c819",
+  "sha256": "03970518fb8ab41c38b5f9a43c47bb38860b55b73c0b528df1aaf6bd13db9519",
   "status": "active",
   "symbols": [
    "_rotation_matrix_2d",
@@ -6056,7 +6075,7 @@
  },
  "tests/_fiber_adhesion_cases.py": {
   "purpose": "Native contact dynamics regression cases.",
-  "sha256": "66462f1ee3023539d1501ab44514b21b7ed0a721c961c8ede1ac6b6fdd14eda0",
+  "sha256": "8e37b5b8ba57c55dfb07976534df094b3e53acfc86681ef404351aac6820467f",
   "status": "active",
   "symbols": [
    "fixture",
@@ -6164,6 +6183,44 @@
    "test_mixed_core_counts_reservation_with_cohesive_panels",
    "test_interior_core_closed_formula_matches_nonorthogonal_held_out_geometries",
    "test_mixed_core_crossing_has_continuous_normal_force"
+  ]
+ },
+ "tests/_interlayer_friction_cases.py": {
+  "purpose": "tests/test_interlayer_friction.py",
+  "sha256": "eeee2a68beea77ae033b9c7d0c194655a6a50fa2366573a6e9d5145c837d96b4",
+  "status": "active",
+  "symbols": [
+   "grid",
+   "prepare",
+   "shear",
+   "test_exact_huge_ids_coefficients_and_release",
+   "test_rigid_rotation_of_accepted_loaded_pose_is_objective",
+   "test_reject_ambiguous_or_outside_domain",
+   "test_dimensional_similarity_with_fixed_contact_density",
+   "test_state_array_metadata_and_edited_graph_validation",
+   "test_longdouble_admission",
+   "test_sample_count_unit_tie_and_contact_invariance",
+   "test_sample_spacing_roundoff_not_relaxed_geometry",
+   "test_trial_state_snapshot_matches_evaluated_pose_even_for_array_subclass"
+  ]
+ },
+ "tests/_planar_fiber_contact_owner_cases.py": {
+  "purpose": "tests/test_planar_fiber_contact_owner.py",
+  "sha256": "6201ea77c75d0f564db2d4a6f761d47b52858788b9dd78bce3f4af045a4d73e0",
+  "status": "active",
+  "symbols": [
+   "graph",
+   "owner",
+   "oracle",
+   "test_exact_piecewise_quintic_oracle",
+   "test_shared_nodes_heterogeneous_materials_and_virtual_work",
+   "test_rotation_translation_units_and_stable_pose_mapping",
+   "test_invalid_pose_parameter_and_zero_adhesion",
+   "test_no_temporal_masked_or_nonstr_units",
+   "test_local_tangent_is_force_derivative",
+   "test_explicit_mask_even_when_clear_and_bad_vector_shapes",
+   "test_reference_snapshot_detached_from_mutated_graph_and_inputs",
+   "test_plane_rejects_ambiguous_vectors_underflow_and_mutated_identities"
   ]
  },
  "tests/_strand_graph_cases.py": {
@@ -6486,6 +6543,16 @@
    "test_si_reference_two_parallel_bars"
   ]
  },
+ "tests/test_batch_result_alignment.py": {
+  "purpose": "Batch identity alignment and nested result-save regressions.",
+  "sha256": "89b60fcfe776ad1c5db597df90dabb18f48d99053b363aa74438d54eff3fef5e",
+  "status": "active",
+  "symbols": [
+   "fixture",
+   "BatchTests",
+   "SaveTests"
+  ]
+ },
  "tests/test_batch_saved_result_input.py": {
   "purpose": "Native result bytes cannot reenter batch resume as a new graph.",
   "sha256": "719439b6cd0b8374c8a422a600f880e62d7424f84299bf85eb804aab8e262357",
@@ -6580,6 +6647,14 @@
    "test_analytic_transverse_rotation_and_near_cone",
    "test_variable_pressure_independent_fine_step_and_rotation",
    "test_closed_domains_and_trial_state"
+  ]
+ },
+ "tests/test_contact_owner_fresh_process.py": {
+  "purpose": "Preserve arithmetic-domain tests in an isolated standard core process.",
+  "sha256": "2021d3f379a5d361e334ff9c03d7ab9f44fea8c781ced2640e4bc45aae99c23f",
+  "status": "active",
+  "symbols": [
+   "test_contact_owners_in_fresh_process"
   ]
  },
  "tests/test_contact_thermal_reference.py": {
@@ -6957,7 +7032,7 @@
  },
  "tests/test_fiber_resample_import.py": {
   "purpose": "Verify lazy SciPy import and exact fiber curve resampling.",
-  "sha256": "9ade0c98fc38520c6ac73f70b5f943c3349e1dc2b3e4118f99ca20c2c94cf540",
+  "sha256": "0e6f3879bff21f0137a327668b3da6db7d53dba6e321fe605239d17d9e937b47",
   "status": "active",
   "symbols": [
    "test_fiber_requests_interpolation_only_when_resampling",
@@ -7350,25 +7425,6 @@
   "status": "active",
   "symbols": [
    "test_interlayer_contact_in_fresh_process"
-  ]
- },
- "tests/test_interlayer_friction.py": {
-  "purpose": "tests/test_interlayer_friction.py",
-  "sha256": "eeee2a68beea77ae033b9c7d0c194655a6a50fa2366573a6e9d5145c837d96b4",
-  "status": "active",
-  "symbols": [
-   "grid",
-   "prepare",
-   "shear",
-   "test_exact_huge_ids_coefficients_and_release",
-   "test_rigid_rotation_of_accepted_loaded_pose_is_objective",
-   "test_reject_ambiguous_or_outside_domain",
-   "test_dimensional_similarity_with_fixed_contact_density",
-   "test_state_array_metadata_and_edited_graph_validation",
-   "test_longdouble_admission",
-   "test_sample_count_unit_tie_and_contact_invariance",
-   "test_sample_spacing_roundoff_not_relaxed_geometry",
-   "test_trial_state_snapshot_matches_evaluated_pose_even_for_array_subclass"
   ]
  },
  "tests/test_isolated_taichi_boundary_flags.py": {
@@ -8056,25 +8112,6 @@
    "test_field_loss_selection_grids_and_vector_reject",
    "test_source_replay_and_batch_size_actual",
    "test_single_trajectory_training_and_validation_disabled"
-  ]
- },
- "tests/test_planar_fiber_contact_owner.py": {
-  "purpose": "tests/test_planar_fiber_contact_owner.py",
-  "sha256": "6201ea77c75d0f564db2d4a6f761d47b52858788b9dd78bce3f4af045a4d73e0",
-  "status": "active",
-  "symbols": [
-   "graph",
-   "owner",
-   "oracle",
-   "test_exact_piecewise_quintic_oracle",
-   "test_shared_nodes_heterogeneous_materials_and_virtual_work",
-   "test_rotation_translation_units_and_stable_pose_mapping",
-   "test_invalid_pose_parameter_and_zero_adhesion",
-   "test_no_temporal_masked_or_nonstr_units",
-   "test_local_tangent_is_force_derivative",
-   "test_explicit_mask_even_when_clear_and_bad_vector_shapes",
-   "test_reference_snapshot_detached_from_mutated_graph_and_inputs",
-   "test_plane_rejects_ambiguous_vectors_underflow_and_mutated_identities"
   ]
  },
  "tests/test_pruning_matching.py": {
@@ -9594,6 +9631,17 @@
    "test_rustworkx_matches_real_generated_3d_network",
    "test_rustworkx_empty_and_isolate_parity",
    "test_requested_missing_rustworkx_does_not_silently_switch"
+  ]
+ },
+ "tests/test_train_policy_entry.py": {
+  "purpose": "Public policy-entry contracts; no real policy learning or simulation.",
+  "sha256": "eed8737050a43d6e4bd990102fb4b2c6f8f418f04e934bd96f93d3401f804b0b",
+  "status": "active",
+  "symbols": [
+   "resolver",
+   "test_policy_entry_is_original_owner_not_a_wrapper",
+   "test_policy_entry_preserves_owner_load_failure",
+   "test_real_facades_resolve_one_owner_without_optional_provider_imports"
   ]
  },
  "tests/test_transformed_tiling_boundaries.py": {
