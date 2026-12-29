@@ -10,14 +10,14 @@
 
 ## API relationship map
 
-Browse 81 representative interfaces across 7 workflows. Expand entries for contracts and handoffs. Module inventory: [`code_registry.json`](../../code_registry.json).
+Browse 85 representative interfaces across 7 workflows. Expand entries for contracts and handoffs. Module inventory: [`code_registry.json`](../../code_registry.json).
 
 ![Directed API handoffs by workflow. The full list follows.](../media/ui/api-relationship-map-en.svg)
 
 This static directed chord summary is not interactive or a runtime call graph. Expand entries below; the full table contains the handoff contracts.
 
 <details>
-<summary>All documented handoffs · 102 relations</summary>
+<summary>All documented handoffs · 106 relations</summary>
 
 Directed dataflow requires caller-managed handoffs, not automatic conversion or runtime calls. Source links identify both declarations.
 
@@ -37,7 +37,9 @@ Directed dataflow requires caller-managed handoffs, not automatic conversion or 
 | [`fibernet.StructureGraph`][e1] | [`fibernet.sim.deformed_transport.prepare_deformed_transport_3d`][e53] | Straight 3D reference geometry with an explicit length unit | [From][api-en-s1] / [To][api-en-s53] |
 | [`fibernet.StructureGraph`][e1] | [`fibernet.StructureGraph.with_edge_materials`][e52] | Select physical edges on the authoritative graph | [From][api-en-s1] / [To][api-en-s52] |
 | [`fibernet.StructureGraph`][e1] | [`fibernet.GraphFeatureExtractor`][e27] | Pass an eligible graph without physical parallel edges; this legacy schema rejects them. | [From][api-en-s1] / [To][api-en-s27] |
+| [`fibernet.StructureGraph`][e1] | [`fibernet.sim.interlayer_fiber_contact.prepare_interlayer_friction`][e85] | Pass two disjoint straight-fiber groups. | [From][api-en-s1] / [To][api-en-s85] |
 | [`fibernet.StructureGraph`][e1] | [`fibernet.sim.interlayer_fiber_contact.InterlayerFiberContact`][e71] | Partition the graph into two edge groups that share no nodes. | [From][api-en-s1] / [To][api-en-s71] |
+| [`fibernet.StructureGraph`][e1] | [`fibernet.sim.planar_fiber_contact.PlanarFiberContact`][e83] | Pass straight 3D geometry. | [From][api-en-s1] / [To][api-en-s83] |
 | [`fibernet.StructureGraph`][e1] | [`fibernet.sim.fiber_adhesion.simulate_fiber_sphere_adhesion`][e68] | Supply an eligible straight graph and explicit mass and contact inputs. | [From][api-en-s1] / [To][api-en-s68] |
 | [`fibernet.StructureGraph`][e1] | [`fibernet.sim.fiber_strand.split_straight_spans`][e69] | Select stable physical edge IDs and interior fractions. | [From][api-en-s1] / [To][api-en-s69] |
 | [`fibernet.StructureGraph`][e1] | [`fibernet.sim.electrostatics.evaluate_electrostatic_loads`][e77] | Supply straight 3D graph edges | [From][api-en-s1] / [To][api-en-s77] |
@@ -85,6 +87,7 @@ Directed dataflow requires caller-managed handoffs, not automatic conversion or 
 | [`fibernet.sim.deformed_transport.prepare_deformed_transport_3d`][e53] | [`fibernet.solve_linear_transport`][e23] | Pass the detached deformed graph and updated conductance in S; apply electrode voltages separately | [From][api-en-s53] / [To][api-en-s23] |
 | [`fibernet.sim.fem.BeamFrameFEM`][e19] | [`fibernet.SimResult`][e15] | to_sim_result(...) adapter | [From][api-en-s19] / [To][api-en-s15] |
 | [`fibernet.sim.interlayer_fiber_contact.InterlayerFiberContact`][e71] | [`fibernet.sim.interlayer_fiber_contact.InterlayerFiberContact.evaluate`][e72] | Call evaluate on the prepared contact evaluator. | [From][api-en-s71] / [To][api-en-s72] |
+| [`fibernet.sim.planar_fiber_contact.PlanarFiberContact`][e83] | [`fibernet.sim.planar_fiber_contact.PlanarFiberContact.evaluate`][e84] | Evaluate one supplied pose. | [From][api-en-s83] / [To][api-en-s84] |
 | [`fibernet.sim.fiber_strand.split_straight_spans`][e69] | [`fibernet.sim.fiber_adhesion.simulate_fiber_sphere_adhesion`][e68] | Transfer edge properties and recompute nodal masses before passing the split graph and seam stencils. | [From][api-en-s69] / [To][api-en-s68] |
 | [`fibernet.sim.electrostatics.evaluate_electrostatic_loads`][e77] | [`fibernet.sim.fem.BeamFrameFEM`][e19] | Prepare nodal forces by ID, then call the 3D beam solve | [From][api-en-s77] / [To][api-en-s19] |
 | [`fibernet.sim.geometrically_exact.solve_geometrically_exact_frame_3d`][e20] | [`fibernet.solve_linear_transport`][e23] | Compute edge conductance from arc length, area and conductivity. | [From][api-en-s20] / [To][api-en-s23] |
@@ -124,6 +127,7 @@ Directed dataflow requires caller-managed handoffs, not automatic conversion or 
 | [`fibernet.manufacturing_trails_from_graph`][e45] | [`fibernet.export_mapped_trails`][e46] | trails + bound snapshot | [From][api-en-s45] / [To][api-en-s46] |
 | [`fibernet.manufacturing_trails_from_graph`][e45] | [`fibernet.ml.GraphBatch`][e16] | returns provenance snapshot | [From][api-en-s45] / [To][api-en-s16] |
 | [`fibernet.StructureGraph.load_json`][e48] | [`fibernet.StructureGraph`][e1] | reconstructed graph | [From][api-en-s48] / [To][api-en-s1] |
+| [`fibernet.StructureGraph.from_numpy`][e82] | [`fibernet.StructureGraph`][e1] | Construct one graph with stable IDs. | [From][api-en-s82] / [To][api-en-s1] |
 | [`fibernet.StructureGraph.save_json`][e47] | [`fibernet.StructureGraph.load_json`][e48] | matching native JSON file | [From][api-en-s47] / [To][api-en-s48] |
 
 **Record ownership (containment, not dataflow):**
@@ -213,81 +217,89 @@ Groups are workflows, not inheritance.
 [e79]: #user-content-api-en-periodic_frame_viscoelastic
 [e80]: #user-content-api-en-periodic_frame_relaxation
 [e81]: #user-content-api-en-periodic_frame_creep
-[api-en-s67]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/fracture/__init__.py#L251
-[api-en-s41]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/manufacturing.py#L291
-[api-en-s42]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/manufacturing.py#L400
-[api-en-s13]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/nodal_controls.py#L108
-[api-en-s37]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/ml/curve_inverse.py#L248
-[api-en-s33]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/ml/dataset.py#L230
-[api-en-s51]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/viz/render.py#L424
-[api-en-s53]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/deformed_transport.py#L273
-[api-en-s52]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/core/structure_graph.py#L1386
-[api-en-s44]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/manufacturing_bridge.py#L296
-[api-en-s46]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/manufacturing_trails.py#L282
-[api-en-s27]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/analysis/graph_features.py#L98
-[api-en-s19]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/ml/beam_frame_fem.py#L219
-[api-en-s70]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/_cohesive_junction.py#L10
-[api-en-s72]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/interlayer_fiber_contact.py#L267
-[api-en-s71]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/interlayer_fiber_contact.py#L199
-[api-en-s68]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/fiber_adhesion.py#L104
-[api-en-s69]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/fiber_strand.py#L19
-[api-en-s77]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/electrostatics.py#L49
-[api-en-s20]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/geometrically_exact.py#L98
-[api-en-s1]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/core/structure_graph.py#L256
-[api-en-s32]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/ml/graph_data.py#L210
-[api-en-s16]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/ml/graph_data.py#L118
-[api-en-s24]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/joule_heating.py#L384
-[api-en-s25]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/integrations/lammps_backend.py#L141
-[api-en-s26]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/integrations/lammps_backend.py#L705
-[api-en-s35]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/ml/physical_surrogate.py#L4
-[api-en-s48]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/core/structure_graph.py#L1328
-[api-en-s40]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/manufacturing.py#L20
-[api-en-s10]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/core/material.py#L16
-[api-en-s49]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/core/structure_graph.py#L1043
-[api-en-s4]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/standard_lattice.py#L99
-[api-en-s30]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/analysis/geometry_paths.py#L87
-[api-en-s2]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/pattern.py#L1888
-[api-en-s3]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/pattern.py#L2331
-[api-en-s21]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/_periodic_frame.py#L772
-[api-en-s81]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/_periodic_frame.py#L303
-[api-en-s80]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/_periodic_frame.py#L339
-[api-en-s79]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/_periodic_frame.py#L133
-[api-en-s78]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/linear_transport.py#L546
-[api-en-s34]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/ml/physical_dataset.py#L208
-[api-en-s14]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/nodal_controls.py#L28
-[api-en-s31]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/analysis/tensile_recruitment.py#L184
-[api-en-s22]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/reduced_beam.py#L195
-[api-en-s5]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/pattern.py#L1102
-[api-en-s36]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/ml/physical_learning.py#L109
-[api-en-s43]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/manufacturing_bridge.py#L154
-[api-en-s47]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/core/structure_graph.py#L1314
-[api-en-s50]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/easy.py#L69
-[api-en-s15]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/accelerated.py#L639
-[api-en-s17]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/easy.py#L126
-[api-en-s28]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/analysis/snapshot_features.py#L763
-[api-en-s18]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/accelerated.py#L1349
-[api-en-s54]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/io/tet4_meshio.py#L40
-[api-en-s58]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_dc.py#L131
-[api-en-s75]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_resistance_attribution.py#L67
-[api-en-s76]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_resistance_attribution.py#L197
-[api-en-s66]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_modal.py#L71
-[api-en-s62]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_open_stokes.py#L452
-[api-en-s64]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_open_stokes.py#L382
-[api-en-s65]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_open_stokes.py#L417
-[api-en-s63]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_pore.py#L175
-[api-en-s60]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_pore_interface.py#L193
-[api-en-s56]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4.py#L933
-[api-en-s57]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4.py#L1132
-[api-en-s61]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_pore_interface.py#L140
-[api-en-s55]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_loads.py#L109
-[api-en-s59]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_dc.py#L288
-[api-en-s6]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/core/tiling.py#L253
-[api-en-s29]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/analysis/topology_metrics.py#L36
-[api-en-s45]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/manufacturing_trails.py#L149
-[api-en-s23]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/linear_transport.py#L164
-[api-en-s11]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/core/viscoelastic.py#L21
-[api-en-s73]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/io/meshio_adapter.py#L404
-[api-en-s74]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/io/meshio_adapter.py#L414
+[e82]: #user-content-api-en-numpy_graph
+[e83]: #user-content-api-en-fiber_plane_init
+[e84]: #user-content-api-en-fiber_plane_eval
+[e85]: #user-content-api-en-fiber_interlayer_friction
+[api-en-s67]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/fracture/__init__.py#L251
+[api-en-s41]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/manufacturing.py#L295
+[api-en-s42]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/manufacturing.py#L404
+[api-en-s13]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/nodal_controls.py#L108
+[api-en-s37]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/ml/curve_inverse.py#L248
+[api-en-s33]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/ml/dataset.py#L230
+[api-en-s51]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/viz/render.py#L444
+[api-en-s53]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/deformed_transport.py#L273
+[api-en-s52]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/core/structure_graph.py#L1556
+[api-en-s44]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/manufacturing_bridge.py#L296
+[api-en-s46]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/manufacturing_trails.py#L282
+[api-en-s27]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/analysis/graph_features.py#L98
+[api-en-s19]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/ml/beam_frame_fem.py#L219
+[api-en-s70]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/_cohesive_junction.py#L10
+[api-en-s72]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/interlayer_fiber_contact.py#L267
+[api-en-s85]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/_distributed_material_contact.py#L238
+[api-en-s71]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/interlayer_fiber_contact.py#L199
+[api-en-s84]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/planar_fiber_contact.py#L153
+[api-en-s83]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/planar_fiber_contact.py#L113
+[api-en-s68]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/fiber_adhesion.py#L104
+[api-en-s69]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/fiber_strand.py#L19
+[api-en-s77]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/electrostatics.py#L49
+[api-en-s20]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/geometrically_exact.py#L98
+[api-en-s1]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/core/structure_graph.py#L256
+[api-en-s32]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/ml/graph_data.py#L210
+[api-en-s16]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/ml/graph_data.py#L118
+[api-en-s24]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/joule_heating.py#L384
+[api-en-s25]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/integrations/lammps_backend.py#L141
+[api-en-s26]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/integrations/lammps_backend.py#L705
+[api-en-s35]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/ml/physical_surrogate.py#L5
+[api-en-s48]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/core/structure_graph.py#L1498
+[api-en-s40]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/manufacturing.py#L21
+[api-en-s10]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/core/material.py#L16
+[api-en-s49]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/core/structure_graph.py#L1043
+[api-en-s82]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/core/structure_graph.py#L1063
+[api-en-s4]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/standard_lattice.py#L99
+[api-en-s30]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/analysis/geometry_paths.py#L87
+[api-en-s2]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/pattern.py#L1892
+[api-en-s3]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/pattern.py#L2362
+[api-en-s21]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/_periodic_frame.py#L773
+[api-en-s81]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/_periodic_frame.py#L304
+[api-en-s80]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/_periodic_frame.py#L340
+[api-en-s79]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/_periodic_frame.py#L134
+[api-en-s78]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/linear_transport.py#L546
+[api-en-s34]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/ml/physical_dataset.py#L213
+[api-en-s14]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/nodal_controls.py#L28
+[api-en-s31]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/analysis/tensile_recruitment.py#L184
+[api-en-s22]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/reduced_beam.py#L195
+[api-en-s5]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/pattern.py#L1106
+[api-en-s36]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/ml/physical_learning.py#L113
+[api-en-s43]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/manufacturing_bridge.py#L154
+[api-en-s47]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/core/structure_graph.py#L1484
+[api-en-s50]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/easy.py#L69
+[api-en-s15]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/accelerated.py#L639
+[api-en-s17]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/easy.py#L126
+[api-en-s28]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/analysis/snapshot_features.py#L767
+[api-en-s18]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/accelerated.py#L1349
+[api-en-s54]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/io/tet4_meshio.py#L40
+[api-en-s58]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_dc.py#L131
+[api-en-s75]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_resistance_attribution.py#L67
+[api-en-s76]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_resistance_attribution.py#L197
+[api-en-s66]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_modal.py#L71
+[api-en-s62]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_open_stokes.py#L452
+[api-en-s64]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_open_stokes.py#L382
+[api-en-s65]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_open_stokes.py#L417
+[api-en-s63]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_pore.py#L186
+[api-en-s60]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_pore_interface.py#L193
+[api-en-s56]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4.py#L933
+[api-en-s57]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4.py#L1132
+[api-en-s61]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_pore_interface.py#L140
+[api-en-s55]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_loads.py#L109
+[api-en-s59]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_dc.py#L288
+[api-en-s6]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/core/tiling.py#L253
+[api-en-s29]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/analysis/topology_metrics.py#L36
+[api-en-s45]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/manufacturing_trails.py#L149
+[api-en-s23]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/linear_transport.py#L164
+[api-en-s11]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/core/viscoelastic.py#L21
+[api-en-s73]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/io/meshio_adapter.py#L404
+[api-en-s74]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/io/meshio_adapter.py#L414
 
 </details>
 
@@ -432,7 +444,7 @@ Read and maintain the existing key-to-cell JSON format.
 
 > Stored cell names are not automatically root-package exports.
 
-[Source](https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/custom_cells.py#L90) · [Public export][api-en-export-6] · [Documentation][api-en-doc-7]
+[Source](https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/custom_cells.py#L92) · [Public export][api-en-export-6] · [Documentation][api-en-doc-7]
 
 </details>
 
@@ -463,7 +475,7 @@ graph = fn.pattern_2d(
 > Geometry storage does not select a physical model or convert units.
 
 <details>
-<summary>Documented handoffs · 37</summary>
+<summary>Documented handoffs · 40</summary>
 
 - ← [`pattern_2d`][e2]
 - ← [`pattern_3d`][e3]
@@ -502,6 +514,9 @@ graph = fn.pattern_2d(
 - → [`homogenize_periodic_viscoelastic_frame`][e79]
 - → [`homogenize_periodic_relaxation_frame`][e80]
 - → [`homogenize_periodic_creep_frame`][e81]
+- ← [`from_numpy`][e82]
+- → [`PlanarFiberContact`][e83]
+- → [`prepare_interlayer_friction`][e85]
 
 </details>
 
@@ -522,7 +537,7 @@ Store a junction position, stable ID, face flags and metadata.
 
 > Boundary flags describe geometric faces, not mechanical supports.
 
-[Source](https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/core/structure_graph.py#L193) · [Public export][api-en-export-1] · [Documentation][api-en-doc-8]
+[Source](https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/core/structure_graph.py#L193) · [Public export][api-en-export-1] · [Documentation][api-en-doc-8]
 
 </details>
 
@@ -539,7 +554,7 @@ Store endpoints, stable edge ID, radius, material and interior geometry.
 
 > Stored curve points do not establish curved-beam support in every solver.
 
-[Source](https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/core/structure_graph.py#L220) · [Public export][api-en-export-1] · [Documentation][api-en-doc-3]
+[Source](https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/core/structure_graph.py#L220) · [Public export][api-en-export-1] · [Documentation][api-en-doc-3]
 
 </details>
 
@@ -606,7 +621,7 @@ Convert a supplied length between named units.
 
 > Does not rescale a graph, material, result or solver input automatically.
 
-[Source](https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/units.py#L40) · [Public export][api-en-export-10] · [Documentation][api-en-doc-3]
+[Source](https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/units.py#L40) · [Public export][api-en-export-10] · [Documentation][api-en-doc-3]
 
 </details>
 
@@ -801,7 +816,7 @@ Specify point stiffness, peak force and fracture work.
 </details>
 
 <details>
-<summary><strong>Simulation</strong> · 35 interfaces</summary>
+<summary><strong>Simulation</strong> · 38 interfaces</summary>
 
 <a name="api-en-simulate"></a>
 
@@ -921,7 +936,7 @@ Small-strain elasticity and optional uniform-temperature response.
 - **Input:** 3D graph, cell, periodic shifts, elastic materials, optional axial CTE.
 - **Output:** Effective stiffness, kinematic rank, microscopic strain and temperature fluctuations, and energy consistency.
 
-> Linear welded beams; statistical RVE convergence is separate.
+> Linear welded beams; optional AMG-CG for full-winding large circular cells. Statistical RVE convergence is separate.
 
 <details>
 <summary>Documented handoffs · 3</summary>
@@ -1307,7 +1322,7 @@ Compare two steady open-pore Stokes solves under identical driving conditions.
 <details>
 <summary><code>solve_x_periodic_stokes</code> — X-periodic Stokes flow</summary>
 
-Solve steady Stokes flow through a connected, x-periodic pore with no-slip walls.
+Solve x-periodic Stokes flow; opt-in bounded AMG-MINRES for larger pore meshes.
 
 - **Namespace:** `fibernet.sim.tet4_pore.solve_x_periodic_stokes`
 - **Input:** Pore Tet4Bundle with matching cap triangulations, signed driver −dp/dx (Pa/m), and viscosity (Pa·s).
@@ -1698,6 +1713,79 @@ Evaluate quasistatic creep compliance and strain under a prescribed stress step.
 
 </details>
 
+<a name="api-en-fiber_plane_init"></a>
+
+<details>
+<summary><code>PlanarFiberContact</code> — Prepare planar fiber contact</summary>
+
+Snapshot straight fibers for conservative normal contact and adhesion.
+
+- **Namespace:** `fibernet.sim.planar_fiber_contact.PlanarFiberContact`
+- **Input:** 3D StructureGraph, explicit length unit, plane and material parameters.
+- **Output:** Prepared evaluator with stable node and edge IDs.
+
+> Infinite plane, reference length, soft normal law.
+
+<details>
+<summary>Documented handoffs · 2</summary>
+
+- ← [`StructureGraph`][e1]
+- → [`PlanarFiberContact.evaluate`][e84]
+
+</details>
+
+[Source][api-en-s83] · [Public export][api-en-export-55] · [Documentation][api-en-doc-56]
+
+</details>
+
+<a name="api-en-fiber_plane_eval"></a>
+
+<details>
+<summary><code>PlanarFiberContact.evaluate</code> — Evaluate planar contact and adhesion</summary>
+
+Evaluate contact force and energy at one fixed pose.
+
+- **Namespace:** `fibernet.sim.planar_fiber_contact.PlanarFiberContact.evaluate`
+- **Input:** Prepared evaluator, optional SI positions in stable-ID order.
+- **Output:** Nodal forces, plane reaction, energy and contact lengths.
+
+> Not a time integrator, friction or hard-contact constraint.
+
+<details>
+<summary>Documented handoffs · 1</summary>
+
+- ← [`PlanarFiberContact`][e83]
+
+</details>
+
+[Source][api-en-s84] · [Public export][api-en-export-55] · [Documentation][api-en-doc-56]
+
+</details>
+
+<a name="api-en-fiber_interlayer_friction"></a>
+
+<details>
+<summary><code>prepare_interlayer_friction</code> — Prepare interlayer friction</summary>
+
+Prepare the sampled normal contact and friction history operator.
+
+- **Namespace:** `fibernet.sim.interlayer_fiber_contact.prepare_interlayer_friction`
+- **Input:** 3D StructureGraph, opposing edge groups, explicit SI contact law and spacing.
+- **Output:** Prepared operator supplying immutable trial state, force, moment and energy.
+
+> Prescribed pose; no adhesion, hard collision or equilibrium solver.
+
+<details>
+<summary>Documented handoffs · 1</summary>
+
+- ← [`StructureGraph`][e1]
+
+</details>
+
+[Source][api-en-s85] · [Public export][api-en-export-48] · [Documentation][api-en-doc-57]
+
+</details>
+
 </details>
 
 <details>
@@ -1724,7 +1812,7 @@ Extract the legacy 94-feature schema with explicit status through extract_with_s
 
 </details>
 
-[Source][api-en-s27] · [Public export][api-en-export-1] · [Documentation][api-en-doc-55]
+[Source][api-en-s27] · [Public export][api-en-export-1] · [Documentation][api-en-doc-58]
 
 </details>
 
@@ -1748,7 +1836,7 @@ Measure structure, planar pores and optional finite-width overlap in a bounded s
 
 </details>
 
-[Source][api-en-s28] · [Public export][api-en-export-56] · [Documentation][api-en-doc-57]
+[Source][api-en-s28] · [Public export][api-en-export-59] · [Documentation][api-en-doc-60]
 
 </details>
 
@@ -1772,7 +1860,7 @@ Measure topology on the authoritative physical-edge graph.
 
 </details>
 
-[Source][api-en-s29] · [Public export][api-en-export-56] · [Documentation][api-en-doc-58]
+[Source][api-en-s29] · [Public export][api-en-export-59] · [Documentation][api-en-doc-61]
 
 </details>
 
@@ -1796,7 +1884,7 @@ Measure XYZ chord/polyline lengths and selected undirected shortest paths.
 
 </details>
 
-[Source][api-en-s30] · [Public export][api-en-export-56] · [Documentation][api-en-doc-59]
+[Source][api-en-s30] · [Public export][api-en-export-59] · [Documentation][api-en-doc-62]
 
 </details>
 
@@ -1820,7 +1908,7 @@ Track positive-strain edge recruitment and grip-connected paths across frames.
 
 </details>
 
-[Source][api-en-s31] · [Public export][api-en-export-56] · [Documentation][api-en-doc-60]
+[Source][api-en-s31] · [Public export][api-en-export-59] · [Documentation][api-en-doc-63]
 
 </details>
 
@@ -1874,7 +1962,7 @@ Store samples, feature selections, targets and provenance with matching persiste
 
 </details>
 
-[Source][api-en-s33] · [Public export][api-en-export-12] · [Documentation][api-en-doc-55]
+[Source][api-en-s33] · [Public export][api-en-export-12] · [Documentation][api-en-doc-58]
 
 </details>
 
@@ -1899,7 +1987,7 @@ Generate bounded planar samples using the shared reduced-solver workflow.
 
 </details>
 
-[Source][api-en-s34] · [Public export][api-en-export-12] · [Documentation][api-en-doc-61]
+[Source][api-en-s34] · [Public export][api-en-export-12] · [Documentation][api-en-doc-64]
 
 </details>
 
@@ -1923,7 +2011,7 @@ Compute endpoint-based planar structural descriptors with NumPy.
 
 </details>
 
-[Source][api-en-s35] · [Public export][api-en-export-12] · [Documentation][api-en-doc-62]
+[Source][api-en-s35] · [Public export][api-en-export-12] · [Documentation][api-en-doc-65]
 
 </details>
 
@@ -1948,7 +2036,7 @@ Train a three-target regressor with training-only normalization and held-out row
 
 </details>
 
-[Source][api-en-s36] · [Public export][api-en-export-12] · [Documentation][api-en-doc-62]
+[Source][api-en-s36] · [Public export][api-en-export-12] · [Documentation][api-en-doc-65]
 
 </details>
 
@@ -1989,7 +2077,7 @@ Train through the optional SB3 wrapper using a caller-managed compatible environ
 
 > The caller supplies the physical evaluator; this is distinct from fibernet.train_rl.
 
-[Source](https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/rl/algorithms.py#L243) · [Public export][api-en-export-63] · [Documentation][api-en-doc-64]
+[Source](https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/rl/algorithms.py#L243) · [Public export][api-en-export-66] · [Documentation][api-en-doc-67]
 
 </details>
 
@@ -2006,7 +2094,7 @@ Preserve the old random-rollout name; it does not train a policy.
 
 > Unavailable: installing optional dependencies does not enable this built-in route.
 
-[Source](https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/easy.py#L1243) · [Public export][api-en-export-1] · [Documentation][api-en-doc-64]
+[Source](https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/easy.py#L1204) · [Public export][api-en-export-1] · [Documentation][api-en-doc-67]
 
 </details>
 
@@ -2036,7 +2124,7 @@ Configure the package's shared planar topology and deformation controls.
 
 </details>
 
-[Source][api-en-s40] · [Public export][api-en-export-1] · [Documentation][api-en-doc-65]
+[Source][api-en-s40] · [Public export][api-en-export-1] · [Documentation][api-en-doc-68]
 
 </details>
 
@@ -2060,7 +2148,7 @@ Build the shared manufacturing topology from its configuration/factory.
 
 </details>
 
-[Source][api-en-s41] · [Public export][api-en-export-1] · [Documentation][api-en-doc-65]
+[Source][api-en-s41] · [Public export][api-en-export-1] · [Documentation][api-en-doc-68]
 
 </details>
 
@@ -2084,7 +2172,7 @@ Map closed units to a validated quadrilateral surface mesh.
 
 </details>
 
-[Source][api-en-s42] · [Public export][api-en-export-1] · [Documentation][api-en-doc-65]
+[Source][api-en-s42] · [Public export][api-en-export-1] · [Documentation][api-en-doc-68]
 
 </details>
 
@@ -2110,7 +2198,7 @@ Adapt an existing connected, all-even graph without topology repair.
 
 </details>
 
-[Source][api-en-s43] · [Public export][api-en-export-1] · [Documentation][api-en-doc-66]
+[Source][api-en-s43] · [Public export][api-en-export-1] · [Documentation][api-en-doc-69]
 
 </details>
 
@@ -2134,7 +2222,7 @@ Write a millimetre-coordinate CSV and stable-ID JSON sidecar.
 
 </details>
 
-[Source][api-en-s44] · [Public export][api-en-export-1] · [Documentation][api-en-doc-66]
+[Source][api-en-s44] · [Public export][api-en-export-1] · [Documentation][api-en-doc-69]
 
 </details>
 
@@ -2160,7 +2248,7 @@ Route connected odd-degree graphs without adding physical fibers.
 
 </details>
 
-[Source][api-en-s45] · [Public export][api-en-export-1] · [Documentation][api-en-doc-67]
+[Source][api-en-s45] · [Public export][api-en-export-1] · [Documentation][api-en-doc-70]
 
 </details>
 
@@ -2184,14 +2272,14 @@ Write stroke-aware mm CSV and complete stable-ID JSON mapping.
 
 </details>
 
-[Source][api-en-s46] · [Public export][api-en-export-1] · [Documentation][api-en-doc-67]
+[Source][api-en-s46] · [Public export][api-en-export-1] · [Documentation][api-en-doc-70]
 
 </details>
 
 </details>
 
 <details>
-<summary><strong>I/O &amp; visualization</strong> · 7 interfaces</summary>
+<summary><strong>I/O &amp; visualization</strong> · 8 interfaces</summary>
 
 <a name="api-en-save_graph"></a>
 
@@ -2214,7 +2302,7 @@ Serialize the native graph record before opening the destination.
 
 </details>
 
-[Source][api-en-s47] · [Public export][api-en-export-1] · [Documentation][api-en-doc-68]
+[Source][api-en-s47] · [Public export][api-en-export-1] · [Documentation][api-en-doc-71]
 
 </details>
 
@@ -2311,7 +2399,7 @@ Render original and deformed graphs side by side.
 
 </details>
 
-[Source][api-en-s51] · [Public export][api-en-export-1] · [Documentation][api-en-doc-69]
+[Source][api-en-s51] · [Public export][api-en-export-1] · [Documentation][api-en-doc-72]
 
 </details>
 
@@ -2336,7 +2424,7 @@ Write geometry and complete point or cell fields through optional meshio.
 
 </details>
 
-[Source][api-en-s73] · [Public export][api-en-export-70] · [Documentation][api-en-doc-71]
+[Source][api-en-s73] · [Public export][api-en-export-73] · [Documentation][api-en-doc-74]
 
 </details>
 
@@ -2360,7 +2448,31 @@ Write the ordered edge samples and segment lineage through optional meshio.
 
 </details>
 
-[Source][api-en-s74] · [Public export][api-en-export-70] · [Documentation][api-en-doc-71]
+[Source][api-en-s74] · [Public export][api-en-export-73] · [Documentation][api-en-doc-74]
+
+</details>
+
+<a name="api-en-numpy_graph"></a>
+
+<details>
+<summary><code>from_numpy</code> — Numerical graph input</summary>
+
+Validated straight-fiber construction from dense arrays.
+
+- **Namespace:** `fibernet.StructureGraph.from_numpy`
+- **Input:** Position rows, endpoint row indices, radii, optional stable IDs.
+- **Output:** Detached StructureGraph with stable topology and normal caches.
+
+> Coincident nodes and parallel edges remain distinct; no curve/material persistence.
+
+<details>
+<summary>Documented handoffs · 1</summary>
+
+- → [`StructureGraph`][e1]
+
+</details>
+
+[Source][api-en-s82] · [Public export][api-en-export-1] · [Documentation][api-en-doc-56]
 
 </details>
 
@@ -2368,77 +2480,80 @@ Write the ordered edge samples and segment lineage through optional meshio.
 
 Links target entries in this language. The full table gives each handoff contract; callers manage the handoffs.
 
-[api-en-export-1]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/__init__.py
-[api-en-doc-2]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/README.md
-[api-en-doc-3]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/API_LAYERS.md
-[api-en-doc-4]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/pattern.py
-[api-en-doc-5]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/core/tiling.py
-[api-en-export-6]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/custom_cells.py
-[api-en-doc-7]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/METHODS_CUSTOM_CELL_UNIFIED.md
-[api-en-doc-8]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/STABLE_NODAL_CONTROLS.md
-[api-en-doc-9]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/DYNAMIC_AXIAL_VISCOELASTICITY.md
-[api-en-export-10]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/units.py
-[api-en-export-11]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/__init__.py
-[api-en-export-12]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/ml/__init__.py
-[api-en-doc-13]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/GRAPH_TRAINING_CONTRACT.md
-[api-en-export-14]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/io/tet4_meshio.py
-[api-en-doc-15]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/TET4_VTU_BUNDLE.md
-[api-en-export-16]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/fiber_adhesion.py
-[api-en-doc-17]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/FIBER_ADHESION.md
-[api-en-doc-18]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/TAICHI_API_DISPATCH.md
-[api-en-export-19]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/fem.py
-[api-en-doc-20]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/METHODS_BEAM_FEM_CONTRACT.md
-[api-en-export-21]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/geometrically_exact.py
-[api-en-doc-22]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/GEOMETRICALLY_EXACT_FRAME.md
-[api-en-export-23]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/homogenization.py
-[api-en-doc-24]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/PERIODIC_FRAME_HOMOGENIZATION.md
-[api-en-doc-25]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/METHODS_CURVE_INVERSE_UNIFIED.md
-[api-en-doc-26]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/ONE_WAY_JOULE_HEATING.md
-[api-en-export-27]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/integrations/lammps_backend.py
-[api-en-doc-28]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/integrations/LAMMPS_HARMONIC_CLI.md
-[api-en-export-29]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/deformed_transport.py
-[api-en-doc-30]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/DEFORMED_TRANSPORT_PREPARATION.md
-[api-en-export-31]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_loads.py
-[api-en-doc-32]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/TET4_TRACTION.md
-[api-en-export-33]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4.py
-[api-en-doc-34]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/TET4_STATIC.md
-[api-en-export-35]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_dc.py
-[api-en-doc-36]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/TET4_DC_JOULE.md
-[api-en-doc-37]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/TET4_DC_JOULE.md#calculate-four-terminal-voltage-directly-from-the-drive-current
-[api-en-export-38]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_pore_interface.py
-[api-en-doc-39]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/TET4_OPEN_STOKES.md
-[api-en-export-40]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_open_stokes.py
-[api-en-export-41]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_pore.py
-[api-en-doc-42]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/tet4_periodic_pore.rst
-[api-en-export-43]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_modal.py
-[api-en-doc-44]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/TET4_MODAL.md
-[api-en-export-45]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/fracture/__init__.py
-[api-en-doc-46]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/FRACTURE_METHODS.md
-[api-en-export-47]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/fiber_strand.py
-[api-en-export-48]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/interlayer_fiber_contact.py
-[api-en-doc-49]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/INTERLAYER_CONTACT.md
-[api-en-export-50]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_resistance_attribution.py
-[api-en-export-51]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/electrostatics.py
-[api-en-doc-52]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/architecture/fixed-charge-electrostatic-loads.md
-[api-en-export-53]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/linear_transport.py
-[api-en-doc-54]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/PERIODIC_LINEAR_TRANSPORT.md
-[api-en-doc-55]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/FEATURE_AVAILABILITY.md
-[api-en-export-56]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/analysis/__init__.py
-[api-en-doc-57]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/examples/snapshot_features_workflow.py
-[api-en-doc-58]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/architecture/topology-metrics.md
-[api-en-doc-59]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/architecture/geometry-paths.md
-[api-en-doc-60]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/examples/tensile_recruitment_quickstart.py
-[api-en-doc-61]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/examples/physical_dataset_workflow.py
-[api-en-doc-62]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/examples/physical_learning_workflow.py
-[api-en-export-63]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/rl/__init__.py
-[api-en-doc-64]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/RL_COMPATIBILITY.md
-[api-en-doc-65]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/METHODS_MANUFACTURING_UNIFIED.md
-[api-en-doc-66]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/MANUFACTURING_GRAPH_MAPPING.md
-[api-en-doc-67]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/MULTISTROKE_MANUFACTURING.md
-[api-en-doc-68]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/core/structure_graph.py
-[api-en-doc-69]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/architecture/result-identity-contract.md
-[api-en-export-70]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/io/meshio_adapter.py
-[api-en-doc-71]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/integrations/MESHIO_USAGE.md
+[api-en-export-1]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/__init__.py
+[api-en-doc-2]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/README.md
+[api-en-doc-3]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/API_LAYERS.md
+[api-en-doc-4]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/pattern.py
+[api-en-doc-5]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/core/tiling.py
+[api-en-export-6]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/custom_cells.py
+[api-en-doc-7]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/METHODS_CUSTOM_CELL_UNIFIED.md
+[api-en-doc-8]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/STABLE_NODAL_CONTROLS.md
+[api-en-doc-9]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/DYNAMIC_AXIAL_VISCOELASTICITY.md
+[api-en-export-10]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/units.py
+[api-en-export-11]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/__init__.py
+[api-en-export-12]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/ml/__init__.py
+[api-en-doc-13]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/GRAPH_TRAINING_CONTRACT.md
+[api-en-export-14]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/io/tet4_meshio.py
+[api-en-doc-15]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/TET4_VTU_BUNDLE.md
+[api-en-export-16]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/fiber_adhesion.py
+[api-en-doc-17]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/FIBER_ADHESION.md
+[api-en-doc-18]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/TAICHI_API_DISPATCH.md
+[api-en-export-19]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/fem.py
+[api-en-doc-20]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/METHODS_BEAM_FEM_CONTRACT.md
+[api-en-export-21]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/geometrically_exact.py
+[api-en-doc-22]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/GEOMETRICALLY_EXACT_FRAME.md
+[api-en-export-23]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/homogenization.py
+[api-en-doc-24]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/PERIODIC_FRAME_HOMOGENIZATION.md
+[api-en-doc-25]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/METHODS_CURVE_INVERSE_UNIFIED.md
+[api-en-doc-26]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/ONE_WAY_JOULE_HEATING.md
+[api-en-export-27]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/integrations/lammps_backend.py
+[api-en-doc-28]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/integrations/LAMMPS_HARMONIC_CLI.md
+[api-en-export-29]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/deformed_transport.py
+[api-en-doc-30]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/DEFORMED_TRANSPORT_PREPARATION.md
+[api-en-export-31]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_loads.py
+[api-en-doc-32]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/TET4_TRACTION.md
+[api-en-export-33]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4.py
+[api-en-doc-34]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/TET4_STATIC.md
+[api-en-export-35]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_dc.py
+[api-en-doc-36]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/TET4_DC_JOULE.md
+[api-en-doc-37]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/TET4_DC_JOULE.md#calculate-four-terminal-voltage-directly-from-the-drive-current
+[api-en-export-38]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_pore_interface.py
+[api-en-doc-39]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/TET4_OPEN_STOKES.md
+[api-en-export-40]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_open_stokes.py
+[api-en-export-41]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_pore.py
+[api-en-doc-42]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/api/PERIODIC_STOKES.md
+[api-en-export-43]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_modal.py
+[api-en-doc-44]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/TET4_MODAL.md
+[api-en-export-45]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/fracture/__init__.py
+[api-en-doc-46]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/FRACTURE_METHODS.md
+[api-en-export-47]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/fiber_strand.py
+[api-en-export-48]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/interlayer_fiber_contact.py
+[api-en-doc-49]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/INTERLAYER_CONTACT.md
+[api-en-export-50]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_resistance_attribution.py
+[api-en-export-51]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/electrostatics.py
+[api-en-doc-52]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/architecture/fixed-charge-electrostatic-loads.md
+[api-en-export-53]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/linear_transport.py
+[api-en-doc-54]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/PERIODIC_LINEAR_TRANSPORT.md
+[api-en-export-55]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/planar_fiber_contact.py
+[api-en-doc-56]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/api/ARRAY_AND_PLANAR_CONTACT.md
+[api-en-doc-57]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/api/INTERLAYER_FRICTION.md
+[api-en-doc-58]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/FEATURE_AVAILABILITY.md
+[api-en-export-59]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/analysis/__init__.py
+[api-en-doc-60]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/examples/snapshot_features_workflow.py
+[api-en-doc-61]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/architecture/topology-metrics.md
+[api-en-doc-62]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/architecture/geometry-paths.md
+[api-en-doc-63]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/examples/tensile_recruitment_quickstart.py
+[api-en-doc-64]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/examples/physical_dataset_workflow.py
+[api-en-doc-65]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/examples/physical_learning_workflow.py
+[api-en-export-66]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/rl/__init__.py
+[api-en-doc-67]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/RL_COMPATIBILITY.md
+[api-en-doc-68]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/METHODS_MANUFACTURING_UNIFIED.md
+[api-en-doc-69]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/MANUFACTURING_GRAPH_MAPPING.md
+[api-en-doc-70]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/MULTISTROKE_MANUFACTURING.md
+[api-en-doc-71]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/core/structure_graph.py
+[api-en-doc-72]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/architecture/result-identity-contract.md
+[api-en-export-73]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/io/meshio_adapter.py
+[api-en-doc-74]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/integrations/MESHIO_USAGE.md
 
 <!-- api-navigation:en:end -->
 <!-- locale:en:end -->
@@ -2453,14 +2568,14 @@ Links target entries in this language. The full table gives each handoff contrac
 
 ## API 关系导航
 
-按 7 类工作流程浏览 81 个代表性接口。展开查看命名空间、输入输出及关系。模块清单：[`code_registry.json`](../../code_registry.json)。
+按 7 类工作流程浏览 85 个代表性接口。展开查看命名空间、输入输出及关系。模块清单：[`code_registry.json`](../../code_registry.json)。
 
 ![按工作流程查看接口之间的有向数据传递。完整文字表见下方。](../media/ui/api-relationship-map-zh.svg)
 
 静态有向弦图，非交互或运行时调用图。展开下方接口查看关系；完整传递契约见表。
 
 <details>
-<summary>完整数据传递表 · 102 条</summary>
+<summary>完整数据传递表 · 106 条</summary>
 
 dataflow 由调用方衔接，非自动转换或运行时调用；源码列链接到两端声明。
 
@@ -2480,7 +2595,9 @@ dataflow 由调用方衔接，非自动转换或运行时调用；源码列链�
 | [`fibernet.StructureGraph`][z1] | [`fibernet.sim.deformed_transport.prepare_deformed_transport_3d`][z53] | 三维直杆参考几何，明确长度单位 | [来源][api-zh-s1] / [目标][api-zh-s53] |
 | [`fibernet.StructureGraph`][z1] | [`fibernet.StructureGraph.with_edge_materials`][z52] | 在共享结构图上按 ID 选物理边 | [来源][api-zh-s1] / [目标][api-zh-s52] |
 | [`fibernet.StructureGraph`][z1] | [`fibernet.GraphFeatureExtractor`][z27] | 传入符合条件且无物理平行边的图；旧版特征模式会拒绝物理平行边。 | [来源][api-zh-s1] / [目标][api-zh-s27] |
+| [`fibernet.StructureGraph`][z1] | [`fibernet.sim.interlayer_fiber_contact.prepare_interlayer_friction`][z85] | 传递两个不相交的直纤维组。 | [来源][api-zh-s1] / [目标][api-zh-s85] |
 | [`fibernet.StructureGraph`][z1] | [`fibernet.sim.interlayer_fiber_contact.InterlayerFiberContact`][z71] | 将图分成两组不共用节点的边。 | [来源][api-zh-s1] / [目标][api-zh-s71] |
+| [`fibernet.StructureGraph`][z1] | [`fibernet.sim.planar_fiber_contact.PlanarFiberContact`][z83] | 传递三维直纤维几何。 | [来源][api-zh-s1] / [目标][api-zh-s83] |
 | [`fibernet.StructureGraph`][z1] | [`fibernet.sim.fiber_adhesion.simulate_fiber_sphere_adhesion`][z68] | 传入符合条件的直纤维图，并显式指定质量和接触参数。 | [来源][api-zh-s1] / [目标][api-zh-s68] |
 | [`fibernet.StructureGraph`][z1] | [`fibernet.sim.fiber_strand.split_straight_spans`][z69] | 按稳定物理边 ID 选择内部断点。 | [来源][api-zh-s1] / [目标][api-zh-s69] |
 | [`fibernet.StructureGraph`][z1] | [`fibernet.sim.electrostatics.evaluate_electrostatic_loads`][z77] | 传入三维图的直边 | [来源][api-zh-s1] / [目标][api-zh-s77] |
@@ -2528,6 +2645,7 @@ dataflow 由调用方衔接，非自动转换或运行时调用；源码列链�
 | [`fibernet.sim.deformed_transport.prepare_deformed_transport_3d`][z53] | [`fibernet.solve_linear_transport`][z23] | 传入变形图和更新的边电导（S），另行指定电极电压 | [来源][api-zh-s53] / [目标][api-zh-s23] |
 | [`fibernet.sim.fem.BeamFrameFEM`][z19] | [`fibernet.SimResult`][z15] | 通过 to_sim_result(...) 转换 | [来源][api-zh-s19] / [目标][api-zh-s15] |
 | [`fibernet.sim.interlayer_fiber_contact.InterlayerFiberContact`][z71] | [`fibernet.sim.interlayer_fiber_contact.InterlayerFiberContact.evaluate`][z72] | 用已准备的接触评估器调用 evaluate。 | [来源][api-zh-s71] / [目标][api-zh-s72] |
+| [`fibernet.sim.planar_fiber_contact.PlanarFiberContact`][z83] | [`fibernet.sim.planar_fiber_contact.PlanarFiberContact.evaluate`][z84] | 评估指定姿态。 | [来源][api-zh-s83] / [目标][api-zh-s84] |
 | [`fibernet.sim.fiber_strand.split_straight_spans`][z69] | [`fibernet.sim.fiber_adhesion.simulate_fiber_sphere_adhesion`][z68] | 转移边属性并重算节点质量后，传入拆分后的图与接缝节点。 | [来源][api-zh-s69] / [目标][api-zh-s68] |
 | [`fibernet.sim.electrostatics.evaluate_electrostatic_loads`][z77] | [`fibernet.sim.fem.BeamFrameFEM`][z19] | 按节点 ID 准备节点力，再调用三维梁求解 | [来源][api-zh-s77] / [目标][api-zh-s19] |
 | [`fibernet.sim.geometrically_exact.solve_geometrically_exact_frame_3d`][z20] | [`fibernet.solve_linear_transport`][z23] | 用弧长、截面积和电导率计算边电导。 | [来源][api-zh-s20] / [目标][api-zh-s23] |
@@ -2567,6 +2685,7 @@ dataflow 由调用方衔接，非自动转换或运行时调用；源码列链�
 | [`fibernet.manufacturing_trails_from_graph`][z45] | [`fibernet.export_mapped_trails`][z46] | trails 与绑定快照 | [来源][api-zh-s45] / [目标][api-zh-s46] |
 | [`fibernet.manufacturing_trails_from_graph`][z45] | [`fibernet.ml.GraphBatch`][z16] | 返回来源快照 | [来源][api-zh-s45] / [目标][api-zh-s16] |
 | [`fibernet.StructureGraph.load_json`][z48] | [`fibernet.StructureGraph`][z1] | 重建的结构图 | [来源][api-zh-s48] / [目标][api-zh-s1] |
+| [`fibernet.StructureGraph.from_numpy`][z82] | [`fibernet.StructureGraph`][z1] | 构建带稳定ID的图。 | [来源][api-zh-s82] / [目标][api-zh-s1] |
 | [`fibernet.StructureGraph.save_json`][z47] | [`fibernet.StructureGraph.load_json`][z48] | 配套原生 JSON 文件 | [来源][api-zh-s47] / [目标][api-zh-s48] |
 
 **记录归属（containment，非数据传递）：**
@@ -2656,81 +2775,89 @@ dataflow 由调用方衔接，非自动转换或运行时调用；源码列链�
 [z79]: #user-content-api-zh-periodic_frame_viscoelastic
 [z80]: #user-content-api-zh-periodic_frame_relaxation
 [z81]: #user-content-api-zh-periodic_frame_creep
-[api-zh-s67]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/fracture/__init__.py#L251
-[api-zh-s41]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/manufacturing.py#L291
-[api-zh-s42]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/manufacturing.py#L400
-[api-zh-s13]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/nodal_controls.py#L108
-[api-zh-s37]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/ml/curve_inverse.py#L248
-[api-zh-s33]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/ml/dataset.py#L230
-[api-zh-s51]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/viz/render.py#L424
-[api-zh-s53]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/deformed_transport.py#L273
-[api-zh-s52]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/core/structure_graph.py#L1386
-[api-zh-s44]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/manufacturing_bridge.py#L296
-[api-zh-s46]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/manufacturing_trails.py#L282
-[api-zh-s27]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/analysis/graph_features.py#L98
-[api-zh-s19]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/ml/beam_frame_fem.py#L219
-[api-zh-s70]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/_cohesive_junction.py#L10
-[api-zh-s72]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/interlayer_fiber_contact.py#L267
-[api-zh-s71]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/interlayer_fiber_contact.py#L199
-[api-zh-s68]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/fiber_adhesion.py#L104
-[api-zh-s69]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/fiber_strand.py#L19
-[api-zh-s77]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/electrostatics.py#L49
-[api-zh-s20]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/geometrically_exact.py#L98
-[api-zh-s1]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/core/structure_graph.py#L256
-[api-zh-s32]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/ml/graph_data.py#L210
-[api-zh-s16]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/ml/graph_data.py#L118
-[api-zh-s24]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/joule_heating.py#L384
-[api-zh-s25]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/integrations/lammps_backend.py#L141
-[api-zh-s26]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/integrations/lammps_backend.py#L705
-[api-zh-s35]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/ml/physical_surrogate.py#L4
-[api-zh-s48]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/core/structure_graph.py#L1328
-[api-zh-s40]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/manufacturing.py#L20
-[api-zh-s10]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/core/material.py#L16
-[api-zh-s49]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/core/structure_graph.py#L1043
-[api-zh-s4]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/standard_lattice.py#L99
-[api-zh-s30]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/analysis/geometry_paths.py#L87
-[api-zh-s2]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/pattern.py#L1888
-[api-zh-s3]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/pattern.py#L2331
-[api-zh-s21]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/_periodic_frame.py#L772
-[api-zh-s81]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/_periodic_frame.py#L303
-[api-zh-s80]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/_periodic_frame.py#L339
-[api-zh-s79]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/_periodic_frame.py#L133
-[api-zh-s78]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/linear_transport.py#L546
-[api-zh-s34]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/ml/physical_dataset.py#L208
-[api-zh-s14]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/nodal_controls.py#L28
-[api-zh-s31]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/analysis/tensile_recruitment.py#L184
-[api-zh-s22]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/reduced_beam.py#L195
-[api-zh-s5]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/pattern.py#L1102
-[api-zh-s36]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/ml/physical_learning.py#L109
-[api-zh-s43]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/manufacturing_bridge.py#L154
-[api-zh-s47]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/core/structure_graph.py#L1314
-[api-zh-s50]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/easy.py#L69
-[api-zh-s15]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/accelerated.py#L639
-[api-zh-s17]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/easy.py#L126
-[api-zh-s28]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/analysis/snapshot_features.py#L763
-[api-zh-s18]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/accelerated.py#L1349
-[api-zh-s54]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/io/tet4_meshio.py#L40
-[api-zh-s58]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_dc.py#L131
-[api-zh-s75]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_resistance_attribution.py#L67
-[api-zh-s76]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_resistance_attribution.py#L197
-[api-zh-s66]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_modal.py#L71
-[api-zh-s62]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_open_stokes.py#L452
-[api-zh-s64]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_open_stokes.py#L382
-[api-zh-s65]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_open_stokes.py#L417
-[api-zh-s63]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_pore.py#L175
-[api-zh-s60]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_pore_interface.py#L193
-[api-zh-s56]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4.py#L933
-[api-zh-s57]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4.py#L1132
-[api-zh-s61]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_pore_interface.py#L140
-[api-zh-s55]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_loads.py#L109
-[api-zh-s59]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_dc.py#L288
-[api-zh-s6]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/core/tiling.py#L253
-[api-zh-s29]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/analysis/topology_metrics.py#L36
-[api-zh-s45]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/manufacturing_trails.py#L149
-[api-zh-s23]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/linear_transport.py#L164
-[api-zh-s11]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/core/viscoelastic.py#L21
-[api-zh-s73]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/io/meshio_adapter.py#L404
-[api-zh-s74]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/io/meshio_adapter.py#L414
+[z82]: #user-content-api-zh-numpy_graph
+[z83]: #user-content-api-zh-fiber_plane_init
+[z84]: #user-content-api-zh-fiber_plane_eval
+[z85]: #user-content-api-zh-fiber_interlayer_friction
+[api-zh-s67]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/fracture/__init__.py#L251
+[api-zh-s41]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/manufacturing.py#L295
+[api-zh-s42]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/manufacturing.py#L404
+[api-zh-s13]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/nodal_controls.py#L108
+[api-zh-s37]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/ml/curve_inverse.py#L248
+[api-zh-s33]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/ml/dataset.py#L230
+[api-zh-s51]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/viz/render.py#L444
+[api-zh-s53]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/deformed_transport.py#L273
+[api-zh-s52]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/core/structure_graph.py#L1556
+[api-zh-s44]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/manufacturing_bridge.py#L296
+[api-zh-s46]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/manufacturing_trails.py#L282
+[api-zh-s27]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/analysis/graph_features.py#L98
+[api-zh-s19]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/ml/beam_frame_fem.py#L219
+[api-zh-s70]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/_cohesive_junction.py#L10
+[api-zh-s72]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/interlayer_fiber_contact.py#L267
+[api-zh-s85]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/_distributed_material_contact.py#L238
+[api-zh-s71]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/interlayer_fiber_contact.py#L199
+[api-zh-s84]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/planar_fiber_contact.py#L153
+[api-zh-s83]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/planar_fiber_contact.py#L113
+[api-zh-s68]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/fiber_adhesion.py#L104
+[api-zh-s69]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/fiber_strand.py#L19
+[api-zh-s77]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/electrostatics.py#L49
+[api-zh-s20]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/geometrically_exact.py#L98
+[api-zh-s1]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/core/structure_graph.py#L256
+[api-zh-s32]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/ml/graph_data.py#L210
+[api-zh-s16]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/ml/graph_data.py#L118
+[api-zh-s24]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/joule_heating.py#L384
+[api-zh-s25]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/integrations/lammps_backend.py#L141
+[api-zh-s26]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/integrations/lammps_backend.py#L705
+[api-zh-s35]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/ml/physical_surrogate.py#L5
+[api-zh-s48]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/core/structure_graph.py#L1498
+[api-zh-s40]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/manufacturing.py#L21
+[api-zh-s10]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/core/material.py#L16
+[api-zh-s49]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/core/structure_graph.py#L1043
+[api-zh-s82]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/core/structure_graph.py#L1063
+[api-zh-s4]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/standard_lattice.py#L99
+[api-zh-s30]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/analysis/geometry_paths.py#L87
+[api-zh-s2]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/pattern.py#L1892
+[api-zh-s3]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/pattern.py#L2362
+[api-zh-s21]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/_periodic_frame.py#L773
+[api-zh-s81]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/_periodic_frame.py#L304
+[api-zh-s80]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/_periodic_frame.py#L340
+[api-zh-s79]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/_periodic_frame.py#L134
+[api-zh-s78]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/linear_transport.py#L546
+[api-zh-s34]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/ml/physical_dataset.py#L213
+[api-zh-s14]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/nodal_controls.py#L28
+[api-zh-s31]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/analysis/tensile_recruitment.py#L184
+[api-zh-s22]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/reduced_beam.py#L195
+[api-zh-s5]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/pattern.py#L1106
+[api-zh-s36]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/ml/physical_learning.py#L113
+[api-zh-s43]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/manufacturing_bridge.py#L154
+[api-zh-s47]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/core/structure_graph.py#L1484
+[api-zh-s50]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/easy.py#L69
+[api-zh-s15]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/accelerated.py#L639
+[api-zh-s17]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/easy.py#L126
+[api-zh-s28]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/analysis/snapshot_features.py#L767
+[api-zh-s18]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/accelerated.py#L1349
+[api-zh-s54]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/io/tet4_meshio.py#L40
+[api-zh-s58]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_dc.py#L131
+[api-zh-s75]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_resistance_attribution.py#L67
+[api-zh-s76]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_resistance_attribution.py#L197
+[api-zh-s66]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_modal.py#L71
+[api-zh-s62]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_open_stokes.py#L452
+[api-zh-s64]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_open_stokes.py#L382
+[api-zh-s65]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_open_stokes.py#L417
+[api-zh-s63]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_pore.py#L186
+[api-zh-s60]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_pore_interface.py#L193
+[api-zh-s56]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4.py#L933
+[api-zh-s57]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4.py#L1132
+[api-zh-s61]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_pore_interface.py#L140
+[api-zh-s55]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_loads.py#L109
+[api-zh-s59]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_dc.py#L288
+[api-zh-s6]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/core/tiling.py#L253
+[api-zh-s29]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/analysis/topology_metrics.py#L36
+[api-zh-s45]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/manufacturing_trails.py#L149
+[api-zh-s23]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/linear_transport.py#L164
+[api-zh-s11]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/core/viscoelastic.py#L21
+[api-zh-s73]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/io/meshio_adapter.py#L404
+[api-zh-s74]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/io/meshio_adapter.py#L414
 
 </details>
 
@@ -2875,7 +3002,7 @@ dataflow 由调用方衔接，非自动转换或运行时调用；源码列链�
 
 > 保存的基元名称不会自动变成包根目录的 API。
 
-[源码](https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/custom_cells.py#L90) · [公共导出][api-zh-export-6] · [文档][api-zh-doc-7]
+[源码](https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/custom_cells.py#L92) · [公共导出][api-zh-export-6] · [文档][api-zh-doc-7]
 
 </details>
 
@@ -2906,7 +3033,7 @@ graph = fn.pattern_2d(
 > 保存几何不等于选择物理模型，也不会自动换算单位。
 
 <details>
-<summary>文档中的数据传递 · 37</summary>
+<summary>文档中的数据传递 · 40</summary>
 
 - ← [`pattern_2d`][z2]
 - ← [`pattern_3d`][z3]
@@ -2945,6 +3072,9 @@ graph = fn.pattern_2d(
 - → [`homogenize_periodic_viscoelastic_frame`][z79]
 - → [`homogenize_periodic_relaxation_frame`][z80]
 - → [`homogenize_periodic_creep_frame`][z81]
+- ← [`from_numpy`][z82]
+- → [`PlanarFiberContact`][z83]
+- → [`prepare_interlayer_friction`][z85]
 
 </details>
 
@@ -2965,7 +3095,7 @@ graph = fn.pattern_2d(
 
 > 边界标记描述几何面，不是力学支座约束。
 
-[源码](https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/core/structure_graph.py#L193) · [公共导出][api-zh-export-1] · [文档][api-zh-doc-8]
+[源码](https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/core/structure_graph.py#L193) · [公共导出][api-zh-export-1] · [文档][api-zh-doc-8]
 
 </details>
 
@@ -2982,7 +3112,7 @@ graph = fn.pattern_2d(
 
 > 保存曲线内点不代表所有求解器都支持曲梁。
 
-[源码](https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/core/structure_graph.py#L220) · [公共导出][api-zh-export-1] · [文档][api-zh-doc-3]
+[源码](https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/core/structure_graph.py#L220) · [公共导出][api-zh-export-1] · [文档][api-zh-doc-3]
 
 </details>
 
@@ -3049,7 +3179,7 @@ graph = fn.pattern_2d(
 
 > 不会自动缩放图、材料、结果或求解器输入。
 
-[源码](https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/units.py#L40) · [公共导出][api-zh-export-10] · [文档][api-zh-doc-3]
+[源码](https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/units.py#L40) · [公共导出][api-zh-export-10] · [文档][api-zh-doc-3]
 
 </details>
 
@@ -3244,7 +3374,7 @@ graph = fn.pattern_2d(
 </details>
 
 <details>
-<summary><strong>物理模拟</strong> · 35 个接口</summary>
+<summary><strong>物理模拟</strong> · 38 个接口</summary>
 
 <a name="api-zh-simulate"></a>
 
@@ -3364,7 +3494,7 @@ graph = fn.pattern_2d(
 - **输入:** 三维图、晶胞、周期平移、弹性材料及可选轴向热膨胀。
 - **输出:** 等效刚度、运动学秩、微观应变/温度位移与能量一致性。
 
-> 线性焊接梁；RVE 统计收敛需另验。
+> 线性焊接梁；全贯通大圆截面网络可选AMG-CG；RVE统计收敛另验。
 
 <details>
 <summary>文档中的数据传递 · 3</summary>
@@ -3750,7 +3880,7 @@ graph = fn.pattern_2d(
 <details>
 <summary><code>solve_x_periodic_stokes</code> — X 向周期 Stokes 流动</summary>
 
-求解连通孔隙中的 X 向周期稳态 Stokes 流动，侧壁无滑移。
+求解 x 周期 Stokes 流动；较大孔隙网格可选择有资源约束的 AMG-MINRES。
 
 - **命名空间:** `fibernet.sim.tet4_pore.solve_x_periodic_stokes`
 - **输入:** 两端三角网格须能平移匹配；传入孔隙 Tet4Bundle、驱动 −dp/dx（Pa/m）和黏度（Pa·s）。
@@ -4141,6 +4271,79 @@ graph = fn.pattern_2d(
 
 </details>
 
+<a name="api-zh-fiber_plane_init"></a>
+
+<details>
+<summary><code>PlanarFiberContact</code> — 准备平面纤维接触</summary>
+
+为直纤维准备保守法向接触与黏附。
+
+- **命名空间:** `fibernet.sim.planar_fiber_contact.PlanarFiberContact`
+- **输入:** 三维 StructureGraph、长度单位、平面和材料参数。
+- **输出:** 带稳定节点和边 ID 的评估器。
+
+> 无限平面、参考长度、法向软接触。
+
+<details>
+<summary>文档中的数据传递 · 2</summary>
+
+- ← [`StructureGraph`][z1]
+- → [`PlanarFiberContact.evaluate`][z84]
+
+</details>
+
+[源码][api-zh-s83] · [公共导出][api-zh-export-55] · [文档][api-zh-doc-56]
+
+</details>
+
+<a name="api-zh-fiber_plane_eval"></a>
+
+<details>
+<summary><code>PlanarFiberContact.evaluate</code> — 评估平面接触与黏附</summary>
+
+在单一指定姿态评估力和能量。
+
+- **命名空间:** `fibernet.sim.planar_fiber_contact.PlanarFiberContact.evaluate`
+- **输入:** 已准备评估器、可选稳定 ID 顺序的米制坐标。
+- **输出:** 节点力、平面反力、能量和接触长度。
+
+> 不推进时间，不含摩擦或硬接触约束。
+
+<details>
+<summary>文档中的数据传递 · 1</summary>
+
+- ← [`PlanarFiberContact`][z83]
+
+</details>
+
+[源码][api-zh-s84] · [公共导出][api-zh-export-55] · [文档][api-zh-doc-56]
+
+</details>
+
+<a name="api-zh-fiber_interlayer_friction"></a>
+
+<details>
+<summary><code>prepare_interlayer_friction</code> — 准备层间摩擦</summary>
+
+准备采样法向接触与摩擦历史算子。
+
+- **命名空间:** `fibernet.sim.interlayer_fiber_contact.prepare_interlayer_friction`
+- **输入:** 三维 StructureGraph、相对边组、明确 SI 接触律和间距。
+- **输出:** 可评估不可变试算状态、力、力矩和能量的算子。
+
+> 指定姿态；不含黏附、硬碰撞或平衡求解。
+
+<details>
+<summary>文档中的数据传递 · 1</summary>
+
+- ← [`StructureGraph`][z1]
+
+</details>
+
+[源码][api-zh-s85] · [公共导出][api-zh-export-48] · [文档][api-zh-doc-57]
+
+</details>
+
 </details>
 
 <details>
@@ -4167,7 +4370,7 @@ graph = fn.pattern_2d(
 
 </details>
 
-[源码][api-zh-s27] · [公共导出][api-zh-export-1] · [文档][api-zh-doc-55]
+[源码][api-zh-s27] · [公共导出][api-zh-export-1] · [文档][api-zh-doc-58]
 
 </details>
 
@@ -4191,7 +4394,7 @@ graph = fn.pattern_2d(
 
 </details>
 
-[源码][api-zh-s28] · [公共导出][api-zh-export-56] · [文档][api-zh-doc-57]
+[源码][api-zh-s28] · [公共导出][api-zh-export-59] · [文档][api-zh-doc-60]
 
 </details>
 
@@ -4215,7 +4418,7 @@ graph = fn.pattern_2d(
 
 </details>
 
-[源码][api-zh-s29] · [公共导出][api-zh-export-56] · [文档][api-zh-doc-58]
+[源码][api-zh-s29] · [公共导出][api-zh-export-59] · [文档][api-zh-doc-61]
 
 </details>
 
@@ -4239,7 +4442,7 @@ graph = fn.pattern_2d(
 
 </details>
 
-[源码][api-zh-s30] · [公共导出][api-zh-export-56] · [文档][api-zh-doc-59]
+[源码][api-zh-s30] · [公共导出][api-zh-export-59] · [文档][api-zh-doc-62]
 
 </details>
 
@@ -4263,7 +4466,7 @@ graph = fn.pattern_2d(
 
 </details>
 
-[源码][api-zh-s31] · [公共导出][api-zh-export-56] · [文档][api-zh-doc-60]
+[源码][api-zh-s31] · [公共导出][api-zh-export-59] · [文档][api-zh-doc-63]
 
 </details>
 
@@ -4317,7 +4520,7 @@ graph = fn.pattern_2d(
 
 </details>
 
-[源码][api-zh-s33] · [公共导出][api-zh-export-12] · [文档][api-zh-doc-55]
+[源码][api-zh-s33] · [公共导出][api-zh-export-12] · [文档][api-zh-doc-58]
 
 </details>
 
@@ -4342,7 +4545,7 @@ graph = fn.pattern_2d(
 
 </details>
 
-[源码][api-zh-s34] · [公共导出][api-zh-export-12] · [文档][api-zh-doc-61]
+[源码][api-zh-s34] · [公共导出][api-zh-export-12] · [文档][api-zh-doc-64]
 
 </details>
 
@@ -4366,7 +4569,7 @@ graph = fn.pattern_2d(
 
 </details>
 
-[源码][api-zh-s35] · [公共导出][api-zh-export-12] · [文档][api-zh-doc-62]
+[源码][api-zh-s35] · [公共导出][api-zh-export-12] · [文档][api-zh-doc-65]
 
 </details>
 
@@ -4391,7 +4594,7 @@ graph = fn.pattern_2d(
 
 </details>
 
-[源码][api-zh-s36] · [公共导出][api-zh-export-12] · [文档][api-zh-doc-62]
+[源码][api-zh-s36] · [公共导出][api-zh-export-12] · [文档][api-zh-doc-65]
 
 </details>
 
@@ -4432,7 +4635,7 @@ graph = fn.pattern_2d(
 
 > 物理评估器由调用方提供；此接口与 fibernet.train_rl 不同。
 
-[源码](https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/rl/algorithms.py#L243) · [公共导出][api-zh-export-63] · [文档][api-zh-doc-64]
+[源码](https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/rl/algorithms.py#L243) · [公共导出][api-zh-export-66] · [文档][api-zh-doc-67]
 
 </details>
 
@@ -4449,7 +4652,7 @@ graph = fn.pattern_2d(
 
 > 当前不可用：安装可选依赖也不能启用这条内置路径。
 
-[源码](https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/easy.py#L1243) · [公共导出][api-zh-export-1] · [文档][api-zh-doc-64]
+[源码](https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/easy.py#L1204) · [公共导出][api-zh-export-1] · [文档][api-zh-doc-67]
 
 </details>
 
@@ -4479,7 +4682,7 @@ graph = fn.pattern_2d(
 
 </details>
 
-[源码][api-zh-s40] · [公共导出][api-zh-export-1] · [文档][api-zh-doc-65]
+[源码][api-zh-s40] · [公共导出][api-zh-export-1] · [文档][api-zh-doc-68]
 
 </details>
 
@@ -4503,7 +4706,7 @@ graph = fn.pattern_2d(
 
 </details>
 
-[源码][api-zh-s41] · [公共导出][api-zh-export-1] · [文档][api-zh-doc-65]
+[源码][api-zh-s41] · [公共导出][api-zh-export-1] · [文档][api-zh-doc-68]
 
 </details>
 
@@ -4527,7 +4730,7 @@ graph = fn.pattern_2d(
 
 </details>
 
-[源码][api-zh-s42] · [公共导出][api-zh-export-1] · [文档][api-zh-doc-65]
+[源码][api-zh-s42] · [公共导出][api-zh-export-1] · [文档][api-zh-doc-68]
 
 </details>
 
@@ -4553,7 +4756,7 @@ graph = fn.pattern_2d(
 
 </details>
 
-[源码][api-zh-s43] · [公共导出][api-zh-export-1] · [文档][api-zh-doc-66]
+[源码][api-zh-s43] · [公共导出][api-zh-export-1] · [文档][api-zh-doc-69]
 
 </details>
 
@@ -4577,7 +4780,7 @@ graph = fn.pattern_2d(
 
 </details>
 
-[源码][api-zh-s44] · [公共导出][api-zh-export-1] · [文档][api-zh-doc-66]
+[源码][api-zh-s44] · [公共导出][api-zh-export-1] · [文档][api-zh-doc-69]
 
 </details>
 
@@ -4603,7 +4806,7 @@ graph = fn.pattern_2d(
 
 </details>
 
-[源码][api-zh-s45] · [公共导出][api-zh-export-1] · [文档][api-zh-doc-67]
+[源码][api-zh-s45] · [公共导出][api-zh-export-1] · [文档][api-zh-doc-70]
 
 </details>
 
@@ -4627,14 +4830,14 @@ graph = fn.pattern_2d(
 
 </details>
 
-[源码][api-zh-s46] · [公共导出][api-zh-export-1] · [文档][api-zh-doc-67]
+[源码][api-zh-s46] · [公共导出][api-zh-export-1] · [文档][api-zh-doc-70]
 
 </details>
 
 </details>
 
 <details>
-<summary><strong>读写与可视化</strong> · 7 个接口</summary>
+<summary><strong>读写与可视化</strong> · 8 个接口</summary>
 
 <a name="api-zh-save_graph"></a>
 
@@ -4657,7 +4860,7 @@ graph = fn.pattern_2d(
 
 </details>
 
-[源码][api-zh-s47] · [公共导出][api-zh-export-1] · [文档][api-zh-doc-68]
+[源码][api-zh-s47] · [公共导出][api-zh-export-1] · [文档][api-zh-doc-71]
 
 </details>
 
@@ -4754,7 +4957,7 @@ graph = fn.pattern_2d(
 
 </details>
 
-[源码][api-zh-s51] · [公共导出][api-zh-export-1] · [文档][api-zh-doc-69]
+[源码][api-zh-s51] · [公共导出][api-zh-export-1] · [文档][api-zh-doc-72]
 
 </details>
 
@@ -4779,7 +4982,7 @@ graph = fn.pattern_2d(
 
 </details>
 
-[源码][api-zh-s73] · [公共导出][api-zh-export-70] · [文档][api-zh-doc-71]
+[源码][api-zh-s73] · [公共导出][api-zh-export-73] · [文档][api-zh-doc-74]
 
 </details>
 
@@ -4803,7 +5006,31 @@ graph = fn.pattern_2d(
 
 </details>
 
-[源码][api-zh-s74] · [公共导出][api-zh-export-70] · [文档][api-zh-doc-71]
+[源码][api-zh-s74] · [公共导出][api-zh-export-73] · [文档][api-zh-doc-74]
+
+</details>
+
+<a name="api-zh-numpy_graph"></a>
+
+<details>
+<summary><code>from_numpy</code> — 数值数组导入</summary>
+
+从经校验的密集数组构建直纤维图。
+
+- **命名空间:** `fibernet.StructureGraph.from_numpy`
+- **输入:** 节点坐标行、端点行索引、半径及可选稳定 ID。
+- **输出:** 独立的 StructureGraph，保留稳定拓扑及正常缓存。
+
+> 重合节点与平行边保留；不用于曲线或材料持久化。
+
+<details>
+<summary>文档中的数据传递 · 1</summary>
+
+- → [`StructureGraph`][z1]
+
+</details>
+
+[源码][api-zh-s82] · [公共导出][api-zh-export-1] · [文档][api-zh-doc-56]
 
 </details>
 
@@ -4811,77 +5038,80 @@ graph = fn.pattern_2d(
 
 关系链接指向本语言条目。完整表列出每条传递契约；数据衔接由调用方完成。
 
-[api-zh-export-1]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/__init__.py
-[api-zh-doc-2]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/README.md
-[api-zh-doc-3]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/API_LAYERS.md
-[api-zh-doc-4]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/pattern.py
-[api-zh-doc-5]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/core/tiling.py
-[api-zh-export-6]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/gen/custom_cells.py
-[api-zh-doc-7]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/METHODS_CUSTOM_CELL_UNIFIED.md
-[api-zh-doc-8]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/STABLE_NODAL_CONTROLS.md
-[api-zh-doc-9]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/DYNAMIC_AXIAL_VISCOELASTICITY.md
-[api-zh-export-10]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/units.py
-[api-zh-export-11]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/__init__.py
-[api-zh-export-12]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/ml/__init__.py
-[api-zh-doc-13]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/GRAPH_TRAINING_CONTRACT.md
-[api-zh-export-14]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/io/tet4_meshio.py
-[api-zh-doc-15]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/TET4_VTU_BUNDLE.md
-[api-zh-export-16]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/fiber_adhesion.py
-[api-zh-doc-17]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/FIBER_ADHESION.md
-[api-zh-doc-18]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/TAICHI_API_DISPATCH.md
-[api-zh-export-19]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/fem.py
-[api-zh-doc-20]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/METHODS_BEAM_FEM_CONTRACT.md
-[api-zh-export-21]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/geometrically_exact.py
-[api-zh-doc-22]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/GEOMETRICALLY_EXACT_FRAME.md
-[api-zh-export-23]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/homogenization.py
-[api-zh-doc-24]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/PERIODIC_FRAME_HOMOGENIZATION.md
-[api-zh-doc-25]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/METHODS_CURVE_INVERSE_UNIFIED.md
-[api-zh-doc-26]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/ONE_WAY_JOULE_HEATING.md
-[api-zh-export-27]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/integrations/lammps_backend.py
-[api-zh-doc-28]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/integrations/LAMMPS_HARMONIC_CLI.md
-[api-zh-export-29]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/deformed_transport.py
-[api-zh-doc-30]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/DEFORMED_TRANSPORT_PREPARATION.md
-[api-zh-export-31]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_loads.py
-[api-zh-doc-32]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/TET4_TRACTION.md
-[api-zh-export-33]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4.py
-[api-zh-doc-34]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/TET4_STATIC.md
-[api-zh-export-35]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_dc.py
-[api-zh-doc-36]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/TET4_DC_JOULE.md
-[api-zh-doc-37]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/TET4_DC_JOULE.md#calculate-four-terminal-voltage-directly-from-the-drive-current
-[api-zh-export-38]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_pore_interface.py
-[api-zh-doc-39]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/TET4_OPEN_STOKES.md
-[api-zh-export-40]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_open_stokes.py
-[api-zh-export-41]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_pore.py
-[api-zh-doc-42]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/tet4_periodic_pore.rst
-[api-zh-export-43]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_modal.py
-[api-zh-doc-44]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/TET4_MODAL.md
-[api-zh-export-45]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/fracture/__init__.py
-[api-zh-doc-46]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/FRACTURE_METHODS.md
-[api-zh-export-47]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/fiber_strand.py
-[api-zh-export-48]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/interlayer_fiber_contact.py
-[api-zh-doc-49]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/INTERLAYER_CONTACT.md
-[api-zh-export-50]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/tet4_resistance_attribution.py
-[api-zh-export-51]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/electrostatics.py
-[api-zh-doc-52]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/architecture/fixed-charge-electrostatic-loads.md
-[api-zh-export-53]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/sim/linear_transport.py
-[api-zh-doc-54]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/PERIODIC_LINEAR_TRANSPORT.md
-[api-zh-doc-55]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/FEATURE_AVAILABILITY.md
-[api-zh-export-56]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/analysis/__init__.py
-[api-zh-doc-57]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/examples/snapshot_features_workflow.py
-[api-zh-doc-58]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/architecture/topology-metrics.md
-[api-zh-doc-59]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/architecture/geometry-paths.md
-[api-zh-doc-60]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/examples/tensile_recruitment_quickstart.py
-[api-zh-doc-61]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/examples/physical_dataset_workflow.py
-[api-zh-doc-62]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/examples/physical_learning_workflow.py
-[api-zh-export-63]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/rl/__init__.py
-[api-zh-doc-64]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/RL_COMPATIBILITY.md
-[api-zh-doc-65]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/METHODS_MANUFACTURING_UNIFIED.md
-[api-zh-doc-66]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/MANUFACTURING_GRAPH_MAPPING.md
-[api-zh-doc-67]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/MULTISTROKE_MANUFACTURING.md
-[api-zh-doc-68]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/core/structure_graph.py
-[api-zh-doc-69]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/architecture/result-identity-contract.md
-[api-zh-export-70]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/fibernet/io/meshio_adapter.py
-[api-zh-doc-71]: https://github.com/GellmanSparrowS/fibernet/blob/02a4abf79e926804fda89d6a9684876db8bdcbb9/docs/integrations/MESHIO_USAGE.md
+[api-zh-export-1]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/__init__.py
+[api-zh-doc-2]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/README.md
+[api-zh-doc-3]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/API_LAYERS.md
+[api-zh-doc-4]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/pattern.py
+[api-zh-doc-5]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/core/tiling.py
+[api-zh-export-6]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/gen/custom_cells.py
+[api-zh-doc-7]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/METHODS_CUSTOM_CELL_UNIFIED.md
+[api-zh-doc-8]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/STABLE_NODAL_CONTROLS.md
+[api-zh-doc-9]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/DYNAMIC_AXIAL_VISCOELASTICITY.md
+[api-zh-export-10]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/units.py
+[api-zh-export-11]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/__init__.py
+[api-zh-export-12]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/ml/__init__.py
+[api-zh-doc-13]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/GRAPH_TRAINING_CONTRACT.md
+[api-zh-export-14]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/io/tet4_meshio.py
+[api-zh-doc-15]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/TET4_VTU_BUNDLE.md
+[api-zh-export-16]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/fiber_adhesion.py
+[api-zh-doc-17]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/FIBER_ADHESION.md
+[api-zh-doc-18]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/TAICHI_API_DISPATCH.md
+[api-zh-export-19]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/fem.py
+[api-zh-doc-20]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/METHODS_BEAM_FEM_CONTRACT.md
+[api-zh-export-21]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/geometrically_exact.py
+[api-zh-doc-22]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/GEOMETRICALLY_EXACT_FRAME.md
+[api-zh-export-23]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/homogenization.py
+[api-zh-doc-24]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/PERIODIC_FRAME_HOMOGENIZATION.md
+[api-zh-doc-25]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/METHODS_CURVE_INVERSE_UNIFIED.md
+[api-zh-doc-26]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/ONE_WAY_JOULE_HEATING.md
+[api-zh-export-27]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/integrations/lammps_backend.py
+[api-zh-doc-28]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/integrations/LAMMPS_HARMONIC_CLI.md
+[api-zh-export-29]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/deformed_transport.py
+[api-zh-doc-30]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/DEFORMED_TRANSPORT_PREPARATION.md
+[api-zh-export-31]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_loads.py
+[api-zh-doc-32]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/TET4_TRACTION.md
+[api-zh-export-33]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4.py
+[api-zh-doc-34]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/TET4_STATIC.md
+[api-zh-export-35]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_dc.py
+[api-zh-doc-36]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/TET4_DC_JOULE.md
+[api-zh-doc-37]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/TET4_DC_JOULE.md#calculate-four-terminal-voltage-directly-from-the-drive-current
+[api-zh-export-38]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_pore_interface.py
+[api-zh-doc-39]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/TET4_OPEN_STOKES.md
+[api-zh-export-40]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_open_stokes.py
+[api-zh-export-41]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_pore.py
+[api-zh-doc-42]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/api/PERIODIC_STOKES.md
+[api-zh-export-43]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_modal.py
+[api-zh-doc-44]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/TET4_MODAL.md
+[api-zh-export-45]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/fracture/__init__.py
+[api-zh-doc-46]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/FRACTURE_METHODS.md
+[api-zh-export-47]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/fiber_strand.py
+[api-zh-export-48]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/interlayer_fiber_contact.py
+[api-zh-doc-49]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/INTERLAYER_CONTACT.md
+[api-zh-export-50]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/tet4_resistance_attribution.py
+[api-zh-export-51]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/electrostatics.py
+[api-zh-doc-52]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/architecture/fixed-charge-electrostatic-loads.md
+[api-zh-export-53]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/linear_transport.py
+[api-zh-doc-54]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/PERIODIC_LINEAR_TRANSPORT.md
+[api-zh-export-55]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/sim/planar_fiber_contact.py
+[api-zh-doc-56]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/api/ARRAY_AND_PLANAR_CONTACT.md
+[api-zh-doc-57]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/api/INTERLAYER_FRICTION.md
+[api-zh-doc-58]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/FEATURE_AVAILABILITY.md
+[api-zh-export-59]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/analysis/__init__.py
+[api-zh-doc-60]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/examples/snapshot_features_workflow.py
+[api-zh-doc-61]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/architecture/topology-metrics.md
+[api-zh-doc-62]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/architecture/geometry-paths.md
+[api-zh-doc-63]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/examples/tensile_recruitment_quickstart.py
+[api-zh-doc-64]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/examples/physical_dataset_workflow.py
+[api-zh-doc-65]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/examples/physical_learning_workflow.py
+[api-zh-export-66]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/rl/__init__.py
+[api-zh-doc-67]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/RL_COMPATIBILITY.md
+[api-zh-doc-68]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/METHODS_MANUFACTURING_UNIFIED.md
+[api-zh-doc-69]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/MANUFACTURING_GRAPH_MAPPING.md
+[api-zh-doc-70]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/MULTISTROKE_MANUFACTURING.md
+[api-zh-doc-71]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/core/structure_graph.py
+[api-zh-doc-72]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/architecture/result-identity-contract.md
+[api-zh-export-73]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/fibernet/io/meshio_adapter.py
+[api-zh-doc-74]: https://github.com/GellmanSparrowS/fibernet/blob/d16a9a8d65df0563daa98e7525222deab17d1fa7/docs/integrations/MESHIO_USAGE.md
 
 <!-- api-navigation:zh:end -->
 <!-- locale:zh:end -->

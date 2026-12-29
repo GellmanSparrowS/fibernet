@@ -734,8 +734,8 @@
         "zh": "等效刚度、运动学秩、微观应变/温度位移与能量一致性。"
       },
       "caveat": {
-        "en": "Linear welded beams; statistical RVE convergence is separate.",
-        "zh": "线性焊接梁；RVE 统计收敛需另验。"
+        "en": "Linear welded beams; optional AMG-CG for full-winding large circular cells. Statistical RVE convergence is separate.",
+        "zh": "线性焊接梁；全贯通大圆截面网络可选AMG-CG；RVE统计收敛另验。"
       },
       "docsPath": "docs/PERIODIC_FRAME_HOMOGENIZATION.md",
       "availability": "source_documented_not_runtime_certified",
@@ -2066,8 +2066,8 @@
         "zh": "X 向周期 Stokes 流动"
       },
       "description": {
-        "en": "Solve steady Stokes flow through a connected, x-periodic pore with no-slip walls.",
-        "zh": "求解连通孔隙中的 X 向周期稳态 Stokes 流动，侧壁无滑移。"
+        "en": "Solve x-periodic Stokes flow; opt-in bounded AMG-MINRES for larger pore meshes.",
+        "zh": "求解 x 周期 Stokes 流动；较大孔隙网格可选择有资源约束的 AMG-MINRES。"
       },
       "input": {
         "en": "Pore Tet4Bundle with matching cap triangulations, signed driver −dp/dx (Pa/m), and viscosity (Pa·s).",
@@ -2081,7 +2081,7 @@
         "en": "Optional pore-flow dependency. Applies −dp/dx as a body force, not open-cap pressures.",
         "zh": "需可选 pore-flow 依赖。以体力施加 −dp/dx，不是开口端面压力。"
       },
-      "docsPath": "docs/tet4_periodic_pore.rst",
+      "docsPath": "docs/api/PERIODIC_STOKES.md",
       "availability": "source_documented_not_runtime_certified",
       "exportPath": "fibernet/sim/tet4_pore.py"
     },
@@ -2660,6 +2660,134 @@
       "docsPath": "docs/PERIODIC_FRAME_HOMOGENIZATION.md",
       "availability": "source_documented_not_runtime_certified",
       "exportPath": "fibernet/sim/homogenization.py"
+    },
+    {
+      "id": "numpy_graph",
+      "group": "exchange",
+      "registryKey": "fibernet/core/structure_graph.py",
+      "sourceSymbol": "StructureGraph",
+      "publicNamespace": "fibernet.StructureGraph.from_numpy",
+      "kind": "method",
+      "label": "from_numpy",
+      "title": {
+        "en": "Numerical graph input",
+        "zh": "数值数组导入"
+      },
+      "description": {
+        "en": "Validated straight-fiber construction from dense arrays.",
+        "zh": "从经校验的密集数组构建直纤维图。"
+      },
+      "input": {
+        "en": "Position rows, endpoint row indices, radii, optional stable IDs.",
+        "zh": "节点坐标行、端点行索引、半径及可选稳定 ID。"
+      },
+      "output": {
+        "en": "Detached StructureGraph with stable topology and normal caches.",
+        "zh": "独立的 StructureGraph，保留稳定拓扑及正常缓存。"
+      },
+      "caveat": {
+        "en": "Coincident nodes and parallel edges remain distinct; no curve/material persistence.",
+        "zh": "重合节点与平行边保留；不用于曲线或材料持久化。"
+      },
+      "docsPath": "docs/api/ARRAY_AND_PLANAR_CONTACT.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/__init__.py"
+    },
+    {
+      "id": "fiber_plane_init",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/planar_fiber_contact.py",
+      "sourceSymbol": "PlanarFiberContact",
+      "publicNamespace": "fibernet.sim.planar_fiber_contact.PlanarFiberContact",
+      "kind": "class",
+      "label": "PlanarFiberContact",
+      "title": {
+        "en": "Prepare planar fiber contact",
+        "zh": "准备平面纤维接触"
+      },
+      "description": {
+        "en": "Snapshot straight fibers for conservative normal contact and adhesion.",
+        "zh": "为直纤维准备保守法向接触与黏附。"
+      },
+      "input": {
+        "en": "3D StructureGraph, explicit length unit, plane and material parameters.",
+        "zh": "三维 StructureGraph、长度单位、平面和材料参数。"
+      },
+      "output": {
+        "en": "Prepared evaluator with stable node and edge IDs.",
+        "zh": "带稳定节点和边 ID 的评估器。"
+      },
+      "caveat": {
+        "en": "Infinite plane, reference length, soft normal law.",
+        "zh": "无限平面、参考长度、法向软接触。"
+      },
+      "docsPath": "docs/api/ARRAY_AND_PLANAR_CONTACT.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/planar_fiber_contact.py"
+    },
+    {
+      "id": "fiber_plane_eval",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/planar_fiber_contact.py",
+      "sourceSymbol": "PlanarFiberContact",
+      "publicNamespace": "fibernet.sim.planar_fiber_contact.PlanarFiberContact.evaluate",
+      "kind": "method",
+      "label": "PlanarFiberContact.evaluate",
+      "title": {
+        "en": "Evaluate planar contact and adhesion",
+        "zh": "评估平面接触与黏附"
+      },
+      "description": {
+        "en": "Evaluate contact force and energy at one fixed pose.",
+        "zh": "在单一指定姿态评估力和能量。"
+      },
+      "input": {
+        "en": "Prepared evaluator, optional SI positions in stable-ID order.",
+        "zh": "已准备评估器、可选稳定 ID 顺序的米制坐标。"
+      },
+      "output": {
+        "en": "Nodal forces, plane reaction, energy and contact lengths.",
+        "zh": "节点力、平面反力、能量和接触长度。"
+      },
+      "caveat": {
+        "en": "Not a time integrator, friction or hard-contact constraint.",
+        "zh": "不推进时间，不含摩擦或硬接触约束。"
+      },
+      "docsPath": "docs/api/ARRAY_AND_PLANAR_CONTACT.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/planar_fiber_contact.py"
+    },
+    {
+      "id": "fiber_interlayer_friction",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/_distributed_material_contact.py",
+      "sourceSymbol": "prepare_interlayer_friction",
+      "publicNamespace": "fibernet.sim.interlayer_fiber_contact.prepare_interlayer_friction",
+      "kind": "function",
+      "label": "prepare_interlayer_friction",
+      "title": {
+        "en": "Prepare interlayer friction",
+        "zh": "准备层间摩擦"
+      },
+      "description": {
+        "en": "Prepare the sampled normal contact and friction history operator.",
+        "zh": "准备采样法向接触与摩擦历史算子。"
+      },
+      "input": {
+        "en": "3D StructureGraph, opposing edge groups, explicit SI contact law and spacing.",
+        "zh": "三维 StructureGraph、相对边组、明确 SI 接触律和间距。"
+      },
+      "output": {
+        "en": "Prepared operator supplying immutable trial state, force, moment and energy.",
+        "zh": "可评估不可变试算状态、力、力矩和能量的算子。"
+      },
+      "caveat": {
+        "en": "Prescribed pose; no adhesion, hard collision or equilibrium solver.",
+        "zh": "指定姿态；不含黏附、硬碰撞或平衡求解。"
+      },
+      "docsPath": "docs/api/INTERLAYER_FRICTION.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/interlayer_fiber_contact.py"
     }
   ],
   "edges": [
@@ -4431,7 +4559,83 @@
         "zh": "周期拓扑及稳定边 ID"
       },
       "automatic": false
+    },
+    {
+      "source": "exchange",
+      "target": "numpy_graph",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "numpy_graph",
+      "target": "graph",
+      "type": "dataflow",
+      "label": {
+        "en": "Construct one graph with stable IDs.",
+        "zh": "构建带稳定ID的图。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "fiber_plane_init",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "fiber_plane_eval",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "fiber_plane_init",
+      "type": "dataflow",
+      "label": {
+        "en": "Pass straight 3D geometry.",
+        "zh": "传递三维直纤维几何。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "fiber_plane_init",
+      "target": "fiber_plane_eval",
+      "type": "dataflow",
+      "label": {
+        "en": "Evaluate one supplied pose.",
+        "zh": "评估指定姿态。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "fiber_interlayer_friction",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "fiber_interlayer_friction",
+      "type": "dataflow",
+      "label": {
+        "en": "Pass two disjoint straight-fiber groups.",
+        "zh": "传递两个不相交的直纤维组。"
+      },
+      "automatic": false
     }
   ],
-  "sourceCommit": "02a4abf79e926804fda89d6a9684876db8bdcbb9"
+  "sourceCommit": "d16a9a8d65df0563daa98e7525222deab17d1fa7"
 }
