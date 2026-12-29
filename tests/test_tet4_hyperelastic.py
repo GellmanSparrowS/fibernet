@@ -86,6 +86,7 @@ def test_uniform_thermal_analytic(free_expansion):
     b=mesh();alpha=2e-4;dt=5.;s=1+alpha*dt;E=2e6;nu=.28;kappa=E/(3*(1-2*nu))
     T={int(i):300.+dt for i in b.node_ids}
     if free_expansion:
+        pytest.importorskip('pyamg')
         a,j,k,l=map(int,b.node_ids)
         fixed={a:('x','y','z'),j:('y','z'),k:('z',)}
         q=solve_hyperelastic_tet4(b,forces_by_id={},fixed_dofs_by_id=fixed,temperature_K_by_id=T,stress_free_temperature_K=300.,alpha_per_K_by_material={42:alpha},load_steps=8)
@@ -107,6 +108,7 @@ def test_uniform_thermal_analytic(free_expansion):
         assert abs(refined.thermal_parameter_work_J-expected)<.26*abs(q.thermal_parameter_work_J-expected)
 
 def test_zero_thermal_parity():
+    pytest.importorskip('pyamg')
     b=mesh();a,j,k,l=map(int,b.node_ids)
     kw=dict(forces_by_id={},fixed_dofs_by_id={a:('x','y','z'),j:('y','z'),k:('z',)},prescribed_displacements_m_by_id={j:{'x':1e-7}},load_steps=4)
     a=solve_hyperelastic_tet4(b,**kw)

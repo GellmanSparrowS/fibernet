@@ -321,6 +321,7 @@ def test_explicit_wall_budget_preserves_default_contract(monkeypatch):
 
 
 def test_stationary_fluid_wall_load_exact_ids_and_pressure_datum():
+    pytest.importorskip('skfem')
     solid, pore = fixtures()
     solid = replace(solid, node_ids=np.arange(len(solid.points), dtype=np.uint64)+np.uint64(2**63+123))
     wall = transfer.prepare_conforming_pore_wall(solid, pore)
@@ -369,6 +370,7 @@ def test_stationary_fluid_wall_load_exact_ids_and_pressure_datum():
         wall.solve_fluid_load(pore, **{**kw, 'mean_pressure_Pa': float('nan')})
 
 def test_signed_stationary_wall_traction_gauge_and_work():
+    pytest.importorskip('skfem')
     solid,pore=fixtures()
     wall=transfer.prepare_conforming_pore_wall(solid,pore)
     def run(g,p):
@@ -388,6 +390,7 @@ def test_signed_stationary_wall_traction_gauge_and_work():
         run(0.,0.)
 
 def test_ambient_pressure_and_small_driving_force_separate_ledgers():
+    pytest.importorskip('skfem')
     solid,pore=fixtures();wall=transfer.prepare_conforming_pore_wall(solid,pore)
     def run(g,p):
         return wall.solve_fluid_load(pore,pressure_gradient_Pa_per_m=g,
@@ -408,6 +411,7 @@ def test_ambient_pressure_and_small_driving_force_separate_ledgers():
 
 
 def test_nonzero_pressure_underflow_is_not_reported_as_zero():
+    pytest.importorskip('skfem')
     solid,pore=fixtures();wall=transfer.prepare_conforming_pore_wall(solid,pore)
     with pytest.raises(ValueError,match="binary64 range"):
         wall.solve_fluid_load(pore,pressure_gradient_Pa_per_m=5000.,

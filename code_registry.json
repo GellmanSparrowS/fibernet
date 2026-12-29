@@ -9586,7 +9586,7 @@
  },
  "tests/test_tet4_hyperelastic.py": {
   "purpose": "Scientific API regression controls.",
-  "sha256": "81516a64776880d534b1505f2b3800a90a677f93d5f8af70eaacf5a7281321ee",
+  "sha256": "b6878dc00f8e21f78daa713773602d98714aa6e9c27d61fa45ab44c1c9ab1dba",
   "status": "active",
   "symbols": [
    "mesh",
@@ -9731,7 +9731,7 @@
  },
  "tests/test_tet4_pore_interface.py": {
   "purpose": "test_tet4_pore_interface",
-  "sha256": "fb6f4dc4e008bf67c3a1d53ce84e48766e26e4f339dbf71608ca472404d6a81a",
+  "sha256": "4c8e0e8a28ebf6515a230068a3ebc18cd906c726515897735185eef0bb5136fd",
   "status": "active",
   "symbols": [
    "fixtures",
