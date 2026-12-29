@@ -87,6 +87,23 @@ BULK_ADD_MAX_BYTES = 5 * 1024 * 1024
 CHECKOUT_STAGE_MAX_BYTES = 6 * 1024 * 1024
 DIAGNOSTIC_TAIL_CHARS = 4096
 
+def _protected_checkout_groups():
+    """Partition the growing complete inventory into bounded disposable repos.
+    No path is omitted and the per-repo/process safety limits stay fixed.
+    """
+    groups=[];current=[];total=0
+    target_bytes=CHECKOUT_STAGE_MAX_BYTES//2
+    for name in PROTECTED:
+        size=(ROOT/name).stat().st_size
+        if size>target_bytes:raise ValueError('one protected source exceeds fixture partition budget')
+        if current and (total+size>target_bytes or len(current)>=240):
+            groups.append(tuple(current));current=[];total=0
+        current.append(name);total+=size
+    if current:groups.append(tuple(current))
+    return tuple(groups)
+
+CHECKOUT_GROUPS=_protected_checkout_groups()
+
 
 def _staging_size(repo, names):
     if not names or len(names) > BULK_ADD_MAX_FILES:
@@ -194,8 +211,15 @@ def test_checkout_inventory_covers_the_native_core_manifest():
         assert hashlib.sha256((core / name).read_bytes()).hexdigest() == expected
 
 
+def test_checkout_groups_cover_complete_inventory_within_fixed_bounds():
+    assert tuple(x for group in CHECKOUT_GROUPS for x in group)==PROTECTED
+    assert all(len(group)+4<=2*BULK_ADD_MAX_FILES for group in CHECKOUT_GROUPS)
+    assert all(sum((ROOT/name).stat().st_size for name in group)<CHECKOUT_STAGE_MAX_BYTES for group in CHECKOUT_GROUPS)
+
+
 @pytest.mark.parametrize('autocrlf', ['false', 'true'])
-def test_byte_sealed_checkout_preserves_raw_hashes(tmp_path, autocrlf):
+@pytest.mark.parametrize('protected_group', CHECKOUT_GROUPS, ids=[f'group-{i}' for i in range(len(CHECKOUT_GROUPS))])
+def test_byte_sealed_checkout_preserves_raw_hashes(tmp_path, autocrlf, protected_group):
     repo = tmp_path / 'repo'
     repo.mkdir()
     env = {key: value for key, value in os.environ.items()
@@ -207,7 +231,7 @@ def test_byte_sealed_checkout_preserves_raw_hashes(tmp_path, autocrlf):
     git('init', '--template=', '-q')
     (repo / '.gitattributes').write_bytes((ROOT / '.gitattributes').read_bytes())
     expected = {}
-    for name in PROTECTED:
+    for name in protected_group:
         raw = (ROOT / name).read_bytes()
         expected[name] = hashlib.sha256(raw).hexdigest()
         target = repo / name
@@ -420,18 +444,19 @@ def test_roundtrip_stops_before_checkout_when_staging_fails(tmp_path, monkeypatc
     # below the production test helper's per-invocation limit.
     # This full release now exceeds 400 inputs. Use two bounded balanced
     # batches, rather than lowering the actual checkout inventory limit.
-    batch_cap = (len(PROTECTED) + 4 + 1) // 2
+    protected_group=CHECKOUT_GROUPS[0]
+    batch_cap = (len(protected_group) + 4 + 1) // 2
     assert 1 <= batch_cap <= BULK_ADD_MAX_FILES
     monkeypatch.setitem(globals(), 'BULK_ADD_MAX_FILES', batch_cap)
     monkeypatch.setitem(globals(), 'CHECKOUT_STAGE_TARGET_FILES', batch_cap)
     monkeypatch.setattr(subprocess, 'run', run)
     with pytest.raises(subprocess.TimeoutExpired) as caught:
-        test_byte_sealed_checkout_preserves_raw_hashes(tmp_path, autocrlf)
+        test_byte_sealed_checkout_preserves_raw_hashes(tmp_path, autocrlf, protected_group)
     assert caught.value is error
     assert phases == ['init'] + ['add'] * fail_batch
     repo = tmp_path / 'repo'
     assert (repo / 'unprotected.txt').read_bytes() == b'first line\nsecond line\n'
-    for name in PROTECTED:
+    for name in protected_group:
         assert (repo / name).read_bytes() == (ROOT / name).read_bytes()
     assert (repo / 'fibernet/checkout_probe/nested/raw_crlf.py').read_bytes() == b'first line\r\nsecond line\r\n'
     tracked = real_run(['git', 'ls-files', '-z'], cwd=repo, env=envs[0], check=True,

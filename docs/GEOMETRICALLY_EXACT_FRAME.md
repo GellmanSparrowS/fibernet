@@ -100,3 +100,40 @@ or an adaptive mesh-convergence guarantee.
 Exudyn is installed separately under its own license. See the
 [Exudyn project](https://github.com/jgerstmayr/EXUDYN) and
 [release files](https://pypi.org/project/exudyn/1.14.6/).
+
+## Larger nonlinear welded networks (optional)
+
+The same finite-frame entry accepts `backend="compatible"` for straight
+elastic welded networks. The compatible method is experimental, uses
+CPU-capable PyTorch 2.7.1 installed separately, and uses the optional
+`fibernet[solid-iterative]` extra for larger sparse systems or trust-region
+equilibrium. The core package does not import either provider by default.
+Provider availability is platform- and Python-version-specific; cross-platform
+qualification is required before claiming availability.
+
+For a geometrically nonlinear periodic cell, use
+`fibernet.sim.geometrically_exact.solve_periodic_geometrically_exact_frame_3d`.
+Supply the same stable-ID graph, cell columns and explicit edge image shifts
+as the linear periodic frame, plus a symmetric engineering Voigt macro strain
+(xx, yy, zz, yz, xz, xy), of norm at most 0.02. The output contains equilibrium
+stress, macroscopic and micro energies, local section geometry, and work
+diagnostics. It is not a stability or material nonlinearity solver.
+
+Both finite and periodic compatible entries accept either a uniform subdivision
+count or a complete original-edge-ID map (1–8 subdivisions per edge).
+`globalization="trust-region"` enables an optional sparse trust step;
+periodic `adaptive_load=True` allows bounded increment refinement.
+A dedicated local `checkpoint_dir` permits validated continuation of
+the accepted path. For finite frames, an explicit `workspace_limit_bytes`
+selects bounded additional workspace; the highest admission tier also needs a
+checkpoint. Refer to the API docstrings for exact limits. These limits are
+preflights, not memory, convergence, or stability guarantees. Keep one writer
+and do not reuse a checkpoint with changed graph, material, or solver.
+
+Optional `section_override` is a mapping from stable edge IDs to
+`fibernet.sim.sections.RectangularBeamSection`. It changes the mechanical
+section and orientation, not the authoritative graph radius or electrical area.
+Circular sections remain the default. A straight compatible frame can opt
+into `shear_formulation="timoshenko_consistent"`; this matches the reference
+linear beam tangent but its finite-rotation assumed-shear formulation still
+requires mesh refinement. Neither backend models changing contact or fracture.

@@ -12,27 +12,52 @@ from fibernet.core.material import Material
 from fibernet.sim.nodal_controls import prepare_nodal_controls
 from fibernet.units import LENGTH_FACTORS
 from ._geometric_reference import select_reference_bounded, current_segment_lengths
+from .sections import (_rectangular_properties, _resolve_rectangular_sections, _rectangular_axes)
 
-# Pilot resource bounds; these do not certify convergence or sparse fill-in.
-_MAX_FRAME_EDGES = 160
-_MAX_NATIVE_SEGMENTS = 1024
+from ._ge_frame_common import frame, _MAX_FRAME_EDGES, _MAX_NATIVE_SEGMENTS
 
-def frame(v):
-    x=v/np.linalg.norm(v)
-    choices=[]
-    for e in np.eye(3)[[1,2,0]]:
-        y=e-x*(e@x)
-        if np.linalg.norm(y)<1e-8:continue
-        y/=np.linalg.norm(y)
-        R=np.column_stack([x,y,np.cross(x,y)])
-        choices.append((abs(R[0,2]),R))
-    worst,R=min(choices,key=lambda y:y[0])
-    angles=Rotation.from_matrix(R).as_euler('XYZ')
-    if abs(angles[1])>1.3: raise ValueError("near parameterization singularity")
-    return R,angles
+def _rectangular_frame(delta, section):
+    R = _rectangular_axes(delta, section)
+    # The section is invariant under a simultaneous signed permutation of
+    # principal axes and their stiffness coefficients. Choose this native
+    # chart only when needed; convert returned section vectors back to the
+    # requested axes. This is not a rotation of the physical section.
+    S=np.eye(3)
+    if abs(R[0,2]) > np.sin(1.3):
+        S=np.array([[1.,0.,0.],[0.,0.,-1.],[0.,1.,0.]])
+        R=R@S
+    return R, Rotation.from_matrix(R).as_euler("XYZ"), S
+
+
+def _chart_properties(properties, S):
+    A,Iy,Iz,J=properties
+    return (A,Iy,Iz,J) if S[1,1] else (A,Iz,Iy,J)
+
+
+def _native_section(E,G,density,properties,kappa,length_ref,force_ref):
+    A,Iy,Iz,J=properties
+    sec=ex.BeamSection()
+    # Static only. Positive inertia consistent with the physical area moments.
+    sec.massPerLength=density*A*length_ref
+    sec.inertia=np.diag([density*(Iy+Iz)/length_ref,density*Iy/length_ref,density*Iz/length_ref])
+    sec.stiffnessMatrix=np.diag([E*A/force_ref,kappa*G*A/force_ref,kappa*G*A/force_ref,
+         G*J/(force_ref*length_ref**2),E*Iy/(force_ref*length_ref**2),E*Iz/(force_ref*length_ref**2)])
+    diag=np.diag(sec.stiffnessMatrix)
+    if not (np.isfinite(diag).all() and np.all((diag>=1e-12)&(diag<=1e12))):
+        raise ValueError("normalized stiffness outside supported range")
+    if not np.isfinite(sec.massPerLength) or sec.massPerLength<=0 or not (np.isfinite(sec.inertia).all() and np.all(np.diag(sec.inertia)>0)):
+        raise ValueError("invalid normalized inertia")
+    return sec,diag
+
+
+def _native_circular_section(E,G,density,radius,length_ref,force_ref):
+    """The native static circular section, shared by both frame constraints."""
+    A=np.pi*radius**2; I=np.pi*radius**4/4
+    return _native_section(E,G,density,(A,I,I,2*I),.9,length_ref,force_ref)
+
 
 def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=None,
-          material_override=None, subdivisions=4, load_steps=40, reference_tolerance_m=None, _disp=None, _rotation_fixed=None, _tangent_diagnostic=False):
+          material_override=None, section_override=None, subdivisions=4, load_steps=40, reference_tolerance_m=None, _disp=None, _rotation_fixed=None, _tangent_diagnostic=False):
     """Static equilibrium of isotropic welded beam frames."""
     if not isinstance(g,StructureGraph) or g.dimension != 3:
         raise ValueError("expected a three-dimensional StructureGraph")
@@ -50,6 +75,7 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
     # Bound source sampling before constructing any spline or native system.
     # Reserve the minimum subdivision budget for every edge; later adaptive
     # refinement can consume only the remaining budget.
+    section_overrides=_resolve_rectangular_sections(g, section_override)
     intervals={}
     for eid,edge in sorted(g.edges.items()):
         try: count=0 if edge.internal_points is None else len(edge.internal_points)
@@ -123,7 +149,7 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
     # interpolating; do not round intermediate curve stations into world coordinates.
     # Scale lengths and forces before creating the native system.
     # Use the median bending force scale EI/L² for this slender-frame pilot.
-    members=[];curves={};geometry_metrics={}
+    members=[];curves={};geometry_metrics={};rectangular={}
     for eid,edge in sorted(g.edges.items()):
         p,q=[locations[i] for i in (edge.node_i,edge.node_j)]
         interior=np.asarray(edge.internal_points,float) if edge.internal_points is not None else np.empty((0,3))
@@ -134,7 +160,7 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
                 raise ValueError("curved edge requires explicit reference_tolerance_m for cubic-spline interpretation")
             if interior.ndim!=2 or interior.shape[1]!=3:raise ValueError("invalid curve interior")
             max_sub=min(16,subdivisions+extra_segments//intervals[eid])
-            ref,chosen,_=select_reference_bounded(np.vstack((p,(interior-raw_origin)*scale,q)),subdivisions,reference_tolerance_m,max_sub=max_sub)
+            ref,chosen,_=select_reference_bounded(np.vstack((p,(interior-raw_origin)*scale,q)),subdivisions,reference_tolerance_m,max_sub=max_sub,section=section_overrides.get(eid))
             extra_segments-=(chosen-subdivisions)*intervals[eid]
             native_reference=ref["local_positions"]+p
             native_reference[0]=p; native_reference[-1]=q
@@ -146,9 +172,23 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
             geometry_metrics[eid]=(0.,0.)
         radius=float(edge.radius)*scale
         E,G,density=material(eid,edge)
-        if not 1e-10<=L<=1e3 or not 1e-12<=radius<=L/10:
-            raise ValueError("invalid slender circular section")
-        members.append((L,E*np.pi*radius**4/(4*L**2)))
+        if not 1e-10<=L<=1e3:
+            raise ValueError("invalid reference edge length")
+        if eid in section_overrides:
+            section=section_overrides[eid]
+            if not 2e-12<=min(section.width_m,section.depth_m)<=max(section.width_m,section.depth_m)<=L/5:
+                raise ValueError("invalid slender rectangular section")
+            props=_rectangular_properties(section)
+            if eid in curves:
+                R,angles,S=ref["frames"][0],ref["angles"][0],ref["section_chart"]
+            else:
+                R,angles,S=_rectangular_frame(q-p,section)
+            rectangular[eid]=(_chart_properties(props,S),R,angles,S)
+            members.append((L,E*min(props[1:3])/L**2))
+        else:
+            if not 1e-12<=radius<=L/10:
+                raise ValueError("invalid slender circular section")
+            members.append((L,E*np.pi*radius**4/(4*L**2)))
     if sum(len(curves[eid][3]) if eid in curves else subdivisions for eid in g.edges)>_MAX_NATIVE_SEGMENTS:
         raise ValueError("frame exceeds pilot size after curved reference subdivision")
     length_ref=float(np.median([v[0] for v in members]))
@@ -196,7 +236,8 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
                     reps[gid].append((n,mark,R))
         else:
             if not np.isfinite(L) or L<=0:raise ValueError("invalid normalized edge")
-            R,angles=frame(q-p); local=[]
+            R,angles=rectangular[eid][1:3] if eid in rectangular else frame(q-p)
+            local=[]
             for gid,x in ((a,p),(b,q)):
                 n=m.AddNode(NodeRigidBodyRxyz(referenceCoordinates=np.r_[x,angles]))
                 charts[n]=angles.copy()
@@ -208,19 +249,8 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
             chain=[local[0],*inner,local[1]]
             lengths=np.full(subdiv,L/subdiv)
         native_chains[eid]=chain
-        A=np.pi*radius**2; I=np.pi*radius**4/4
-        sec=ex.BeamSection()
-        # Static only. The dimensionless inertia corresponds to a consistent
-        # positive mass scaling; it has no role in the static residual.
-        sec.massPerLength=density*A*length_ref
-        sec.inertia=np.diag([2*density*I/length_ref,density*I/length_ref,density*I/length_ref])
-        sec.stiffnessMatrix=np.diag([E*A/force_ref,.9*G*A/force_ref,.9*G*A/force_ref,
-             2*G*I/(force_ref*length_ref**2),E*I/(force_ref*length_ref**2),E*I/(force_ref*length_ref**2)])
-        diag=np.diag(sec.stiffnessMatrix)
-        if not (np.isfinite(diag).all() and np.all((diag>=1e-12)&(diag<=1e12))):
-            raise ValueError("normalized stiffness outside supported range")
-        if not np.isfinite(sec.massPerLength) or sec.massPerLength<=0 or not (np.isfinite(sec.inertia).all() and np.all(np.diag(sec.inertia)>0)):
-            raise ValueError("invalid normalized inertia")
+        sec,diag=(_native_section(E,G,density,rectangular[eid][0],5/6,length_ref,force_ref)
+                  if eid in rectangular else _native_circular_section(E,G,density,radius,length_ref,force_ref))
         edge_sections[eid]=[]
         for k,j,ell in zip(chain[:-1],chain[1:],lengths):
             o=m.AddObject(ObjectBeamGeometricallyExact(nodeNumbers=[k,j],length=float(ell),sectionData=sec))
@@ -407,7 +437,9 @@ def solve(g, *, length_unit, fixed_node_ids, forces_by_id=None, moments_by_id=No
                 raise ValueError("unresolved SI section fields")
             field_rows.append(physical)
         fields=np.asarray(field_rows)
-        edge_fields[eid]=(fields[:,0],fields[:,1:4],fields[:,4:7],fields[:,7:10],fields[:,10:13])
+        # Restore the requested physical local principal coordinate system.
+        S = rectangular[eid][3] if eid in rectangular else np.eye(3)
+        edge_fields[eid]=(fields[:,0],*(fields[:,c:c+3]@S.T for c in (1,4,7,10)))
         axial,shear_y,shear_z,torsion,bending_y,bending_z=by_component*energy_ref
         edge_energy[eid]=np.array((axial,shear_y+shear_z,torsion,bending_y+bending_z))
     recovered=sum(float(np.sum(v)) for v in edge_energy.values())

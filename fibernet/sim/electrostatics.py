@@ -2,7 +2,7 @@
 """Fixed-charge electrostatic loads for straight 3D fiber segments."""
 
 from dataclasses import dataclass
-from typing import Mapping, Optional, Union
+from typing import Mapping, Optional, Union, Protocol
 
 import numpy as np
 
@@ -10,10 +10,29 @@ from fibernet.core.structure_graph import StructureGraph
 
 __all__ = [
     "ElectrostaticLoads",
+    "ElectrostaticApproximationDiagnostics",
     "GroundedPlanarCollector",
     "PrescribedChargeSheet",
     "evaluate_electrostatic_loads",
+    "prepare_electrostatic_loads",
+    "PreparedElectrostaticLoads",
 ]
+
+
+@dataclass(frozen=True)
+class ElectrostaticApproximationDiagnostics:
+    """Work counts and bound on energy error from far-field approximation.
+
+    Not a pointwise force bound or quadrature roundoff bound.
+    """
+    opening_angle: float
+    exact_line_pairs: int
+    adaptive_line_pairs: int
+    approximate_line_pairs: int
+    far_cluster_pairs: int
+    far_field_energy_error_bound_J: float
+    collector_adaptive_segments: int = 0
+    collector_quadrature_segments: int = 0
 
 
 @dataclass(frozen=True)
@@ -24,6 +43,29 @@ class ElectrostaticLoads:
     forces_N: np.ndarray
     potential_J: float
     collector_reaction_N: np.ndarray
+
+    @property
+    def approximation(self) -> Optional[ElectrostaticApproximationDiagnostics]:
+        """None for the existing exact evaluator."""
+        return None
+
+
+@dataclass(frozen=True)
+class _ApproximateElectrostaticLoads(ElectrostaticLoads):
+    _approximation: ElectrostaticApproximationDiagnostics
+
+    @property
+    def approximation(self) -> ElectrostaticApproximationDiagnostics:
+        return self._approximation
+
+
+class PreparedElectrostaticLoads(Protocol):
+    """Caller-owned electrostatic plan interface for stable graph geometry."""
+
+    @property
+    def node_ids(self) -> tuple[int, ...]: ...
+
+    def evaluate(self, graph: StructureGraph) -> ElectrostaticLoads: ...
 
 
 @dataclass(frozen=True)
@@ -54,6 +96,7 @@ def evaluate_electrostatic_loads(
     length_unit: str,
     collector: Optional[Union[PrescribedChargeSheet, GroundedPlanarCollector]] = None,
     ambient_relative_permittivity: float = 1.0,
+    approximation_opening_angle: Optional[float] = None,
 ) -> ElectrostaticLoads:
     """Evaluate a fixed-charge snapshot without modifying the input graph.
 
@@ -66,6 +109,13 @@ def evaluate_electrostatic_loads(
     joules. It excludes isolated self energy and does not solve capacitance,
     charge transfer, contact, or deposition. Reevaluate at each new geometry
     when coupling these loads to a mechanical solver.
+
+    By default the original direct line integral is used. An explicit
+    approximation_opening_angle in [0.1, 0.45] selects a bounded-work,
+    pair-symmetric quadrupole tree for free space, prescribed charge sheet
+    or a bare grounded collector. This is an approximation, not an exact force tolerance;
+    the returned diagnostics give a conservative energy-error bound.
+    Geometry may require rebuilding the tree at each snapshot.
     """
     sheet = slab = None
     if isinstance(collector, PrescribedChargeSheet):
@@ -83,4 +133,26 @@ def evaluate_electrostatic_loads(
         graph, edge_charge_C, fiber_id_by_edge,
         length_unit=length_unit, sheet=sheet, grounded_slab=slab,
         eps_r=ambient_relative_permittivity,
+        approximation_opening_angle=approximation_opening_angle,
     )
+
+def prepare_electrostatic_loads(
+    graph: StructureGraph,
+    edge_charge_C: Mapping[int, float],
+    fiber_id_by_edge: Mapping[int, int],
+    *,
+    length_unit: str,
+    collector: Optional[Union[PrescribedChargeSheet, GroundedPlanarCollector]] = None,
+    ambient_relative_permittivity: float = 1.0,
+    approximation_opening_angle: float = 0.45,
+) -> "PreparedElectrostaticLoads":
+    """Prepare an approximate fixed-charge plan for guarded geometry updates.
+
+    Use the returned plan's evaluate(graph) on the same charged-edge topology.
+    Reprepare explicitly if the plan's separation/work guard rejects a new
+    geometry. Free space, prescribed sheet or bare ground; no charge redistribution.
+    """
+    from ._electrostatic_plan import prepare
+    return prepare(graph, edge_charge_C, fiber_id_by_edge, length_unit=length_unit,
+                   collector=collector, eps_r=ambient_relative_permittivity,
+                   opening=approximation_opening_angle)

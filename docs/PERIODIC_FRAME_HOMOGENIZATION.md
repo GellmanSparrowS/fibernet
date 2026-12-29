@@ -211,3 +211,24 @@ rank or inconsistent endpoint support rejects. Equilibrium, reciprocity,
 passive retardation and energy consistency are checked numerically, not
 certified. The result does not describe general loading histories, inertia,
 large strains, damage or contact.
+
+### Prescribed small-strain histories
+
+`homogenize_periodic_frame_history` integrates passive Maxwell spectra under
+prescribed engineering-Voigt strains and times in seconds. Supply one
+`LinearViscoelasticMaterial` or a complete stable edge-ID mapping.
+`PeriodicFrameHistoryCase` and `homogenize_periodic_frame_history_cases` reuse
+one elastic reference for 2–4 independent histories with unchanged per-edge
+instantaneous spring moduli. Outputs include stress (Pa), stored energy,
+physical dissipation and work (J), equilibrium and final ID-aligned fluctuations.
+Small-strain welded full-winding circular cells, optional `solid-iterative`,
+no inertia, finite rotation or contact. The local ramp is analytic; refine
+the time grid for global path accuracy. Owned graph limits: 282,000 edges,
+48,000 nodes, plus branch-state and edge-step budgets.
+
+The harmonic API retains its direct small-cell route. Larger connected
+full-winding circular cells (≤48,000 edges, ≤8,000 nodes) select bounded
+GMRES with the optional `solid-iterative` provider. The complex inverse
+norm estimate is not a certified error bound; every linear solve and
+physical tensor direction is checked. The default and smaller direct
+partial-winding path remain unchanged.

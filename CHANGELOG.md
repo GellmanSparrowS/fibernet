@@ -1,3 +1,13 @@
+## [4.92.14]
+
+### Added
+- Experimental compatible finite and periodic welded circular-frame mechanics, and segment-arclength transport reduction.
+- Prescribed periodic Maxwell strain histories, independent material cases sharing an elastic reference, and bounded iterative harmonic response.
+- Optional bounded-work fixed-charge electrostatics and reusable geometry-evaluation plans.
+
+### Improved
+- Compact API navigation and faster exact historical-source qualification, retaining source and checkout integrity checks.
+
 ## [4.92.13]
 
 ### Added

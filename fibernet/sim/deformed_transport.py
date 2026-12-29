@@ -430,3 +430,26 @@ def _prepare_deformed_transport(graph, *, dimension, translations_m_by_id,
                                                          'node_insertion_order': node_order,
                                                          'edge_insertion_order': edge_order})
     return derived, {eid: new_g[eid] for eid in edge_order}, json.loads(_json(report))
+
+
+def conductance_from_segment_arclengths(edge_ids, segment_offsets, reference_arc_m,
+                                         deformed_arc_m, reference_conductance_S_by_id,
+                                         *, area_policy):
+    """Compute explicit DC edge conductance from packed curve arclengths.
+
+    Edge IDs are an unmasked, unique nonnegative int64-compatible vector.
+    Segment offsets partition the two positive SI-metre vectors in the
+    same edge order. Each stable edge ID must have exactly one supplied
+    reference whole-edge conductance in S.
+
+    fixed_area freezes effective cross-section and electrical conductivity.
+    volume_preserving freezes each segment's initial volume and conductivity;
+    segment resistances add in series. The caller owns the supplied reference
+    and deformed geometry and their alignment. This does not validate a
+    mechanical equilibrium, a graph fingerprint, contact or feedback. Output
+    is a detached ordinary stable-ID dict suitable for solve_linear_transport.
+    Existing endpoint-chord prepare_deformed_transport entries are unchanged.
+    """
+    from ._segment_transport import conductance_from_segment_arclengths as _compute
+    return _compute(edge_ids, segment_offsets, reference_arc_m, deformed_arc_m,
+                    reference_conductance_S_by_id, area_policy=area_policy)

@@ -403,13 +403,28 @@ def reviewed_compute_detailed_validation_source(reverse=None):
 
 
 @lru_cache(maxsize=8)
+def _result_detail_class_source(raw):
+    """Cache immutable method source after exact full-source AST qualification."""
+    method = result_detail_method(raw)
+    start = min([method.lineno] + [node.lineno for node in method.decorator_list])
+    lines = raw.splitlines(keepends=True)
+    return b'class SimResult:\n' + b''.join(lines[start - 1:method.end_lineno])
+
+
+def _fresh_result_detail_method(raw):
+    # Never share mutable AST nodes. Each caller receives a new parse of the
+    # fully qualified method, including any decorators and signature.
+    return result_detail_method(_result_detail_class_source(raw))
+
+
+@lru_cache(maxsize=8)
 def _result_detail_signature(raw):
     """Cache only immutable canonical method bytes and statement count.
 
     The caller still reconstructs each historically pinned byte source from
     fresh fixture reads. No path, mutable AST, or review decision is cached.
     """
-    method = result_detail_method(raw)
+    method = _fresh_result_detail_method(raw)
     return (len(method.body), repr(canonical_ast(method)))
 
 
@@ -427,7 +442,7 @@ def normalize_result_identity_method(function):
         prefix = copy.copy(function)
         prefix.body = function.body[:count]
         if repr(canonical_ast(prefix)) == signature:
-            normalized = result_detail_method(historical)
+            normalized = _fresh_result_detail_method(historical)
             normalized.body.extend(copy.deepcopy(function.body[count:]))
             return normalized
     raise AssertionError('unreviewed result identity method change')
@@ -1593,22 +1608,35 @@ def remove_public_lammps_branch(function, key):
     return node
 
 
+@lru_cache(maxsize=16)
+def _qualified_simresult_source(raw):
+    """Retain exact class bytes only after checking the entire source AST."""
+    tree = ast.parse(raw)
+    classes = [n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'SimResult']
+    assert len(classes) == 1, 'expected one SimResult class'
+    cls = classes[0]
+    start = min([cls.lineno] + [n.lineno for n in cls.decorator_list])
+    lines = raw.splitlines(keepends=True)
+    return b''.join(lines[start-1:cls.end_lineno])
+
+
+def _fresh_simresult(raw):
+    return next(n for n in ast.parse(_qualified_simresult_source(raw)).body
+                if isinstance(n, ast.ClassDef) and n.name == 'SimResult')
+
+
 def restore_historical_save(result_node):
     """Validate the public result contract before comparing the old remainder."""
     node = copy.deepcopy(result_node)
-    current018 = next(n for n in ast.parse(reviewed_api_018_source()).body
-                      if getattr(n, 'name', None) == 'SimResult')
-    prior149 = next(n for n in ast.parse(reviewed_api_149_source()).body
-                    if getattr(n, 'name', None) == 'SimResult')
+    current018 = _fresh_simresult(reviewed_api_018_source())
+    prior149 = _fresh_simresult(reviewed_api_149_source())
     method018 = next(n for n in current018.body if getattr(n, 'name', None) == 'to_dict')
     method149 = next(n for n in prior149.body if getattr(n, 'name', None) == 'to_dict')
     writer = next(n for n in node.body if getattr(n, 'name', None) == 'to_dict')
     if canonical_ast(writer) == canonical_ast(method018):
         node.body[node.body.index(writer)] = method149
-    p1_result = next(n for n in ast.parse(reviewed_api_p1_source(
-        'fibernet/sim/accelerated.py')).body if getattr(n, 'name', None) == 'SimResult')
-    p0_result = next(n for n in ast.parse(reviewed_api_p0_source(
-        'fibernet/sim/accelerated.py')).body if getattr(n, 'name', None) == 'SimResult')
+    p1_result = _fresh_simresult(reviewed_api_p1_source('fibernet/sim/accelerated.py'))
+    p0_result = _fresh_simresult(reviewed_api_p0_source('fibernet/sim/accelerated.py'))
     for index, child in enumerate(node.body):
         name = getattr(child, 'name', None)
         if isinstance(child, ast.AnnAssign) and isinstance(child.target, ast.Name) and child.target.id == 'max_force':
@@ -1622,23 +1650,19 @@ def restore_historical_save(result_node):
         if canonical_ast(child) == canonical_ast(current):
             node.body[index] = previous
     node=remove_reviewed_saved_energy_diagnostics(remove_reviewed_lammps_reference(node))
-    expected=ast.parse(public_baseline('fibernet/sim/accelerated.py').read_text(encoding='utf-8'))
-    expected_result=next(n for n in expected.body if getattr(n,'name',None)=='SimResult')
+    expected_result=_fresh_simresult(public_baseline('fibernet/sim/accelerated.py').read_bytes())
     save=next(n for n in node.body if isinstance(n,ast.FunctionDef) and n.name=='save')
     expected_save=next(n for n in expected_result.body if isinstance(n,ast.FunctionDef) and n.name=='save')
     assert canonical_ast(save)==canonical_ast(expected_save), 'public result writer changed'
-    baseline=(ROOT/'tests/fixtures/observer_prior71_accelerated.txt').read_text(encoding='utf-8')
-    old_result=next(n for n in ast.parse(baseline).body if getattr(n,'name',None)=='SimResult')
+    baseline=(ROOT/'tests/fixtures/observer_prior71_accelerated.txt').read_bytes()
+    old_result=_fresh_simresult(baseline)
     old_save=next(n for n in old_result.body if isinstance(n,ast.FunctionDef) and n.name=='save')
     node.body[node.body.index(save)]=old_save
     # Match full approved methods, including the independently reviewed spring
     # metadata delta, before comparing the historical engine. No loose removal.
-    provenance_tree = ast.parse(reviewed_spring_provenance_source().decode('utf-8'))
-    provenance_result = next(n for n in provenance_tree.body if getattr(n,'name',None)=='SimResult')
-    metadata_tree = ast.parse(reviewed_lammps_metadata_source().decode('utf-8'))
-    metadata_result = next(n for n in metadata_tree.body if getattr(n,'name',None)=='SimResult')
-    processing_tree = ast.parse(candidate_result_processing_source())
-    processing_result = next(n for n in processing_tree.body if getattr(n,'name',None)=='SimResult')
+    provenance_result = _fresh_simresult(reviewed_spring_provenance_source())
+    metadata_result = _fresh_simresult(reviewed_lammps_metadata_source())
+    processing_result = _fresh_simresult(candidate_result_processing_source())
     for name in ('to_dict', 'load'):
         method=next(n for n in node.body if isinstance(n,ast.FunctionDef) and n.name==name)
         expected_method=next(n for n in expected_result.body if isinstance(n,ast.FunctionDef) and n.name==name)
@@ -3202,6 +3226,23 @@ class SourceByteCacheExactness(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, 'reviewed audit P1 source delta fixture changed'):
                 normalize_result_identity_method(method)
         self.assertTrue(touched)
+
+    def test_qualified_class_and_method_cache_is_exact_and_detached(self):
+        raw = (b'@marker\nclass SimResult:\n'
+               b'    @method_marker\n    def compute_detailed(self):\n        return 1\n')
+        for fresh in (_fresh_simresult, _fresh_result_detail_method):
+            node = fresh(raw)
+            expected = canonical_ast(node)
+            self.assertEqual(expected, canonical_ast(fresh(bytes(bytearray(raw)))))
+            node.body.clear()
+            self.assertEqual(expected, canonical_ast(fresh(raw)))
+            self.assertNotEqual(expected, canonical_ast(fresh(raw.replace(b'return 1', b'return 2'))))
+            with self.assertRaises(SyntaxError):
+                fresh(raw+b'if')
+            with self.assertRaises(AssertionError):
+                fresh(raw+b'\nclass SimResult: pass\n')
+        self.assertEqual(_qualified_simresult_source.cache_info().maxsize, 16)
+        self.assertEqual(_result_detail_class_source.cache_info().maxsize, 8)
 
     def test_warm_latest_admission_still_rereads_prior_fixture(self):
         relative = 'fibernet/sim/accelerated.py'
