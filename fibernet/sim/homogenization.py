@@ -11,7 +11,10 @@ from ._periodic_frame import (PeriodicFrameHomogenization, PeriodicFrameIterativ
     homogenize_periodic_viscoelastic_frame, homogenize_periodic_relaxation_frame)
 from fibernet.units import LENGTH_FACTORS
 
-__all__ = ["PeriodicTrussHomogenization", "homogenize_periodic_truss", "PeriodicFrameHomogenization", "PeriodicFrameIterativeHomogenization", "PeriodicFrameThermoelastic", "PeriodicFrameViscoelastic", "PeriodicFrameRelaxation", "PeriodicFrameCreep", "homogenize_periodic_creep_frame", "homogenize_periodic_relaxation_frame", "homogenize_periodic_viscoelastic_frame", "homogenize_periodic_frame"]
+from ._linear_periodic_history import (PeriodicFrameHistory, PeriodicFrameHistoryCase,
+    homogenize_periodic_frame_history, homogenize_periodic_frame_history_cases)
+
+__all__ = ["PeriodicTrussHomogenization", "homogenize_periodic_truss", "PeriodicFrameHomogenization", "PeriodicFrameIterativeHomogenization", "PeriodicFrameThermoelastic", "PeriodicFrameViscoelastic", "PeriodicFrameRelaxation", "PeriodicFrameCreep", "homogenize_periodic_creep_frame", "homogenize_periodic_relaxation_frame", "homogenize_periodic_viscoelastic_frame", "homogenize_periodic_frame", "PeriodicFrameHistory", "PeriodicFrameHistoryCase", "homogenize_periodic_frame_history", "homogenize_periodic_frame_history_cases"]
 
 
 @dataclass(frozen=True)

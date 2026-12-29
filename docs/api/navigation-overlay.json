@@ -690,20 +690,52 @@
         "zh": "大转动焊接梁框架"
       },
       "description": {
-        "en": "Finite-rotation static equilibrium; opt-in smooth curves.",
-        "zh": "大转动静力平衡，可选光滑曲梁。"
+        "en": "Finite-rotation welded beams.",
+        "zh": "有限转动焊接梁。"
       },
       "input": {
-        "en": "3D graph, SI nodal loads and/or prescribed translations, stable-ID supports, isotropic materials.",
-        "zh": "三维图、SI 节点载荷及/或给定位移、按稳定 ID 约束、各向同性材料。"
+        "en": "3D graph, stable-ID SI loads/displacements, supports, material.",
+        "zh": "三维图、稳定ID载荷/位移、约束、材料（SI）。"
       },
       "output": {
-        "en": "Stable-ID displacements, reactions, section geometry and resultants, elastic energy and separate translational work. Optional computed tangent signs.",
-        "zh": "稳定 ID 对齐的位移、反力、截面几何与截面力、弹性能及独立平移功；可选计算切线符号。"
+        "en": "Displacements, reactions, section forces, elastic energy/work.",
+        "zh": "位移、反力、截面力、弹性能与功。"
       },
       "caveat": {
-        "en": "Optional Exudyn; fully welded circular elastic beams. Tangent signs do not certify physical stability. No contact solver.",
-        "zh": "可选 Exudyn；全焊接圆截面弹性梁。切线符号不认证物理稳定性，无接触求解。"
+        "en": "Exudyn or experimental Torch/AMG; elastic, no contact.",
+        "zh": "Exudyn或实验性Torch/AMG；弹性、无接触。"
+      },
+      "docsPath": "docs/GEOMETRICALLY_EXACT_FRAME.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/geometrically_exact.py"
+    },
+    {
+      "id": "periodic_geometrically_exact_frame",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/geometrically_exact.py",
+      "sourceSymbol": "solve_periodic_geometrically_exact_frame_3d",
+      "publicNamespace": "fibernet.sim.geometrically_exact.solve_periodic_geometrically_exact_frame_3d",
+      "kind": "function",
+      "label": "solve_periodic_geometrically_exact_frame_3d",
+      "title": {
+        "en": "Nonlinear periodic welded frames",
+        "zh": "非线性周期焊接梁"
+      },
+      "description": {
+        "en": "Nonlinear periodic equilibrium.",
+        "zh": "非线性周期平衡。"
+      },
+      "input": {
+        "en": "3D cell graph, image shifts, engineering macro strain, SI.",
+        "zh": "三维周期图、周期像、工程宏观应变（SI）。"
+      },
+      "output": {
+        "en": "Stress, equilibrium, energy/work.",
+        "zh": "应力、平衡、能量与功。"
+      },
+      "caveat": {
+        "en": "Experimental full-winding elastic frames; no stability guarantee.",
+        "zh": "实验性全贯通弹性梁，不保证稳定性。"
       },
       "docsPath": "docs/GEOMETRICALLY_EXACT_FRAME.md",
       "availability": "source_documented_not_runtime_certified",
@@ -1766,6 +1798,38 @@
       "exportPath": "fibernet/sim/deformed_transport.py"
     },
     {
+      "id": "curved_transport",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/deformed_transport.py",
+      "sourceSymbol": "conductance_from_segment_arclengths",
+      "publicNamespace": "fibernet.sim.deformed_transport.conductance_from_segment_arclengths",
+      "kind": "function",
+      "label": "conductance_from_segment_arclengths",
+      "title": {
+        "en": "Curved fiber conductor reduction",
+        "zh": "曲纤维电导归约"
+      },
+      "description": {
+        "en": "Series segment resistance.",
+        "zh": "分段串联电阻。"
+      },
+      "input": {
+        "en": "Edge IDs, offsets, reference/current lengths (m), conductance (S), area policy.",
+        "zh": "边ID、偏移、初始/当前弧长（m）、电导（S）、面积规则。"
+      },
+      "output": {
+        "en": "Edge conductance map.",
+        "zh": "边电导映射。"
+      },
+      "caveat": {
+        "en": "Aligned segments, fixed conductivity; no contact feedback.",
+        "zh": "分段对齐、电导率固定，无接触反馈。"
+      },
+      "docsPath": "docs/DEFORMED_TRANSPORT_PREPARATION.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/deformed_transport.py"
+    },
+    {
       "id": "tet4_bundle",
       "group": "contracts",
       "registryKey": "fibernet/io/tet4_meshio.py",
@@ -2514,20 +2578,20 @@
         "zh": "固定电荷静电载荷"
       },
       "description": {
-        "en": "Evaluate a 3D fixed-charge load snapshot.",
-        "zh": "计算三维固定电荷的静电载荷。"
+        "en": "Fixed-charge load snapshot.",
+        "zh": "固定电荷载荷快照。"
       },
       "input": {
-        "en": "Straight StructureGraph edges, edge charge, parent fiber IDs, and collector boundary.",
-        "zh": "直边 StructureGraph、边总电荷、母纤维 ID 和集电板边界。"
+        "en": "Straight graph, edge charges, parent IDs, collector, optional opening angle.",
+        "zh": "直边图、边电荷、母纤维ID、集电板、可选张角。"
       },
       "output": {
-        "en": "Nodal forces by stable ID, collector reaction, and interaction energy.",
-        "zh": "按稳定 ID 对齐的节点力、集电板反力及相互作用能。"
+        "en": "Nodal forces, collector reaction, energy, diagnostics.",
+        "zh": "节点力、集电板反力、能量与诊断。"
       },
       "caveat": {
-        "en": "Snapshot only; no charge transfer, contact, or deposition.",
-        "zh": "仅固定电荷快照，不求解电荷迁移、接触或沉积。"
+        "en": "Approximation bounds far-field energy, not force error.",
+        "zh": "近似约束远场能量，不保证力误差。"
       },
       "docsPath": "docs/architecture/fixed-charge-electrostatic-loads.md",
       "availability": "source_documented_not_runtime_certified",
@@ -2578,20 +2642,20 @@
         "zh": "周期焊接纤维黏弹性"
       },
       "description": {
-        "en": "Relax a periodic welded beam cell under quasistatic harmonic strain.",
-        "zh": "在准静态谐波应变下松弛周期焊接纤维梁。"
+        "en": "Harmonic welded-beam response.",
+        "zh": "焊接梁谐波响应。"
       },
       "input": {
-        "en": "3D graph, cell, image shifts, length unit, linear viscoelastic material law, common real Poisson ratio and frequency in rad/s.",
-        "zh": "三维图、晶胞、周期像、长度单位、线性黏弹性材料、统一实数泊松比及 rad/s 频率。"
+        "en": "3D periodic graph, linear laws, common Poisson ratio, rad/s.",
+        "zh": "三维周期图、线性黏弹律、泊松比、rad/s。"
       },
       "output": {
-        "en": "Complex symmetric effective stiffness, storage and loss tensors (Pa), in engineering Voigt order.",
-        "zh": "工程 Voigt 顺序的复对称等效刚度、储能和损耗张量（Pa）。"
+        "en": "Complex stiffness, storage/loss (Pa), engineering Voigt.",
+        "zh": "复刚度、储能/损耗（Pa）、工程Voigt。"
       },
       "caveat": {
-        "en": "Small strain, common complex modulus factor, no inertia; bounded conditioning and resolved directional domain.",
-        "zh": "小应变、统一复模量比例、无惯性；限制病态条件与未分辨方向。"
+        "en": "Small strain; direct ≤2500 nodes/edges; iterative full winding ≤48k edges/8k nodes.",
+        "zh": "小应变；直接≤2500节点/边；全贯通迭代≤4.8万边/8千节点。"
       },
       "docsPath": "docs/PERIODIC_FRAME_HOMOGENIZATION.md",
       "availability": "source_documented_not_runtime_certified",
@@ -2884,6 +2948,102 @@
       "docsPath": "docs/TET4_COUPLED_WALL.md",
       "availability": "source_documented_not_runtime_certified",
       "exportPath": "fibernet/sim/tet4_pore_interface.py"
+    },
+    {
+      "id": "periodic_frame_history",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/_linear_periodic_history.py",
+      "sourceSymbol": "homogenize_periodic_frame_history",
+      "publicNamespace": "fibernet.sim.homogenization.homogenize_periodic_frame_history",
+      "kind": "function",
+      "label": "homogenize_periodic_frame_history",
+      "title": {
+        "en": "Periodic fiber strain history",
+        "zh": "周期纤维应变历程"
+      },
+      "description": {
+        "en": "Periodic Maxwell strain history.",
+        "zh": "周期Maxwell应变历程。"
+      },
+      "input": {
+        "en": "3D periodic graph, time (s), six strain components, edge material law.",
+        "zh": "三维周期图、时间（s）、六分量应变、边材料。"
+      },
+      "output": {
+        "en": "Stress, energy, dissipation, work, balance, ID-aligned fluctuations.",
+        "zh": "应力、能量、耗散、功、平衡、ID涨落。"
+      },
+      "caveat": {
+        "en": "Small strain; full-winding welded circular beams; solid-iterative.",
+        "zh": "小应变全贯通焊接圆梁；solid-iterative。"
+      },
+      "docsPath": "docs/PERIODIC_FRAME_HOMOGENIZATION.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/homogenization.py"
+    },
+    {
+      "id": "periodic_frame_history_cases",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/_linear_periodic_history.py",
+      "sourceSymbol": "homogenize_periodic_frame_history_cases",
+      "publicNamespace": "fibernet.sim.homogenization.homogenize_periodic_frame_history_cases",
+      "kind": "function",
+      "label": "homogenize_periodic_frame_history_cases",
+      "title": {
+        "en": "Periodic fiber material history cases",
+        "zh": "周期纤维多材料历程"
+      },
+      "description": {
+        "en": "Reuse elastic reference across independent histories.",
+        "zh": "复用弹性参考算子。"
+      },
+      "input": {
+        "en": "Periodic graph, units, 2–4 history cases; fixed instantaneous moduli.",
+        "zh": "周期图、单位、2–4个工况；瞬时模量不变。"
+      },
+      "output": {
+        "en": "Ordered histories, reset material states.",
+        "zh": "按序输出独立历程，材料状态重置。"
+      },
+      "caveat": {
+        "en": "Same limits as periodic frame history.",
+        "zh": "同周期纤维应变历程限制。"
+      },
+      "docsPath": "docs/PERIODIC_FRAME_HOMOGENIZATION.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/homogenization.py"
+    },
+    {
+      "id": "prepared_fixed_charge_loads",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/electrostatics.py",
+      "sourceSymbol": "prepare_electrostatic_loads",
+      "publicNamespace": "fibernet.sim.electrostatics.prepare_electrostatic_loads",
+      "kind": "function",
+      "label": "Prepared electrostatics",
+      "title": {
+        "en": "Prepared fixed-charge electrostatics",
+        "zh": "可复用固定电荷静电计划"
+      },
+      "description": {
+        "en": "Reuse electrostatic interactions.",
+        "zh": "复用静电相互作用。"
+      },
+      "input": {
+        "en": "Stable charged edges, parent IDs, collector, opening angle.",
+        "zh": "稳定带电边、母纤维ID、集电板、张角。"
+      },
+      "output": {
+        "en": "Plan: evaluate(graph) → loads/diagnostics.",
+        "zh": "计划：evaluate(graph)→载荷/诊断。"
+      },
+      "caveat": {
+        "en": "≤8192 charged edges; reprepare after guard rejection.",
+        "zh": "≤8192带电边；保护拒绝时重建计划。"
+      },
+      "docsPath": "docs/architecture/fixed-charge-electrostatic-loads.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/electrostatics.py"
     }
   ],
   "edges": [
@@ -4808,7 +4968,142 @@
         "zh": "按实体ID映射返回力，由调用者迭代。"
       },
       "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "periodic_geometrically_exact_frame",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "curved_transport",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "periodic_geometrically_exact_frame",
+      "type": "dataflow",
+      "label": {
+        "en": "Supply lifted periodic geometry and engineering macro strain.",
+        "zh": "指定周期提升几何及工程宏观应变。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "geometrically_exact_frame",
+      "target": "curved_transport",
+      "type": "dataflow",
+      "label": {
+        "en": "Pack edge-aligned reference and deformed segment arcs.",
+        "zh": "按边打包初始及变形的分段弧长。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "curved_transport",
+      "target": "transport",
+      "type": "dataflow",
+      "label": {
+        "en": "Pass stable edge conductance in S to the separate DC solve.",
+        "zh": "将稳定边电导（S）传入独立直流求解。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "periodic_frame_history",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "periodic_frame_history",
+      "type": "dataflow",
+      "label": {
+        "en": "Explicitly supply periodic cell and stable IDs.",
+        "zh": "显式指定周期胞及稳定ID。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "visco_material",
+      "target": "periodic_frame_history",
+      "type": "dataflow",
+      "label": {
+        "en": "Supply passive Maxwell spectra, with explicit per-edge assignments where needed.",
+        "zh": "传入被动 Maxwell 谱，必要时显式按边赋值。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "periodic_frame_history_cases",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "periodic_frame_history_cases",
+      "type": "dataflow",
+      "label": {
+        "en": "Explicitly supply periodic cell and stable IDs.",
+        "zh": "显式指定周期胞及稳定ID。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "visco_material",
+      "target": "periodic_frame_history_cases",
+      "type": "dataflow",
+      "label": {
+        "en": "Supply passive Maxwell spectra, with explicit per-edge assignments where needed.",
+        "zh": "传入被动 Maxwell 谱，必要时显式按边赋值。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "prepared_fixed_charge_loads",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "prepared_fixed_charge_loads",
+      "type": "dataflow",
+      "label": {
+        "en": "Prepare fixed charged-edge topology",
+        "zh": "准备固定带电边拓扑"
+      },
+      "automatic": false
+    },
+    {
+      "source": "prepared_fixed_charge_loads",
+      "target": "fem",
+      "type": "dataflow",
+      "label": {
+        "en": "Evaluate updated geometry and transfer nodal loads",
+        "zh": "计算更新几何的载荷并传入力学"
+      },
+      "automatic": false
     }
   ],
-  "sourceCommit": "d16a9a8d65df0563daa98e7525222deab17d1fa7"
+  "sourceCommit": "fdf5351570adb25e40f00930345cc01cb4372de5"
 }

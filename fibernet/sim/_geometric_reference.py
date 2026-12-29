@@ -10,7 +10,7 @@ from numpy.polynomial.legendre import leggauss
 def gauss(n):
     return leggauss(n)
 
-def sampled_reference(points, subdivisions):
+def sampled_reference(points, subdivisions, section=None):
     points=np.asarray(points,float)
     if points.ndim!=2 or points.shape[1]!=3 or len(points)<2 or not np.isfinite(points).all():
         raise ValueError("invalid curve sample coordinates")
@@ -45,8 +45,12 @@ def sampled_reference(points, subdivisions):
     # Rotation-minimizing discrete transport at sampled tangents, plus constant
     # twist gauge selected only to keep the native XYZ coordinate charts regular.
     t=tangents[0];axis=np.eye(3)[int(np.argmin(abs(t)))]
-    y=axis-t*(axis@t);y/=np.linalg.norm(y)
-    frames=[np.column_stack((t,y,np.cross(t,y)))]
+    if section is None:
+        y=axis-t*(axis@t);y/=np.linalg.norm(y)
+        frames=[np.column_stack((t,y,np.cross(t,y)))]
+    else:
+        from .sections import _rectangular_axes
+        frames=[_rectangular_axes(t,section)]
     for a,b in zip(tangents[:-1],tangents[1:]):
         cross=np.cross(a,b);d=float(np.clip(a@b,-1,1));sin=np.linalg.norm(cross)
         if d<-.97:raise ValueError("too large tangent turn; refine the curve")
@@ -55,8 +59,12 @@ def sampled_reference(points, subdivisions):
         frames.append(np.column_stack((b,yy,np.cross(b,yy))))
     frames=np.asarray(frames)
     best=None
-    for phi in np.arange(32)*2*np.pi/32:
-        twist=Rotation.from_rotvec(np.array([phi,0.,0.])).as_matrix()
+    # An anisotropic section can only use a signed principal-axis swap,
+    # never the arbitrary circular-section gauge. Apply one swap along the
+    # entire edge so the material directors remain continuous.
+    twists=(np.eye(3),np.array([[1.,0.,0.],[0.,0.,-1.],[0.,1.,0.]])) if section is not None else (
+        Rotation.from_rotvec(np.array([phi,0.,0.])).as_matrix() for phi in np.arange(32)*2*np.pi/32)
+    for twist in twists:
         candidate=frames@twist
         score=float(np.max(abs(candidate[:,0,2])))
         if best is None or score<best[0]:best=(score,candidate)
@@ -76,14 +84,20 @@ def left_jacobian(v):
         b=(theta-np.sin(theta))/theta**3
     return np.eye(3)+a*K+b*(K@K)
 
-def geometry_quality(points,sub,stations=9):
+def geometry_quality(points,sub,stations=9,section=None):
     points=np.asarray(points,float);origin=points[0].copy();rel=points-origin
     chord=np.linalg.norm(np.diff(rel,axis=0),axis=1)
-    xyz,R,angles,L=sampled_reference(rel,sub)
+    xyz,R,angles,L=sampled_reference(rel,sub,section)
+    chart = np.eye(3)
+    if section is not None:
+        from .sections import _rectangular_axes
+        physical = _rectangular_axes(R[0,:,0],section)
+        if abs(physical[:,1]@R[0,:,1]) < .5:
+            chart = np.array([[1.,0.,0.],[0.,0.,-1.],[0.,1.,0.]])
     if len(points)==2:
         expected=np.array([[a+(b-a)*f for f in np.linspace(0.,1.,stations)]
                           for a,b in zip(xyz[:-1],xyz[1:])])
-        return dict(positions=xyz+origin,local_positions=xyz,frames=R,angles=angles,lengths=L,target=expected,predicted=expected.copy(),
+        return dict(positions=xyz+origin,local_positions=xyz,frames=R,angles=angles,lengths=L,section_chart=chart,target=expected,predicted=expected.copy(),
                     max_deviation_m=0.,max_relative_arclength_error=0.,minimum_speed=float(chord[0]))
     s=np.r_[0.,np.cumsum(chord)];s/=s[-1]
     spline=CubicSpline(s,rel,axis=0)
@@ -112,7 +126,7 @@ def geometry_quality(points,sub,stations=9):
         target.append(spline(tt))
         predicted.append(np.array([xyz[i]+R[i]@(left_jacobian(z*theta)@(z*screw)) for z in f]))
     target=np.array(target);predicted=np.array(predicted)
-    return dict(positions=xyz+origin,local_positions=xyz,frames=R,angles=angles,lengths=L,target=target,predicted=predicted,
+    return dict(positions=xyz+origin,local_positions=xyz,frames=R,angles=angles,lengths=L,section_chart=chart,target=target,predicted=predicted,
                 max_deviation_m=float(np.max(np.linalg.norm(predicted-target,axis=2))),
                 max_relative_arclength_error=max(arc_err),minimum_speed=min(speeds))
 
@@ -132,9 +146,17 @@ def curvature_bound(spline,a,b,depth=0):
     # acceleration is affine, maximum norm at one endpoint.
     return float(np.max(np.linalg.norm(spline([a,b],2),axis=1)))/lower**2
 
-def reference_bound(points,sub,stations=9):
+def _section_sweep_margin(screw, theta, chart, section):
+    # Native screw sweep X(f,y,z) = p(f)+R(f)(0,y,z). In material
+    # coordinates det(dX/df,dX/dy,dX/dz) is affine in y,z, so its
+    # minimum over the rectangle occurs at a corner. The scalar is in m.
+    v=chart@screw; w=chart@theta
+    cost=.5*(abs(w[1])*section.depth_m+abs(w[2])*section.width_m)
+    return float(v[0]-cost-64*np.finfo(float).eps*(np.linalg.norm(v)+cost))
+
+def reference_bound(points,sub,stations=9,section=None):
     if type(stations) is not int or stations<2:raise ValueError("at least two stations")
-    q=geometry_quality(points,sub,stations)
+    q=geometry_quality(points,sub,stations,section)
     points=np.asarray(points,float)
     if len(points)==2:
         return dict(**q,interpolation_bound_m=0.,segment_bounds_m=np.zeros(len(q["lengths"])))
@@ -144,36 +166,51 @@ def reference_bound(points,sub,stations=9):
     knots=np.concatenate([np.linspace(a,b,sub+1)[:-1] for a,b in zip(s[:-1],s[1:])]+[[s[-1]]])
     R=q['frames'];xyz=q['local_positions'];L=q['lengths']
     errs=np.max(np.linalg.norm(q['predicted']-q['target'],axis=2),axis=1)
-    bounds=[]
+    bounds=[];curvatures=[];sweep_margins=[]
     for i,(a,b,ell) in enumerate(zip(knots[:-1],knots[1:],L)):
         k=curvature_bound(spline,a,b)
+        curvatures.append(k)
         theta=Rotation.from_matrix(R[i].T@R[i+1]).as_rotvec()
         screw=np.linalg.solve(left_jacobian(theta),R[i].T@(xyz[i+1]-xyz[i]))
+        if section is not None:
+            sweep_margins.append(_section_sweep_margin(screw,theta,q["section_chart"],section))
         second=ell**2*k+np.linalg.norm(theta)*np.linalg.norm(screw)
         # Error vector e(f), second derivative bounded by sum. Linear
         # interpolation of e(f) has magnitude <= largest sampled norm.
         # ||e-Lin[e]|| <= M*h^2/8 in Euclidean norm by Green's kernel.
         bounds.append(float(errs[i]+second/(8*(stations-1)**2)))
-    return dict(**q,interpolation_bound_m=max(bounds),segment_bounds_m=np.array(bounds))
+    return dict(**q,interpolation_bound_m=max(bounds),segment_bounds_m=np.array(bounds),
+                curvature_upper_bound_per_m=max(curvatures),
+                section_sweep_margin_m=min(sweep_margins) if sweep_margins else None)
 
-def select_reference_bounded(points,initial_sub,spatial_tolerance_m,arclength_relative_tolerance=1e-3,max_sub=16):
+def select_reference_bounded(points,initial_sub,spatial_tolerance_m,arclength_relative_tolerance=1e-3,max_sub=16,section=None):
     """Use both continuous interpolation estimate and arc-length mismatch."""
     if not np.isfinite(spatial_tolerance_m) or spatial_tolerance_m<=0 or not np.isfinite(arclength_relative_tolerance) or arclength_relative_tolerance<=0:
         raise ValueError("positive spatial and relative tolerances required")
     if type(initial_sub) is not int or not 1<=initial_sub<=max_sub:raise ValueError("invalid initial subdivision")
-    sub=initial_sub;attempts=[]
+    sub=initial_sub;attempts=[];section_failure=None
     while sub<=max_sub:
         for stations in (9,17,33):
-            try:q=reference_bound(points,sub,stations)
+            try:q=reference_bound(points,sub,stations,section)
             except ValueError as exc:
                 if str(exc) not in ("curve arc length quadrature unresolved","too large tangent turn; refine the curve","cannot bound reference tangent"):raise
                 attempts.append((sub,stations,str(exc)));break
             sampled=q["max_deviation_m"];upper=q["interpolation_bound_m"];arc=q["max_relative_arclength_error"]
             attempts.append((sub,stations,sampled,upper,arc))
-            if upper<=spatial_tolerance_m and arc<=arclength_relative_tolerance:return q,sub,attempts
+            if upper<=spatial_tolerance_m and arc<=arclength_relative_tolerance:
+                if section is not None and len(points)>2:
+                    if .5*np.hypot(section.width_m, section.depth_m)*q["curvature_upper_bound_per_m"] >= 1:
+                        section_failure="curved rectangular section is not resolved within local curvature bound"
+                    elif not np.isfinite(q["section_sweep_margin_m"]) or q["section_sweep_margin_m"] <= 0:
+                        section_failure="curved rectangular native sweep has unresolved local Jacobian"
+                    else:
+                        return q,sub,attempts
+                    attempts.append((sub,stations,section_failure));break
+                return q,sub,attempts
             if sampled>spatial_tolerance_m or arc>arclength_relative_tolerance:break
         if sub==max_sub:break
         sub=min(max_sub,2*sub)
+    if section_failure is not None:raise ValueError(section_failure)
     raise ValueError("reference geometry approximation unresolved within subdivision budget: "+str(attempts))
 
 def current_segment_lengths(m,chain,output,Lr):
@@ -189,3 +226,27 @@ def current_segment_lengths(m,chain,output,Lr):
     lengths=np.asarray(lengths)
     if np.any(lengths<=0) or not np.isfinite(lengths).all():raise ValueError("invalid native segment arclength")
     return (xyz[-1]-xyz[0])*Lr,lengths
+
+
+def _left_jacobian_dual_derivative(v,moment):
+    if any(not isinstance(x,np.ndarray) or np.ma.isMaskedArray(x) or x.dtype!=np.float64 or x.ndim!=2 or x.shape[1]!=3 or not np.isfinite(x).all() for x in (v,moment)) or v.shape!=moment.shape:
+        raise ValueError('paired finite binary64 rotation and moment rows')
+    theta=np.linalg.norm(v,axis=1)
+    if np.any(theta>.6):raise ValueError('bounded geometric chart')
+    q=theta*theta;small=theta<.05
+    a=np.empty_like(theta);b=np.empty_like(theta);ap=np.empty_like(theta);bp=np.empty_like(theta)
+    z=q[small]
+    a[small]=.5+z*(-1/24+z*(1/720+z*(-1/40320+z/3628800)))
+    b[small]=1/6+z*(-1/120+z*(1/5040+z*(-1/362880+z/39916800)))
+    ap[small]=-1/12+z*(1/180+z*(-1/6720+z/453600))
+    bp[small]=-1/60+z*(1/1260+z*(-1/60480+z/4989600))
+    r=theta[~small];r2=q[~small];co=1-np.cos(r);si=r-np.sin(r)
+    a[~small]=co/r2;b[~small]=si/(r*r2)
+    ap[~small]=(r*np.sin(r)-2*co)/(r2*r2)
+    bp[~small]=(r*co-3*si)/(r2*r2*r)
+    cross=np.cross(v,moment);cross2=np.cross(v,cross)
+    out=np.empty((len(v),3,3))
+    for j,e in enumerate(np.eye(3)):
+        ec=np.cross(e,moment)
+        out[:,:,j]=-a[:,None]*ec-(ap*v[:,j])[:,None]*cross+b[:,None]*(np.cross(e,cross)+np.cross(v,ec))+(bp*v[:,j])[:,None]*cross2
+    return out

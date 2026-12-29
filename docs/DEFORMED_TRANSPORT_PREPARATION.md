@@ -343,3 +343,16 @@ transverse resistance contrast in the smaller lattice but only reduce it in
 the wider one. The example uses linear beam mechanics and fixed-area DC
 conductance; it does not predict a material placement that always reverses
 the contrast.
+
+## Curved beam segments
+
+For curved reference or deformed centerlines, the separate module-level
+`conductance_from_segment_arclengths` accepts stable original edge IDs,
+packed segment offsets and positive SI reference/deformed arclength arrays,
+plus an explicit positive whole-edge reference conductance map in S.
+Choose `area_policy="fixed_area"` or `area_policy="volume_preserving"`.
+Each segment acts in series; conductivity is fixed. The returned stable-ID
+dictionary can be passed directly to `solve_linear_transport` on the
+existing graph. The caller maintains reference/deformed segment alignment;
+this helper neither validates mechanical equilibrium nor models contact,
+intrinsic piezoresistivity, temperature or electromechanical feedback.

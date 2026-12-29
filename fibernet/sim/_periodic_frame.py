@@ -147,12 +147,18 @@ def homogenize_periodic_viscoelastic_frame(graph, cell, image_shift, *, length_u
     scale contrast on winding edges is bounded to 1e6. Near-null nonzero
     storage modes, unresolved equilibrium or conditioning reject.
     Numerical indicators and residuals are not certified error bounds.
-    Nonwinding components contribute exactly zero effective response.
+    The direct path through 2500 nodes/edges retains partial-winding support.
+    Larger cells (through 48000 edges, 8000 nodes) use optional solid-iterative
+    GMRES and require one connected full-winding cell within the iterative
+    owner's length, slenderness and a 1000 harmonic contrast bound.
+    Nonwinding components contribute exactly zero effective response in the direct path.
     """
     if not isinstance(graph, StructureGraph) or graph.dimension != 3:
         raise ValueError("expected a three-dimensional StructureGraph")
-    if not 1 <= len(graph.edges) <= 2500 or not 1 <= len(graph.nodes) <= 2500:
-        raise ValueError("periodic frame size exceeds supported range")
+    from ._periodic_harmonic_iterative import _MAX_HARMONIC_EDGES,_MAX_HARMONIC_NODES
+    if not 1<=len(graph.edges)<=_MAX_HARMONIC_EDGES or not 1<=len(graph.nodes)<=_MAX_HARMONIC_NODES:
+        raise ValueError("periodic harmonic frame size exceeds supported range")
+    iterative=len(graph.edges)>2500 or len(graph.nodes)>2500
     if not _finite_real(angular_frequency_rad_per_s) or angular_frequency_rad_per_s < 0:
         raise ValueError("frequency must be finite nonnegative rad/s")
     omega = float(angular_frequency_rad_per_s)
@@ -169,23 +175,31 @@ def homogenize_periodic_viscoelastic_frame(graph, cell, image_shift, *, length_u
         if 0 < z.imag < 1e-12*z.real:
             raise ValueError("unresolved nonzero harmonic loss modulus")
         weights[key] = z / _HARMONIC_E_REF
+    if iterative:
+        from ._periodic_harmonic_iterative import _MAX_HARMONIC_CONTRAST
+        if max(map(abs,weights.values()))/min(z.real for z in weights.values())>_MAX_HARMONIC_CONTRAST:
+            raise ValueError("harmonic modulus scale contrast outside supported range")
     reference = Material(youngs_modulus=_HARMONIC_E_REF, poissons_ratio=float(poissons_ratio))
     return _homogenize_periodic_frame_impl(
         graph, cell, image_shift, length_unit=length_unit, material_override=reference,
         beam_model=beam_model, thermal_expansion_per_K_by_edge_id=None,
-        harmonic=(omega,weights))
+        harmonic=(omega,weights),solver="amg-cg" if iterative else "direct")
 
 
-def _harmonic_periodic_result(B, G, keep, volume, edge_ids, harmonic, exact_rank, ignored):
+def _harmonic_periodic_result(B, G, keep, volume, edge_ids, harmonic, exact_rank, ignored, *, iterative=False):
     omega, weights = harmonic
-    if not edge_ids:
+    if len(edge_ids)==0:
         zero = _readonly(np.zeros((6,6)))
         return PeriodicFrameViscoelastic(_readonly(zero.astype(complex)),zero,zero,
             omega,_ORDER,volume,0,0.,0.,0.,0.,0.,0.,0.,ignored)
     # Only winding components enter the effective response. The complete
     # map is validated, but an ignored component must not alter this gate.
     active = np.asarray([weights[k] for k in edge_ids],dtype=complex)
-    if np.max(abs(active))/np.min(active.real) > _HARMONIC_CONTRAST_LIMIT:
+    contrast_limit=_HARMONIC_CONTRAST_LIMIT
+    if iterative:
+        from ._periodic_harmonic_iterative import _MAX_HARMONIC_CONTRAST
+        contrast_limit=min(contrast_limit,_MAX_HARMONIC_CONTRAST)
+    if np.max(abs(active))/np.min(active.real)>contrast_limit:
         raise ValueError("harmonic modulus scale contrast outside supported range")
     w = np.repeat(active,6)
     B0 = B[:,keep]
@@ -196,14 +210,18 @@ def _harmonic_periodic_result(B, G, keep, volume, edge_ids, harmonic, exact_rank
     K = (A.T @ A.multiply(w[:,None])).tocsc()
     rhs = -np.asarray(A.T @ (w[:,None]*G))
     try:
-        lu = splu(K)
-        # Complex 1-norm estimate needs the Hermitian adjoint, not transpose.
-        inv = LinearOperator(K.shape,matvec=lu.solve,
-            rmatvec=lambda v:lu.solve(v,trans="H"),dtype=complex)
-        cond = float(onenormest(inv))*float(abs(K).sum(axis=0).max())
-        if not np.isfinite(cond) or cond > 1e10:
-            raise ValueError("ill-conditioned complex periodic normal equations")
-        W = lu.solve(rhs)
+        if iterative:
+            from ._periodic_harmonic_iterative import solve_harmonic_iterative
+            W,cond=solve_harmonic_iterative(A,K,rhs,keep,norm)
+        else:
+            lu = splu(K)
+            # Complex 1-norm estimate needs the Hermitian adjoint, not transpose.
+            inv = LinearOperator(K.shape,matvec=lu.solve,
+                rmatvec=lambda v:lu.solve(v,trans="H"),dtype=complex)
+            cond = float(onenormest(inv))*float(abs(K).sum(axis=0).max())
+            if not np.isfinite(cond) or cond > 1e10:
+                raise ValueError("ill-conditioned complex periodic normal equations")
+            W = lu.solve(rhs)
     except RuntimeError as exc:
         raise ValueError("unresolved periodic harmonic equilibrium") from exc
     R = G + A @ W
@@ -770,7 +788,7 @@ def _rank_rows_from_winding(basis,cell):
 def _readonly(a):
     return np.frombuffer(a.tobytes(),dtype=a.dtype).reshape(a.shape)
 
-def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material_override=None, beam_model="euler_bernoulli", thermal_expansion_per_K_by_edge_id=None, solver="direct"):
+def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material_override=None, beam_model="euler_bernoulli", thermal_expansion_per_K_by_edge_id=None, section_override=None, solver="direct"):
     """Homogenize straight, fully welded isotropic circular beams at small strain.
 
     Cell is three positive orthogonal lengths or a right-handed 3×3 matrix with
@@ -784,6 +802,10 @@ def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material
     The default Euler–Bernoulli model neglects transverse shear deformation.
     Choose beam_model='timoshenko' for the circular Timoshenko approximation
     with shear coefficient 0.9. Both are small-strain beam theories.
+    The direct elastic/thermoelastic solver admits explicit stable-ID
+    RectangularBeamSection overrides in SI with local y orientation.
+    Rectangular shear coefficient is 5/6; the graph radius is unchanged.
+    The iterative circular and hereditary paths are unchanged.
     Periodic translations and microrotations relax under symmetric macrostrain,
     with no imposed macro curvature. Nonwinding components contribute zero
     relaxed effective stiffness (they may contribute to the affine estimate).
@@ -826,11 +848,11 @@ def homogenize_periodic_frame(graph, cell, image_shift, *, length_unit, material
     """
     return _homogenize_periodic_frame_impl(graph, cell, image_shift,
         length_unit=length_unit, material_override=material_override,
-        beam_model=beam_model, thermal_expansion_per_K_by_edge_id=thermal_expansion_per_K_by_edge_id, solver=solver)
+        beam_model=beam_model, thermal_expansion_per_K_by_edge_id=thermal_expansion_per_K_by_edge_id, section_override=section_override, solver=solver)
 
 
 def _homogenize_periodic_frame_impl(graph, cell, image_shift, *, length_unit,
-        material_override, beam_model, thermal_expansion_per_K_by_edge_id, harmonic=None, relaxation=None, solver="direct"):
+        material_override, beam_model, thermal_expansion_per_K_by_edge_id, harmonic=None, relaxation=None, solver="direct", section_override=None, history=None):
     if not isinstance(beam_model,str) or beam_model not in ("euler_bernoulli","timoshenko"):
         raise ValueError("unsupported beam_model")
     if not isinstance(graph,StructureGraph) or graph.dimension != 3:
@@ -843,7 +865,7 @@ def _homogenize_periodic_frame_impl(graph, cell, image_shift, *, length_unit,
     if not isinstance(solver,str) or solver not in ("direct","amg-cg"):
         raise ValueError("periodic frame solver must be direct or amg-cg")
     if solver=="amg-cg":
-        if thermal_expansion_per_K_by_edge_id is not None or harmonic is not None or relaxation is not None:
+        if thermal_expansion_per_K_by_edge_id is not None or relaxation is not None:
             raise ValueError("amg-cg supports only linear mechanical periodic homogenization")
         from ._periodic_frame_amg import _MAX_NODES,_MAX_EDGES,require_amg
         if not 1<=len(graph.edges)<=_MAX_EDGES or not 1<=len(graph.nodes)<=_MAX_NODES:
@@ -851,6 +873,10 @@ def _homogenize_periodic_frame_impl(graph, cell, image_shift, *, length_unit,
         require_amg()
     elif not 1<=len(graph.edges)<=2500 or not 1<=len(graph.nodes)<=2500:
         raise ValueError("periodic frame size exceeds supported range")
+    from .sections import _resolve_rectangular_sections, _rectangular_properties, _rectangular_axes
+    rectangles=_resolve_rectangular_sections(graph,section_override)
+    if rectangles and (solver!="direct" or harmonic is not None or relaxation is not None or history is not None):
+        raise ValueError("rectangular section requires direct elastic/thermoelastic homogenization")
     raw=np.asarray(cell, dtype=object)
     if raw.shape not in ((3,), (3,3)) or not all(_finite_real(x) for x in raw.flat):
         raise ValueError("expected three periods or a real 3-by-3 cell")
@@ -932,7 +958,11 @@ def _homogenize_periodic_frame_impl(graph, cell, image_shift, *, length_unit,
         L=float(np.linalg.norm(d))
         if not _finite_real(e.radius):raise ValueError("finite real radius required")
         radius=float(e.radius)*float(fac)
-        if not (1e-10<=L<=1e3 and 1e-5<=radius/L<=.1 and 1e-6<=L/h<=1e6):
+        if key in rectangles:
+            rect=rectangles[key]
+            if not (1e-10<=L<=1e3 and 1e-6<=L/h<=1e6 and 2e-5<=min(rect.width_m,rect.depth_m)/L<=max(rect.width_m,rect.depth_m)/L<=.2):
+                raise ValueError("rectangular section outside supported slender-beam range")
+        elif not (1e-10<=L<=1e3 and 1e-5<=radius/L<=.1 and 1e-6<=L/h<=1e6):
             raise ValueError("edge length or radius outside supported slender-beam range")
         m=override.get(key,e.material)
         if not isinstance(m,Material) or m.is_anisotropic:
@@ -942,7 +972,12 @@ def _homogenize_periodic_frame_impl(graph, cell, image_shift, *, length_unit,
             raise ValueError("material outside supported isotropic range")
         if not np.isclose(G,E/(2*(1+nu)),rtol=1e-10,atol=0):
             raise ValueError("inconsistent isotropic shear modulus")
-        member=(i,j,d,circular_properties(radius,float(E),float(nu)),key)
+        if key in rectangles:
+            A,Iy,Iz,J=_rectangular_properties(rectangles[key])
+            properties=dict(A=A,Iy=Iy,Iz=Iz,J=J,E=float(E),G=float(G))
+        else:
+            properties=circular_properties(radius,float(E),float(nu))
+        member=(i,j,d,properties,key)
         if packed:prepared.append(member,L)
         else:prepared.append(member)
     if packed:inc=prepared.seal()
@@ -1030,7 +1065,11 @@ def _homogenize_periodic_frame_impl(graph, cell, image_shift, *, length_unit,
             blocks[block_count:block_count+n]=Q;cursor=stop;block_count+=n
         del d,props,first,second,K,L,cross,P,affine,Q,T,mi,r,cj,dof
     for i,j,d,section,key in (() if packed else prepared):
-        K=element_stiffness(np.zeros(3),d,section,model=beam_model,kappa=.9)[6:,6:]
+        if key in rectangles:
+            R=_rectangular_axes(d,rectangles[key])
+            K=element_stiffness(np.zeros(3),d,section,model=beam_model,kappa=5/6,roll_seed=R[:,2])[6:,6:]
+        else:
+            K=element_stiffness(np.zeros(3),d,section,model=beam_model,kappa=.9)[6:,6:]
         try:L=np.linalg.cholesky(.5*(K+K.T)).T
         except np.linalg.LinAlgError as exc:raise ValueError("edge section energy is not numerically resolved") from exc
         x,y,z=d; cross=np.array([[0.,-z,y],[z,0.,-x],[-y,x,0.]])
@@ -1079,7 +1118,10 @@ def _homogenize_periodic_frame_impl(graph, cell, image_shift, *, length_unit,
         G=np.vstack(blocks)
     keep=np.array([i for i in range(B.shape[1]) if i not in gauge],dtype=int)
     if harmonic is not None:
-        return _harmonic_periodic_result(B,G,keep,volume,harmonic_edges,harmonic,len(strain_pivots),ignored)
+        if packed:
+            harmonic_edges=prepared.keys
+            del rr,cc,vv,blocks,xyz,inc,comp,roots,gauge,edges,lift,todo,wind,basis,lengths,radii,moduli,override
+        return _harmonic_periodic_result(B,G,keep,volume,harmonic_edges,harmonic,len(strain_pivots),ignored,iterative=solver=="amg-cg")
     if relaxation is not None:
         return _relaxation_periodic_result(B,G,keep,volume,harmonic_edges,relaxation,len(strain_pivots),ignored)
     if solver=="amg-cg":
@@ -1087,6 +1129,9 @@ def _homogenize_periodic_frame_impl(graph, cell, image_shift, *, length_unit,
         del rr,cc,vv,blocks
         if packed:
             del xyz,inc,comp,roots,gauge,edges,lift,todo,wind,basis,strain_pivots,lengths,radii,moduli,override
+        if history is not None:
+            from ._linear_periodic_history import _solve_linear_history
+            return _solve_linear_history(B,G,keep,volume,prepared,ids,rows,shifts,h,beam_model,history)
         return solve_amg(B,G,keep,volume,affine_sum,prepared,ids,rows,shifts,h,beam_model)
     B0=B[:,keep]
     A,lu,cond,norm=_factor_residual(B0)
@@ -1228,3 +1273,130 @@ def _homogenize_periodic_frame_impl(graph, cell, image_shift, *, length_unit,
         return _readonly(translation),_readonly(rotation)
     return PeriodicFrameThermoelastic(mechanical,_readonly(hs),constrained,alpha_free,free,max(teq,neq),max(thm,nhm),nonwind,
         *unpack_thermal(thermal_scaled),*unpack_thermal(free_scaled))
+
+
+def _prepare_periodic_frame_cell(graph, cell, length_unit, *, max_entries=2500):
+    """Shared exact-represented SI cell validation for frame owners."""
+    if not isinstance(graph,StructureGraph) or graph.dimension != 3:
+        raise ValueError("expected a three-dimensional StructureGraph")
+    if not isinstance(length_unit,str) or length_unit not in LENGTH_FACTORS:
+        raise ValueError("explicit supported length_unit required")
+    if (type(max_entries) is not int or not 1<=max_entries<=1000000
+            or not 1<=len(graph.edges)<=max_entries or not 1<=len(graph.nodes)<=max_entries):
+        raise ValueError("periodic frame size exceeds supported range")
+    if np.ma.isMaskedArray(cell) or (isinstance(cell,(list,tuple)) and any(np.ma.isMaskedArray(row) for row in cell)):
+        raise ValueError("unmasked periods or 3-by-3 cell required")
+    raw=np.asarray(cell, dtype=object)
+    if raw.shape not in ((3,), (3,3)) or not all(_finite_real(x) for x in raw.flat):
+        raise ValueError("expected three periods or a real 3-by-3 cell")
+    c=np.asarray(raw,float)
+    if c.shape==(3,):
+        if np.any(c<=0):raise ValueError("orthogonal periods must be positive")
+        c=np.diag(c)
+    fac=Fraction(float(LENGTH_FACTORS[length_unit]))
+    c_exact=[[Fraction(float(x))*fac for x in row] for row in c]
+    c_SI=np.asarray(c)*float(fac)
+    volume=float(np.linalg.det(c_SI)); h=np.cbrt(volume)
+    if not np.isfinite(volume) or volume<=0 or not 1e-10<=h<=1e3 or np.linalg.cond(c_SI)>1e4:
+        raise ValueError("right-handed, numerically resolved bounded 3D cell required")
+    return c_exact, c_SI, volume, h, fac
+
+
+def _prepare_periodic_frame_members(graph, image_shift, material_override, c_exact, fac, h, *, rectangular_sections=None, pack_members=False):
+    """Shared stable-ID straight member preparation, no solve."""
+    from .sections import _rectangular_properties
+    rectangles={} if rectangular_sections is None else rectangular_sections
+    if not isinstance(image_shift,Mapping):raise TypeError("image_shift must be an edge-ID mapping")
+    edges=set(graph.edges); shifts={}
+    for key,v in image_shift.items():
+        key=_id(key)
+        if key not in edges or key in shifts:raise ValueError("unknown or repeated shifted edge ID")
+        if np.ma.isMaskedArray(v):raise ValueError("unmasked image shift required")
+        try: v=tuple(v)
+        except TypeError as exc:raise ValueError("expected three signed image integers") from exc
+        if len(v)!=3:raise ValueError("expected three signed image integers")
+        v=tuple(_id(x) for x in v)
+        if any(abs(x)>10**6 for x in v):raise ValueError("image shift outside supported range")
+        shifts[key]=v
+    if material_override is None or isinstance(material_override,Material):
+        override={k:material_override for k in edges} if material_override is not None else {}
+    elif isinstance(material_override,Mapping):
+        override={}
+        for k,v in material_override.items():
+            k=_id(k)
+            if k not in edges or k in override or not isinstance(v,Material):raise ValueError("material override requires unique known edge IDs and Material values")
+            override[k]=v
+    else:raise TypeError("material_override must be a Material or edge-ID mapping")
+    ids=sorted(graph.nodes); rows={k:i for i,k in enumerate(ids)}
+    xyz={}
+    from fibernet.core.structure_graph import _reject_masked_coordinates
+    for k in ids:
+        v=graph.nodes[k].position
+        _reject_masked_coordinates(v,"periodic member coordinates")
+        if len(v)!=3 or not all(_finite_real(x) for x in v):
+            raise ValueError("expected finite three-dimensional coordinates")
+        xyz[k]=tuple(Fraction(float(x))*fac for x in v)
+    if pack_members:
+        from ._periodic_storage import _PackedPeriodicMembers
+        if rectangles:raise ValueError("packed periodic members require circular sections")
+        inc=None;prepared=_PackedPeriodicMembers(len(edges),ids,rows,shifts);resolved={}
+    else:
+        inc={k:[] for k in ids}; prepared=[]; resolved={}
+    # A zero image adds exactly zero in Fraction arithmetic. Nonzero
+    # lattice offsets repeat extensively; cache a bounded set of exact
+    # translations without changing the rounded chord at all.
+    from functools import lru_cache
+    @lru_cache(maxsize=128)
+    def exact_translation(shift):
+        return tuple(sum(x*s for x,s in zip(row,shift)) for row in c_exact)
+    for key,e in sorted(graph.edges.items()):
+        if e.internal_points is not None and np.size(e.internal_points):
+            raise ValueError("subdivide curved geometry into explicit straight edges")
+        i,j=e.node_i,e.node_j; shift=shifts.get(key,(0,0,0))
+        if not pack_members:
+            inc[i].append((j,shift));inc[j].append((i,tuple(-x for x in shift)))
+        if not any(shift):
+            d=np.array([float(b-a) for a,b in zip(xyz[i],xyz[j])])
+        else:
+            offset=exact_translation(shift)
+            d=np.array([float(b-a+c) for a,b,c in zip(xyz[i],xyz[j],offset)])
+        L=float(np.linalg.norm(d))
+        if not _finite_real(e.radius):raise ValueError("finite real radius required")
+        radius=float(e.radius)*float(fac)
+        if not (1e-10<=L<=1e3 and 1e-6<=L/h<=1e6):
+            raise ValueError("edge length outside supported slender-beam range")
+        if key in rectangles:
+            section=rectangles[key]
+            if not 2e-5<=min(section.width_m,section.depth_m)/L<=max(section.width_m,section.depth_m)/L<=.2:
+                raise ValueError("rectangular section outside supported slender-beam range")
+        elif not 1e-5<=radius/L<=.1:
+            raise ValueError("edge radius outside supported slender-beam range")
+        m=override.get(key,e.material)
+        if not isinstance(m,Material) or m.is_anisotropic:
+            raise ValueError("isotropic circular beam material is required")
+        E,nu,G=m.youngs_modulus,m.poissons_ratio,m.shear_modulus
+        if not all(_finite_real(x) for x in (E,nu,G)) or not (1e3<=E<=1e13 and -.95<nu<.499):
+            raise ValueError("material outside supported isotropic range")
+        # Avoid allocating NumPy scalar arrays for every ordinary Python
+        # material in a large graph. Retain the exact existing comparison
+        # for other real scalar types (including extended precision).
+        if type(E) is float and type(nu) is float and type(G) is float:
+            expected=E/(2*(1+nu))
+            consistent=abs(G-expected)<=1e-10*abs(expected)
+        else:
+            consistent=np.isclose(G,E/(2*(1+nu)),rtol=1e-10,atol=0)
+        if not consistent:
+            raise ValueError("inconsistent isotropic shear modulus")
+        if key in rectangles:
+            A,Iy,Iz,J=_rectangular_properties(rectangles[key])
+            props=dict(A=A,Iy=Iy,Iz=Iz,J=J,E=float(E),G=float(G))
+        else:
+            props=circular_properties(radius,float(E),float(nu))
+        if pack_members:prepared.append((i,j,d,props,key),L)
+        else:
+            prepared.append((i,j,d,props,key))
+            resolved[key]=(radius,m)
+    if pack_members:inc=prepared.seal()
+    return ids, rows, xyz, inc, prepared, resolved, shifts
+
+
