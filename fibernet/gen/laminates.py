@@ -126,7 +126,8 @@ def unidirectional_laminate(
     span = max(fibers_per_layer - 1, 0) * fiber_spacing
     if span > box_width and not np.isclose(span, box_width, rtol=1e-12, atol=0.0):
         raise ValueError("fiber_spacing and fibers_per_layer exceed the requested box_width")
-    # No randomness is used by primary UD placement.
+    # Primary UD placement is deterministic; bridge sampling uses the caller-local stream.
+    rng = np.random.RandomState(seed) if seed is not None else np.random
     net = FiberNetwork(dimension=3)
     
     # Direction vectors
@@ -163,7 +164,7 @@ def unidirectional_laminate(
 
     # Ensure connected
     from fibernet.gen.disordered import _ensure_connected
-    _ensure_connected(net, max_gap_factor=5.0)
+    _ensure_connected(net, max_gap_factor=5.0, rng=rng)
     
     return net
 
@@ -213,7 +214,7 @@ def crossply_laminate(
     >>> net = crossply_laminate(num_layers=4, fibers_per_layer=20)
     """
     if seed is not None:
-        np.random.seed(seed)
+        np.random.RandomState(seed)  # validate; this geometry uses no random draws
     
     net = FiberNetwork(dimension=3)
     
@@ -298,8 +299,7 @@ def angle_ply_laminate(
     --------
     >>> net = angle_ply_laminate(num_layers=4, angle=np.pi/4)  # ±45°
     """
-    if seed is not None:
-        np.random.seed(seed)
+    rng = np.random.RandomState(seed) if seed is not None else np.random
     
     net = FiberNetwork(dimension=3)
     
@@ -336,7 +336,7 @@ def angle_ply_laminate(
 
     # Ensure connected
     from fibernet.gen.disordered import _ensure_connected
-    _ensure_connected(net, max_gap_factor=5.0)
+    _ensure_connected(net, max_gap_factor=5.0, rng=rng)
     
     return net
 
@@ -387,8 +387,7 @@ def quasi_isotropic_laminate(
     --------
     >>> net = quasi_isotropic_laminate(num_fibers_per_layer=20)
     """
-    if seed is not None:
-        np.random.seed(seed)
+    rng = np.random.RandomState(seed) if seed is not None else np.random
     
     net = FiberNetwork(dimension=3)
     
@@ -425,7 +424,7 @@ def quasi_isotropic_laminate(
 
     # Ensure connected
     from fibernet.gen.disordered import _ensure_connected
-    _ensure_connected(net, max_gap_factor=5.0)
+    _ensure_connected(net, max_gap_factor=5.0, rng=rng)
     
     return net
 
@@ -479,7 +478,7 @@ def custom_laminate(
     >>> net = custom_laminate(angles)
     """
     if seed is not None:
-        np.random.seed(seed)
+        np.random.RandomState(seed)  # validate; this geometry uses no random draws
     
     net = FiberNetwork(dimension=3)
     
@@ -562,7 +561,7 @@ def sandwich_laminate(
     ... )
     """
     if seed is not None:
-        np.random.seed(seed)
+        np.random.RandomState(seed)  # validate; this geometry uses no random draws
     
     net = FiberNetwork(dimension=3)
     

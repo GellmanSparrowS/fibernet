@@ -2,8 +2,9 @@
 VTK file export for visualization in Paraview/VisIt.
 
 Exports fiber networks as VTK polydata with fiber segments as lines.
-Coordinates use round-trip float64 text precision; legacy point/cell attribute
-formatting is unchanged. Legacy attributes use Float32; XML attributes retain
+Coordinates use round-trip float64 text precision. Legacy floating attributes
+retain Float32 precision and integer attributes use signed/unsigned 32-bit
+types; XML attributes retain
 Float64, Int64, UInt64 or boolean UInt8 values with ASCII token names. This does not
 encode units or welded crosslinks.
 """
@@ -138,7 +139,7 @@ def _vtk_attributes(values, count, location, vector=False, *, float_bits=32):
             raise ValueError(f'{location} data names must be printable ASCII tokens of 1-255 characters without percent signs')
         if _has_masked_value(data, sequences=float_bits == 64):
             raise ValueError(f'{location} data {name!r} contains masked values')
-        array = np.asarray(data) if float_bits == 32 else _vtp_values(data)
+        array = _vtp_values(data) if float_bits == 64 or not isinstance(data, np.ndarray) else np.asarray(data)
         shapes = ((count,), (count, 3)) if vector else ((count,),)
         if array.shape not in shapes:
             expected = '(N,) or (N, 3)' if vector else '(M,)'
@@ -154,8 +155,50 @@ def _vtk_attributes(values, count, location, vector=False, *, float_bits=32):
             maximum = float(np.finfo(np.float32).max)
             if np.any(array < -maximum) or np.any(array > maximum):
                 raise ValueError(f'{location} data {name!r} exceeds the maximum finite float32 magnitude')
+        if float_bits == 32:
+            if array.dtype.kind in 'iu':
+                low = int(array.min()) if array.size else 0
+                high = int(array.max()) if array.size else 0
+                if np.iinfo(np.int32).min <= low and high <= np.iinfo(np.int32).max:
+                    array = array.astype(np.int32, copy=False)
+                elif low >= 0 and high <= np.iinfo(np.uint32).max:
+                    array = array.astype(np.uint32, copy=False)
+                else:
+                    raise ValueError(f'{location} integer data {name!r} exceed legacy 32-bit range; use to_vtk_xml')
+            else:
+                # Preserve the established float32 data contract. Do not
+                # turn a nonzero finite value into zero during admission.
+                converted = array.astype(np.float32)
+                if np.any((array != 0) & (converted == 0)):
+                    raise ValueError(f'{location} data {name!r} underflow float32; use to_vtk_xml')
+                array = converted
         arrays[name] = array
     return arrays
+
+
+def _export_centerline(value):
+    """Admit current mutable geometry before any exporter opens its target."""
+    from fibernet.core.fiber import _centerline_has_mask
+    from fibernet.io.tet4_meshio import _points
+    if _centerline_has_mask(value):
+        raise ValueError("centerline must not contain masked coordinates")
+    if np.ma.isMaskedArray(value):
+        value = np.asarray(value)
+    return _points(value)
+
+
+def _legacy_type(array):
+    return {'i': 'int', 'u': 'unsigned_int', 'f': 'float'}[array.dtype.kind]
+
+
+def _legacy_token(value):
+    if isinstance(value, np.integer):
+        return str(int(value))
+    # Retain legacy spelling where it already round-trips the float32.
+    token = f'{value:.6e}'
+    if np.float32(float(token)) == value:
+        return token
+    return f'{value:.8e}'
 
 
 def to_vtk(
@@ -177,7 +220,9 @@ def to_vtk(
         the total number of centerline points in fiber/point order. Points
         belonging to different fibers remain separate, even if coincident.
         Values must be finite real numeric data (including boolean indicators),
-        with magnitude at most the largest finite float32. Names must be
+        with floats within the finite float32 range and no underflow to zero.
+        Integers fit a common signed or unsigned 32-bit type; use to_vtk_xml
+        for wider IDs or Float64 fields. Names must be
         printable ASCII tokens of 1-255 characters, without whitespace or %.
         Masked values
         are rejected rather than exported as underlying data.
@@ -198,7 +243,7 @@ def to_vtk(
     
     point_id = 0
     for fiber in network.fibers:
-        pts = fiber.centerline
+        pts = _export_centerline(fiber.centerline)
         n_pts = len(pts)
         
         for pt in pts:
@@ -237,23 +282,23 @@ def to_vtk(
             f.write(f"\nPOINT_DATA {len(points)}\n")
             for name, data in point_arrays.items():
                 if data.ndim == 2:  # Three-component vector
-                    f.write(f"VECTORS {name} float\n")
+                    f.write(f"VECTORS {name} {_legacy_type(data)}\n")
                     for val in data:
-                        f.write(f"{val[0]:.6e} {val[1]:.6e} {val[2]:.6e}\n")
+                        f.write(" ".join(_legacy_token(item) for item in val) + "\n")
                 else:  # Scalar
-                    f.write(f"SCALARS {name} float 1\n")
+                    f.write(f"SCALARS {name} {_legacy_type(data)} 1\n")
                     f.write("LOOKUP_TABLE default\n")
                     for val in data:
-                        f.write(f"{val:.6e}\n")
+                        f.write(_legacy_token(val) + "\n")
         
         # Cell data
         if cell_arrays:
             f.write(f"\nCELL_DATA {len(cells)}\n")
             for name, data in cell_arrays.items():
-                f.write(f"SCALARS {name} float 1\n")
+                f.write(f"SCALARS {name} {_legacy_type(data)} 1\n")
                 f.write("LOOKUP_TABLE default\n")
                 for val in data:
-                    f.write(f"{val:.6e}\n")
+                    f.write(_legacy_token(val) + "\n")
     
     return filename
 
@@ -288,7 +333,7 @@ def to_vtk_xml(
     
     offset = 0
     for fiber in network.fibers:
-        pts = fiber.centerline
+        pts = _export_centerline(fiber.centerline)
         n_pts = len(pts)
         
         for pt in pts:

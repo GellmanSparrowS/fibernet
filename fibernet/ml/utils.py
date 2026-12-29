@@ -19,7 +19,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
-from fibernet.utils._data_validation import reject_masked, validate_csv_header
+from fibernet.utils._data_validation import (reject_masked, validate_csv_header,
+                                            validate_feature_names, require_r2_observations)
 
 
 
@@ -53,7 +54,7 @@ def train_predictor(
     random_state : int
         Seed for the data split and stochastic estimator (SVR has no seed).
     feature_names : list of str, optional
-        Feature names for interpretability.
+        Feature names, in exact X column order; stored on the fitted predictor.
     **model_kwargs
         Extra keyword arguments passed to the estimator constructor. Unknown
         options raise TypeError. MLP accepts legacy hidden as an alias for
@@ -81,20 +82,39 @@ def train_predictor(
 
     reject_masked(X, "X")
     reject_masked(y, "y")
+    # A DataFrame already owns column identity. Do not apply a conflicting
+    # caller label order and silently train on a different set of meanings.
+    import sys
+    frame_type = getattr(sys.modules.get("pandas"), "DataFrame", ())
+    dataframe_names = list(X.columns) if isinstance(X, frame_type) else None
     X = np.asarray(X)
     y = np.asarray(y)
+    if X.ndim != 2:
+        raise ValueError("X must be a 2-D feature matrix")
+    names = validate_feature_names(feature_names, X.shape[1]) if feature_names is not None else None
+    if dataframe_names is not None:
+        actual = validate_feature_names(dataframe_names, X.shape[1], label="DataFrame column names")
+        if names is not None and names != actual:
+            raise ValueError("feature_names conflicts with the DataFrame column order")
+        names = actual
 
     X_train, X_test, y_train, y_test = train_test_split(
         X, y, test_size=test_size, random_state=random_state
     )
 
+    require_r2_observations(y_test, "holdout R²")
+
     model = _build_model(model_type, **_seeded_model_kwargs(model_type, random_state, model_kwargs))
     model.fit(X_train, y_train)
     y_pred = model.predict(X_test)
 
-    r2 = r2_score(y_test, y_pred)
+    r2 = float(r2_score(y_test, y_pred, force_finite=False))
     rmse = float(np.sqrt(mean_squared_error(y_test, y_pred)))
-    mae = mean_absolute_error(y_test, y_pred)
+    mae = float(mean_absolute_error(y_test, y_pred))
+    if not np.isfinite([r2, rmse, mae]).all():
+        raise ValueError("holdout metrics are not finite")
+    if names is not None:
+        model._fibernet_feature_names = names
 
     metrics = {
         "r2": r2,
@@ -148,6 +168,9 @@ def cross_validate(
     y = np.asarray(y)
 
     kf = KFold(n_splits=cv, shuffle=True, random_state=random_state)
+    # Check all folds before fitting any estimator.
+    for fold, (_, test_idx) in enumerate(kf.split(X), 1):
+        require_r2_observations(y[test_idx], f"fold {fold} R²")
     fold_r2s = []
     fold_rmses = []
 
@@ -155,14 +178,23 @@ def cross_validate(
         model = _build_model(model_type, **_seeded_model_kwargs(model_type, random_state, model_kwargs))
         model.fit(X[train_idx], y[train_idx])
         y_pred = model.predict(X[test_idx])
-        fold_r2s.append(r2_score(y[test_idx], y_pred))
-        fold_rmses.append(float(np.sqrt(mean_squared_error(y[test_idx], y_pred))))
+        score = float(r2_score(y[test_idx], y_pred, force_finite=False))
+        rmse = float(np.sqrt(mean_squared_error(y[test_idx], y_pred)))
+        if not np.isfinite([score, rmse]).all():
+            raise ValueError("cross-validation metrics are not finite")
+        fold_r2s.append(score)
+        fold_rmses.append(rmse)
 
+    from fibernet.utils.ensemble import _population_mean_std
+    mean_r2, std_r2 = _population_mean_std(fold_r2s)
+    mean_rmse, std_rmse = _population_mean_std(fold_rmses)
+    if not np.isfinite([mean_r2, std_r2, mean_rmse, std_rmse]).all():
+        raise ValueError("cross-validation aggregate metrics are not finite")
     return {
-        "mean_r2": float(np.mean(fold_r2s)),
-        "std_r2": float(np.std(fold_r2s)),
-        "mean_rmse": float(np.mean(fold_rmses)),
-        "std_rmse": float(np.std(fold_rmses)),
+        "mean_r2": mean_r2,
+        "std_r2": std_r2,
+        "mean_rmse": mean_rmse,
+        "std_rmse": std_rmse,
         "fold_r2s": fold_r2s,
         "fold_rmses": fold_rmses,
     }
@@ -202,6 +234,8 @@ def compare_models(
         X, y, test_size=test_size, random_state=random_state
     )
 
+    require_r2_observations(y_test, "holdout R²")
+
     results = {}
     for mt in model_types:
         try:
@@ -209,11 +243,14 @@ def compare_models(
             model.fit(X_train, y_train)
             y_pred = model.predict(X_test)
             from sklearn.metrics import r2_score, mean_squared_error, mean_absolute_error
-            results[mt] = {
-                "r2": r2_score(y_test, y_pred),
+            metrics = {
+                "r2": float(r2_score(y_test, y_pred, force_finite=False)),
                 "rmse": float(np.sqrt(mean_squared_error(y_test, y_pred))),
                 "mae": float(mean_absolute_error(y_test, y_pred)),
             }
+            if not np.isfinite(list(metrics.values())).all():
+                raise ValueError("holdout metrics are not finite")
+            results[mt] = metrics
         except Exception as e:
             results[mt] = {"error": str(e)}
 
@@ -300,10 +337,14 @@ def plot_predictions(
     ax.plot(lims, lims, "--", color="#666", linewidth=1, alpha=0.5)
 
     from sklearn.metrics import r2_score
-    r2 = r2_score(y_true, y_pred)
+    if len(y_true) < 2 or np.all(y_true == y_true[0]):
+        r2_text = "R² unavailable"
+    else:
+        r2 = r2_score(y_true, y_pred, force_finite=False)
+        r2_text = f"R² = {r2:.3f}" if np.isfinite(r2) else "R² unavailable"
     ax.set_xlabel("Actual", color="#aaa", fontsize=12)
     ax.set_ylabel("Predicted", color="#aaa", fontsize=12)
-    ax.set_title(f"{title}\nR² = {r2:.3f}", color="#ddd", fontsize=14)
+    ax.set_title(f"{title}\n{r2_text}", color="#ddd", fontsize=14)
     ax.tick_params(colors="#888")
     ax.spines["bottom"].set_color("#333")
     ax.spines["left"].set_color("#333")
@@ -397,6 +438,14 @@ def plot_feature_importance(
         change the pyplot backend, registry, or current figure. Later pyplot.show()
         does not display it; use show=True for pyplot-managed interactive display.
     """
+    stored = getattr(model, "_fibernet_feature_names", None)
+    if stored is not None:
+        stored = validate_feature_names(stored)
+        if feature_names is not None and validate_feature_names(feature_names) != stored:
+            raise ValueError("feature_names conflicts with the fitted predictor column order")
+        feature_names = list(stored)
+    elif feature_names is not None:
+        feature_names = list(validate_feature_names(feature_names))
     importances, importance_label = _feature_importance_values(model, feature_names)
     if importances is None:
         raise ValueError("Model has no feature_importances_ or coef_ attribute")
@@ -600,7 +649,8 @@ def predict_from_csv(
     Returns
     -------
     dict
-        Keys: model, metrics, feature_names, cv_results, target, n_samples,
+        Keys: model, metrics, feature_names, features (same ordered names),
+        artifact_version, cv_results, target, n_samples,
         importance_plot. The latter reports written, skipped, or not_requested.
         RBF SVR/MLP have no native importance: only that optional plot is skipped.
         A prior importance.png is left untouched and explicitly not updated.
@@ -643,6 +693,11 @@ def predict_from_csv(
     X = df[feature_cols].values
     y = df[target].values
 
+    from sklearn.model_selection import KFold
+    if len(y) < 10:
+        raise ValueError("five-fold R² requires at least ten rows (two test rows per fold)")
+    for fold, (_, test_idx) in enumerate(KFold(n_splits=5, shuffle=True, random_state=42).split(X), 1):
+        require_r2_observations(y[test_idx], f"fold {fold} R²")
     model, metrics = train_predictor(X, y, model_type=model_type,
                                      test_size=test_size,
                                      feature_names=feature_cols)
@@ -655,7 +710,9 @@ def predict_from_csv(
         "model": model,
         "metrics": metrics,
         "cv_results": cv_results,
-        "feature_names": feature_cols,
+        "feature_names": list(feature_cols),
+        "features": list(feature_cols),
+        "artifact_version": 1,
         "target": target,
         "n_samples": len(df),
         "importance_plot": {"status": "not_requested"},
@@ -666,10 +723,13 @@ def predict_from_csv(
         out = Path(output_dir)
         out.mkdir(parents=True, exist_ok=True)
 
-        # Save model
-        import pickle
-        with open(out / "model.pkl", "wb") as f:
-            pickle.dump({"model": model, "feature_names": feature_cols}, f)
+        # Reuse the root model artifact writer; a serialization failure
+        # must not truncate an older valid model.
+        from fibernet.easy import _save_model_artifact
+        _save_model_artifact(out / "model.pkl",
+                             {"model": model, "feature_names": list(feature_cols),
+                              "features": list(feature_cols), "target": target,
+                              "artifact_version": 1})
 
         # Save plots
         from sklearn.model_selection import train_test_split
@@ -692,17 +752,17 @@ def predict_from_csv(
 
         # Record written only after the corresponding plot call succeeded.
         import json
-        with open(out / "metrics.json", "w") as f:
-            json.dump({
-                "model_type": model_type,
-                "target": target,
-                "metrics": metrics,
-                "cv_results": {k: v for k, v in cv_results.items()
-                               if not isinstance(v, list)},
-                "n_samples": len(df),
-                "n_features": len(feature_cols),
-                "importance_plot": result["importance_plot"],
-            }, f, indent=2)
+        payload = json.dumps({
+            "model_type": model_type,
+            "target": target,
+            "metrics": metrics,
+            "cv_results": {k: v for k, v in cv_results.items()
+                           if not isinstance(v, list)},
+            "n_samples": len(df),
+            "n_features": len(feature_cols),
+            "importance_plot": result["importance_plot"],
+        }, indent=2, allow_nan=False)
+        (out / "metrics.json").write_text(payload, encoding="utf-8")
 
         print(f"✓ Results saved to {out}")
 

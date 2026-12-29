@@ -66,6 +66,9 @@ class LegacyFailureControls(unittest.TestCase):
         self.contexts.enter_context(patch('builtins.__import__', side_effect=guarded_import))
         network_stub = types.ModuleType('fibernet.core.network')
         network_stub.FiberNetwork = type('FiberNetwork', (), {})
+        # The export-only geometry validator now loads the core package.
+        # Keep its public names available in the provider-free stub.
+        network_stub.Crosslink = type('Crosslink', (), {})
         self.contexts.enter_context(patch.dict(sys.modules, {'fibernet.core.network': network_stub}))
         spec = importlib.util.spec_from_file_location('_legacy_lammps_under_test', SOURCE)
         self.module = importlib.util.module_from_spec(spec)
@@ -316,7 +319,7 @@ class LegacyFailureControls(unittest.TestCase):
                          ['real', 'integer'])
         self.assertEqual(syntax_hash(helper), '917bb57343923d6162d90401bf5b07a9bfad5c55dbbcb347038bd46f4dc11c87')
         expected_signatures = {'run_lammps_md': '5c59b061cffe9cedbd4a86628088586d8bc923385b7c956c0e7b8e49b646faef', 'to_dict': 'd2f53b54bcf64664c681c7039aa2f19defd9a60d393f079097db7394eae7063b', '__init__': '1ddd3cd3684fcd9858d4e948e48dd056bfe2a97886a822327aba3d6ff3ee867d', 'write_data_file': '91883e10c2bdc36ad8df39d3f80e60ab5967d4bc60e2e39c35653f63d82511eb', 'write_input_script': '42357c5a65fcfc0a45fdae9f541821de22c26a9a9a45cf161e0d99f5916cc09f', 'run_simulation': '9bcf9b96d3b0551fa2e46dd816cbcd00aa80ec5d2fbabd35aa2c50d7adc66fc4'}
-        expected_writers = {'write_data_file': '9c9b13a29c566c787f3a279c013653704af07e42b6e39481c06b7389f3c737e5', 'write_input_script': 'ecbb9f2fd209888983617d6c0c667cb29495369cca5f36489ff7de7d527a8b0b'}
+        expected_writers = {'write_data_file': '90bdbcda626465706bae04ed71374f5a425bbde25429a4667f05219336c5b55e', 'write_input_script': '2b510850735ada1fe27028886fe16bc9c986a09dea6f289f3f6793e288bd4dc3'}
         self.assertEqual(set(definitions), set(expected_signatures))
         for name, expected in expected_signatures.items():
             actual = syntax_hash(definitions[name].args)
@@ -329,21 +332,7 @@ class LegacyFailureControls(unittest.TestCase):
                     '_checked_legacy_controls(temperature, timestep, nsteps, dump_freq)'
                 ).body[0]
                 self.assertEqual(stable_ast(writer.body[1]), stable_ast(approved_preflight))
-                # Remove only the exact initial validation assignment, never other
-                # statements or calls. Keep the historical whole-writer hash below.
-                del writer.body[1]
-                # Reverse only the four reviewed parameter-documentation edits.
-                # Every other docstring byte and all generated physics stay pinned.
-                doc = writer.body[0].value.value
-                for current, original in (
-                    ('Finite nonnegative simulation temperature (K).', 'Simulation temperature (K).'),
-                    ('Finite positive time step (ps).', 'Time step (ps).'),
-                    ('Nonnegative integer number of simulation steps (not boolean).', 'Number of simulation steps.'),
-                    ('Positive integer dump frequency for trajectory (not boolean).', 'Dump frequency for trajectory.'),
-                ):
-                    self.assertEqual(doc.count(current), 1)
-                    doc = doc.replace(current, original)
-                writer.body[0].value.value = doc
+                # Pin the complete reviewed writer without removing validators.
             actual = syntax_hash(writer)
             self.assertEqual(actual, expected, name)
 

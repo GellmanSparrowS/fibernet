@@ -186,7 +186,9 @@ class OVITOBridge:
         return coord
     
     def write_xyz(self, filename: str) -> str:
-        """Export network as XYZ file for OVITO.
+        """Export network as XYZ file for OVITO, retaining input coordinate units.
+        
+        XYZ does not encode units or fiber connectivity.
         
         Parameters
         ----------
@@ -198,18 +200,19 @@ class OVITOBridge:
         filename : str
             Path to written file.
         """
-        coords_list = []
-        for fiber in self.network.fibers:
-            coords_list.append(fiber.centerline)
+        from fibernet.io.vtk import _export_centerline
+        coords_list = [_export_centerline(fiber.centerline) for fiber in self.network.fibers]
         
-        all_coords = np.vstack(coords_list)
+        all_coords = np.vstack(coords_list) if coords_list else np.empty((0, 3))
+        if not np.isfinite(all_coords).all():
+            raise ValueError("XYZ coordinates must be finite")
         n_atoms = len(all_coords)
         
         with open(filename, 'w') as f:
             f.write(f"{n_atoms}\n")
             f.write("FiberNet export\n")
             for coord in all_coords:
-                f.write(f"C {coord[0]:.6f} {coord[1]:.6f} {coord[2]:.6f}\n")
+                f.write(f"C {coord[0]:.17g} {coord[1]:.17g} {coord[2]:.17g}\n")
         
         return filename
     
@@ -226,47 +229,9 @@ class OVITOBridge:
         filename : str
             Path to written file.
         """
-        try:
-            from fibernet.io.formats import to_vtk
-            return to_vtk(self.network, filename)
-        except ImportError:
-            # Simple VTK legacy format
-            coords_list = []
-            line_cells = []
-            offset = 0
-            
-            for fiber in self.network.fibers:
-                cl = fiber.centerline
-                n_pts = len(cl)
-                coords_list.append(cl)
-                line_cells.append((offset, offset + n_pts))
-                offset += n_pts
-            
-            all_coords = np.vstack(coords_list)
-            n_points = len(all_coords)
-            n_lines = len(line_cells)
-            
-            with open(filename, 'w') as f:
-                f.write("# vtk DataFile Version 3.0\n")
-                f.write("FiberNet export\n")
-                f.write("ASCII\n")
-                f.write("DATASET UNSTRUCTURED_GRID\n")
-                f.write(f"POINTS {n_points} float\n")
-                for c in all_coords:
-                    f.write(f"{c[0]:.6f} {c[1]:.6f} {c[2]:.6f}\n")
-                
-                total_size = sum(end - start + 1 for start, end in line_cells)
-                f.write(f"\nCELLS {n_lines} {total_size}\n")
-                for start, end in line_cells:
-                    n = end - start
-                    indices = ' '.join(str(i) for i in range(start, end))
-                    f.write(f"{n} {indices}\n")
-                
-                f.write(f"\nCELL_TYPES {n_lines}\n")
-                for _ in range(n_lines):
-                    f.write("4\n")  # VTK_POLY_LINE
-            
-            return filename
+        # Use the maintained native exporter, which declares double precision.
+        from fibernet.io.vtk import to_vtk
+        return to_vtk(self.network, filename)
 
 
 def render_network_ovito(

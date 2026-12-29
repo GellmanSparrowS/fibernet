@@ -6,11 +6,12 @@ Re-runnable validation with checkpoint/resume for long simulations.
 Covers: generation, connectivity, simulation (relaxation), features, visualization.
 
 Usage:
-    cd fibernet && source .venv/bin/activate
-    python fibernet/scripts/validate_3d_v2.py
+    python -m fibernet.scripts.validate_3d_v2 --output-dir output_data/3d_validation_v2
 
 Results saved to: output_data/3d_validation_v2/
-Checkpoint: output_data/3d_validation_v2/_checkpoint.json
+Checkpoint: output_data/3d_validation_v2/_checkpoint.json (relative to
+the working directory). Use --output-dir to resume a prior checkpoint
+in its own directory; the installation tree is no longer used implicitly.
 """
 
 import os
@@ -20,17 +21,13 @@ import time
 import traceback
 import numpy as np
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..'))
-
 import fibernet as fn
 from fibernet.analysis.graph_features_3d import GraphFeatureExtractor3D
 
-OUTPUT_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'output_data', '3d_validation_v2')
+OUTPUT_DIR = os.path.join('output_data', '3d_validation_v2')
 VIZ_DIR = os.path.join(OUTPUT_DIR, 'viz')
 CHECKPOINT_FILE = os.path.join(OUTPUT_DIR, '_checkpoint.json')
 
-os.makedirs(OUTPUT_DIR, exist_ok=True)
-os.makedirs(VIZ_DIR, exist_ok=True)
 
 SPECIAL_KWARGS = {
     'chiral_3d': {'chirality': 0.3},
@@ -38,23 +35,32 @@ SPECIAL_KWARGS = {
 }
 
 
-def load_checkpoint():
+def load_checkpoint(output_dir=None):
     """Load checkpoint to resume from last completed unit."""
-    if os.path.exists(CHECKPOINT_FILE):
-        with open(CHECKPOINT_FILE) as f:
+    checkpoint_file=os.path.join(OUTPUT_DIR if output_dir is None else output_dir,'_checkpoint.json')
+    if os.path.exists(checkpoint_file):
+        with open(checkpoint_file) as f:
             return json.load(f)
     return {"completed": [], "results": []}
 
 
-def save_checkpoint(data):
+def save_checkpoint(data, output_dir=None):
     """Save checkpoint atomically."""
-    tmp = CHECKPOINT_FILE + ".tmp"
-    with open(tmp, 'w') as f:
-        json.dump(data, f, indent=2, default=str)
-    os.replace(tmp, CHECKPOINT_FILE)
+    output_dir=OUTPUT_DIR if output_dir is None else os.fspath(output_dir)
+    os.makedirs(output_dir,exist_ok=True)
+    checkpoint_file=os.path.join(output_dir,'_checkpoint.json')
+    import tempfile
+    fd,tmp=tempfile.mkstemp(prefix='._checkpoint-',dir=output_dir)
+    try:
+        with os.fdopen(fd,'w') as f:
+            json.dump(data,f,indent=2,default=str)
+        os.replace(tmp,checkpoint_file)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
 
 
-def validate_single_unit(unit_name, engine, ext3d):
+def validate_single_unit(unit_name, engine, ext3d, *, output_dir=None):
     """Full validation pipeline for one unit type."""
     ukw = SPECIAL_KWARGS.get(unit_name, {})
     result = {"unit": unit_name, "errors": []}
@@ -133,13 +139,15 @@ def validate_single_unit(unit_name, engine, ext3d):
             import matplotlib.pyplot as plt
 
             # Stress visualization (dark theme)
-            path = os.path.join(VIZ_DIR, f"stress_{unit_name}.png")
+            viz_dir=os.path.join(OUTPUT_DIR if output_dir is None else output_dir,'viz')
+            os.makedirs(viz_dir,exist_ok=True)
+            path = os.path.join(viz_dir, f"stress_{unit_name}.png")
             fig = fn.render_stress_3d(g, sim_result, color_by="force", theme="dark",
                                        save_path=path)
             plt.close(fig)
 
             # Comparison (3-panel)
-            path2 = os.path.join(VIZ_DIR, f"comparison_{unit_name}.png")
+            path2 = os.path.join(viz_dir, f"comparison_{unit_name}.png")
             fig2 = fn.render_comparison_3d(g, sim_result, theme="dark",
                                             save_path=path2)
             plt.close(fig2)
@@ -154,9 +162,11 @@ def validate_single_unit(unit_name, engine, ext3d):
     return result
 
 
-def main():
+def main(output_dir=None):
     """Run full validation with checkpoint/resume."""
-    checkpoint = load_checkpoint()
+    output_dir=OUTPUT_DIR if output_dir is None else os.fspath(output_dir)
+    os.makedirs(os.path.join(output_dir,'viz'),exist_ok=True)
+    checkpoint = load_checkpoint(output_dir)
     completed = set(checkpoint["completed"])
     all_results = checkpoint["results"]
 
@@ -172,7 +182,7 @@ def main():
     for unit_name in pending:
         print(f"Validating {unit_name}...", end=" ", flush=True)
         t0 = time.time()
-        result = validate_single_unit(unit_name, engine, ext3d)
+        result = validate_single_unit(unit_name, engine, ext3d,output_dir=output_dir)
         elapsed = time.time() - t0
 
         status = "✅" if not result["errors"] else f"⚠️ {len(result['errors'])} errors"
@@ -188,7 +198,7 @@ def main():
 
         all_results.append(result)
         completed.add(unit_name)
-        save_checkpoint({"completed": list(completed), "results": all_results})
+        save_checkpoint({"completed": list(completed), "results": all_results},output_dir)
 
     # Summary
     print(f"\n{'=' * 70}")
@@ -210,7 +220,7 @@ def main():
               f"{sim.get('energy', '?'):>12} {sim.get('time_s', '?'):>5}s")
 
     # Save final results
-    results_path = os.path.join(OUTPUT_DIR, "results.json")
+    results_path = os.path.join(output_dir, "results.json")
     with open(results_path, 'w') as f:
         json.dump(all_results, f, indent=2, default=str)
     print(f"\nResults: {results_path}")
@@ -219,5 +229,8 @@ def main():
 
 
 if __name__ == "__main__":
-    success = main()
+    import argparse
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output-dir',default=OUTPUT_DIR)
+    success = main(parser.parse_args().output_dir)
     sys.exit(0 if success else 1)

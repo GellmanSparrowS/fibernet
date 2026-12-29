@@ -789,6 +789,8 @@ def train_model(
     y = df[target].values
 
     X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=test_size, random_state=42)
+    from fibernet.utils._data_validation import require_r2_observations
+    require_r2_observations(y_test, "holdout R²")
 
     if model_type == "rf":
         model = RandomForestRegressor(n_estimators=100, random_state=42)
@@ -806,8 +808,10 @@ def train_model(
     if model_type == "xgb":
         y_pred = _xgb_point_predictions(y_pred, len(X_test))
 
-    r2 = r2_score(y_test, y_pred)
-    rmse = np.sqrt(mean_squared_error(y_test, y_pred))
+    r2 = float(r2_score(y_test, y_pred, force_finite=False))
+    rmse = float(np.sqrt(mean_squared_error(y_test, y_pred)))
+    if not np.isfinite([r2, rmse]).all():
+        raise ValueError("holdout metrics are not finite")
 
     metrics = {"r2": r2, "rmse": rmse, "n_samples": len(df), "features": features}
     print(f"OK: R^2={r2:.3f}, RMSE={rmse:.2e}, samples={len(df)}")
@@ -945,6 +949,8 @@ def _train_native_dataset(dataset, *, target, features, model_type, test_size,
         raise ValueError(f"Native {split} split cannot create a usable holdout: {exc}") from exc
     if len(train) < 1 or len(test) < 2:
         raise ValueError("Native split requires at least one train row and two test rows for R2")
+    from fibernet.utils._data_validation import require_r2_observations
+    require_r2_observations(y[test], "native holdout R²")
     split_record = {"method": split, "random_state": 42,
                     "train_rows": train.tolist(), "test_rows": test.tolist()}
     if split == "group":
@@ -970,8 +976,10 @@ def _train_native_dataset(dataset, *, target, features, model_type, test_size,
     predictions = model.predict(X[test])
     if model_type == "xgb":
         predictions = _xgb_point_predictions(predictions, len(test))
-    r2 = float(r2_score(y[test], predictions))
+    r2 = float(r2_score(y[test], predictions, force_finite=False))
     rmse = float(np.sqrt(mean_squared_error(y[test], predictions)))
+    if not np.isfinite([r2, rmse]).all():
+        raise ValueError("native holdout metrics are not finite")
     metrics = {"r2": r2, "rmse": rmse, "n_samples": dataset.n_samples,
                "features": selected, "target": target, "training_data": training_data}
     print(f"OK: R^2={r2:.3f}, RMSE={rmse:.2e}, samples={dataset.n_samples}")
@@ -1110,7 +1118,8 @@ def predict_named(artifact, data, *, extra_columns="error"):
     ignored. Selected values must be finite real numbers (including booleans).
     No deserialization, imputation, text coercion, or unit/schema checks occur.
     Return JSON-ready predictions, target, features and named-column validation.
-    Legacy unversioned artifacts may omit target; envelope version 1 requires it.
+    Legacy unversioned artifacts may use feature_names and omit target; envelope
+    version 1 requires features and target. If both name keys exist they must agree.
     """
     from collections.abc import Mapping
     from numbers import Real
@@ -1124,9 +1133,15 @@ def predict_named(artifact, data, *, extra_columns="error"):
         return (all(isinstance(name, str) and name.strip() for name in names)
                 and len(set(names)) == len(names))
 
+    from fibernet.utils._data_validation import validate_feature_names
     features = artifact.get("features")
+    alias = artifact.get("feature_names")
+    if features is None and "artifact_version" not in artifact:
+        features = alias
     if not isinstance(features, list) or not features or not names_valid(features):
         raise ValueError("artifact features must be a nonempty unique list of nonempty string names")
+    if "feature_names" in artifact and validate_feature_names(alias) != tuple(features):
+        raise ValueError("artifact features and feature_names conflict")
     features = list(features)
     if "artifact_version" in artifact:
         version = artifact["artifact_version"]
@@ -1141,6 +1156,16 @@ def predict_named(artifact, data, *, extra_columns="error"):
     model = artifact.get("model")
     if not callable(getattr(model, "predict", None)):
         raise ValueError("artifact model must have callable predict")
+
+    declared = getattr(model, "_fibernet_feature_names", None)
+    if declared is not None and validate_feature_names(declared) != tuple(features):
+        raise ValueError("artifact features conflict with fitted predictor column order")
+    native_names = getattr(model, "feature_names_in_", None)
+    if native_names is not None and validate_feature_names(list(native_names)) != tuple(features):
+        raise ValueError("artifact features conflict with fitted estimator column names")
+    count = getattr(model, "n_features_in_", None)
+    if isinstance(count, (int, np.integer)) and len(features) != count:
+        raise ValueError("artifact features length does not match fitted predictor")
 
     if isinstance(data, Mapping):
         records = [data]

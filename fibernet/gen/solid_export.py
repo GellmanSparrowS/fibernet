@@ -1,6 +1,7 @@
 """Millimetre fiber solids, bounded meshing, atomic STL/3MF and route exports."""
 from dataclasses import dataclass, asdict
 from pathlib import Path
+from typing import Optional
 import csv
 import json
 import math
@@ -59,12 +60,15 @@ class PrintSettings:
     depth: float = 100.
     height: float = 2.
     diameter: float = 2.
-    curved: bool = False
+    # None admits planar input only; False explicitly requests projection.
+    curved: Optional[bool] = None
     max_voxels: int = 8000000
     max_height: float = 250.
     up_axis: str = 'z'
 
     def validate(self):
+        if self.curved is not None and not isinstance(self.curved, (bool, np.bool_)):
+            raise ValueError('curved must be True, False, or None')
         if self.up_axis not in ('y','z'):
             raise ValueError('up_axis must be y or z')
         if not all(np.isfinite(v) and .1 <= v <= 1000 for v in (self.width, self.depth, self.height, self.diameter)):
@@ -82,6 +86,8 @@ class PrintSettings:
         if self.curved and self.up_axis == 'y':
             points = points[:,[0,2,1]] * np.array([1.,-1.,1.])
         low, span = points.min(0), np.ptp(points, axis=0)
+        if self.curved is None and span[2] != 0:
+            raise ValueError("Non-planar fabrication requires explicit curved=True (preserve spatial geometry) or curved=False (project onto XY)")
         points -= low
         if not self.curved and np.any(span[:2] < 1e-9):
             raise ValueError('planar fabrication requires nonzero width and depth; edit the cell geometry')
@@ -268,9 +274,9 @@ class FiberSolid:
 
 
 def build_solid(network, settings=None, progress=None, stop_cb=None):
-    from .tube_solid import tube_mesh
     settings = settings or PrintSettings()
     points = settings.coordinates(network)
+    from .tube_solid import tube_mesh
     metric = points.copy()
     zscale = 1. if settings.curved else settings.diameter/settings.height
     metric[:,2] *= zscale
@@ -286,10 +292,10 @@ def build_solid(network, settings=None, progress=None, stop_cb=None):
 
 
 def build_voxel_solid(network, settings=None, progress=None, stop_cb=None):
-    from scipy.spatial import cKDTree
-    from skimage.measure import marching_cubes
     settings = settings or PrintSettings()
     points = settings.coordinates(network)
+    from scipy.spatial import cKDTree
+    from skimage.measure import marching_cubes
     radius = settings.diameter/2
     metric = points.copy()
     zscale = 1. if settings.curved else settings.diameter/settings.height

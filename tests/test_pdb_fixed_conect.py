@@ -68,9 +68,14 @@ class PdbFixedConect(unittest.TestCase):
                     elif line.startswith('CONECT'):
                         lines[i] = record + '\n'
                 path.write_text(''.join(lines))
-                result = from_pdb(str(path))
-                self.assertEqual(result.num_fibers, 1)
-                np.testing.assert_allclose(result.fibers[0].centerline, [[0,0,0],[1,0,0]])
+                if record == 'CONECT    1    210000':
+                    # The second target is missing, not an ignorable field.
+                    with self.assertRaisesRegex(ValueError, 'missing atom'):
+                        from_pdb(str(path))
+                else:
+                    result = from_pdb(str(path))
+                    self.assertEqual(result.num_fibers, 1)
+                    np.testing.assert_allclose(result.fibers[0].centerline, [[0,0,0],[1,0,0]])
 
     def test_public_generator_export_and_fixed_width_import(self):
         from fibernet.gen import random_straight_2d

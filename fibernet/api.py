@@ -60,13 +60,13 @@ class _Registry:
     def register_generator(self, name: str, func: Callable, *, overwrite: bool = False):
         """Register a generator function."""
         if name in self.generators and not overwrite:
-            raise ValueError(f"Generator '{name}' already registered. Use overwrite=True.")
+            raise ValueError(f"Generator '{name}' already registered; choose a distinct registration name.")
         self.generators[name] = func
     
     def register_backend(self, name: str, func: Callable, *, overwrite: bool = False):
         """Register a simulation backend."""
         if name in self.backends and not overwrite:
-            raise ValueError(f"Backend '{name}' already registered. Use overwrite=True.")
+            raise ValueError(f"Backend '{name}' already registered; choose a distinct registration name.")
         self.backends[name] = func
     
     def list_generators(self) -> List[str]:
@@ -105,8 +105,12 @@ def register_generator(name: str) -> Callable:
 
 
 def register_backend(name: str) -> Callable:
-    """Decorator to register a simulation backend.
-    
+    """Register a compatibility name for a callable, not a runnable backend.
+
+    No public simulator dispatches through this legacy registry. The decorated
+    callable remains directly callable. Use the documented native simulation
+    interfaces for current StructureGraph backends.
+
     Parameters
     ----------
     name : str
@@ -122,6 +126,7 @@ def register_backend(name: str) -> Callable:
     >>> @legacy.register_backend("my_fem")
     ... def run_my_fem(network, strain=0.01, **kwargs):
     ...     return {...}
+    >>> result = run_my_fem(network)  # call the registered function directly
     """
     def decorator(func):
         _registry.register_backend(name, func)
@@ -274,7 +279,7 @@ def list_generators() -> List[str]:
 
 
 def list_backends() -> List[str]:
-    """List all registered simulation backend names."""
+    """List legacy registered names, not supported simulator choices."""
     return _registry.list_backends()
 
 
@@ -409,6 +414,8 @@ def simulate_dynamics(
     do not treat this wrapper as a unit-consistent native-backend adapter.
     """
     if not isinstance(backend, str) or backend not in ("taichi", "numpy"):
+        if isinstance(backend,str) and backend in _registry.backends:
+            raise ValueError("registered legacy backend has no public dispatcher; call its decorated function directly")
         raise ValueError("backend must be 'taichi' or 'numpy'")
     if backend == "taichi":
         raise NotImplementedError(
@@ -946,7 +953,8 @@ def create_metamaterial(
     unused option (``vertical_thickness``, ``num_node_points``,
     ``star_inner_angle``, ``arm_angle``, ``base_type`` or ``rib_angle``).
     This helper rejects nondefault values on its historical fallback paths
-    rather than silently ignoring them. Direct generator calls are unchanged.
+    rather than silently ignoring them. Direct built-in generators also reject
+    nondefault values for these unsupported options.
 
     See Also
     --------

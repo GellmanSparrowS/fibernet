@@ -234,51 +234,81 @@ def plot_cross_section(
     thickness: float = 1.0,
     filename: str = None,
 ):
-    """Plot cross-section view of fiber network.
-    
-    Parameters
-    ----------
-    network : FiberNetwork
-        Fiber network (3D).
-    axis : int
-        Normal axis for cross-section (0=x, 1=y, 2=z).
-    position : float, optional
-        Position along axis. Defaults to center.
-    thickness : float
-        Slice thickness.
-    filename : str, optional
-        Output filename.
+    """Visualize centerline crossings of an axis-aligned plane.
+
+    A strict crossing is shown once at its interpolated location using the
+    nominal fiber-radius glyph (blue for normal, teal for oblique). A tangent
+    touch, endpoint or entry into a coplanar segment is an open glyph, not
+    a through-crossing. Consecutive coincident samples of the same fiber
+    are ignored, but independent passes/fibers are not merged. These glyphs
+    are not exact solid sections or area/porosity estimates. Thickness gives
+    the slab of parallel centerline traces displayed in gray.
     """
-    try:
-        import matplotlib.pyplot as plt
-        from matplotlib.patches import Circle
-    except ImportError:
-        print("matplotlib required")
-        return
-    
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Circle
+
+    if isinstance(axis,(bool,np.bool_)) or not isinstance(axis,(int,np.integer)) or axis not in (0,1,2):
+        raise ValueError("axis must be 0, 1 or 2")
+    width=_field_array(thickness,"thickness")
+    if width.ndim!=0 or width<=0:
+        raise ValueError("thickness must be positive")
     if position is None:
-        bb_min, bb_max = network.bounding_box()
-        position = (bb_min[axis] + bb_max[axis]) / 2
-    
-    fig, ax = plt.subplots(figsize=(10, 8))
-    
-    # Find fibers that intersect the slice
+        bb_min,bb_max=network.bounding_box()
+        position = bb_min[axis]/2+bb_max[axis]/2
+    pos=_field_array(position,"position")
+    if pos.ndim!=0:raise ValueError("position must be a finite scalar")
+    position=float(pos)
+    plane=[i for i in range(3) if i!=axis]
+    fig,ax=plt.subplots(figsize=(10,8))
     for fiber in network.fibers:
-        pts = fiber.centerline
-        for pt in pts:
-            if abs(pt[axis] - position) < thickness / 2:
-                # Plot cross-section as circle
-                if axis == 0:
-                    center = (pt[1], pt[2])
-                elif axis == 1:
-                    center = (pt[0], pt[2])
-                else:
-                    center = (pt[0], pt[1])
-                
-                circle = Circle(center, fiber.radius, fill=True, 
-                               facecolor='steelblue', edgecolor='black', linewidth=0.5)
-                ax.add_patch(circle)
-    
+        pts=_field_array(fiber.centerline,"centerline")
+        if pts.ndim!=2 or pts.shape[1]!=3:raise ValueError("cross-section requires 3D centerline points")
+        # A run of identical samples is one geometric vertex. Do not merge
+        # nonconsecutive repeated positions (separate passes) or other fibers.
+        if len(pts)>1:
+            pts=pts[np.r_[True,np.any(pts[1:]!=pts[:-1],axis=1)]]
+        seen_vertices=set()
+        for i,(a,b) in enumerate(zip(pts[:-1],pts[1:])):
+            da,db=a[axis]-position,b[axis]-position
+            if not np.isfinite([da,db]).all():raise ValueError("cross-section offset is not finite")
+            if da==db:
+                # Parallel centerline trace within the requested display slab.
+                if abs(da)<=float(width)/2 and not np.array_equal(a[plane],b[plane]):
+                    ax.plot([a[plane[0]],b[plane[0]]],[a[plane[1]],b[plane[1]]],
+                            color="#8595a5",linewidth=1.2,alpha=.65)
+                continue
+            if (da>0 and db>0) or (da<0 and db<0):continue
+            vertex=i if da==0 else (i+1 if db==0 else None)
+            if vertex is not None:
+                if vertex in seen_vertices:continue
+                seen_vertices.add(vertex)
+                point=pts[vertex]
+            else:
+                # Scale distances before interpolation to avoid overflow.
+                scale=max(abs(da),abs(db))
+                wa,wb=abs(da)/scale,abs(db)/scale
+                point=(wb/(wa+wb))*a+(wa/(wa+wb))*b
+            if not np.isfinite(point).all():raise ValueError("cross-section intersection is not finite")
+            # At a shared vertex, classify the adjoining segments together
+            # so reversing centerline storage cannot change its glyph color.
+            if vertex is not None:
+                adjacent=pts[max(0,vertex-1):min(len(pts),vertex+2)]
+                normal=np.all(adjacent[1:,plane]==adjacent[:-1,plane])
+                # A plane vertex is an actual through-crossing only if the
+                # immediately adjoining segments go to opposite half-spaces.
+                strict=False
+                if 0<vertex<len(pts)-1:
+                    before=pts[vertex-1,axis]
+                    after=pts[vertex+1,axis]
+                    strict=(before<position<after or after<position<before)
+            else:
+                normal=np.all(a[plane]==b[plane])
+                strict=True
+            circle=Circle(tuple(point[plane]),fiber.radius,fill=bool(strict),
+                          facecolor=("steelblue" if normal else "#159d91") if strict else "none",
+                          edgecolor="#22313e" if strict else "#8b6b23",linewidth=.5 if strict else 1.)
+            ax.add_patch(circle)
+
     ax.set_aspect('equal')
     labels = ['X', 'Y', 'Z']
     if axis == 0:
@@ -291,7 +321,7 @@ def plot_cross_section(
         ax.set_xlabel('X')
         ax.set_ylabel('Y')
     
-    ax.set_title(f'Cross-section at {labels[axis]}={position:.2f}')
+    ax.set_title(f'Plane intersections at {labels[axis]}={position:.4g} (radius glyphs)')
     ax.autoscale()
     
     if filename:

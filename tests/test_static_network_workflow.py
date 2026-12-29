@@ -198,9 +198,7 @@ def export_and_read(graph, result, recruitment, path, *, native_vtk=False):
         actual = np.array(
             tokens[start : start + expected.size], dtype=np.float32
         ).reshape(expected.shape)
-        encoded = np.array(
-            [f"{x:.6e}" for x in expected.flat], dtype=np.float32
-        ).reshape(expected.shape)
+        encoded = np.asarray(expected, dtype=np.float32)
         np.testing.assert_array_equal(actual, encoded)
         assert np.isfinite(actual).all()
     if native_vtk:
@@ -229,15 +227,13 @@ def export_and_read(graph, result, recruitment, path, *, native_vtk=False):
             for key, expected in fields.items():
                 actual = vtk_to_numpy(dataset.GetArray(key))
                 assert actual.dtype == np.float32 and np.isfinite(actual).all()
-                encoded = np.array(
-                    [f"{x:.6e}" for x in expected.flat], dtype=np.float32
-                ).reshape(expected.shape)
+                encoded = np.asarray(expected, dtype=np.float32)
                 np.testing.assert_array_equal(actual, encoded)
     return {
         "points": len(expected_points),
         "line_cells": len(expected_lines),
         "native_reader": native_vtk,
-        "field_roundtrip": "exact formatted float32",
+        "field_roundtrip": "exact float32",
         "coordinate_roundtrip": "exact float64",
     }
 

@@ -52,7 +52,9 @@ def test_sparse_reversed_parallel_identity_geometry_and_ownership(name,operation
         assert h.nodes[nid].node_id==nid
         np.testing.assert_allclose(h.nodes[nid].position,expected(n.position),atol=1e-14)
         flags=list(n.boundary)
-        if axis is not None:flags[2*axis],flags[2*axis+1]=flags[2*axis+1],flags[2*axis]
+        if name == "scale":
+            for ax in range(3): flags[2*ax],flags[2*ax+1]=flags[2*ax+1],flags[2*ax]
+        elif axis is not None:flags[2*axis],flags[2*axis+1]=flags[2*axis+1],flags[2*axis]
         assert h.nodes[nid].boundary==tuple(flags)
         assert not np.shares_memory(h.nodes[nid].position,n.position)
         h.nodes[nid].metadata['nested']['items'].append('new')
@@ -102,7 +104,7 @@ def test_empty_and_no_internal_points(dimension,operation):
 
 
 @pytest.mark.parametrize('factor,expected_radius,expected_box',[
-    (2,.2,[8,10,12]),(-2,.2,[-8,-10,-12]),([2,2,2],.1,[8,10,12]),
+    (2,.2,[8,10,12]),(-2,.2,[8,10,12]),([2,2,2],.1,[8,10,12]),
     ([2,3,4],.1,[8,15,24]),(0,0,[0,0,0])])
 def test_existing_scale_policy(factor,expected_radius,expected_box):
     g=graph();h=scale(g,factor)

@@ -1,0 +1,99 @@
+{
+  "schema": "reviewed_api_audit_20261229_p1_delta/1",
+  "sources": {
+    "fibernet/api.py": {
+      "base_sha256": "6a852c9c3c27badc69d985635e6b3799d6f67021edc76ebc9c68e03d8bb09cfd",
+      "result_sha256": "b331894d7dada9e940e4cb9125982e8e88d6904c35ed6ea6215a35ca57f33177",
+      "hunks": [
+        {
+          "before": "    def register_generator(self, name: str, func: Callable, *, overwrite: bool = False):\n        \"\"\"Register a generator function.\"\"\"\n        if name in self.generators and not overwrite:\n            raise ValueError(f\"Generator '{name}' already registered. Use overwrite=True.\")\n        self.generators[name] = func\n    \n    def register_backend(self, name: str, func: Callable, *, overwrite: bool = False):\n        \"\"\"Register a simulation backend.\"\"\"\n        if name in self.backends and not overwrite:\n            raise ValueError(f\"Backend '{name}' already registered. Use overwrite=True.\")\n        self.backends[name] = func\n    \n    def list_generators(self) -> List[str]:\n",
+          "after": "    def register_generator(self, name: str, func: Callable, *, overwrite: bool = False):\n        \"\"\"Register a generator function.\"\"\"\n        if name in self.generators and not overwrite:\n            raise ValueError(f\"Generator '{name}' already registered; choose a distinct registration name.\")\n        self.generators[name] = func\n    \n    def register_backend(self, name: str, func: Callable, *, overwrite: bool = False):\n        \"\"\"Register a simulation backend.\"\"\"\n        if name in self.backends and not overwrite:\n            raise ValueError(f\"Backend '{name}' already registered; choose a distinct registration name.\")\n        self.backends[name] = func\n    \n    def list_generators(self) -> List[str]:\n"
+        },
+        {
+          "before": "\n\ndef register_backend(name: str) -> Callable:\n    \"\"\"Decorator to register a simulation backend.\n    \n    Parameters\n    ----------\n    name : str\n",
+          "after": "\n\ndef register_backend(name: str) -> Callable:\n    \"\"\"Register a compatibility name for a callable, not a runnable backend.\n\n    No public simulator dispatches through this legacy registry. The decorated\n    callable remains directly callable. Use the documented native simulation\n    interfaces for current StructureGraph backends.\n\n    Parameters\n    ----------\n    name : str\n"
+        },
+        {
+          "before": "    >>> @legacy.register_backend(\"my_fem\")\n    ... def run_my_fem(network, strain=0.01, **kwargs):\n    ...     return {...}\n    \"\"\"\n    def decorator(func):\n        _registry.register_backend(name, func)\n",
+          "after": "    >>> @legacy.register_backend(\"my_fem\")\n    ... def run_my_fem(network, strain=0.01, **kwargs):\n    ...     return {...}\n    >>> result = run_my_fem(network)  # call the registered function directly\n    \"\"\"\n    def decorator(func):\n        _registry.register_backend(name, func)\n"
+        },
+        {
+          "before": "\n\ndef list_backends() -> List[str]:\n    \"\"\"List all registered simulation backend names.\"\"\"\n    return _registry.list_backends()\n\n\n",
+          "after": "\n\ndef list_backends() -> List[str]:\n    \"\"\"List legacy registered names, not supported simulator choices.\"\"\"\n    return _registry.list_backends()\n\n\n"
+        },
+        {
+          "before": "    do not treat this wrapper as a unit-consistent native-backend adapter.\n    \"\"\"\n    if not isinstance(backend, str) or backend not in (\"taichi\", \"numpy\"):\n        raise ValueError(\"backend must be 'taichi' or 'numpy'\")\n    if backend == \"taichi\":\n        raise NotImplementedError(\n",
+          "after": "    do not treat this wrapper as a unit-consistent native-backend adapter.\n    \"\"\"\n    if not isinstance(backend, str) or backend not in (\"taichi\", \"numpy\"):\n        if isinstance(backend,str) and backend in _registry.backends:\n            raise ValueError(\"registered legacy backend has no public dispatcher; call its decorated function directly\")\n        raise ValueError(\"backend must be 'taichi' or 'numpy'\")\n    if backend == \"taichi\":\n        raise NotImplementedError(\n"
+        },
+        {
+          "before": "    unused option (``vertical_thickness``, ``num_node_points``,\n    ``star_inner_angle``, ``arm_angle``, ``base_type`` or ``rib_angle``).\n    This helper rejects nondefault values on its historical fallback paths\n    rather than silently ignoring them. Direct generator calls are unchanged.\n\n    See Also\n    --------\n",
+          "after": "    unused option (``vertical_thickness``, ``num_node_points``,\n    ``star_inner_angle``, ``arm_angle``, ``base_type`` or ``rib_angle``).\n    This helper rejects nondefault values on its historical fallback paths\n    rather than silently ignoring them. Direct built-in generators also reject\n    nondefault values for these unsupported options.\n\n    See Also\n    --------\n"
+        }
+      ]
+    },
+    "fibernet/easy.py": {
+      "base_sha256": "b3e7d0f4839e98e2068d4c9190457f43b8764b0e69cf16d519f5cf907c2cbb44",
+      "result_sha256": "402e875d275a6603e2b33299b1c96c31d7e13c0996ad5743fd94451b1d05ddad",
+      "hunks": [
+        {
+          "before": "    y = df[target].values\n\n    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=test_size, random_state=42)\n\n    if model_type == \"rf\":\n        model = RandomForestRegressor(n_estimators=100, random_state=42)\n",
+          "after": "    y = df[target].values\n\n    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=test_size, random_state=42)\n    from fibernet.utils._data_validation import require_r2_observations\n    require_r2_observations(y_test, \"holdout R²\")\n\n    if model_type == \"rf\":\n        model = RandomForestRegressor(n_estimators=100, random_state=42)\n"
+        },
+        {
+          "before": "    if model_type == \"xgb\":\n        y_pred = _xgb_point_predictions(y_pred, len(X_test))\n\n    r2 = r2_score(y_test, y_pred)\n    rmse = np.sqrt(mean_squared_error(y_test, y_pred))\n\n    metrics = {\"r2\": r2, \"rmse\": rmse, \"n_samples\": len(df), \"features\": features}\n    print(f\"OK: R^2={r2:.3f}, RMSE={rmse:.2e}, samples={len(df)}\")\n",
+          "after": "    if model_type == \"xgb\":\n        y_pred = _xgb_point_predictions(y_pred, len(X_test))\n\n    r2 = float(r2_score(y_test, y_pred, force_finite=False))\n    rmse = float(np.sqrt(mean_squared_error(y_test, y_pred)))\n    if not np.isfinite([r2, rmse]).all():\n        raise ValueError(\"holdout metrics are not finite\")\n\n    metrics = {\"r2\": r2, \"rmse\": rmse, \"n_samples\": len(df), \"features\": features}\n    print(f\"OK: R^2={r2:.3f}, RMSE={rmse:.2e}, samples={len(df)}\")\n"
+        },
+        {
+          "before": "        raise ValueError(f\"Native {split} split cannot create a usable holdout: {exc}\") from exc\n    if len(train) < 1 or len(test) < 2:\n        raise ValueError(\"Native split requires at least one train row and two test rows for R2\")\n    split_record = {\"method\": split, \"random_state\": 42,\n                    \"train_rows\": train.tolist(), \"test_rows\": test.tolist()}\n    if split == \"group\":\n",
+          "after": "        raise ValueError(f\"Native {split} split cannot create a usable holdout: {exc}\") from exc\n    if len(train) < 1 or len(test) < 2:\n        raise ValueError(\"Native split requires at least one train row and two test rows for R2\")\n    from fibernet.utils._data_validation import require_r2_observations\n    require_r2_observations(y[test], \"native holdout R²\")\n    split_record = {\"method\": split, \"random_state\": 42,\n                    \"train_rows\": train.tolist(), \"test_rows\": test.tolist()}\n    if split == \"group\":\n"
+        },
+        {
+          "before": "    predictions = model.predict(X[test])\n    if model_type == \"xgb\":\n        predictions = _xgb_point_predictions(predictions, len(test))\n    r2 = float(r2_score(y[test], predictions))\n    rmse = float(np.sqrt(mean_squared_error(y[test], predictions)))\n    metrics = {\"r2\": r2, \"rmse\": rmse, \"n_samples\": dataset.n_samples,\n               \"features\": selected, \"target\": target, \"training_data\": training_data}\n    print(f\"OK: R^2={r2:.3f}, RMSE={rmse:.2e}, samples={dataset.n_samples}\")\n",
+          "after": "    predictions = model.predict(X[test])\n    if model_type == \"xgb\":\n        predictions = _xgb_point_predictions(predictions, len(test))\n    r2 = float(r2_score(y[test], predictions, force_finite=False))\n    rmse = float(np.sqrt(mean_squared_error(y[test], predictions)))\n    if not np.isfinite([r2, rmse]).all():\n        raise ValueError(\"native holdout metrics are not finite\")\n    metrics = {\"r2\": r2, \"rmse\": rmse, \"n_samples\": dataset.n_samples,\n               \"features\": selected, \"target\": target, \"training_data\": training_data}\n    print(f\"OK: R^2={r2:.3f}, RMSE={rmse:.2e}, samples={dataset.n_samples}\")\n"
+        },
+        {
+          "before": "    ignored. Selected values must be finite real numbers (including booleans).\n    No deserialization, imputation, text coercion, or unit/schema checks occur.\n    Return JSON-ready predictions, target, features and named-column validation.\n    Legacy unversioned artifacts may omit target; envelope version 1 requires it.\n    \"\"\"\n    from collections.abc import Mapping\n    from numbers import Real\n",
+          "after": "    ignored. Selected values must be finite real numbers (including booleans).\n    No deserialization, imputation, text coercion, or unit/schema checks occur.\n    Return JSON-ready predictions, target, features and named-column validation.\n    Legacy unversioned artifacts may use feature_names and omit target; envelope\n    version 1 requires features and target. If both name keys exist they must agree.\n    \"\"\"\n    from collections.abc import Mapping\n    from numbers import Real\n"
+        },
+        {
+          "before": "        return (all(isinstance(name, str) and name.strip() for name in names)\n                and len(set(names)) == len(names))\n\n    features = artifact.get(\"features\")\n    if not isinstance(features, list) or not features or not names_valid(features):\n        raise ValueError(\"artifact features must be a nonempty unique list of nonempty string names\")\n    features = list(features)\n    if \"artifact_version\" in artifact:\n        version = artifact[\"artifact_version\"]\n",
+          "after": "        return (all(isinstance(name, str) and name.strip() for name in names)\n                and len(set(names)) == len(names))\n\n    from fibernet.utils._data_validation import validate_feature_names\n    features = artifact.get(\"features\")\n    alias = artifact.get(\"feature_names\")\n    if features is None and \"artifact_version\" not in artifact:\n        features = alias\n    if not isinstance(features, list) or not features or not names_valid(features):\n        raise ValueError(\"artifact features must be a nonempty unique list of nonempty string names\")\n    if \"feature_names\" in artifact and validate_feature_names(alias) != tuple(features):\n        raise ValueError(\"artifact features and feature_names conflict\")\n    features = list(features)\n    if \"artifact_version\" in artifact:\n        version = artifact[\"artifact_version\"]\n"
+        },
+        {
+          "before": "    model = artifact.get(\"model\")\n    if not callable(getattr(model, \"predict\", None)):\n        raise ValueError(\"artifact model must have callable predict\")\n\n    if isinstance(data, Mapping):\n        records = [data]\n",
+          "after": "    model = artifact.get(\"model\")\n    if not callable(getattr(model, \"predict\", None)):\n        raise ValueError(\"artifact model must have callable predict\")\n\n    declared = getattr(model, \"_fibernet_feature_names\", None)\n    if declared is not None and validate_feature_names(declared) != tuple(features):\n        raise ValueError(\"artifact features conflict with fitted predictor column order\")\n    native_names = getattr(model, \"feature_names_in_\", None)\n    if native_names is not None and validate_feature_names(list(native_names)) != tuple(features):\n        raise ValueError(\"artifact features conflict with fitted estimator column names\")\n    count = getattr(model, \"n_features_in_\", None)\n    if isinstance(count, (int, np.integer)) and len(features) != count:\n        raise ValueError(\"artifact features length does not match fitted predictor\")\n\n    if isinstance(data, Mapping):\n        records = [data]\n"
+        }
+      ]
+    },
+    "fibernet/utils/_data_validation.py": {
+      "base_sha256": "4e87b43633caa92fbd111991cdea00a33f5168fdfce6bd1de35c014b62543872",
+      "result_sha256": "e3b215e8ebbac6814ae355804ea35693656ec353049454b1304e64e0f9c99804",
+      "hunks": [
+        {
+          "before": "        raise ValueError(f\"CSV header contains duplicate column names: {duplicates}\")\n\n    return header\n",
+          "after": "        raise ValueError(f\"CSV header contains duplicate column names: {duplicates}\")\n\n    return header\n\n\ndef validate_feature_names(names, count=None, *, label=\"feature_names\"):\n    \"\"\"Validate and detach the caller's declared column identity.\"\"\"\n    if (not isinstance(names, (list, tuple)) or not names\n            or any(not isinstance(n, str) or not n.strip() for n in names)\n            or len(set(names)) != len(names)):\n        raise ValueError(f\"{label} must be unique nonempty string names\")\n    if count is not None and len(names) != count:\n        raise ValueError(f\"{label} length must match the number of feature columns ({count})\")\n    return tuple(names)\n\n\ndef require_r2_observations(y, context=\"R² evaluation\"):\n    \"\"\"Reject an undefined R² denominator before training/scoring.\"\"\"\n    reject_masked(y, \"target observations\")\n    y = np.asarray(y)\n    if (y.ndim not in (1, 2) or not y.size or y.dtype.kind not in \"biuf\"\n            or not np.isfinite(y).all()):\n        raise ValueError(f\"{context} requires finite real target observations\")\n    if len(y) < 2:\n        raise ValueError(f\"{context} requires at least two test rows\")\n    if np.any(np.all(y == y[:1], axis=0)):\n        raise ValueError(f\"{context} requires nonconstant targets; R² is undefined\")\n"
+        }
+      ]
+    },
+    "fibernet/sim/accelerated.py": {
+      "base_sha256": "f8bb3dec7e12c47e8e228200cadcb2b0155c0030c02eeeb0356adf105ceb96fc",
+      "result_sha256": "51e0165ea9e578306babf9166ba8b86c46c85296d0edd381f3ef9bbf1dad34be",
+      "hunks": [
+        {
+          "before": "\n        pos_def = node_array(self.deformed_positions, 'deformed_positions')\n        displacements = node_array(self.displacements, 'displacements')\n        for name in ('edge_forces', 'edge_stretches'):\n            value = getattr(self, name)\n            if value is not None:\n",
+          "after": "\n        pos_def = node_array(self.deformed_positions, 'deformed_positions')\n        displacements = node_array(self.displacements, 'displacements')\n        specimen = self.metadata.get('reference_graph_digest')\n        if specimen is not None:\n            from fibernet.core._fem_row_identity import graph_reference_digest\n            actual = graph_reference_digest(graph, node_ids, edge_ids, pos_orig, elements)\n            if actual != specimen:\n                raise ValueError('supplied graph is not the reference specimen recorded during FEM conversion')\n        if (mapped_nodes and self.mode == 'fem_beam_frame'\n                and self.metadata.get('energy_kind') == 'axial_stress_proxy'\n                and pos_def is not None and displacements is not None):\n            # Older detailed FEM exports can still verify the geometric\n            # relationship, but not the material specimen identity.\n            dim = min(pos_def.shape[1], displacements.shape[1])\n            expected = pos_orig[:, :dim] + displacements[:, :dim]\n            scale = np.abs(pos_orig[:, :dim]) + np.abs(displacements[:, :dim]) + np.abs(pos_def[:, :dim])\n            if (not np.isfinite(expected).all() or not np.isfinite(scale).all()\n                    or np.any(np.abs(expected - pos_def[:, :dim]) > 16*np.finfo(float).eps*scale)):\n                raise ValueError('FEM reference coordinates disagree with displacement and deformed positions')\n\n        for name in ('edge_forces', 'edge_stretches'):\n            value = getattr(self, name)\n            if value is not None:\n"
+        }
+      ]
+    },
+    "fibernet/core/_fem_row_identity.py": {
+      "base_sha256": "7abda6c54254dd6ed91d619eef5c50976e8724e30e5c88e29eba6c577c3e0ea6",
+      "result_sha256": "2940188b3728c25e7a6e50731cf5bd8c920c312819f63a22657c0c23cbc72720",
+      "hunks": [
+        {
+          "before": "                      np.asarray(elements, dtype=\"<i8\"))\n\n\nclass BoundFEMForces(np.ndarray):\n    \"\"\"Normal array with the prepared row binding; stripped by raw-array callers.\"\"\"\n    def __new__(cls, values, positions):\n",
+          "after": "                      np.asarray(elements, dtype=\"<i8\"))\n\n\ndef graph_reference_digest(graph, node_ids, edge_ids, positions, elements):\n    \"\"\"Bind a supplied specimen in result row order, not graph insertion order.\n\n    This is a snapshot of the graph supplied during conversion, not evidence\n    that every graph material property was consumed by the raw solver.\n    Non-JSON custom material values make the snapshot unavailable rather than\n    introducing an unsupported serialization requirement on raw FEM callers.\n    \"\"\"\n    import json\n    digest = hashlib.sha256()\n    digest.update(b\"fibernet.fem.reference_graph/1\")\n    digest.update(reference_digest(positions, elements).encode(\"ascii\"))\n    def record(value):\n        data = json.dumps(value, sort_keys=True, allow_nan=False,\n                          separators=(\",\", \":\")).encode(\"utf8\")\n        digest.update(len(data).to_bytes(8, \"big\"))\n        digest.update(data)\n    try:\n        record({\"dimension\": graph.dimension,\n                \"units\": {key: graph.metadata[key] for key in\n                          (\"units\", \"unit\", \"length_unit\", \"unit_system\", \"coordinate_frame\")\n                          if key in graph.metadata}})\n        for nid in node_ids:\n            node = graph.nodes[nid]\n            record([int(nid), [bool(v) for v in node.boundary]])\n        for eid in edge_ids:\n            edge = graph.edges[eid]\n            material = edge.material.to_dict() if edge.material is not None else None\n            record([int(eid), int(edge.node_i), int(edge.node_j), float(edge.radius),\n                    int(edge.segments), material])\n            if edge.internal_points is not None:\n                digest.update(row_digest(np.asarray(edge.internal_points, dtype=\"<f8\")).encode(\"ascii\"))\n            else:\n                digest.update(b\"none\")\n    except (TypeError, ValueError, OverflowError, RecursionError, AttributeError):\n        return None\n    return digest.hexdigest()\n\n\nclass BoundFEMForces(np.ndarray):\n    \"\"\"Normal array with the prepared row binding; stripped by raw-array callers.\"\"\"\n    def __new__(cls, values, positions):\n"
+        }
+      ]
+    }
+  }
+}

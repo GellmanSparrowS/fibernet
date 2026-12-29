@@ -29,6 +29,23 @@ CROSSLINK_COLOR = '#ff6600'
 GLOW_COLOR = '#00ff88'
 
 
+def _physical_limits(points):
+    """Padded equal-scale physical extent, with finite resolved limits."""
+    low,high=points.min(axis=0),points.max(axis=0)
+    span=float(np.max(high-low))
+    if not np.isfinite(span):
+        raise ValueError("physical render extent is not finite")
+    if span==0:
+        span=max(1.,float(np.max(abs(low))))*1e-6
+    # Allow enough representable margin even after translating a narrow range.
+    margin=max(.05*span,4*np.finfo(float).eps*float(np.max(abs(points))))
+    lo=low-margin;hi=high+margin
+    if not np.isfinite(lo).all() or not np.isfinite(hi).all() or np.any(hi<=lo):
+        raise ValueError("physical render range is not numerically resolved")
+    return lo,hi
+
+
+
 def render_network_2d(
     net: FiberNetwork,
     ax: Optional[plt.Axes] = None,
@@ -141,8 +158,12 @@ def render_network_2d(
         ax.scatter(cl_pts[:, 0], cl_pts[:, 1], s=cl_size, c=CROSSLINK_COLOR,
                   alpha=0.7, edgecolors='none', zorder=10)
     
-    ax.set_xlim(0, 1)
-    ax.set_ylim(0, 1)
+    if normalize:
+        ax.set_xlim(0,1);ax.set_ylim(0,1)
+    else:
+        limit_pts=np.vstack((all_pts,cl_pts)) if show_crosslinks and net.num_crosslinks>0 else all_pts
+        lo,hi=_physical_limits(limit_pts)
+        ax.set_xlim(lo[0],hi[0]);ax.set_ylim(lo[1],hi[1])
     ax.set_aspect('equal')
     
     if title:
@@ -264,9 +285,12 @@ def render_network_3d(
     ax.add_collection3d(lc)
     
     # Set limits
-    ax.set_xlim(0, 1)
-    ax.set_ylim(0, 1)
-    ax.set_zlim(0, 1)
+    if normalize:
+        ax.set_xlim(0,1);ax.set_ylim(0,1);ax.set_zlim(0,1)
+    else:
+        lo,hi=_physical_limits(all_pts)
+        ax.set_xlim(lo[0],hi[0]);ax.set_ylim(lo[1],hi[1]);ax.set_zlim(lo[2],hi[2])
+        ax.set_box_aspect(hi-lo)
     
     # Camera angle
     ax.view_init(elev=elevation, azim=azimuth)
@@ -319,6 +343,10 @@ def render_comparison_grid(
     fig : matplotlib Figure
     """
     n = len(networks)
+    if n==0 or len(titles)!=n:
+        raise ValueError("comparison grid requires nonempty networks and one title each")
+    if isinstance(ncols,bool) or not isinstance(ncols,(int,np.integer)) or ncols<1:
+        raise ValueError("ncols must be a positive integer")
     nrows = (n + ncols - 1) // ncols
     
     cell_w, cell_h = figsize_per_cell
@@ -332,13 +360,9 @@ def render_comparison_grid(
             ax = fig.add_subplot(nrows, ncols, i + 1, projection='3d')
             render_network_3d(net, ax=ax, title=title, **render_kwargs)
     else:
-        fig, axes = plt.subplots(nrows, ncols, figsize=figsize)
+        fig, axes = plt.subplots(nrows, ncols, figsize=figsize,squeeze=False)
         fig.patch.set_facecolor(BG_COLOR)
-        
-        if nrows == 1:
-            axes = [axes]
-        
-        axes_flat = [ax for row in axes for ax in row]
+        axes_flat = axes.ravel()
         
         for i, (net, title) in enumerate(zip(networks, titles)):
             render_network_2d(net, ax=axes_flat[i], title=title, **render_kwargs)
@@ -387,19 +411,21 @@ def render_parametric_study(
     -------
     fig : matplotlib Figure
     """
-    import fibernet as fn
-    
+    from fibernet.api import create
+
     networks = []
     titles = []
     
     for val in param_values:
         params = {**base_params, param_name: val}
         try:
-            net = fn.create(generator_name, **params)
+            net = create(generator_name, **params)
+            if not isinstance(net,FiberNetwork):
+                raise TypeError("registered generator must return a FiberNetwork")
             networks.append(net)
             titles.append(f'{param_name}={val}')
         except Exception as e:
-            print(f"Warning: {generator_name}({param_name}={val}) failed: {e}")
+            raise ValueError(f"{generator_name}({param_name}={val}) failed: {e}") from e
     
     return render_comparison_grid(
         networks, titles, is_3d=is_3d,

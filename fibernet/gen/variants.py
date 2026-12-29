@@ -212,7 +212,9 @@ def variable_stiffness_network(
     stiffness_func : str
         'linear', 'exponential', 'step', 'gaussian'.
     E_range : tuple
-        (E_min, E_max) range of Young's modulus.
+        (E_min, E_max) range of Young's modulus. Existing shear modulus is
+        recomputed to the isotropic value for the new E and the retained
+        Poisson ratio; an independent shear modulus is not preserved.
     """
     from copy import deepcopy
     
@@ -242,7 +244,8 @@ def variable_stiffness_network(
         new_mat = deepcopy(fiber.material)
         new_mat.youngs_modulus = E
         if new_mat.shear_modulus:
-            new_mat.shear_modulus = E / (2 * (1 + (new_mat.poissons_ratio or 0.3)))
+            nu = 0.3 if new_mat.poissons_ratio is None else new_mat.poissons_ratio
+            new_mat.shear_modulus = E / (2 * (1 + nu))
         fiber.material = new_mat
     
     net.metadata["stiffness_gradient"] = {

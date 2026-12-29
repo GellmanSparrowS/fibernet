@@ -90,10 +90,92 @@ def segment_distance(p1: np.ndarray, p2: np.ndarray,
 
 def point_to_segment_distance(point: np.ndarray, seg_start: np.ndarray, seg_end: np.ndarray) -> float:
     """Distance from a point to a line segment."""
-    d = seg_end - seg_start
-    L2 = np.dot(d, d)
-    if L2 < 1e-12:
-        return np.linalg.norm(point - seg_start)
-    t = np.clip(np.dot(point - seg_start, d) / L2, 0, 1)
-    projection = seg_start + t * d
-    return np.linalg.norm(point - projection)
+    from fibernet.utils._data_validation import reject_masked
+    import math
+    def check_subnormals(vector):
+        # Inspect stored bits before comparisons: DAZ can make a nonzero
+        # subnormal compare equal to zero. Never silently lose geometry.
+        magnitude = vector.view(np.uint64) & np.uint64(0x7fffffffffffffff)
+        if np.any((magnitude > 0) & (magnitude < np.uint64(0x0010000000000000))):
+            witness = float(np.array([1], dtype=np.uint64).view(np.float64)[0])
+            if not (witness > 0.0 and witness + witness > 0.0):
+                raise ValueError("segment coordinates require subnormal arithmetic")
+
+    def coordinates(value):
+        reject_masked(value, "segment coordinate")
+        # Preserve the original types until validation; a complex-to-real
+        # cast is not an admissible geometry transformation.
+        raw = np.asarray(value if isinstance(value, np.ndarray) else np.asarray(value, dtype=object))
+        if raw.dtype.kind == 'O':
+            if any(isinstance(x, (bool, np.bool_, np.timedelta64))
+                   or not isinstance(x, (int, float, np.integer, np.floating))
+                   for x in raw.flat):
+                raise ValueError("segment coordinates must be real numbers")
+        elif raw.dtype.kind not in 'iuf':
+            raise ValueError("segment coordinates must be real numbers")
+        try:
+            with np.errstate(over='raise', invalid='raise', under='ignore'):
+                out = raw.astype(float)
+        except (ValueError, TypeError, OverflowError, FloatingPointError) as exc:
+            raise ValueError("segment coordinates must be finite float64 values") from exc
+        if not np.isfinite(out).all():
+            raise ValueError("segment coordinates must be finite float64 values")
+        if raw.dtype.kind in 'iu' or (raw.dtype.kind == 'f' and raw.dtype.itemsize > 8):
+            with np.errstate(over='ignore', invalid='ignore', under='ignore'):
+                if np.any(out.astype(raw.dtype) != raw):
+                    raise ValueError("segment coordinates must be exactly representable in float64")
+        if raw.dtype.kind == 'O':
+            for before, after in zip(raw.flat, out.flat):
+                if ((isinstance(before, (int, np.integer)) and int(before) != int(after))
+                        or (isinstance(before, np.floating) and before.dtype.itemsize > 8
+                            and type(before)(after) != before)
+                        or (before != 0 and after == 0)):
+                    raise ValueError("segment coordinates must be exactly representable in float64")
+        check_subnormals(out)
+        return out
+
+    def relative(x, y):
+        with np.errstate(over='ignore', invalid='ignore', under='ignore'):
+            v = x - y
+        if not np.isfinite(v).all():
+            raise ValueError("relative segment coordinates exceed float64 range")
+        if np.any((v == 0.0) & (x != y)):
+            raise ValueError("relative segment coordinates require subnormal arithmetic")
+        check_subnormals(v)
+        return v
+
+    def distance(vector):
+        # math.hypot itself can return NaN on representable huge arguments
+        # when a native runtime has enabled FTZ/DAZ. Normalize explicitly by
+        # division (not a reciprocal, which could itself be subnormal).
+        check_subnormals(vector)
+        scale = float(np.max(np.abs(vector)))
+        if scale == 0.0:
+            return 0.0
+        with np.errstate(under='ignore'):
+            norm = math.hypot(*(vector / scale))
+        value = scale * norm
+        if not math.isfinite(value):
+            raise ValueError("point-to-segment distance exceeds float64 range")
+        return value
+
+    p, a, b = (coordinates(v) for v in (point, seg_start, seg_end))
+    if (p.ndim != 1 or p.shape != a.shape or p.shape != b.shape or not p.size
+            or not all(np.isfinite(v).all() for v in (p, a, b))):
+        raise ValueError("point and segment endpoints require matching finite vectors")
+    span, offset = relative(b, a), relative(p, a)
+    scale = np.max(np.abs(span))
+    if scale == 0:
+        return distance(offset)
+    d = span / scale
+    offset_scale = np.max(np.abs(offset))
+    if offset_scale == 0:
+        return 0.0
+    v = np.dot(offset/offset_scale, d) / np.dot(d, d)
+    # Decide endpoints before multiplying by a potentially extreme scale ratio.
+    if v <= 0:
+        return distance(offset)
+    if v >= float(scale)/float(offset_scale):
+        return distance(relative(p, b))
+    t = v * offset_scale / scale if offset_scale <= scale else v / (float(scale)/float(offset_scale))
+    return distance(relative(offset, t*span))

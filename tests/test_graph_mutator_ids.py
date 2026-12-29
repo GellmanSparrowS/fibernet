@@ -127,8 +127,13 @@ class MutatorIDTests(unittest.TestCase):
         edge = g._edges.pop(0)
         edge.edge_id = -3
         g._edges[-3] = edge
-        del g._edge_set[frozenset((0, 1))]
-        g._edge_set[frozenset((-7, 1))] = -3
+        old_key, new_key = frozenset((0, 1)), frozenset((-7, 1))
+        del g._edge_set[old_key]
+        g._edge_set[new_key] = -3
+        members = g._parallel_edges.pop(old_key)
+        g._parallel_edges[new_key] = type(members)(
+            (-3 if eid == 0 else eid, value) for eid, value in members.items()
+        )
         counters = (g._next_node_id, g._next_edge_id)
         edges = copy.deepcopy(g.to_dict()['edges'])
         g.set_node_position(np.int64(-7), [3, 4])

@@ -2788,6 +2788,102 @@
       "docsPath": "docs/api/INTERLAYER_FRICTION.md",
       "availability": "source_documented_not_runtime_certified",
       "exportPath": "fibernet/sim/interlayer_fiber_contact.py"
+    },
+    {
+      "id": "tet4_hyperelastic",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4_hyperelastic.py",
+      "sourceSymbol": "solve_hyperelastic_tet4",
+      "publicNamespace": "fibernet.sim.tet4_hyperelastic.solve_hyperelastic_tet4",
+      "kind": "function",
+      "label": "solve_hyperelastic_tet4",
+      "title": {
+        "en": "Finite solid hyperelasticity",
+        "zh": "实体有限变形超弹性"
+      },
+      "description": {
+        "en": "Solve compressible Gent or Neo-Hookean finite deformation with stable constraints.",
+        "zh": "基于稳定节点约束求解可压缩Gent或Neo-Hookean有限变形。"
+      },
+      "input": {
+        "en": "Solid Tet4Bundle; forces N, constraints, displacements m, optional Gent parameter and temperature.",
+        "zh": "实体Tet4Bundle；力N、约束、位移m、可选Gent参数与温度。"
+      },
+      "output": {
+        "en": "Displacements, reactions, reference-volume energy, stress and work diagnostics.",
+        "zh": "位移、反力、参考体积能量、应力及功诊断。"
+      },
+      "caveat": {
+        "en": "Quasi-static; no fracture, contact, plasticity, or locking-free mixed formulation.",
+        "zh": "准静态；不含断裂、接触、塑性或无锁死混合离散。"
+      },
+      "docsPath": "docs/TET4_COUPLED_WALL.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_hyperelastic.py"
+    },
+    {
+      "id": "tet4_pore_remesh",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/_tet4_pore_remesh.py",
+      "sourceSymbol": "remesh_conforming_pore_wall",
+      "publicNamespace": "fibernet.sim.tet4_pore_interface.remesh_conforming_pore_wall",
+      "kind": "function",
+      "label": "remesh_conforming_pore_wall",
+      "title": {
+        "en": "Exact conforming pore remesh",
+        "zh": "精确共形孔隙重剖分"
+      },
+      "description": {
+        "en": "Retain deformed wall triangles and fixed periodic outer caps while remeshing the interior.",
+        "zh": "保留变形壁面三角形与固定周期端面，重新生成内部网格。"
+      },
+      "input": {
+        "en": "Reference solid/pore Tet4Bundle, displacement m and matching IDs, optional Gmsh.",
+        "zh": "参考实体与孔隙Tet4Bundle、位移m及对应ID、可选Gmsh。"
+      },
+      "output": {
+        "en": "PoreRemeshResult with new pore bundle and wall mapping.",
+        "zh": "返回新孔隙网格与壁面映射。"
+      },
+      "caveat": {
+        "en": "Retires interior and cell IDs; not a global overlap certificate.",
+        "zh": "原内部点及单元ID失效；不提供全局无重叠认证。"
+      },
+      "docsPath": "docs/TET4_COUPLED_WALL.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_pore_interface.py"
+    },
+    {
+      "id": "tet4_pore_wall_load",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/tet4_pore_interface.py",
+      "sourceSymbol": "PoreWallMotion",
+      "publicNamespace": "fibernet.sim.tet4_pore_interface.PoreWallMotion.solve_fluid_load",
+      "kind": "method",
+      "label": "PoreWallMotion.solve_fluid_load",
+      "title": {
+        "en": "Work-conjugate stationary wall load",
+        "zh": "功共轭稳态孔壁载荷"
+      },
+      "description": {
+        "en": "Solve stationary signed pressure-driven flow and transfer traction to stable solid nodes.",
+        "zh": "求解带符号压差驱动的稳态流动，并将牵引力传递至稳定实体节点。"
+      },
+      "input": {
+        "en": "Prepared wall and matching pore mesh, signed driver Pa/m, viscosity Pa s, explicit mean pressure Pa.",
+        "zh": "预处理壁面及匹配孔隙网格、带符号驱动力Pa/m、黏度Pa·s、显式均值压力Pa。"
+      },
+      "output": {
+        "en": "Total, driven and constant-pressure nodal forces N; Stokes flow and work/force diagnostics.",
+        "zh": "总力、流动及恒压分量N；Stokes流动与力/功诊断。"
+      },
+      "caveat": {
+        "en": "Single load evaluation, not a coupled equilibrium or transient simulation.",
+        "zh": "单次载荷评价，不等于耦合平衡或瞬态模拟。"
+      },
+      "docsPath": "docs/TET4_COUPLED_WALL.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/tet4_pore_interface.py"
     }
   ],
   "edges": [
@@ -4633,6 +4729,83 @@
       "label": {
         "en": "Pass two disjoint straight-fiber groups.",
         "zh": "传递两个不相交的直纤维组。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_hyperelastic",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_pore_remesh",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "tet4_pore_wall_load",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "tet4_bundle",
+      "target": "tet4_hyperelastic",
+      "type": "dataflow",
+      "label": {
+        "en": "Supply the reference solid.",
+        "zh": "传入参考实体。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_hyperelastic",
+      "target": "tet4_pore_remesh",
+      "type": "dataflow",
+      "label": {
+        "en": "Use solved SI displacement and its stable IDs.",
+        "zh": "使用已求得的SI位移与稳定ID。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_pore_remesh",
+      "target": "tet4_pore_wall",
+      "type": "dataflow",
+      "label": {
+        "en": "Prepare a new wall with the matching deformed solid.",
+        "zh": "用匹配变形实体重新准备壁面。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_pore_wall",
+      "target": "tet4_pore_wall_load",
+      "type": "dataflow",
+      "label": {
+        "en": "Evaluate the current matched pore geometry.",
+        "zh": "评价当前匹配孔隙。"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tet4_pore_wall_load",
+      "target": "tet4_hyperelastic",
+      "type": "dataflow",
+      "label": {
+        "en": "Map the returned forces by solid IDs and iterate outside the solver.",
+        "zh": "按实体ID映射返回力，由调用者迭代。"
       },
       "automatic": false
     }

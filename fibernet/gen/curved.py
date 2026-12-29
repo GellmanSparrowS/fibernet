@@ -70,10 +70,9 @@ def sinusoidal_fiber_2d(
     --------
     >>> fiber = sinusoidal_fiber_2d(length=50, amplitude=2, wavelength=10)
     """
-    if seed is not None:
-        np.random.seed(seed)
+    rng = np.random.RandomState(seed) if seed is not None else np.random
     
-    phase = np.random.uniform(0, 2 * np.pi) if seed is not None else 0.0
+    phase = rng.uniform(0, 2 * np.pi) if seed is not None else 0.0
     
     # Generate centerline
     t = np.linspace(0, length, num_segments)
@@ -328,20 +327,19 @@ def random_curved_network_3d(
     --------
     >>> net = random_curved_network_3d(num_fibers=50, curvature=0.5)
     """
-    if seed is not None:
-        np.random.seed(seed)
+    rng = np.random.RandomState(seed) if seed is not None else np.random
     
     net = FiberNetwork(dimension=3)
     box_size = np.array(box_size)
     
     for i in range(num_fibers):
         # Random start point
-        start = np.random.uniform(0, 1, 3) * box_size
+        start = rng.uniform(0, 1, 3) * box_size
         
         # Random direction and length
-        direction = np.random.randn(3)
+        direction = rng.randn(3)
         direction = direction / np.linalg.norm(direction)
-        length = np.random.uniform(min_length, max_length)
+        length = rng.uniform(min_length, max_length)
         
         # Generate control points along direction with random perturbations
         control_points = []
@@ -351,7 +349,7 @@ def random_curved_network_3d(
             
             # Add random perturbation (curvature)
             if 0 < j < num_control_points - 1:
-                perturbation = np.random.randn(3) * curvature * length
+                perturbation = rng.randn(3) * curvature * length
                 base_point += perturbation
             
             control_points.append(tuple(base_point))
@@ -373,7 +371,7 @@ def random_curved_network_3d(
     # Auto-detect crosslinks and ensure connected
     net.auto_crosslink(threshold=1.0)
     from fibernet.gen.disordered import _ensure_connected
-    _ensure_connected(net, max_gap_factor=5.0)
+    _ensure_connected(net, max_gap_factor=5.0, rng=rng)
     
     return net
 
@@ -421,16 +419,15 @@ def crimped_network_2d(
     --------
     >>> net = crimped_network_2d(num_fibers=50, crimp_amplitude=3.0)
     """
-    if seed is not None:
-        np.random.seed(seed)
+    rng = np.random.RandomState(seed) if seed is not None else np.random
     
     net = FiberNetwork(dimension=2)
     box_size = np.array(box_size)
     
     for i in range(num_fibers):
         # Random position and orientation
-        start = np.random.uniform(0, 1, 2) * box_size
-        orientation = np.random.uniform(0, np.pi)
+        start = rng.uniform(0, 1, 2) * box_size
+        orientation = rng.uniform(0, np.pi)
         
         # Create sinusoidal fiber
         fiber = sinusoidal_fiber_2d(
@@ -443,6 +440,11 @@ def crimped_network_2d(
             material=material,
             seed=i
         )
+        # Match historical seeded geometry: the sinusoidal phase formerly
+        # reset the shared stream for the next fiber. Reproduce that state
+        # locally instead of resetting the caller's stream.
+        rng = np.random.RandomState(i)
+        rng.uniform(0, 2 * np.pi)
         fiber.fiber_id = i
         
         net.add_fiber(fiber)
@@ -452,7 +454,7 @@ def crimped_network_2d(
 
     # Ensure connected
     from fibernet.gen.disordered import _ensure_connected
-    _ensure_connected(net, max_gap_factor=5.0)
+    _ensure_connected(net, max_gap_factor=5.0, rng=rng)
     
     return net
 

@@ -59,3 +59,27 @@ def validate_csv_header(csv_path):
         raise ValueError(f"CSV header contains duplicate column names: {duplicates}")
 
     return header
+
+
+def validate_feature_names(names, count=None, *, label="feature_names"):
+    """Validate and detach the caller's declared column identity."""
+    if (not isinstance(names, (list, tuple)) or not names
+            or any(not isinstance(n, str) or not n.strip() for n in names)
+            or len(set(names)) != len(names)):
+        raise ValueError(f"{label} must be unique nonempty string names")
+    if count is not None and len(names) != count:
+        raise ValueError(f"{label} length must match the number of feature columns ({count})")
+    return tuple(names)
+
+
+def require_r2_observations(y, context="R² evaluation"):
+    """Reject an undefined R² denominator before training/scoring."""
+    reject_masked(y, "target observations")
+    y = np.asarray(y)
+    if (y.ndim not in (1, 2) or not y.size or y.dtype.kind not in "biuf"
+            or not np.isfinite(y).all()):
+        raise ValueError(f"{context} requires finite real target observations")
+    if len(y) < 2:
+        raise ValueError(f"{context} requires at least two test rows")
+    if np.any(np.all(y == y[:1], axis=0)):
+        raise ValueError(f"{context} requires nonconstant targets; R² is undefined")

@@ -461,27 +461,26 @@ unrestrained (zero, with one translation datum), or resisted by springs in N/m
 per grip node. This estimates the first member failure threshold, not fracture
 propagation or a calibrated grip.
 
-## Historical quick-start commands
+## Historical examples (not current runnable commands)
 
-```bash
-# Selected historical commands below require their own capability review
-python examples/01_mechanical_analysis.py
-python examples/02_structure_comparison.py
-python examples/04_buckling_analysis.py
-python examples/05_chiral_braided_structures.py
-python examples/06_uncertainty_quantification.py
-```
+The following scripts depend on retired interfaces. Their byte-preserved
+source is in [`_archived/`](_archived/) for historical reference; the original
+paths now print explicit unsupported notices rather than failing on imports.
 
-## Examples Overview
+| Historical script | Status |
+|---|---|
+| 01 mechanical analysis | Retired FiberFEM model; current StructureGraph mechanics is not a drop-in replacement |
+| 02 structure comparison | Retired FiberFEM comparison |
+| 03 thermal analysis | Retired CTE/thermal-deformation workflow |
+| 04 buckling | Retired BucklingAnalyzer; no equivalent workflow asserted |
+| 05 chiral and braided mechanics | Retired FiberFEM workflow |
+| 06 uncertainty quantification | Retired FiberFEM ensemble |
+| 07 electromagnetic analysis | Retired EMSolver; current graph transport is a different model |
+| 16 fiber bundles | Retired spatial-analysis import; complete workflow unsupported |
 
-| Example | Description | Key Modules |
-|---------|-------------|-------------|
-| 01 | Mechanical analysis of random networks | `FiberFEM`, `MorphologyAnalyzer` |
-| 02 | Structure comparison (random vs lattice) | `TopologyAnalyzer`, generators |
-| 03 | Historical CTE/thermal-deformation notice; unsupported | Original source archived; no current CTE backend |
-| 04 | Buckling analysis | `BucklingAnalyzer` |
-| 05 | Chiral & braided structures | `chiral_metamaterial`, `braided_rope` |
-| 06 | Uncertainty quantification | `monte_carlo_ensemble` |
+Use the current explicit examples above and below, not these archived
+workflows. Geometry, loading, units, and physical scope need independent
+validation when moving to a different model.
 
 ## Current explicit transient thermal example
 

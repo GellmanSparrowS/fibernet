@@ -402,22 +402,33 @@ def reviewed_compute_detailed_validation_source(reverse=None):
     return reverse
 
 
+@lru_cache(maxsize=8)
+def _result_detail_signature(raw):
+    """Cache only immutable canonical method bytes and statement count.
+
+    The caller still reconstructs each historically pinned byte source from
+    fresh fixture reads. No path, mutable AST, or review decision is cached.
+    """
+    method = result_detail_method(raw)
+    return (len(method.body), repr(canonical_ast(method)))
+
+
 def normalize_result_identity_method(function):
     """Qualify the complete reviewed prefix; retain every appended statement."""
-    historical = result_detail_method(public_baseline('fibernet/sim/accelerated.py').read_bytes())
-    approved = result_detail_method(b'class SimResult:\n' + reviewed_result_identity_method())
-    provenance = result_detail_method(reviewed_spring_provenance_source())
-    validated = result_detail_method(reviewed_compute_detailed_validation_source())
-    p0 = result_detail_method(reviewed_api_p0_source('fibernet/sim/accelerated.py'))
-    p1 = result_detail_method(reviewed_api_p1_source('fibernet/sim/accelerated.py'))
-    for reference in (p1, p0, validated, provenance, approved, historical):
-        # Prefix comparison is read-only apart from replacing its body list;
-        # copy only that AST shell, then detach any retained output statements.
+    historical = public_baseline('fibernet/sim/accelerated.py').read_bytes()
+    approved = b'class SimResult:\n' + reviewed_result_identity_method()
+    provenance = reviewed_spring_provenance_source()
+    validated = reviewed_compute_detailed_validation_source()
+    p0 = reviewed_api_p0_source('fibernet/sim/accelerated.py')
+    p1 = reviewed_api_p1_source('fibernet/sim/accelerated.py')
+    latest = reviewed_api_audit_20261229_p1_source('fibernet/sim/accelerated.py')
+    for raw in (latest, p1, p0, validated, provenance, approved, historical):
+        count, signature = _result_detail_signature(raw)
         prefix = copy.copy(function)
-        prefix.body = function.body[:len(reference.body)]
-        if canonical_ast(prefix) == canonical_ast(reference):
-            normalized = copy.deepcopy(historical)
-            normalized.body.extend(copy.deepcopy(function.body[len(reference.body):]))
+        prefix.body = function.body[:count]
+        if repr(canonical_ast(prefix)) == signature:
+            normalized = result_detail_method(historical)
+            normalized.body.extend(copy.deepcopy(function.body[count:]))
             return normalized
     raise AssertionError('unreviewed result identity method change')
 
@@ -1189,6 +1200,8 @@ def reviewed_easy_mapped_history_source(reverse=None):
 
 
 def restore_reviewed_release_easy_source(source):
+    if source == reviewed_api_audit_20261229_p1_source('fibernet/easy.py'):
+        source = reviewed_api_audit_20261229_p1_source('fibernet/easy.py', reverse=source)
     if source == reviewed_api_audit_20261229_easy_source():
         source = reviewed_api_audit_20261229_easy_source(reverse=source)
     if source == reviewed_easy_json_record_source():
@@ -1317,7 +1330,7 @@ def reviewed_api_audit_20261229_easy_source(reverse=None):
     assert _sha256_hex(prior) == delta['base_sha256']
     # The CSV validator was moved out of easy.py; its newly reviewed owner
     # must also be the exact bytes, not an unverified substitute.
-    helper = (ROOT/'fibernet/utils/_data_validation.py').read_bytes()
+    helper = restore_audit_data_validator_source()
     assert _sha256_hex(helper) == '4e87b43633caa92fbd111991cdea00a33f5168fdfce6bd1de35c014b62543872', 'reviewed audit data validator changed'
     source = prior if reverse is None else reverse
     if reverse is not None:
@@ -1332,6 +1345,61 @@ def reviewed_api_audit_20261229_easy_source(reverse=None):
     if reverse is not None:
         assert source == prior
     return source
+
+
+def _reviewed_api_audit_20261229_p1_delta(relative, source, *, reverse=False):
+    raw = (ROOT/'tests/fixtures/api_audit_20261229_p1_v1/source_delta.json').read_bytes()
+    assert _sha256_hex(raw) == '4bb19905c4e22aa3f47d517f78bbf2429d3a8de8fb630842b6db9151b6cc971c', 'reviewed audit P1 source delta fixture changed'
+    delta = json.loads(raw)
+    assert delta['schema'] == 'reviewed_api_audit_20261229_p1_delta/1'
+    record = delta['sources'][relative]
+    source_key, result_key = ('result_sha256', 'base_sha256') if reverse else ('base_sha256', 'result_sha256')
+    assert _sha256_hex(source) == record[source_key], 'unreviewed audit P1 source delta input: ' + relative
+    for hunk in (reversed(record['hunks']) if reverse else record['hunks']):
+        before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
+        if reverse:
+            before, after = after, before
+        source = _replace_unique_bytes(source, before, after, 'reviewed audit P1 delta not uniquely located')
+    assert _sha256_hex(source) == record[result_key], 'reviewed audit P1 delta result changed: ' + relative
+    return source
+
+
+def restore_audit_data_validator_source():
+    relative = 'fibernet/utils/_data_validation.py'
+    raw = (ROOT/relative).read_bytes()
+    if _sha256_hex(raw) == '4e87b43633caa92fbd111991cdea00a33f5168fdfce6bd1de35c014b62543872':
+        return raw
+    assert _sha256_hex(raw) == 'e3b215e8ebbac6814ae355804ea35693656ec353049454b1304e64e0f9c99804', 'reviewed audit data validator changed'
+    prior = _reviewed_api_audit_20261229_p1_delta(relative, raw, reverse=True)
+    assert _sha256_hex(prior) == '4e87b43633caa92fbd111991cdea00a33f5168fdfce6bd1de35c014b62543872'
+    return prior
+
+
+def reviewed_api_audit_20261229_p1_source(relative, reverse=None):
+    if relative == 'fibernet/api.py':
+        prior = reviewed_api_metamaterial_legacy_source()
+    elif relative == 'fibernet/easy.py':
+        prior = reviewed_api_audit_20261229_easy_source()
+        # The new numerical/column guards depend on the exact helper owner.
+        reviewed_api_audit_20261229_p1_source('fibernet/utils/_data_validation.py')
+    elif relative == 'fibernet/utils/_data_validation.py':
+        prior = restore_audit_data_validator_source()
+    elif relative == 'fibernet/sim/accelerated.py':
+        prior = reviewed_spring_bool_compat_source()
+        reviewed_api_audit_20261229_p1_source('fibernet/core/_fem_row_identity.py')
+    elif relative == 'fibernet/core/_fem_row_identity.py':
+        current = (ROOT/relative).read_bytes()
+        prior = _reviewed_api_audit_20261229_p1_delta(relative, current, reverse=True)
+    else:
+        raise ValueError('unreviewed audit P1 source path')
+    if reverse is None:
+        result = _reviewed_api_audit_20261229_p1_delta(relative, prior)
+        if relative in ('fibernet/utils/_data_validation.py', 'fibernet/core/_fem_row_identity.py'):
+            assert result == (ROOT/relative).read_bytes(), 'reviewed audit P1 helper changed: '+relative
+        return result
+    restored = _reviewed_api_audit_20261229_p1_delta(relative, reverse, reverse=True)
+    assert restored == prior
+    return restored
 
 def reviewed_api_149_source(reverse=None):
     """Reconstruct or invert the exact input-domain correction over reviewed P1."""
@@ -1415,6 +1483,8 @@ def reviewed_spring_bool_compat_source(reverse=None):
 
 
 def restore_api_p0_accelerated(source):
+    if source == reviewed_api_audit_20261229_p1_source('fibernet/sim/accelerated.py'):
+        source = reviewed_api_audit_20261229_p1_source('fibernet/sim/accelerated.py', reverse=source)
     if source == reviewed_spring_bool_compat_source():
         source = reviewed_spring_bool_compat_source(reverse=source)
     if source == reviewed_api_018_source():
@@ -1433,6 +1503,14 @@ API_P1_HELPER_PINS = {
 
 
 def require_public_source(relative, raw):
+    if relative == 'fibernet/core/_fem_row_identity.py':
+        assert raw in (reviewed_api_audit_20261229_p1_source(relative),
+                       reviewed_api_audit_20261229_p1_source(relative, reverse=(ROOT/relative).read_bytes())), 'public source bytes changed: '+relative
+        return
+    if relative == 'fibernet/utils/_data_validation.py':
+        assert raw in (restore_audit_data_validator_source(),
+                       reviewed_api_audit_20261229_p1_source(relative)), 'public source bytes changed: '+relative
+        return
     if relative in API_P1_HELPER_PINS:
         assert hashlib.sha256(raw).hexdigest() == API_P1_HELPER_PINS[relative], 'public source bytes changed: '+relative
         return
@@ -1446,10 +1524,10 @@ def require_public_source(relative, raw):
         assert raw in (prior_sim_facade(), reviewed_facade(relative), reviewed_nodal_controls_facade(), reviewed_thermoelastic_facade(), reviewed_lammps_capability_facade(), reviewed_archived_ge_facade()), 'public source bytes changed: '+relative
         return
     if relative == 'fibernet/easy.py':
-        assert raw in (public_baseline(relative).read_bytes(), reviewed_easy_stretch_ratio_source(), reviewed_easy_rl_failure_source(), reviewed_taichi_geometry_source(relative), reviewed_easy_show_source(), reviewed_easy_batch_report_source(), reviewed_easy_optional_import_source(), reviewed_easy_train_policy_source(), reviewed_easy_json_source(), reviewed_easy_batch_input_source(), reviewed_easy_collision_source(), reviewed_easy_training_csv_source(), reviewed_easy_training_csv_entry_source(), reviewed_easy_fem_material_source(), reviewed_easy_batch_resume_collision_source(), reviewed_easy_batch_saved_result_source(), reviewed_easy_mapped_history_source(), reviewed_api_p0_source(relative), reviewed_api_p1_source(relative), reviewed_easy_json_record_source(), reviewed_api_audit_20261229_easy_source()), 'public source bytes changed: '+relative
+        assert raw in (public_baseline(relative).read_bytes(), reviewed_easy_stretch_ratio_source(), reviewed_easy_rl_failure_source(), reviewed_taichi_geometry_source(relative), reviewed_easy_show_source(), reviewed_easy_batch_report_source(), reviewed_easy_optional_import_source(), reviewed_easy_train_policy_source(), reviewed_easy_json_source(), reviewed_easy_batch_input_source(), reviewed_easy_collision_source(), reviewed_easy_training_csv_source(), reviewed_easy_training_csv_entry_source(), reviewed_easy_fem_material_source(), reviewed_easy_batch_resume_collision_source(), reviewed_easy_batch_saved_result_source(), reviewed_easy_mapped_history_source(), reviewed_api_p0_source(relative), reviewed_api_p1_source(relative), reviewed_easy_json_record_source(), reviewed_api_audit_20261229_easy_source(), reviewed_api_audit_20261229_p1_source(relative)), 'public source bytes changed: '+relative
         return
     if relative == 'fibernet/api.py':
-        assert raw in (public_baseline(relative).read_bytes(), reviewed_native_io_source(), reviewed_legacy_analysis_source(), reviewed_api_json_source(), reviewed_api_vtp_fields_source(), reviewed_api_metamaterial_legacy_source()), 'public source bytes changed: '+relative
+        assert raw in (public_baseline(relative).read_bytes(), reviewed_native_io_source(), reviewed_legacy_analysis_source(), reviewed_api_json_source(), reviewed_api_vtp_fields_source(), reviewed_api_metamaterial_legacy_source(), reviewed_api_audit_20261229_p1_source(relative)), 'public source bytes changed: '+relative
         return
     if relative in FACADE_PINS:
         prior = prior_sim_facade() if relative == 'fibernet/sim/__init__.py' else public_baseline(relative).read_bytes()
@@ -1459,7 +1537,7 @@ def require_public_source(relative, raw):
     if relative == 'fibernet/sim/accelerated.py':
         # Negative cases compare full source files. Keep exact matching, but do
         # not ask pytest to render the intentionally rejected byte payloads.
-        allowed = (expected, reviewed_result_identity_source(), reviewed_spring_provenance_source(), reviewed_taichi_geometry_source(relative), reviewed_saved_energy_diagnostics_source(), reviewed_lammps_metadata_source(), reviewed_taichi_controls_source(), reviewed_lammps_reference_source(), candidate_result_processing_source(), reviewed_mechanical_json_scalar_source(), reviewed_taichi_import_source(), candidate_compute_detailed_validation_source(), reviewed_compute_detailed_validation_source(), reviewed_api_p0_source(relative), reviewed_api_p1_source(relative), reviewed_api_149_source(), reviewed_api_018_source(), reviewed_spring_bool_compat_source())
+        allowed = (expected, reviewed_result_identity_source(), reviewed_spring_provenance_source(), reviewed_taichi_geometry_source(relative), reviewed_saved_energy_diagnostics_source(), reviewed_lammps_metadata_source(), reviewed_taichi_controls_source(), reviewed_lammps_reference_source(), candidate_result_processing_source(), reviewed_mechanical_json_scalar_source(), reviewed_taichi_import_source(), candidate_compute_detailed_validation_source(), reviewed_compute_detailed_validation_source(), reviewed_api_p0_source(relative), reviewed_api_p1_source(relative), reviewed_api_149_source(), reviewed_api_018_source(), reviewed_spring_bool_compat_source(), reviewed_api_audit_20261229_p1_source(relative))
         if raw not in allowed:
             raise AssertionError('public source bytes changed: '+relative)
         return
@@ -1601,8 +1679,8 @@ class ReleaseInputSourceAdmission(unittest.TestCase):
                 require_public_source(relative, prior)
                 with self.assertRaises(AssertionError):
                     build(reverse=prior)
-        self.assertEqual(reviewed_easy_mapped_history_source(), reviewed_api_p0_source('fibernet/easy.py', reverse=reviewed_api_p1_source('fibernet/easy.py', reverse=reviewed_easy_json_record_source(reverse=reviewed_api_audit_20261229_easy_source(reverse=(ROOT/'fibernet/easy.py').read_bytes())))))
-        self.assertEqual(reviewed_api_metamaterial_legacy_source(), (ROOT/'fibernet/api.py').read_bytes())
+        self.assertEqual(reviewed_easy_mapped_history_source(), reviewed_api_p0_source('fibernet/easy.py', reverse=reviewed_api_p1_source('fibernet/easy.py', reverse=reviewed_easy_json_record_source(reverse=reviewed_api_audit_20261229_easy_source(reverse=reviewed_api_audit_20261229_p1_source('fibernet/easy.py', reverse=(ROOT/'fibernet/easy.py').read_bytes()))))))
+        self.assertEqual(reviewed_api_metamaterial_legacy_source(), reviewed_api_audit_20261229_p1_source('fibernet/api.py', reverse=(ROOT/'fibernet/api.py').read_bytes()))
         self.assertEqual(restore_reviewed_release_easy_source((ROOT/'fibernet/easy.py').read_bytes()),
                          reviewed_easy_train_policy_source())
         require_public_source('fibernet/_json.py', reviewed_json_helper_source())
@@ -2585,7 +2663,7 @@ class ApiP0SourceAdmission(unittest.TestCase):
         relative = 'fibernet/sim/accelerated.py'
         current = reviewed_api_p0_source(relative)
         prior = reviewed_compute_detailed_validation_source()
-        self.assertEqual(current, reviewed_api_p1_source(relative, reverse=reviewed_api_149_source(reverse=reviewed_api_018_source(reverse=reviewed_spring_bool_compat_source(reverse=SOURCE.read_bytes())))))
+        self.assertEqual(current, reviewed_api_p1_source(relative, reverse=reviewed_api_149_source(reverse=reviewed_api_018_source(reverse=reviewed_spring_bool_compat_source(reverse=reviewed_api_audit_20261229_p1_source('fibernet/sim/accelerated.py', reverse=SOURCE.read_bytes()))))))
         self.assertEqual(restore_api_p0_accelerated(current), prior)
         self.assertNotEqual(current, prior)
         for raw in (prior, current):
@@ -2607,7 +2685,7 @@ class ApiP0SourceAdmission(unittest.TestCase):
         relative = 'fibernet/easy.py'
         raw = reviewed_api_p0_source(relative)
         prior = reviewed_easy_mapped_history_source()
-        self.assertEqual(raw, reviewed_api_p1_source(relative, reverse=reviewed_easy_json_record_source(reverse=reviewed_api_audit_20261229_easy_source(reverse=(ROOT/relative).read_bytes()))))
+        self.assertEqual(raw, reviewed_api_p1_source(relative, reverse=reviewed_easy_json_record_source(reverse=reviewed_api_audit_20261229_easy_source(reverse=reviewed_api_audit_20261229_p1_source(relative, reverse=(ROOT/relative).read_bytes())))))
         self.assertEqual(reviewed_api_p0_source(relative, reverse=raw), prior)
         self.assertNotEqual(raw, prior)
         for source in (raw, prior):
@@ -2692,9 +2770,9 @@ class ApiP1SourceAdmission(unittest.TestCase):
             with self.subTest(relative=relative):
                 current = (ROOT/relative).read_bytes()
                 if relative == 'fibernet/sim/accelerated.py':
-                    current = reviewed_api_149_source(reverse=reviewed_api_018_source(reverse=reviewed_spring_bool_compat_source(reverse=current)))
+                    current = reviewed_api_149_source(reverse=reviewed_api_018_source(reverse=reviewed_spring_bool_compat_source(reverse=reviewed_api_audit_20261229_p1_source(relative, reverse=current))))
                 else:
-                    current = reviewed_easy_json_record_source(reverse=reviewed_api_audit_20261229_easy_source(reverse=current))
+                    current = reviewed_easy_json_record_source(reverse=reviewed_api_audit_20261229_easy_source(reverse=reviewed_api_audit_20261229_p1_source(relative, reverse=current)))
                 previous = reviewed_api_p0_source(relative)
                 self.assertEqual(current, reviewed_api_p1_source(relative))
                 self.assertNotEqual(current, previous)
@@ -2723,9 +2801,9 @@ class ApiP1SourceAdmission(unittest.TestCase):
                 ('fibernet/sim/accelerated.py', b'PreparedSchedule(rows)', b'rows')):
             raw = (ROOT/relative).read_bytes()
             if relative == 'fibernet/sim/accelerated.py':
-                raw = reviewed_api_149_source(reverse=reviewed_api_018_source(reverse=reviewed_spring_bool_compat_source(reverse=raw)))
+                raw = reviewed_api_149_source(reverse=reviewed_api_018_source(reverse=reviewed_spring_bool_compat_source(reverse=reviewed_api_audit_20261229_p1_source(relative, reverse=raw))))
             else:
-                raw = reviewed_easy_json_record_source(reverse=reviewed_api_audit_20261229_easy_source(reverse=raw))
+                raw = reviewed_easy_json_record_source(reverse=reviewed_api_audit_20261229_easy_source(reverse=reviewed_api_audit_20261229_p1_source(relative, reverse=raw)))
             self.assertIn(before, raw)
             changed = raw.replace(before, after, 1)
             with self.assertRaises(AssertionError):
@@ -2752,7 +2830,7 @@ class EasyJsonRecordSourceAdmission(unittest.TestCase):
     relative = 'fibernet/easy.py'
 
     def test_current_and_historical_scope(self):
-        current = reviewed_api_audit_20261229_easy_source(reverse=(ROOT/self.relative).read_bytes())
+        current = reviewed_api_audit_20261229_easy_source(reverse=reviewed_api_audit_20261229_p1_source(self.relative, reverse=(ROOT/self.relative).read_bytes()))
         previous = reviewed_api_p1_source(self.relative)
         self.assertEqual(current, reviewed_easy_json_record_source())
         self.assertNotEqual(current, previous)
@@ -2775,7 +2853,7 @@ class EasyJsonRecordSourceAdmission(unittest.TestCase):
         self.assertEqual(unrelated(current), unrelated(previous))
 
     def test_unreviewed_reconstruction_refused(self):
-        raw = reviewed_api_audit_20261229_easy_source(reverse=(ROOT/self.relative).read_bytes())
+        raw = reviewed_api_audit_20261229_easy_source(reverse=reviewed_api_audit_20261229_p1_source(self.relative, reverse=(ROOT/self.relative).read_bytes()))
         for before, after in (
                 (b'StructureGraph._from_json_record(', b'StructureGraph.from_dict('),
                 (b'json.load(stream, object_pairs_hook=_unique_json_object_pairs)',
@@ -2814,7 +2892,7 @@ class Audit20261229EasySourceAdmission(unittest.TestCase):
     relative = 'fibernet/easy.py'
 
     def test_exact_current_and_previous_scope(self):
-        current = (ROOT/self.relative).read_bytes()
+        current = reviewed_api_audit_20261229_p1_source(self.relative, reverse=(ROOT/self.relative).read_bytes())
         previous = reviewed_easy_json_record_source()
         self.assertNotEqual(current, previous)
         self.assertEqual(current, reviewed_api_audit_20261229_easy_source())
@@ -2838,7 +2916,7 @@ class Audit20261229EasySourceAdmission(unittest.TestCase):
         self.assertEqual(canonical_ast(old), canonical_ast(new))
 
     def test_mutations_fixture_and_helper_rejected_with_warm_caches(self):
-        current = (ROOT/self.relative).read_bytes()
+        current = reviewed_api_audit_20261229_p1_source(self.relative, reverse=(ROOT/self.relative).read_bytes())
         require_public_source(self.relative, current)
         variants = [current+b'\n# unreviewed\n', current.replace(b'\n', b'\r\n')]
         for before, after in (
@@ -2873,11 +2951,148 @@ class Audit20261229EasySourceAdmission(unittest.TestCase):
             'tests/fixtures/api_audit_20261229_v1/*.json -text'), 1)
 
 
+class Audit20261229P1SourceAdmission(unittest.TestCase):
+    paths = ('fibernet/api.py', 'fibernet/easy.py', 'fibernet/utils/_data_validation.py')
+
+    def test_exact_current_previous_scope_and_signatures(self):
+        for relative, prior_builder, changed, added in (
+                (self.paths[0], reviewed_api_metamaterial_legacy_source,
+                 {'_Registry', 'register_backend', 'list_backends', 'simulate_dynamics', 'create_metamaterial'}, set()),
+                (self.paths[1], reviewed_api_audit_20261229_easy_source,
+                 {'train_model', '_train_native_dataset', 'predict_named'}, set()),
+                (self.paths[2], restore_audit_data_validator_source, set(),
+                 {'validate_feature_names', 'require_r2_observations'})):
+            with self.subTest(relative=relative):
+                current = (ROOT/relative).read_bytes()
+                prior = prior_builder()
+                self.assertNotEqual(current, prior)
+                self.assertEqual(current, reviewed_api_audit_20261229_p1_source(relative))
+                self.assertEqual(prior, reviewed_api_audit_20261229_p1_source(relative, reverse=current))
+                with self.assertRaises(AssertionError):
+                    reviewed_api_audit_20261229_p1_source(relative, reverse=prior)
+                for raw in (current, prior):
+                    require_public_source(relative, raw)
+                old, new = ast.parse(prior), ast.parse(current)
+                old_defs = {n.name: n for n in old.body if isinstance(n, (ast.FunctionDef, ast.ClassDef))}
+                new_defs = {n.name: n for n in new.body if isinstance(n, (ast.FunctionDef, ast.ClassDef))}
+                self.assertEqual(set(old_defs)-set(new_defs), set())
+                self.assertEqual(set(new_defs)-set(old_defs), added)
+                self.assertEqual({k for k in old_defs if canonical_ast(old_defs[k]) !=
+                                  canonical_ast(new_defs[k])}, changed)
+                for key in changed:
+                    if isinstance(old_defs[key], ast.FunctionDef):
+                        self.assertEqual(canonical_ast(old_defs[key].args), canonical_ast(new_defs[key].args))
+                        self.assertEqual(canonical_ast(old_defs[key].returns), canonical_ast(new_defs[key].returns))
+                if relative == self.paths[0]:
+                    old_methods = {n.name: n for n in old_defs['_Registry'].body if isinstance(n, ast.FunctionDef)}
+                    new_methods = {n.name: n for n in new_defs['_Registry'].body if isinstance(n, ast.FunctionDef)}
+                    self.assertEqual(set(old_methods), set(new_methods))
+                    self.assertEqual({k for k in old_methods if canonical_ast(old_methods[k]) !=
+                                      canonical_ast(new_methods[k])}, {'register_generator', 'register_backend'})
+                    for key in old_methods:
+                        self.assertEqual(canonical_ast(old_methods[key].args), canonical_ast(new_methods[key].args))
+                        self.assertEqual(canonical_ast(old_methods[key].returns), canonical_ast(new_methods[key].returns))
+                    for definition in (old_defs['_Registry'], new_defs['_Registry']):
+                        definition.body = [n for n in definition.body if getattr(n, 'name', None)
+                                           not in {'register_generator', 'register_backend'}]
+                    self.assertEqual(canonical_ast(old_defs['_Registry']), canonical_ast(new_defs['_Registry']))
+                for tree in (old, new):
+                    tree.body = [n for n in tree.body if getattr(n, 'name', None) not in changed|added]
+                self.assertEqual(canonical_ast(old), canonical_ast(new))
+
+    def test_exact_mutations_and_warm_cache_fixture_refusal(self):
+        mutations = (
+            (b'backend in _registry.backends', b'backend not in _registry.backends'),
+            (b'force_finite=False', b'force_finite=True'),
+            (b'if len(y) < 2:', b'if len(y) < 1:'),
+        )
+        for relative, (before, after) in zip(self.paths, mutations):
+            current = (ROOT/relative).read_bytes()
+            require_public_source(relative, current)
+            self.assertIn(before, current)
+            for raw in (current.replace(before, after, 1), current+b'\n# changed\n', current.replace(b'\n', b'\r\n')):
+                with self.assertRaises(AssertionError):
+                    require_public_source(relative, raw)
+                with self.assertRaises(AssertionError):
+                    reviewed_api_audit_20261229_p1_source(relative, reverse=raw)
+        original = Path.read_bytes
+        for path, message in (
+                ('tests/fixtures/api_audit_20261229_p1_v1/source_delta.json', 'reviewed audit P1 source delta fixture changed'),
+                ('fibernet/utils/_data_validation.py', 'reviewed audit data validator changed')):
+            target = ROOT/path
+            touched = []
+            def mutated_read(file):
+                raw = original(file)
+                if file == target:
+                    touched.append(file)
+                    return raw+b'\n'
+                return raw
+            current = (ROOT/self.paths[1]).read_bytes()
+            with patch.object(Path, 'read_bytes', mutated_read):
+                with self.assertRaisesRegex(AssertionError, message):
+                    require_public_source(self.paths[1], current)
+            self.assertTrue(touched)
+        self.assertEqual((ROOT/'.gitattributes').read_text(encoding='utf-8').splitlines().count(
+            'tests/fixtures/api_audit_20261229_p1_v1/*.json -text'), 1)
+
+
+    def test_accelerated_specimen_source_and_helper_scope(self):
+        relative = 'fibernet/sim/accelerated.py'
+        helper = 'fibernet/core/_fem_row_identity.py'
+        raw = (ROOT/relative).read_bytes()
+        previous = reviewed_spring_bool_compat_source()
+        self.assertEqual(raw, reviewed_api_audit_20261229_p1_source(relative))
+        self.assertEqual(previous, reviewed_api_audit_20261229_p1_source(relative, reverse=raw))
+        self.assertNotEqual(raw, previous)
+        for version in (raw, previous):
+            require_public_source(relative, version)
+        with self.assertRaises(AssertionError):
+            reviewed_api_audit_20261229_p1_source(relative, reverse=previous)
+
+        def unrelated(source):
+            tree = ast.parse(source)
+            result = next(n for n in tree.body if getattr(n, 'name', None) == 'SimResult')
+            result.body = [n for n in result.body if getattr(n, 'name', None) != 'compute_detailed']
+            return canonical_ast(tree)
+        self.assertEqual(unrelated(raw), unrelated(previous))
+        self.assertEqual(canonical_ast(result_detail_method(raw).args),
+                         canonical_ast(result_detail_method(previous).args))
+        for before, after in (
+                (b'if actual != specimen:', b'if False:'),
+                (b'graph_reference_digest(graph, node_ids, edge_ids, pos_orig, elements)', b'specimen'),
+                (b'16*np.finfo(float).eps*scale', b'1e20')):
+            self.assertIn(before, raw)
+            changed = raw.replace(before, after, 1)
+            with self.assertRaises(AssertionError):
+                require_public_source(relative, changed)
+            with self.assertRaises(AssertionError):
+                reviewed_api_audit_20261229_p1_source(relative, reverse=changed)
+        helper_raw = (ROOT/helper).read_bytes()
+        prior_helper = reviewed_api_audit_20261229_p1_source(helper, reverse=helper_raw)
+        self.assertEqual(helper_raw, reviewed_api_audit_20261229_p1_source(helper))
+        old_tree = ast.parse(prior_helper)
+        new_tree = ast.parse(helper_raw)
+        added = [n for n in new_tree.body if getattr(n, 'name', None) == 'graph_reference_digest']
+        self.assertEqual(len(added), 1)
+        new_tree.body.remove(added[0])
+        self.assertEqual(canonical_ast(old_tree), canonical_ast(new_tree))
+        for version in (helper_raw, prior_helper):
+            require_public_source(helper, version)
+        original = Path.read_bytes
+        def changed_read(path):
+            data = original(path)
+            return data+b'\n' if path == ROOT/helper else data
+        require_public_source(relative, raw)
+        with patch.object(Path, 'read_bytes', changed_read):
+            with self.assertRaises(AssertionError):
+                require_public_source(relative, raw)
+
+
 class Api149SourceAdmission(unittest.TestCase):
     relative = 'fibernet/sim/accelerated.py'
 
     def test_exact_latest_inverse_and_scope(self):
-        current = reviewed_api_018_source(reverse=reviewed_spring_bool_compat_source(reverse=SOURCE.read_bytes()))
+        current = reviewed_api_018_source(reverse=reviewed_spring_bool_compat_source(reverse=reviewed_api_audit_20261229_p1_source('fibernet/sim/accelerated.py', reverse=SOURCE.read_bytes())))
         previous = reviewed_api_p1_source(self.relative)
         self.assertNotEqual(current, previous)
         self.assertEqual(current, reviewed_api_149_source())
@@ -2898,7 +3113,7 @@ class Api149SourceAdmission(unittest.TestCase):
         self.assertEqual(remove_changed_functions(current), remove_changed_functions(previous))
 
     def test_mutations_are_rejected(self):
-        raw = reviewed_api_018_source(reverse=reviewed_spring_bool_compat_source(reverse=SOURCE.read_bytes()))
+        raw = reviewed_api_018_source(reverse=reviewed_spring_bool_compat_source(reverse=reviewed_api_audit_20261229_p1_source('fibernet/sim/accelerated.py', reverse=SOURCE.read_bytes())))
         for before, after in (
                 (b'_finite_real_array(stiffness, "stiffness")', b'np.asarray(stiffness)'),
                 (b'if np.ma.isMaskedArray(waypoints):', b'if False:'),
@@ -2960,6 +3175,34 @@ class SourceByteCacheExactness(unittest.TestCase):
                 _replace_unique_bytes(invalid, before, after, error)
         self.assertEqual(_replace_unique_bytes(raw, before, after, error), expected)
 
+    def test_result_detail_signature_cache_uses_exact_bytes_and_no_ast(self):
+        self.assertEqual(_result_detail_signature.cache_info().maxsize, 8)
+        raw = b'class SimResult:\n    def compute_detailed(self):\n        pass\n'
+        signature = _result_detail_signature(raw)
+        self.assertIsInstance(signature[0], int)
+        self.assertIsInstance(signature[1], str)
+        self.assertEqual(signature, _result_detail_signature(bytes(bytearray(raw))))
+        self.assertNotEqual(signature, _result_detail_signature(raw.replace(b'pass', b'return 1')))
+        with self.assertRaises(SyntaxError):
+            _result_detail_signature(raw + b'if')
+        self.assertEqual(signature, _result_detail_signature(raw))
+        # Warm the actual method normalization, then tamper with a live fixture.
+        method = result_detail_method(SOURCE.read_bytes())
+        normalize_result_identity_method(method)
+        original = Path.read_bytes
+        fixture = ROOT/'tests/fixtures/api_audit_20261229_p1_v1/source_delta.json'
+        touched = []
+        def altered(path):
+            value = original(path)
+            if path == fixture:
+                touched.append(path)
+                return value+b'\n'
+            return value
+        with patch.object(Path, 'read_bytes', altered):
+            with self.assertRaisesRegex(AssertionError, 'reviewed audit P1 source delta fixture changed'):
+                normalize_result_identity_method(method)
+        self.assertTrue(touched)
+
     def test_warm_latest_admission_still_rereads_prior_fixture(self):
         relative = 'fibernet/sim/accelerated.py'
         raw = SOURCE.read_bytes()
@@ -2986,7 +3229,7 @@ class Api018SourceAdmission(unittest.TestCase):
     relative = 'fibernet/sim/accelerated.py'
 
     def test_exact_latest_inverse_and_scope(self):
-        current = reviewed_spring_bool_compat_source(reverse=SOURCE.read_bytes())
+        current = reviewed_spring_bool_compat_source(reverse=reviewed_api_audit_20261229_p1_source('fibernet/sim/accelerated.py', reverse=SOURCE.read_bytes()))
         previous = reviewed_api_149_source()
         self.assertNotEqual(current, previous)
         self.assertEqual(current, reviewed_api_018_source())
@@ -3008,7 +3251,7 @@ class Api018SourceAdmission(unittest.TestCase):
         self.assertEqual(remove_changed_functions(current), remove_changed_functions(previous))
 
     def test_mutations_are_rejected(self):
-        raw = reviewed_spring_bool_compat_source(reverse=SOURCE.read_bytes())
+        raw = reviewed_spring_bool_compat_source(reverse=reviewed_api_audit_20261229_p1_source('fibernet/sim/accelerated.py', reverse=SOURCE.read_bytes()))
         for before, after in (
                 (b"deepcopy(d['stretch_protocol'])", b"d['stretch_protocol']"),
                 (b'np.count_nonzero(coords == cutoff) > np.count_nonzero(selected == cutoff)', b'False'),
@@ -3049,7 +3292,7 @@ class SpringBoolCompatSourceAdmission(unittest.TestCase):
     relative = 'fibernet/sim/accelerated.py'
 
     def test_latest_exact_inverse_scope_and_restricted_opt_in(self):
-        raw = SOURCE.read_bytes()
+        raw = reviewed_api_audit_20261229_p1_source(self.relative, reverse=SOURCE.read_bytes())
         previous = reviewed_api_018_source()
         self.assertEqual(raw, reviewed_spring_bool_compat_source())
         self.assertNotEqual(raw, previous)
@@ -3078,7 +3321,7 @@ class SpringBoolCompatSourceAdmission(unittest.TestCase):
             self.assertIs(next(kw.value.value for kw in node.keywords if kw.arg == 'allow_bool'), True)
 
     def test_new_validations_and_byte_pins_fail_closed(self):
-        raw = SOURCE.read_bytes()
+        raw = reviewed_api_audit_20261229_p1_source(self.relative, reverse=SOURCE.read_bytes())
         for before, after in (
                 (b'*, allow_bool=False', b'*, allow_bool=True'),
                 (b'np.ma.isMaskedArray(item) or item is np.ma.masked', b'False'),
@@ -3523,7 +3766,7 @@ class SourceShape(unittest.TestCase):
 
     def test_legacy_analysis_source_is_exact_and_reversible(self):
         raw = reviewed_legacy_analysis_source()
-        self.assertEqual(raw, reviewed_api_json_source(reverse=reviewed_api_vtp_fields_source(reverse=reviewed_api_metamaterial_legacy_source(reverse=(ROOT/'fibernet/api.py').read_bytes()))))
+        self.assertEqual(raw, reviewed_api_json_source(reverse=reviewed_api_vtp_fields_source(reverse=reviewed_api_metamaterial_legacy_source(reverse=reviewed_api_audit_20261229_p1_source('fibernet/api.py', reverse=(ROOT/'fibernet/api.py').read_bytes())))))
         self.assertEqual(reviewed_legacy_analysis_source(reverse=raw), reviewed_native_io_source())
         for changed in (raw+b'\npass\n', raw.replace(b'\n', b'\r\n'),
                         raw.replace(b'return analyze_legacy_endpoints(network)', b'return {}', 1)):
@@ -3535,7 +3778,7 @@ class SourceShape(unittest.TestCase):
 
     def test_native_io_source_is_exact_and_reversible(self):
         raw = reviewed_native_io_source()
-        self.assertEqual(raw, reviewed_legacy_analysis_source(reverse=reviewed_api_json_source(reverse=reviewed_api_vtp_fields_source(reverse=reviewed_api_metamaterial_legacy_source(reverse=(ROOT/'fibernet/api.py').read_bytes())))))
+        self.assertEqual(raw, reviewed_legacy_analysis_source(reverse=reviewed_api_json_source(reverse=reviewed_api_vtp_fields_source(reverse=reviewed_api_metamaterial_legacy_source(reverse=reviewed_api_audit_20261229_p1_source('fibernet/api.py', reverse=(ROOT/'fibernet/api.py').read_bytes()))))))
         self.assertEqual(reviewed_native_io_source(reverse=raw), public_baseline('fibernet/api.py').read_bytes())
         for changed in (raw+b'\npass\n', raw.replace(b'\n', b'\r\n'),
                         raw.replace(b'return _StructureGraph.from_dict(data)', b'return FiberNetwork.from_dict(data)', 1),

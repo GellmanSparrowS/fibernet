@@ -17,6 +17,7 @@ Examples
 from __future__ import annotations
 
 import numpy as np
+from ._design_action_layout import UnitActionLayout
 from typing import Any, Dict, Optional, Tuple
 
 try:
@@ -78,6 +79,17 @@ class ParametricStructureEnv:
         "endpoint_chord" explicitly ignores them mechanically. Segmented actual
         graph nodes remain eligible; neither policy proves curve equivalence.
 
+    action_layout : str, keyword-only
+        "legacy" (default) preserves old policy action sizes and the generator
+        prefix, holds unused geometry slots at zero, and reports unused action
+        tails. Legacy solver-failure penalties remain unchanged for replay
+        and are not evidence of feasibility. "complete" exposes every built-in
+        primitive slot, propagates evaluation failures and rejects nonfinite
+        results. Train a new policy for changed action sizes.
+    action_seed : int, optional
+        Fix generator geometry. Complete mode defaults to seed=0 unless
+        an explicit nested factory seed is supplied.
+
     Examples
     --------
     >>> env = ParametricStructureEnv(unit="square", grid=(3,3), n_pts_per_side=5)
@@ -103,6 +115,8 @@ class ParametricStructureEnv:
         unit_kwargs: Optional[Dict] = None,
         *,
         geometry_policy: str = "reject_internal_points",
+        action_layout: str = "legacy",
+        action_seed: Optional[int] = None,
     ):
         self.geometry_policy = validate_geometry_policy(geometry_policy)
         self.unit = unit
@@ -121,7 +135,12 @@ class ParametricStructureEnv:
         self.engine = None
 
         # Calculate action space dimensionality
-        self.n_sides = self._get_n_sides()
+        self.action_layout = action_layout
+        self._layout = UnitActionLayout(
+            self.unit, self.box, n_pts_per_side, self.unit_kwargs,
+            mode=action_layout, fixed_seed=action_seed, legacy_count=self._get_n_sides,
+        )
+        self.n_sides = self._layout.primitive_count
         self.n_displacement_pairs = self.n_sides * n_pts_per_side
         self.n_actions = self.n_displacement_pairs * 2  # dx, dy for each point
 
@@ -178,10 +197,7 @@ class ParametricStructureEnv:
         reward : float
         info : dict
         """
-        action = np.asarray(action, dtype=float).flatten()
-        assert len(action) == self.n_actions, (
-            f"Expected action of length {self.n_actions}, got {len(action)}"
-        )
+        action = self._layout.action_vector(action, float)
 
         # Convert action to displacement pairs
         displacements = []
@@ -190,17 +206,21 @@ class ParametricStructureEnv:
             dy = float(np.clip(action[2 * i + 1], -self.displacement_range, self.displacement_range))
             displacements.append((dx, dy))
 
+        applied, generator_seed, action_record = self._layout.expand(
+            displacements, self._step_count, self.unit_kwargs, self.unit, self.box)
         try:
             g = pattern_2d(
                 unit=self.unit, box=self.box, grid=self.grid,
                 n_pts_per_side=self.n_pts_per_side,
-                point_displacements=displacements,
-                seed=self._step_count, **self.unit_kwargs,
+                point_displacements=applied,
+                seed=generator_seed, **self.unit_kwargs,
             )
         except GeometryPolicyError:
             raise
         except Exception as e:
-            return None, None, -1e6, {"error": str(e), "max_force": 1e10}
+            if self.action_layout == "complete":
+                raise
+            return None, None, -1e6, {"error": str(e), "max_force": 1e10, "action_layout": action_record}
 
         try:
             geometry_record = preflight_taichi_geometry(
@@ -218,7 +238,9 @@ class ParametricStructureEnv:
         except GeometryPolicyError:
             raise
         except Exception as e:
-            return g, None, -1e6, {"error": str(e), "max_force": 1e10}
+            if self.action_layout == "complete":
+                raise
+            return g, None, -1e6, {"error": str(e), "max_force": 1e10, "action_layout": action_record}
 
         if self.reward_mode == "minimize_force":
             reward = -float(r.max_force)
@@ -229,6 +251,9 @@ class ParametricStructureEnv:
         else:
             reward = -float(r.max_force)
 
+        if self.action_layout == "complete" and not np.isfinite([
+                reward, r.max_force, r.max_stretch, r.mean_stretch, r.std_stretch]).all():
+            raise ValueError("complete action evaluation requires finite physical results")
         info = {
             "max_force": float(r.max_force),
             "max_stretch": float(r.max_stretch),
@@ -237,6 +262,8 @@ class ParametricStructureEnv:
             "n_nodes": g.num_nodes,
             "n_edges": g.num_edges,
             "displacements": displacements,
+            "applied_displacements": applied,
+            "action_layout": action_record,
             "taichi_geometry": geometry_record,
         }
 
@@ -259,7 +286,8 @@ def create_rl_environment(
 
     Examples
     --------
-    >>> env = create_rl_environment(unit="voronoi", grid=(3,3), n_pts_per_side=3)
+    >>> env = create_rl_environment(unit="voronoi", grid=(3,3), n_pts_per_side=3,
+    ...                             action_layout="complete", action_seed=42)
     >>> action = np.random.uniform(-0.3, 0.3, env.n_actions)
     >>> g, r, reward, info = env.step(action)
     """

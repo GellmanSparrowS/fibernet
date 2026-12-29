@@ -163,7 +163,10 @@ def test_iterative_wall_checks_options_and_admission_without_solving():
         transfer.prepare_conforming_pore_wall(solid, pore, solver=True)
     with pytest.raises(ValueError, match="iterative pore wall point/cell admission limit"):
         transfer.prepare_conforming_pore_wall(
-            solid, replace(pore, tetrahedra=np.zeros((22001, 4), dtype=int)), solver="cg")
+            solid, replace(pore, tetrahedra=np.zeros((126001, 4), dtype=int)), solver="cg")
+    with pytest.raises(ValueError, match="iterative pore wall point/cell admission limit"):
+        transfer.prepare_conforming_pore_wall(
+            solid, replace(pore, points=np.zeros((26001, 3))), solver="cg")
 
 
 def test_iterative_wall_fails_without_returning_geometry_on_nonconvergence(monkeypatch):
@@ -207,9 +210,9 @@ def test_iterative_wall_admits_more_solid_interior_without_changing_transfer():
 def test_iterative_wall_rejects_beyond_solid_budget_before_validation(monkeypatch, oversize):
     solid, pore = fixtures()
     if oversize == "vertices":
-        solid = replace(solid, points=np.zeros((4097, 3)))
+        solid = replace(solid, points=np.zeros((6601, 3)))
     else:
-        solid = replace(solid, tetrahedra=np.zeros((16001, 4), dtype=int))
+        solid = replace(solid, tetrahedra=np.zeros((26001, 4), dtype=int))
     monkeypatch.setattr(transfer, "_mesh",
                         lambda *_: pytest.fail("oversize solid must reject without geometry validation"))
     with pytest.raises(ValueError, match="solid point/cell admission"):
@@ -298,3 +301,118 @@ def test_checked_static_wall_rejects_wrong_reference_before_mechanics(monkeypatc
 def test_checked_static_wall_annotations_resolve():
     hints = get_type_hints(transfer.PoreWallMotion.solve_static_and_deform)
     assert hints["prescribed_displacements_m_by_id"] == Optional[Mapping]
+
+
+def test_explicit_wall_budget_preserves_default_contract(monkeypatch):
+    solid, pore = fixtures()
+    planned=transfer.prepare_conforming_pore_wall(solid,pore,solver='cg',workspace_limit_bytes=512*1024**2)
+    default=transfer.prepare_conforming_pore_wall(solid,pore,solver='cg')
+    u=solid.points*np.array([1e-6,0.,0.])
+    np.testing.assert_array_equal(planned.deform(u,node_ids=solid.node_ids).points,
+                                  default.deform(u,node_ids=solid.node_ids).points)
+    with pytest.raises(ValueError,match='workspace_limit_bytes'):
+        transfer.prepare_conforming_pore_wall(solid,pore,workspace_limit_bytes=512*1024**2)
+    large=replace(pore,tetrahedra=np.zeros((138000,4),dtype=int))
+    monkeypatch.setattr(transfer,'_mesh',lambda *_:pytest.fail('budget must reject before mesh validation'))
+    with pytest.raises(ValueError,match='workspace estimate'):
+        transfer.prepare_conforming_pore_wall(solid,large,solver='cg',workspace_limit_bytes=128*1024**2)
+    with pytest.raises(ValueError,match='point/cell admission'):
+        transfer.prepare_conforming_pore_wall(solid,large,solver='cg')
+
+
+def test_stationary_fluid_wall_load_exact_ids_and_pressure_datum():
+    pytest.importorskip('skfem')
+    solid, pore = fixtures()
+    solid = replace(solid, node_ids=np.arange(len(solid.points), dtype=np.uint64)+np.uint64(2**63+123))
+    wall = transfer.prepare_conforming_pore_wall(solid, pore)
+    kw = dict(pressure_gradient_Pa_per_m=5000., viscosity_Pa_s=1., mean_pressure_Pa=4000.)
+    a = wall.solve_fluid_load(pore, **kw)
+    b = wall.solve_fluid_load(pore, **{**kw, 'mean_pressure_Pa': 8000.})
+    assert isinstance(a, transfer.PoreWallLoadResult)
+    np.testing.assert_array_equal(a.solid_node_ids, solid.node_ids)
+    assert not a.forces_N.flags.writeable and not a.solid_node_ids.flags.writeable
+    np.testing.assert_allclose(a.forces_N.sum(0), a.total_force_N, rtol=1e-9, atol=1e-15)
+    np.testing.assert_allclose(a.total_force_N, b.total_force_N, rtol=1e-8, atol=1e-12)
+    # Independent oriented input-tetrahedron surface integral. Pressure
+    # increment acts inward on solid: -dp * area_normal / 3 per P1 vertex.
+    from itertools import combinations
+    faces = {}
+    for cell in solid.tetrahedra:
+        for face in combinations(map(int, cell), 3):
+            key = tuple(sorted(face))
+            opposite = next(int(i) for i in cell if i not in face)
+            faces.setdefault(key, []).append(opposite)
+    points_m = solid.points * 1e-3
+    expected = np.zeros_like(points_m)
+    for face, opposite in faces.items():
+        if len(opposite) == 2:
+            continue
+        assert len(opposite) == 1
+        i, j, k = face
+        area_normal = .5 * np.cross(points_m[j]-points_m[i], points_m[k]-points_m[i])
+        if area_normal @ (points_m[opposite[0]]-points_m[i]) > 0:
+            area_normal = -area_normal
+        expected[list(face)] -= 4000. * area_normal / 3.
+    np.testing.assert_allclose(b.forces_N-a.forces_N, expected, rtol=1e-10, atol=1e-17)
+    c = wall.solve_fluid_load(pore, **{**kw, 'viscosity_Pa_s': 3.})
+    np.testing.assert_allclose(c.forces_N, a.forces_N, rtol=1e-10, atol=1e-17)
+    assert c.flow.axial_flow_m3_s/a.flow.axial_flow_m3_s == pytest.approx(1/3, rel=1e-10)
+    assert a.global_force_relative<1e-8 and a.virtual_work_relative<1e-10
+    assert a.off_wall_roundoff_relative<1e-12
+    with pytest.raises(ValueError, match='outer box'):
+        wall.solve_fluid_load(replace(pore, points=pore.points+1e-6), **kw)
+    altered=pore.material_ids.copy(); altered[0]+=1
+    with pytest.raises(ValueError, match='topology mismatch'):
+        wall.solve_fluid_load(replace(pore, material_ids=altered), **kw)
+    with pytest.raises(ValueError, match='vertex rows'):
+        wall.solve_fluid_load(replace(pore, points=pore.points[:-1]), **kw)
+    with pytest.raises(ValueError):
+        wall.solve_fluid_load(pore, **{**kw, 'mean_pressure_Pa': float('nan')})
+
+def test_signed_stationary_wall_traction_gauge_and_work():
+    pytest.importorskip('skfem')
+    solid,pore=fixtures()
+    wall=transfer.prepare_conforming_pore_wall(solid,pore)
+    def run(g,p):
+        return wall.solve_fluid_load(pore,pressure_gradient_Pa_per_m=g,viscosity_Pa_s=1.,mean_pressure_Pa=p)
+    f=run(5000.,0.);r=run(-5000.,0.)
+    np.testing.assert_allclose(f.forces_N,-r.forces_N,rtol=1e-10,atol=1e-17)
+    np.testing.assert_allclose(f.total_force_N,-r.total_force_N,rtol=1e-10,atol=1e-17)
+    assert r.flow.axial_flow_m3_s == pytest.approx(-f.flow.axial_flow_m3_s,rel=1e-10)
+    assert r.flow.power_W == pytest.approx(f.flow.power_W,rel=1e-10)
+    assert r.global_force_relative<1e-8 and r.virtual_work_relative<1e-10
+    a,b=run(5000.,4000.),run(-5000.,4000.)
+    # Hydrostatic field is independent of signed driver; pressure increments
+    # retain the same physical force even when the flow reverses.
+    np.testing.assert_allclose(a.forces_N-f.forces_N,b.forces_N-r.forces_N,rtol=1e-10,atol=1e-17)
+    assert r.mean_pressure_Pa==0.
+    with pytest.raises(ValueError,match="nonzero"):
+        run(0.,0.)
+
+def test_ambient_pressure_and_small_driving_force_separate_ledgers():
+    pytest.importorskip('skfem')
+    solid,pore=fixtures();wall=transfer.prepare_conforming_pore_wall(solid,pore)
+    def run(g,p):
+        return wall.solve_fluid_load(pore,pressure_gradient_Pa_per_m=g,
+                                     viscosity_Pa_s=1.,mean_pressure_Pa=p)
+    q0=run(1.,0.);q=run(1.,101325.);qr=run(-1.,101325.)
+    np.testing.assert_allclose(q.total_force_N,q0.total_force_N,rtol=5e-7,atol=1e-17)
+    np.testing.assert_allclose(qr.total_force_N,-q0.total_force_N,rtol=5e-7,atol=1e-17)
+    np.testing.assert_allclose(q.forces_N-qr.forces_N,2*q0.forces_N,rtol=5e-7,atol=1e-17)
+    assert q.virtual_work_relative<1e-10 and qr.virtual_work_relative<1e-10
+    assert np.linalg.norm(q.forces_N)>1e6*np.linalg.norm(q0.forces_N)
+    np.testing.assert_array_equal(q.driven_forces_N,q0.forces_N)
+    np.testing.assert_array_equal(qr.driven_forces_N,-q0.forces_N)
+    np.testing.assert_array_equal(q.mean_pressure_forces_N,qr.mean_pressure_forces_N)
+    np.testing.assert_array_equal(q.forces_N,q.driven_forces_N+q.mean_pressure_forces_N)
+    assert not q.driven_forces_N.flags.writeable and not q.mean_pressure_forces_N.flags.writeable
+    with pytest.raises(ValueError,match="net-force resolution"):
+        run(5000.,1e12)
+
+
+def test_nonzero_pressure_underflow_is_not_reported_as_zero():
+    pytest.importorskip('skfem')
+    solid,pore=fixtures();wall=transfer.prepare_conforming_pore_wall(solid,pore)
+    with pytest.raises(ValueError,match="binary64 range"):
+        wall.solve_fluid_load(pore,pressure_gradient_Pa_per_m=5000.,
+                             viscosity_Pa_s=1.,mean_pressure_Pa=1e-320)

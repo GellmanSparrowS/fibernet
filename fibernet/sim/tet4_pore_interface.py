@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from itertools import combinations
 from typing import Mapping, Optional
 from inspect import signature
@@ -15,9 +15,9 @@ from scipy.sparse.linalg import cg, splu
 
 from ..io.tet4_meshio import Tet4Bundle, _integers, _points
 from . import tet4
-from .tet4_pore import _MIB, _matched_volume_range, _validated_matched_mesh
+from .tet4_pore import _MIB, _matched_volume_range, _validated_matched_mesh, PeriodicStokesResult
 
-__all__ = ['PoreWallMotion', 'prepare_conforming_pore_wall']
+__all__ = ['PoreWallMotion', 'PoreWallLoadResult', 'prepare_conforming_pore_wall', 'PoreRemeshResult', 'remesh_conforming_pore_wall']
 
 
 def _faces(cells):
@@ -83,6 +83,29 @@ class _IterativeHarmonicSolver:
                 raise ValueError('iterative harmonic pore interior motion is not finite')
         return result
 
+
+@dataclass(frozen=True)
+class PoreWallLoadResult:
+    """Fluid load aligned by exact solid node IDs, in newtons.
+
+    forces_N is the total load; driven_forces_N and mean_pressure_forces_N
+    preserve the separate signed-flow and constant-pressure contributions.
+    Use the components rather than subtracting two large total load fields.
+    """
+    flow: PeriodicStokesResult
+    solid_node_ids: np.ndarray
+    forces_N: np.ndarray
+    mean_pressure_Pa: float
+    total_force_N: np.ndarray
+    direct_stress_force_N: np.ndarray
+    global_force_relative: float
+    virtual_work_relative: float
+    force_estimator_relative: float
+    off_wall_roundoff_relative: float
+    fluid_volume_m3: float
+    enclosed_solid_volume_m3: float
+    driven_forces_N: np.ndarray
+    mean_pressure_forces_N: np.ndarray
 
 class PoreWallMotion:
     """Prepared wall correspondence and harmonic extension, created by
@@ -170,6 +193,22 @@ class PoreWallMotion:
         )
         return result, self.deform(result.displacement_m, node_ids=result.node_ids)
 
+    def solve_fluid_load(self, pore, *, pressure_gradient_Pa_per_m, viscosity_Pa_s,
+                         mean_pressure_Pa, workspace_limit_bytes=512*_MIB, solver="direct"):
+        """Solve stationary periodic flow and return its work-conjugate wall load.
+
+        The deformed pore must retain the prepared wall's exact connectivity,
+        labels and vertex rows. The physical volume-mean pressure datum (Pa)
+        is explicit; axial driver -dp/dx may be signed and nonzero; forces act on the solid and align to stable solid IDs.
+        This is one fluid-load evaluation, not a coupled equilibrium or a
+        transient moving-fluid model. Direct stress recovery is a separate
+        discretization diagnostic.
+        """
+        from ._tet4_pore_wall_load import solve_wall_load
+        return solve_wall_load(self,pore,pressure_gradient_Pa_per_m=pressure_gradient_Pa_per_m,
+            viscosity_Pa_s=viscosity_Pa_s,mean_pressure_Pa=mean_pressure_Pa,
+            workspace_limit_bytes=workspace_limit_bytes,solver=solver)
+
     def deform(self, displacement_m, *, node_ids):
         """Return a detached pore mesh after applying one displacement field.
 
@@ -190,7 +229,7 @@ class PoreWallMotion:
         return moved
 
 
-def prepare_conforming_pore_wall(solid, pore, *, solver="direct"):
+def prepare_conforming_pore_wall(solid, pore, *, solver="direct", workspace_limit_bytes=None):
     """Prepare one conforming solid/pore pair for repeated wall movements.
 
     Both Tet4 bundles must use the same length unit. The enclosed solid and
@@ -204,7 +243,11 @@ def prepare_conforming_pore_wall(solid, pore, *, solver="direct"):
     Select solver="cg" to use bounded Jacobi-preconditioned conjugate
     gradient for harmonic transfer on up to 8,000 pore vertices and
     22,000 pore tetrahedra, with a solid-side limit of 4,096 vertices
-    and 16,000 tetrahedra. These are wall-transfer bounds; the solid
+    and 16,000 tetrahedra. Pass an explicit workspace_limit_bytes with CG
+    for larger conforming meshes: up to 24,000 solid vertices and 70,000
+    solid cells, 35,000 pore vertices and 139,000 pore cells. The estimate
+    includes both meshes and sparse wall assembly; actual process memory
+    may differ. These are wall-transfer bounds; the solid
     mechanics and downstream flow solvers apply their own checks.
     """
     if not isinstance(solid, Tet4Bundle) or not isinstance(pore, Tet4Bundle):
@@ -213,19 +256,28 @@ def prepare_conforming_pore_wall(solid, pore, *, solver="direct"):
         raise ValueError('pore wall solver must be direct or cg')
     if solid.length_unit != pore.length_unit:
         raise ValueError('solid and pore must use the same length unit')
-    solid_point_limit, solid_cell_limit = (4096, 16000) if solver == 'cg' else (1800, 8000)
-    if not (4 <= tet4._row_count(solid.points, 'solid points') <= solid_point_limit
-            and 1 <= tet4._row_count(solid.tetrahedra, 'solid tetrahedra') <= solid_cell_limit):
+    wide = workspace_limit_bytes is not None
+    if wide and (solver != 'cg' or type(workspace_limit_bytes) is not int
+                 or not 128*_MIB <= workspace_limit_bytes <= 2*1024*_MIB):
+        raise ValueError('pore wall workspace_limit_bytes must be an integer 128 MiB..2 GiB with CG')
+    sn=tet4._row_count(solid.points,'solid points')
+    sc=tet4._row_count(solid.tetrahedra,'solid tetrahedra')
+    solid_point_limit, solid_cell_limit = ((24000, 70000) if wide else
+                                          (4096, 16000)) if solver == 'cg' else (1800, 8000)
+    if not (4 <= sn <= solid_point_limit and 1 <= sc <= solid_cell_limit):
         raise ValueError('solid point/cell admission limit for pore wall transfer')
-    s = _mesh(solid)
     if solver == 'direct':
         p = _validated_matched_mesh(pore, 512*_MIB)
     else:
         nv = tet4._row_count(pore.points, 'pore points')
         ne = tet4._row_count(pore.tetrahedra, 'pore tetrahedra')
-        if not (4 <= nv <= 8000 and 1 <= ne <= 22000):
+        pn,pc=(35000,139000) if wide else (8000,22000)
+        if not (4 <= nv <= pn and 1 <= ne <= pc):
             raise ValueError('iterative pore wall point/cell admission limit')
+        if wide and 128*_MIB+1024*(sn+nv)+2048*(sc+ne)>workspace_limit_bytes:
+            raise ValueError('iterative pore wall workspace estimate exceeds budget')
         p = _mesh(pore)
+    s = _mesh(solid)
     x, cells = p.points, p.tetrahedra
     lookup = {tuple(xyz): row for row, xyz in enumerate(x)}
     if len(lookup) != len(x) or len(np.unique(s.points, axis=0)) != len(s.points):
@@ -286,3 +338,7 @@ def prepare_conforming_pore_wall(solid, pore, *, solver="direct"):
     coupling = laplace[free][:, pore_rows].tocsr()
     return PoreWallMotion(p, s.node_ids.astype(np.uint64), solid_rows, pore_rows, free, system, coupling, factor,
                           solid_reference=s)
+
+
+# Optional native remesh is separate from the original harmonic ALE path.
+from ._tet4_pore_remesh import PoreRemeshResult, remesh_conforming_pore_wall

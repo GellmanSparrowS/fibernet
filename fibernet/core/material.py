@@ -6,6 +6,8 @@ of common fiber materials (polymers, metals, ceramics, biological).
 """
 
 from copy import deepcopy
+import math
+import warnings
 from dataclasses import dataclass, field
 from typing import Optional, Dict, Any
 
@@ -27,7 +29,9 @@ class Material:
     poissons_ratio : float
         Poisson's ratio (dimensionless).
     shear_modulus : float, optional
-        Shear modulus in Pa. Computed from E and nu if not given.
+        Shear modulus in Pa. Computed from E and nu if not given; a derived
+        value tracks later E/nu edits. Explicit values are never rederived.
+        Historical serialized numerical values do not encode their origin.
     yield_strength : float, optional
         Yield strength in Pa.
     tensile_strength : float, optional
@@ -51,6 +55,9 @@ class Material:
     extra : dict
         Additional custom properties.
     """
+    # Keep runtime provenance out of historical JSON and dataclass field maps.
+    __slots__ = ("_shear_origin", "__dict__", "__weakref__")
+
     name: str = "generic"
     density: float = 1000.0
     youngs_modulus: float = 1e9
@@ -70,7 +77,40 @@ class Material:
 
     def __post_init__(self):
         if self.shear_modulus is None:
-            self.shear_modulus = self.youngs_modulus / (2.0 * (1.0 + self.poissons_ratio))
+            object.__setattr__(self, "shear_modulus", self.youngs_modulus / (2.0 * (1.0 + self.poissons_ratio)))
+            object.__setattr__(self, "_shear_origin", "derived")
+        else:
+            object.__setattr__(self, "_shear_origin", "explicit")
+
+    def __setattr__(self, name, value):
+        origin = getattr(self, "_shear_origin", None)
+        if origin is not None:
+            if name == "shear_modulus":
+                object.__setattr__(self, "_shear_origin", "explicit")
+            elif name in ("youngs_modulus", "poissons_ratio"):
+                E = value if name == "youngs_modulus" else self.youngs_modulus
+                nu = value if name == "poissons_ratio" else self.poissons_ratio
+                if origin == "derived":
+                    # Compute before either assignment, so failure is atomic.
+                    try:
+                        G = E / (2.0 * (1.0 + nu))
+                    except (TypeError, ValueError, OverflowError, ZeroDivisionError):
+                        # Keep Material's historical permissive storage of
+                        # invalid fields; constitutive solvers reject them.
+                        # Do not fabricate a derived G for an invalid edit.
+                        pass
+                    else:
+                        object.__setattr__(self, "shear_modulus", G)
+                elif origin == "unknown" and self.shear_modulus is not None and self.stiffness_tensor is None:
+                    # Do not guess whether a numeric historical G was explicit.
+                    try:
+                        consistent = math.isclose(float(self.shear_modulus), float(E / (2.0*(1.0+nu))), rel_tol=1e-12)
+                    except (TypeError, ValueError, ZeroDivisionError, OverflowError):
+                        consistent = False
+                    if not consistent:
+                        warnings.warn("Stored shear_modulus has unknown provenance and no longer agrees with E and nu; set G explicitly or use StructureGraph.with_edge_materials",
+                                      UserWarning, stacklevel=2)
+        object.__setattr__(self, name, value)
 
     @property
     def bulk_modulus(self) -> float:
@@ -88,6 +128,9 @@ class Material:
             (1.0 + self.poissons_ratio) * (1.0 - 2.0 * self.poissons_ratio)
         )
         mu = self.shear_modulus
+        if (mu is not None and not self.is_anisotropic
+                and not math.isclose(float(mu), float(self.youngs_modulus/(2*(1+self.poissons_ratio))), rel_tol=1e-12)):
+            raise ValueError("isotropic Lame parameters require shear_modulus consistent with E and nu")
         return lam, mu
 
     def copy(self):
@@ -96,7 +139,10 @@ class Material:
         return copy_material(self)
 
     def to_dict(self) -> Dict[str, Any]:
-        """Serialize material to dictionary."""
+        """Serialize material to a detached dictionary."""
+        return self._as_dict(detach_extra=True)
+
+    def _as_dict(self, *, detach_extra):
         data = {
             "name": self.name,
             "density": self.density,
@@ -116,7 +162,7 @@ class Material:
         if self.stiffness_tensor is not None:
             data["stiffness_tensor"] = self.stiffness_tensor.tolist()
         if self.extra:
-            data["extra"] = self.extra
+            data["extra"] = deepcopy(self.extra) if detach_extra else self.extra
         return data
 
     @classmethod
@@ -125,7 +171,10 @@ class Material:
         data = dict(data)
         if "stiffness_tensor" in data and data["stiffness_tensor"] is not None:
             data["stiffness_tensor"] = np.array(data["stiffness_tensor"])
-        return cls(**data)
+        material = cls(**data)
+        if data.get("shear_modulus") is not None:
+            object.__setattr__(material, "_shear_origin", "unknown")
+        return material
 
     def __repr__(self) -> str:
         return (
@@ -296,10 +345,12 @@ def get_material(name: str) -> Material:
     if key not in MATERIAL_DB:
         available = ", ".join(sorted(MATERIAL_DB.keys()))
         raise KeyError(f"Material '{name}' not found. Available: {available}")
-    record = MATERIAL_DB[key].to_dict()
+    prototype = MATERIAL_DB[key]
+    record = prototype._as_dict(detach_extra=False) if type(prototype) is Material else prototype.to_dict()
     if "extra" in record:
         record = {**record, "extra": deepcopy(record["extra"])}
     material = Material.from_dict(record)
+    object.__setattr__(material, "_shear_origin", getattr(prototype, "_shear_origin", "unknown"))
     material.extra = dict(material.extra or {})
     material.extra["fibernet_material_preset"] = {
         "source": "fibernet.core.material", "lookup": key,

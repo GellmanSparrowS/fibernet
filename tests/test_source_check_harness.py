@@ -418,10 +418,15 @@ try:
     assert contract.reviewed_compute_detailed_validation_source() == expected_current
     assert contract.reviewed_compute_detailed_validation_source(reverse=expected_current) == expected_prior
     assert expected_current == contract.restore_api_p0_accelerated(contract.SOURCE.read_bytes())
-    assert contract.reviewed_api_p1_source('fibernet/sim/accelerated.py') == contract.reviewed_api_149_source(reverse=contract.reviewed_api_018_source(reverse=contract.reviewed_spring_bool_compat_source(reverse=contract.SOURCE.read_bytes())))
-    assert contract.reviewed_api_149_source() == contract.reviewed_api_018_source(reverse=contract.reviewed_spring_bool_compat_source(reverse=contract.SOURCE.read_bytes()))
-    assert contract.reviewed_api_018_source() == contract.reviewed_spring_bool_compat_source(reverse=contract.SOURCE.read_bytes())
-    assert contract.reviewed_spring_bool_compat_source() == contract.SOURCE.read_bytes()
+    newest = contract.SOURCE.read_bytes()
+    relative = 'fibernet/sim/accelerated.py'
+    prior = contract.reviewed_api_audit_20261229_p1_source(relative, reverse=newest)
+    assert contract.reviewed_api_p1_source(relative) == contract.reviewed_api_149_source(reverse=contract.reviewed_api_018_source(reverse=contract.reviewed_spring_bool_compat_source(reverse=prior)))
+    assert contract.reviewed_api_149_source() == contract.reviewed_api_018_source(reverse=contract.reviewed_spring_bool_compat_source(reverse=prior))
+    assert contract.reviewed_api_018_source() == contract.reviewed_spring_bool_compat_source(reverse=prior)
+    assert contract.reviewed_spring_bool_compat_source() == prior
+    assert contract.reviewed_api_audit_20261229_p1_source(relative) == newest
+
 
     # Warm-cache reconstruction still rereads both fixtures and checks lineage.
     baseline = contract.public_baseline('fibernet/sim/accelerated.py')

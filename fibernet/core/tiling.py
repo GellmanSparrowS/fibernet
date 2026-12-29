@@ -250,6 +250,12 @@ def _detect_boundary_nodes(
     return boundaries
 
 
+def _observed_cell_origin(graph, box, tol):
+    """Locate a translated/reflected full cell without guessing partial-cell origins."""
+    lo, hi = graph.bounding_box()
+    return np.where(np.abs((hi-lo)-box) < tol, lo, 0.0)
+
+
 def tile_2d(
     unit_cell: StructureGraph,
     grid: Union[int, Tuple[int, int]] = (3, 3),
@@ -305,15 +311,14 @@ def tile_2d(
     if w < 1e-12 or h < 1e-12:
         raise ValueError(f"box_size must be positive, got ({w}, {h})")
 
-    # Detect boundary nodes in the unit cell
-    cell_boundaries = _detect_boundary_nodes(unit_cell, bs, tol)
+    origin = _observed_cell_origin(unit_cell, bs, tol)
 
     # Create the tiled graph
     result = StructureGraph(dimension=2, tolerance=tol)
     result.box_size = np.array([w * nx, h * ny, 0.0])
     result._metadata = {
-        "tiling": {"grid": list(grid), "unit_box": bs[:2].tolist()},
         **copy.deepcopy(unit_cell.metadata),
+        "tiling": {"grid": list(grid), "unit_box": bs[:2].tolist()},
     }
     edge_groups = {}
 
@@ -329,7 +334,7 @@ def tile_2d(
                 new_pos = node.position + offset
 
                 # Compute boundary flags for the tiled structure
-                abs_pos = new_pos
+                abs_pos = new_pos - origin
                 bnd = (
                     abs(abs_pos[0]) < tol,                        # x_min of tiled
                     abs(abs_pos[0] - w * nx) < tol,               # x_max of tiled
@@ -389,12 +394,13 @@ def tile_3d(
 
     tol = tolerance or unit_cell.tolerance
     w, h, d = bs[0], bs[1], bs[2]
+    origin = _observed_cell_origin(unit_cell, bs, tol)
 
     result = StructureGraph(dimension=3, tolerance=tol)
     result.box_size = np.array([w * nx, h * ny, d * nz])
     result._metadata = {
-        "tiling": {"grid": list(grid), "unit_box": bs.tolist()},
         **copy.deepcopy(unit_cell.metadata),
+        "tiling": {"grid": list(grid), "unit_box": bs.tolist()},
     }
     edge_groups = {}
 
@@ -408,13 +414,14 @@ def tile_3d(
                     node = unit_cell.nodes[nid]
                     new_pos = node.position + offset
 
+                    rel = new_pos - origin
                     bnd = (
-                        abs(new_pos[0]) < tol,
-                        abs(new_pos[0] - w * nx) < tol,
-                        abs(new_pos[1]) < tol,
-                        abs(new_pos[1] - h * ny) < tol,
-                        abs(new_pos[2]) < tol,
-                        abs(new_pos[2] - d * nz) < tol,
+                        abs(rel[0]) < tol,
+                        abs(rel[0] - w * nx) < tol,
+                        abs(rel[1]) < tol,
+                        abs(rel[1] - h * ny) < tol,
+                        abs(rel[2]) < tol,
+                        abs(rel[2] - d * nz) < tol,
                     )
 
                     new_nid = _place_node(result, node, new_pos, boundary=bnd)

@@ -207,14 +207,18 @@ def plot_structure_stats(G, pos_attr: str = "pos",
     pos = nx.get_node_attributes(G, pos_attr)
     lengths = []
     for u, v in G.edges():
-        pu = np.array(pos[u])[:2]
-        pv = np.array(pos[v])[:2]
-        lengths.append(np.linalg.norm(pv - pu))
+        pu = np.asarray(pos[u],dtype=float)
+        pv = np.asarray(pos[v],dtype=float)
+        if pu.shape!=pv.shape or pu.shape not in ((2,),(3,)) or not np.isfinite([pu,pv]).all():
+            raise ValueError("edge statistics require matching finite 2D or 3D node coordinates")
+        length=np.linalg.norm(pv-pu)
+        if not np.isfinite(length):raise ValueError("edge length is not finite")
+        lengths.append(length)
     
     axes[2].hist(lengths, bins=30, edgecolor='black', alpha=0.7)
     axes[2].set_xlabel('Edge Length')
     axes[2].set_ylabel('Count')
-    axes[2].set_title(f'Edge Length Distribution\n(mean={np.mean(lengths):.4f})')
+    axes[2].set_title(f'Edge Length Distribution\n(mean={np.mean(lengths):.4f})' if lengths else 'Edge Length Distribution')
     
     plt.tight_layout()
     

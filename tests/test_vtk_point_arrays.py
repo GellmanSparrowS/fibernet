@@ -39,8 +39,8 @@ class VTKArrays(unittest.TestCase):
         vectors = np.arange(12).reshape(4, 3)
         to_vtk(network(4), self.path, point_data={'velocity': vectors})
         text = self.path.read_text()
-        self.assertIn('POINT_DATA 4\nVECTORS velocity float\n', text)
-        self.assertIn('9.000000e+00 1.000000e+01 1.100000e+01\n', text)
+        self.assertIn('POINT_DATA 4\nVECTORS velocity int\n', text)
+        self.assertIn('9 10 11\n', text)
 
     def test_multiple_fiber_point_and_segment_order(self):
         net = network(3)
@@ -49,11 +49,10 @@ class VTKArrays(unittest.TestCase):
                cell_data={'s': [20, 21, 22]})
         text = self.path.read_text()
         self.assertIn('LINES 3 9\n2 0 1\n2 1 2\n2 3 4\n', text)
-        self.assertIn('POINT_DATA 5\nSCALARS s float 1\nLOOKUP_TABLE default\n'
-                      '1.000000e+01\n1.100000e+01\n1.200000e+01\n'
-                      '1.300000e+01\n1.400000e+01\n', text)
-        self.assertIn('CELL_DATA 3\nSCALARS s float 1\nLOOKUP_TABLE default\n'
-                      '2.000000e+01\n2.100000e+01\n2.200000e+01\n', text)
+        self.assertIn('POINT_DATA 5\nSCALARS s int 1\nLOOKUP_TABLE default\n'
+                      '10\n11\n12\n13\n14\n', text)
+        self.assertIn('CELL_DATA 3\nSCALARS s int 1\nLOOKUP_TABLE default\n'
+                      '20\n21\n22\n', text)
 
     def test_masked_values_rejected_before_open(self):
         for kwargs in (
