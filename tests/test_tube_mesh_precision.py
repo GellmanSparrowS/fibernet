@@ -73,7 +73,8 @@ class Provider:
                 return Manifold._shape('sphere')
 
             @staticmethod
-            def cylinder(length, radius, circular_segments):
+            def cylinder(length, radius, radius_high, circular_segments):
+                assert radius_high == radius, "straight cylinders require equal end radii"
                 owner.calls.append(('cylinder', float(length), radius, circular_segments))
                 return Manifold._shape('cylinder')
 

@@ -68,7 +68,7 @@ class DispatchPolicy(unittest.TestCase):
         def lammps(g,mode,strain): return object()
         self.ns.update(BeamFrameFEM=FEM,simulate_lammps=lammps)
         for backend in ('fem','lammps'):
-            with self.assertRaises(TypeError): self.sim(graph(True),backend=backend,geometry_policy='endpoint_chord')
+            with self.assertRaises(TypeError): self.sim(graph(True),backend=backend,strain=1.01,geometry_policy='endpoint_chord')
         self.assertEqual(self.calls,[])
 
 class DirectPolicy(unittest.TestCase):

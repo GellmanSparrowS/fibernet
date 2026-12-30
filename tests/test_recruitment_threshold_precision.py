@@ -128,9 +128,13 @@ def test_saved_fem_network_replays_threshold_decisions(tmp_path, grid):
     graph = fn.StructureGraph.from_dict(data)
     graph.save_json(tmp_path / "graph.json")
     graph = fn.StructureGraph.load_json(tmp_path / "graph.json")
+    x = {nid: n.position[0] for nid, n in graph.nodes.items()}
+    grips = {side: [nid for nid, v in x.items() if v == end]
+             for side, end in (("left", min(x.values())), ("right", max(x.values())))}
     result = fn.simulate(
         graph,
         backend="fem",
+        grip_node_ids=grips,
         stretch_ratio=1.001,
         nonlinear=False,
         E=1e6,

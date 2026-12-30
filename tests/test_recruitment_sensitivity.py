@@ -7,7 +7,7 @@ from benchmarks.recruitment_sensitivity import (
 
 
 def test_sensitivity_resume_and_direction(tmp_path):
-    cfg = SensitivityConfig(units=("kagome",), seeds=(11,),
+    cfg = SensitivityConfig(units=("square_diamond",), seeds=(11,),
                             directions=("x", "y"), contact=(False,),
                             alphas=(0.02, 0.05),
                             min_actives=(0.0001, 0.05), grid=2,

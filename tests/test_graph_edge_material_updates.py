@@ -116,7 +116,10 @@ class EdgeMaterialUpdateTests(unittest.TestCase):
             graph.with_edge_materials(edge_ids=group, youngs_modulus=2e9),
             graph.with_edge_materials(youngs_modulus=2e9),
         ]
-        opts = dict(backend="fem", nonlinear=False, length_unit="m", stretch_ratio=1.01)
+        x = {nid: n.position[0] for nid, n in graph.nodes.items()}
+        grips = {side: [nid for nid, v in x.items() if v == end]
+                 for side, end in (('left', min(x.values())), ('right', max(x.values())))}
+        opts = dict(backend="fem", nonlinear=False, length_unit="m", stretch_ratio=1.01, grip_node_ids=grips)
         base, one, many, all_edges = [fn.simulate(x, material_mode="graph", **opts) for x in variants]
         self.assertTrue(0. < base.energy < one.energy < many.energy < all_edges.energy)
         np.testing.assert_allclose(all_edges.energy, 2. * base.energy, rtol=1e-8)

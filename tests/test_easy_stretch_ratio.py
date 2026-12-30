@@ -82,7 +82,10 @@ class StretchRatioTests(unittest.TestCase):
         graph = fn.pattern_2d(unit='honeycomb', box=(10, 10), grid=(2, 2),
                               radius=.05, seed=23)
         before = graph.to_dict()
-        options = dict(backend='fem', mode='stretch', dim=2, nonlinear=False)
+        x = {nid: n.position[0] for nid, n in graph.nodes.items()}
+        grips = {side: [nid for nid, v in x.items() if v == end]
+                 for side, end in (('left', min(x.values())), ('right', max(x.values())))}
+        options = dict(backend='fem', mode='stretch', dim=2, nonlinear=False, grip_node_ids=grips)
         new = fn.simulate(graph, stretch_ratio=1.01, **options)
         old = fn.simulate(graph, strain=1.01, **options)
         with tempfile.TemporaryDirectory() as directory:

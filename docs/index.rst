@@ -19,9 +19,12 @@ Quick Start
 
    graph = fn.pattern_2d(unit="honeycomb", box=(10, 10), grid=(2, 2),
                          radius=0.05, seed=23)
+   x = {nid: node.position[0] for nid, node in graph.nodes.items()}
+   grips = {"left": [nid for nid, value in x.items() if value == min(x.values())],
+            "right": [nid for nid, value in x.items() if value == max(x.values())]}
    result = fn.simulate(
        graph, backend="fem", mode="stretch", stretch_ratio=1.01,
-       nonlinear=False,
+       nonlinear=False, grip_node_ids=grips,
    )
    print(graph.num_nodes, graph.num_edges, result.max_displacement)
 

@@ -72,7 +72,12 @@ class TestGyroidFactoryContract(unittest.TestCase):
                     ("radius", 0.1), ("material", None), ("seed", None)]
         for factory in (unified.lattice_3d, _fixes.lattice_3d_fixed):
             parameters = list(inspect.signature(factory).parameters.values())
-            self.assertEqual([(p.name, p.default) for p in parameters[:-1]], expected)
+            direct = factory is _fixes.lattice_3d_fixed
+            self.assertEqual([(p.name, p.default) for p in parameters[:7]], expected)
+            if direct:
+                self.assertEqual((parameters[7].name, parameters[7].default, parameters[7].kind),
+                                 ("legacy_geometry", False, inspect.Parameter.KEYWORD_ONLY))
+            self.assertEqual(len(parameters), 9 if direct else 8)
             self.assertEqual(parameters[-1].kind, inspect.Parameter.VAR_KEYWORD)
         self.assertEqual(GYROID_SIGNATURE.parameters["grid_size"].default, (2, 2, 2))
         self.assertEqual(GYROID_SIGNATURE.parameters["radius"].default, 0.15)

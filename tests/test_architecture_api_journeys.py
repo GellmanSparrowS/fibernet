@@ -18,8 +18,11 @@ def test_quick_api_edit_persist_simulate_analyze_and_render(tmp_path):
     graph.displace_node(min(graph.nodes), [.01, 0])
     graph.save_json(tmp_path / 'graph.json')
     restored = fn.StructureGraph.load_json(tmp_path / 'graph.json')
+    x = {nid: n.position[0] for nid, n in restored.nodes.items()}
+    grips = {'left': [nid for nid, v in x.items() if v == min(x.values())],
+             'right': [nid for nid, v in x.items() if v == max(x.values())]}
     result = fn.simulate(restored, backend='fem', strain=1.01,
-                         E=1000., nonlinear=False)
+                         E=1000., nonlinear=False, grip_node_ids=grips)
     assert isinstance(result, SimResult)
     assert result.displacements.shape == (restored.num_nodes, 3)
     assert np.isfinite(result.displacements).all()
@@ -37,11 +40,13 @@ def test_quick_api_edit_persist_simulate_analyze_and_render(tmp_path):
 
 def test_module_and_backend_tiers_match_quick_fem():
     graph = fn.pattern_2d(unit='square', box=(2, 2), grid=(1, 1), radius=.05)
-    quick = fn.simulate(graph, backend='fem', strain=1.01, E=1000., nonlinear=False)
     fem = BeamFrameFEM(E=1000.)
-    module = fem.to_sim_result(fem.stretch_test(graph, target_stretch=1.01,
-                                               dim=2, nonlinear=False), graph)
     inp = fem.graph_to_fem_input(graph, dim=2)
+    ids = list(graph.nodes)
+    grips = {side: [ids[i] for i in inp['boundaries'][side]] for side in ('left','right')}
+    quick = fn.simulate(graph, backend='fem', strain=1.01, E=1000., nonlinear=False, grip_node_ids=grips)
+    module = fem.to_sim_result(fem.stretch_test(graph, target_stretch=1.01,
+                                               dim=2, nonlinear=False, grip_node_ids=grips), graph)
     displacement = inp['x_range'] * .01
     raw = fem.solve_2d(inp['edge_index'], inp['node_pos'], inp['radii'],
                        fixed_nodes=inp['boundaries']['left'],
