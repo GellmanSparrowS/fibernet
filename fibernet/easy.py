@@ -1612,6 +1612,13 @@ def batch_simulate_from_json(
         points mechanically without changing the graph. Invalid policies fail
         before provider construction or output writes.
     
+    Tied automatic percentile grips are not admitted for batch results.
+    Such cases, and missing stretch protocol metadata, are recorded as
+    failures without writing a result JSON. Use direct dynamics with
+    explicit fixed_nodes and displacement_schedule for those fixtures.
+    A new output directory is required when restarting a previous run
+    across this source-bound contract change.
+
     Returns
     -------
     str
@@ -1863,6 +1870,14 @@ def batch_simulate_from_json(
                 auto_steps=False,
                 geometry_policy=geometry_policy,
             )
+            metadata = getattr(r, "metadata", None)
+            protocol = metadata.get("stretch_protocol") if isinstance(metadata, dict) else None
+            if not isinstance(protocol, dict) or protocol.get("partial_boundary_ties") != []:
+                raise ValueError(
+                    "batch simulation requires unambiguous automatic spring grips "
+                    "and recorded stretch_protocol; use direct dynamics with explicit "
+                    "fixed_nodes and displacement_schedule for tied structures"
+                )
             row = {
                 "filename": fname,
                 "n_nodes": g.num_nodes,

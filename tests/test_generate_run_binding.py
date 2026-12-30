@@ -26,7 +26,7 @@ def trace(monkeypatch):
         def stretch_test(self,g,**kw):
             calls.append(('solve',kw))
             return SimpleNamespace(max_force=float(sum(e.radius for e in g.edges.values())),
-                max_stretch=1.5,mean_stretch=1.,std_stretch=0.,time_seconds=0.)
+                max_stretch=1.5,mean_stretch=1.,std_stretch=0.,time_seconds=0.,metadata={"stretch_protocol":{"partial_boundary_ties":[]}})
     monkeypatch.setattr(pattern,'pattern_2d',generate)
     monkeypatch.setattr(accelerated,'TaichiEngine',Engine)
     return calls

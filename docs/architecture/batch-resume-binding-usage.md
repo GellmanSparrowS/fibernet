@@ -3,8 +3,9 @@
 `fibernet.batch_simulate_from_json` now checks what produced a saved CSV outcome
 before skipping its filename. This is an additive batch-only persistence
 contract. Its public signature, solver dispatch and graph fingerprint are
-unchanged. It does not change `FiberNetDataset.generate`, `StructureSweeper`,
-native Dataset save/load, training or other simulation caches.
+unchanged. It does not change `StructureSweeper`, native Dataset save/load,
+training or other simulation caches. Both this batch entry and
+`FiberNetDataset.generate` now refuse ambiguous automatic spring grips.
 
 ## Normal use
 
@@ -25,8 +26,20 @@ csv_path = batch_simulate_from_json(
 The function still supports only `backend="spring"` and `mode="stretch"`.
 Input files use the native StructureGraph JSON schema. `stiffness` is the
 force-like axial rigidity k in F=k×strain, not an extension-based spring constant
-in N/m; `damping` is the velocity damping coefficient. Stored per-edge material
-modulus does not automatically set the spring coefficient.
+in N/m; `damping` is legacy metadata, not an active velocity control. Stored
+per-edge material modulus does not automatically set the spring coefficient.
+Only an unambiguous automatic stretch protocol is eligible for saved results.
+If a coordinate tie crosses a percentile cutoff, including the single
+bottom anchor, the batch writes a failure row without publishing result JSON.
+Missing stretch protocol metadata is also a failure. The dataset generator
+instead raises before a label is accepted. Regular lattice defaults often have
+such ties; `geometry_policy="endpoint_chord"` does not resolve them. For those
+specimens, use `TaichiEngine.dynamics` with explicitly selected physical node IDs
+mapped to current node-array rows for `fixed_nodes` and
+`displacement_schedule`. Record the chosen IDs, loading path and gauge with
+labels. Do not retry automatic grips until a reproducible fixture is specified.
+This is not an automatic change to whole-face loading or a calibration claim.
+
 Successful and failed outcomes are both completed attempts: an identical failed
 case remains skipped. There is no new automatic retry/reset operation.
 
@@ -43,11 +56,12 @@ The reserved `run_binding` CSV column contains canonical JSON:
 - SHA-256 of the exact input JSON bytes
 - Effective mode/backend/target_stretch/stiffness/damping/num_steps/save_interval,
   plus the forced `auto_steps=false`, and their canonical SHA-256
-- Implementation recipe `fibernet-batch-source-1`, four source-file SHA-256 values,
+- Implementation recipe `fibernet-batch-source-1`, six source-file SHA-256 values,
   Python/NumPy/Taichi distribution versions, and the implementation SHA-256
 
-The source recipe covers `easy.py`, `sim/accelerated.py`,
-`core/structure_graph.py` and `core/material.py`. It captures current parsing,
+The source recipe covers `easy.py`, `_json.py`, `sim/accelerated.py`,
+`sim/_taichi_geometry.py`, `core/structure_graph.py` and
+`core/material.py`. It captures current parsing,
 graph conversion, numerical dispatch and implicit solver defaults, including
 the grip rule, x-direction loading, ramp fraction, time step and engine defaults.
 It does not infer material properties or add user-defined boundary conditions.

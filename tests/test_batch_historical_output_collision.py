@@ -27,6 +27,7 @@ def snapshot(root):
 def engine(monkeypatch):
     calls=[];failures=set()
     class Result:
+        metadata={"stretch_protocol":{"partial_boundary_ties":[]}}
         max_force=2.;max_stretch=1.5;mean_stretch=1.2;std_stretch=.1;time_seconds=.01
         def save(self,path,detailed):Path(path).write_text(json.dumps({'mode':'stretch','max_force':2.}))
     class Engine:

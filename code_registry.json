@@ -1492,7 +1492,7 @@
  },
  "fibernet/easy.py": {
   "purpose": "FiberNet Easy API — 一行代码完成常见任务",
-  "sha256": "5dbfd96d0ed5e308ef900bf0bd86f9c2db82f0cca81218cab23ec7ede3fea21f",
+  "sha256": "5029dfe16f1e4dbd607448d190bf9c8ff402807c7dabc0c73974ee13123728f2",
   "status": "active",
   "symbols": [
    "_taichi_engine_class",
@@ -2784,7 +2784,7 @@
  },
  "fibernet/ml/dataset.py": {
   "purpose": "Dataset Generation & Management for FiberNet ML Pipeline.",
-  "sha256": "d70d68300451f04cdf263fc5dc17af5780cd7f45cd0911f4347df071752ba0bd",
+  "sha256": "661f77cf10dcf809e48892d8f0bb9ff1a0b743d3fe0ffdbf042589f91cb02d9c",
   "status": "active",
   "symbols": [
    "_extract_graph_features",
@@ -6670,7 +6670,7 @@
  },
  "tests/geometry_policy/test_streaming_policy.py": {
   "purpose": "Production batch control flow and CSV checkpoint I/O, inert graph/engine.",
-  "sha256": "daacf544d461fc8f6d30e511682f63b8a16eb9117b015196f72d30069a750baf",
+  "sha256": "d9d3857489fefede3d0ff049f3b5393d616ba6f09f194f4615d4daf2d92fe2f3",
   "status": "active",
   "symbols": [
    "BatchPolicy"
@@ -6861,7 +6861,7 @@
  },
  "tests/test_audit_state_isolation.py": {
   "purpose": "Regression tests for scientific API contracts.",
-  "sha256": "54cfef410238dc44c643cf777973f685351be9c4a6e9ff71b784a7b657f9ce97",
+  "sha256": "8e7d12b2b17e1b527040c542e6401e4de368574614d2fbe6950121b41fce96fe",
   "status": "active",
   "symbols": [
    "Agent",
@@ -6890,7 +6890,7 @@
  },
  "tests/test_batch_csv_integrity.py": {
   "purpose": "Batch CSV orchestration unit tests with a deterministic stub solver.",
-  "sha256": "7c38895b6233e6db3cbacd9051e950d425c21bc04bfd79fd483d46f7031af9d1",
+  "sha256": "04787d4ac5e4cb41781529a2a484348fcf2bfc10ceb04d328302b7364b23e515",
   "status": "active",
   "symbols": [
    "batch",
@@ -6949,7 +6949,7 @@
  },
  "tests/test_batch_saved_result_input.py": {
   "purpose": "Native result bytes cannot reenter batch resume as a new graph.",
-  "sha256": "719439b6cd0b8374c8a422a600f880e62d7424f84299bf85eb804aab8e262357",
+  "sha256": "33640a63c19044b9a1afb73e7682d3b08fc8a30aaaed4f10ba1aa24cd4b5688e",
   "status": "active",
   "symbols": [
    "BatchSavedResultInputTests"
@@ -9679,7 +9679,7 @@
  },
  "tests/test_taichi_event_compat_source.py": {
   "purpose": "Exact reversible historical and current source admission; optional-import and detailed-result identity layers.",
-  "sha256": "24d691c33a7680093591e6ba58c603994f9241dffc9ec51d2b0338a9e506fc91",
+  "sha256": "a5a726a04d67ab661f776e6e76713409c2d4a87c918a0d5f3169ee4dd9a46b56",
   "status": "active",
   "symbols": [
    "isolated",
@@ -9754,6 +9754,7 @@
    "_reviewed_api_audit_20261229_p1_delta",
    "restore_audit_data_validator_source",
    "reviewed_api_audit_fem_20261230_easy_source",
+   "reviewed_api_audit_batch_grips_20261230_source",
    "reviewed_api_audit_dynamics_20261230_source",
    "reviewed_api_audit_20261229_p1_source",
    "reviewed_api_149_source",
@@ -9791,7 +9792,8 @@
    "Api018SourceAdmission",
    "SpringBoolCompatSourceAdmission",
    "SourceShape",
-   "AuditFem20261230SourceAdmission"
+   "AuditFem20261230SourceAdmission",
+   "AuditBatchGrips20261230SourceAdmission"
   ]
  },
  "tests/test_taichi_isolated_bcc_example.py": {
@@ -11287,5 +11289,134 @@
    "test_legacy_bad_common_mode_cannot_be_used_as_joule_heat"
   ],
   "sha256": "944ba9be31ab9dbccf3790dc43d8af54822522dae93ac9e2dff7f2c55f4228de"
+ },
+ "tests/test_audit_018_highlevel.py": {
+  "purpose": "Actual native Taichi original tied-cutoff high-level safety replay.",
+  "status": "active",
+  "sha256": "8e9670100fc64a3956bf9e096e11c6f483d49336fedda7504829228ecf0809e0",
+  "symbols": [
+   "test_n4_permutation_batch_refuses_silent_result",
+   "test_n4_permutation_dataset_refuses_before_label_publication",
+   "test_nontied_graph_still_usable",
+   "test_missing_protocol_is_not_a_label"
+  ]
+ },
+ "tests/test_batch_historical_output_collision.py": {
+  "purpose": "Resume reserves outputs of current sources without guessing JSON suffixes.",
+  "status": "active",
+  "sha256": "13ba7ef69cac3b371db773f9891a941b3ac5232d2b6109a597e35ec6514c0326",
+  "symbols": [
+   "save_graph",
+   "snapshot",
+   "engine",
+   "rows",
+   "record_current_input",
+   "test_resumed_current_outputs_checked_before_no_pending_return",
+   "test_generated_result_is_not_recorded_as_a_new_failed_input",
+   "test_deleted_historical_input_does_not_reserve_a_current_name",
+   "test_a_failed_current_case_without_path_overlap_remains_skipped",
+   "test_historical_result_alias_to_current_input_is_rejected",
+   "test_separate_paths_accept_real_result_named_structure_and_skip_successes",
+   "test_lone_result_named_graph_is_not_filtered",
+   "test_input_binding_mismatch_is_still_checked_first"
+  ]
+ },
+ "tests/test_batch_input_output_collision.py": {
+  "purpose": "Batch output must not overwrite source structures.",
+  "status": "active",
+  "sha256": "5c159e4725f1f8ab602a86d9de77274a767f391a059d28260b5d8babfcfbbd49",
+  "symbols": [
+   "BatchInputOutputCollisionTests"
+  ]
+ },
+ "tests/test_batch_resume_binding.py": {
+  "purpose": "Batch experiment identity contracts using native graphs and a stub engine.",
+  "status": "active",
+  "sha256": "c9dea016e0462dae88f61af60f8e998c712bbf900100eae6e48ae67ba20bbc6d",
+  "symbols": [
+   "canonical",
+   "digest",
+   "object_digest",
+   "read_rows",
+   "write_rows",
+   "graph_bytes",
+   "batch",
+   "snapshot_output",
+   "reject_without_work",
+   "assert_binding",
+   "test_public_signature_and_native_graph_dispatch_are_unchanged",
+   "test_each_failure_outcome_has_truthful_binding_and_is_not_retried",
+   "test_each_effective_parameter_change_rejects_existing_outcomes",
+   "test_unsupported_backend_or_mode_rejects_before_fresh_or_hit_work",
+   "test_none_steps_and_numpy_scalars_have_effective_builtin_identity",
+   "test_invalid_physical_scalar_fails_before_a_stale_hit",
+   "test_step_counts_are_positive_nonboolean_integers",
+   "test_exact_input_bytes_bind_geometry_material_and_formatting",
+   "test_source_and_runtime_changes_invalidate_all_hits",
+   "test_unavailable_source_fails_before_engine_or_output",
+   "test_runtime_identity_does_not_import_taichi_and_handles_absence",
+   "corrupt_binding",
+   "test_every_retained_row_must_have_a_valid_matching_binding",
+   "test_nonempty_legacy_csv_and_reserved_column_collision_are_not_migrated",
+   "test_mixed_bound_and_unbound_history_rejects_before_new_file",
+   "test_reserved_binding_json_rejects_ambiguous_or_nonfinite_values",
+   "test_empty_legacy_header_is_upgraded_and_custom_columns_are_preserved",
+   "test_partial_resume_retains_absent_history_and_multiline_custom_values",
+   "test_no_current_inputs_preserves_valid_history_without_engine",
+   "test_no_current_inputs_still_require_matching_historical_parameters",
+   "test_late_sorted_overlap_mismatch_rejects_before_early_pending_file",
+   "test_preflight_hashes_every_current_file_before_engine",
+   "test_input_hash_preflight_uses_bounded_stream_reads",
+   "test_hash_read_failure_aborts_whole_preflight_without_failure_row",
+   "test_pending_input_changed_after_preflight_is_not_a_bound_failure",
+   "test_later_capture_mutation_keeps_only_already_completed_checkpoint",
+   "test_capture_read_failure_propagates_instead_of_authenticating_failure",
+   "test_graph_is_parsed_from_exact_captured_bytes_without_reopening_path",
+   "test_captured_decoder_matches_historical_default_text_loader",
+   "test_exact_csv_hit_needs_no_engine_or_result_artifact_validation",
+   "test_same_input_bytes_in_a_different_directory_can_reuse_outcome",
+   "test_invalid_utf8_graph_against_explicit_disk_decoder"
+  ]
+ },
+ "tests/test_generate_run_binding.py": {
+  "purpose": "Real small graph/features/persistence; engine sentinel, no Taichi solve.",
+  "status": "active",
+  "sha256": "8c57398327c6ae660e8dd79098d0e2ad4bf115f1b2318b1c46c37e66df36017e",
+  "symbols": [
+   "trace",
+   "snap",
+   "run",
+   "rewrite",
+   "test_real_radius_product_and_complete_resume",
+   "test_changed_run_rejects_before_callbacks_and_writes",
+   "test_invalid_checkpoint_fails_closed",
+   "test_partial_resume_only_missing",
+   "test_implementation_change_rejects",
+   "test_registry_custom_fresh_and_resume_rejected_for_checkpoint",
+   "test_invalid_inputs_early",
+   "test_forced_id_collision_early",
+   "test_shuffle_and_empty_plan",
+   "test_old_tmp_sentinel_untouched",
+   "test_native_without_checkpoint_rejects",
+   "test_explicit_empty_ranges_are_zero_work",
+   "test_more_invalid_inputs",
+   "test_large_cap_and_seed_upper_bound",
+   "test_bad_envelope_rows",
+   "test_failed_jobs_retry_without_accepted_nan",
+   "test_replace_failure_preserves_checkpoint_and_sidecar",
+   "test_cleanup_handler_cannot_mask_commit",
+   "test_complete_checkpoint_does_not_repair_missing_native_files",
+   "test_duplicate_json_keys_rejected",
+   "test_zero_stiffness_retains_backend_supported_scalar",
+   "test_binding_does_not_invent_solver_physical_ranges"
+  ]
+ },
+ "tests/geometry_policy/test_dataset_policy.py": {
+  "purpose": "Production generate/plan/binding/checkpoint flow, inert factory/provider/features.",
+  "status": "active",
+  "sha256": "01dab1e64e3dd5b57053e64219d508e77f33dc68e60d970eabbd6f61a549a748",
+  "symbols": [
+   "DatasetPolicy"
+  ]
  }
 }

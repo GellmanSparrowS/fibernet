@@ -1215,6 +1215,8 @@ def reviewed_easy_mapped_history_source(reverse=None):
 
 
 def restore_reviewed_release_easy_source(source):
+    if source == reviewed_api_audit_batch_grips_20261230_source():
+        source = reviewed_api_audit_batch_grips_20261230_source(reverse=source)
     if source == reviewed_api_audit_fem_20261230_easy_source():
         source = reviewed_api_audit_fem_20261230_easy_source(reverse=source)
     if source == reviewed_api_audit_20261229_p1_source('fibernet/easy.py'):
@@ -1416,6 +1418,30 @@ def reviewed_api_audit_fem_20261230_easy_source(reverse=None):
     return source
 
 
+def reviewed_api_audit_batch_grips_20261230_source(reverse=None):
+    """Pin the high-level automatic spring-grip result admission over exact FEM audit source."""
+    relative = 'fibernet/easy.py'
+    prior = reviewed_api_audit_fem_20261230_easy_source()
+    raw = (ROOT/'tests/fixtures/api_audit_batch_grips_20261230_v1/easy_delta.json').read_bytes()
+    assert _sha256_hex(raw) == '5db1a1cb61cdf78a693f06584e20c5d3ca148ec6823baa1b59d37cab814c68f7', 'reviewed batch grip audit delta fixture changed'
+    delta = json.loads(raw)
+    assert delta['schema'] == 'reviewed_api_audit_batch_grips_20261230_delta/1'
+    assert delta['source'] == relative
+    assert _sha256_hex(prior) == delta['base_sha256']
+    source = prior if reverse is None else reverse
+    if reverse is not None:
+        assert _sha256_hex(source) == delta['result_sha256'], 'unreviewed batch grip audit inverse input'
+    for hunk in (delta['hunks'] if reverse is None else reversed(delta['hunks'])):
+        before, after = hunk['before'].encode('utf-8'), hunk['after'].encode('utf-8')
+        if reverse is not None:
+            before, after = after, before
+        source = _replace_unique_bytes(source, before, after, 'reviewed batch grip audit delta not uniquely located')
+    assert _sha256_hex(source) == delta['result_sha256' if reverse is None else 'base_sha256']
+    if reverse is not None:
+        assert source == prior
+    return source
+
+
 def reviewed_api_audit_dynamics_20261230_source(reverse=None):
     """Pin the unsupported legacy dynamics guard over the exact prior."""
     relative = 'fibernet/api.py'
@@ -1462,6 +1488,8 @@ def reviewed_api_audit_20261229_p1_source(relative, reverse=None):
         if relative in ('fibernet/utils/_data_validation.py', 'fibernet/core/_fem_row_identity.py'):
             assert result == (ROOT/relative).read_bytes(), 'reviewed audit P1 helper changed: '+relative
         return result
+    if relative == 'fibernet/easy.py' and reverse == reviewed_api_audit_batch_grips_20261230_source():
+        reverse = reviewed_api_audit_batch_grips_20261230_source(reverse=reverse)
     if relative == 'fibernet/easy.py' and reverse == reviewed_api_audit_fem_20261230_easy_source():
         reverse = reviewed_api_audit_fem_20261230_easy_source(reverse=reverse)
     if relative == 'fibernet/api.py' and reverse == reviewed_api_audit_dynamics_20261230_source():
@@ -1593,7 +1621,7 @@ def require_public_source(relative, raw):
         assert raw in (prior_sim_facade(), reviewed_facade(relative), reviewed_nodal_controls_facade(), reviewed_thermoelastic_facade(), reviewed_lammps_capability_facade(), reviewed_archived_ge_facade()), 'public source bytes changed: '+relative
         return
     if relative == 'fibernet/easy.py':
-        assert raw in (public_baseline(relative).read_bytes(), reviewed_easy_stretch_ratio_source(), reviewed_easy_rl_failure_source(), reviewed_taichi_geometry_source(relative), reviewed_easy_show_source(), reviewed_easy_batch_report_source(), reviewed_easy_optional_import_source(), reviewed_easy_train_policy_source(), reviewed_easy_json_source(), reviewed_easy_batch_input_source(), reviewed_easy_collision_source(), reviewed_easy_training_csv_source(), reviewed_easy_training_csv_entry_source(), reviewed_easy_fem_material_source(), reviewed_easy_batch_resume_collision_source(), reviewed_easy_batch_saved_result_source(), reviewed_easy_mapped_history_source(), reviewed_api_p0_source(relative), reviewed_api_p1_source(relative), reviewed_easy_json_record_source(), reviewed_api_audit_20261229_easy_source(), reviewed_api_audit_20261229_p1_source(relative), reviewed_api_audit_fem_20261230_easy_source()), 'public source bytes changed: '+relative
+        assert raw in (public_baseline(relative).read_bytes(), reviewed_easy_stretch_ratio_source(), reviewed_easy_rl_failure_source(), reviewed_taichi_geometry_source(relative), reviewed_easy_show_source(), reviewed_easy_batch_report_source(), reviewed_easy_optional_import_source(), reviewed_easy_train_policy_source(), reviewed_easy_json_source(), reviewed_easy_batch_input_source(), reviewed_easy_collision_source(), reviewed_easy_training_csv_source(), reviewed_easy_training_csv_entry_source(), reviewed_easy_fem_material_source(), reviewed_easy_batch_resume_collision_source(), reviewed_easy_batch_saved_result_source(), reviewed_easy_mapped_history_source(), reviewed_api_p0_source(relative), reviewed_api_p1_source(relative), reviewed_easy_json_record_source(), reviewed_api_audit_20261229_easy_source(), reviewed_api_audit_20261229_p1_source(relative), reviewed_api_audit_fem_20261230_easy_source(), reviewed_api_audit_batch_grips_20261230_source()), 'public source bytes changed: '+relative
         return
     if relative == 'fibernet/api.py':
         assert raw in (public_baseline(relative).read_bytes(), reviewed_native_io_source(), reviewed_legacy_analysis_source(), reviewed_api_json_source(), reviewed_api_vtp_fields_source(), reviewed_api_metamaterial_legacy_source(), reviewed_api_audit_20261229_p1_source(relative), reviewed_api_audit_dynamics_20261230_source()), 'public source bytes changed: '+relative
@@ -3046,6 +3074,8 @@ class Audit20261229P1SourceAdmission(unittest.TestCase):
                     self.assertEqual(current, reviewed_api_audit_dynamics_20261230_source())
                     current = reviewed_api_audit_dynamics_20261230_source(reverse=current)
                 if relative == "fibernet/easy.py":
+                    self.assertEqual(current, reviewed_api_audit_batch_grips_20261230_source())
+                    current = reviewed_api_audit_batch_grips_20261230_source(reverse=current)
                     self.assertEqual(current, reviewed_api_audit_fem_20261230_easy_source())
                     current = reviewed_api_audit_fem_20261230_easy_source(reverse=current)
                 prior = prior_builder()
@@ -3946,7 +3976,7 @@ if __name__=='__main__':unittest.main()
 class AuditFem20261230SourceAdmission(unittest.TestCase):
     def test_exact_latest_inverse_and_negative_source(self):
         relative = 'fibernet/easy.py'
-        actual = (ROOT/relative).read_bytes()
+        actual = reviewed_api_audit_batch_grips_20261230_source(reverse=(ROOT/relative).read_bytes())
         previous = reviewed_api_audit_20261229_p1_source(relative)
         self.assertEqual(actual, reviewed_api_audit_fem_20261230_easy_source())
         self.assertEqual(previous, reviewed_api_audit_fem_20261230_easy_source(reverse=actual))
@@ -3967,3 +3997,36 @@ class AuditFem20261230SourceAdmission(unittest.TestCase):
         with patch.object(Path, 'read_bytes', modified):
             with self.assertRaisesRegex(AssertionError, 'reviewed FEM audit easy delta fixture changed'):
                 require_public_source('fibernet/easy.py', current)
+
+class AuditBatchGrips20261230SourceAdmission(unittest.TestCase):
+    def test_exact_previous_and_inverse(self):
+        relative = 'fibernet/easy.py'
+        actual = (ROOT/relative).read_bytes()
+        prior = reviewed_api_audit_fem_20261230_easy_source()
+        self.assertEqual(actual, reviewed_api_audit_batch_grips_20261230_source())
+        self.assertEqual(prior, reviewed_api_audit_batch_grips_20261230_source(reverse=actual))
+        self.assertNotEqual(prior, actual)
+        for value in (actual, prior):
+            require_public_source(relative, value)
+        for changed in (actual+b'\n# tamper\n',
+                        actual.replace(b'protocol.get("partial_boundary_ties") != []', b'False',1)):
+            self.assertNotEqual(actual, changed)
+            with self.assertRaises(AssertionError):
+                require_public_source(relative, changed)
+            with self.assertRaises(AssertionError):
+                reviewed_api_audit_batch_grips_20261230_source(reverse=changed)
+        with self.assertRaises(AssertionError):
+            reviewed_api_audit_batch_grips_20261230_source(reverse=prior)
+
+    def test_exact_fixture_pin(self):
+        fixture = ROOT/'tests/fixtures/api_audit_batch_grips_20261230_v1/easy_delta.json'
+        original = Path.read_bytes
+        current = reviewed_api_audit_batch_grips_20261230_source()
+        def modified(path):
+            data = original(path)
+            return data+b'\n' if path == fixture else data
+        with patch.object(Path, 'read_bytes', modified):
+            with self.assertRaisesRegex(AssertionError, 'reviewed batch grip audit delta fixture changed'):
+                require_public_source('fibernet/easy.py', current)
+        self.assertEqual((ROOT/'.gitattributes').read_text(encoding='utf-8').splitlines().count(
+            'tests/fixtures/api_audit_batch_grips_20261230_v1/*.json -text'), 1)
