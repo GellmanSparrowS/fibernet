@@ -6826,7 +6826,7 @@
  },
  "tests/test_audit_p1_motion.py": {
   "purpose": "Regression tests for invalid stretch, numerical damping and callback safety.",
-  "sha256": "23bee54f2ca86ce05df4f7ca4bf7af297a02c0f2ffea12cf3ee01be7d305415a",
+  "sha256": "cfb4fd8dc2f512b69ccea2bc014e76531d14cf2d2870497a99b5d8d8fb136993",
   "status": "active",
   "symbols": [
    "chain",

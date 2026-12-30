@@ -2,11 +2,11 @@
   "reference_sha256": "f32c0b50a0af3e1d9e70d7c92cb1b31073b6ba9ad093d269df2557f81be6cc80",
   "reference_version": "e2v13",
   "current_version": "e2v15",
-  "current_engine_hash": "92ec0c80c513",
+  "current_engine_hash": "f2d1064c07bc",
   "source_sha256": {
     "FiberScope/fslab/engine2.py": "87d9014d7c66c8368c49691ba49e1c9c184ebe256fc8a468ee9ab420bf87da9d",
-    "FiberScope/fslab/simcache.py": "8de1b2937080ee273a07cf783d64ae190a988ec1e46580e3210a0330ff33cd6e",
-    "FiberScope/fslab/structure.py": "05aeda13ac53c2f22fcb7b8a1b71b45e433283a16f7a60850c36220b98e5dc50",
+    "FiberScope/fslab/simcache.py": "b5bad40d7bedaa07f6dabfcbc8342f22a6ec806aafc6610645be029ee45480ed",
+    "FiberScope/fslab/structure.py": "97d5a6e67256c0bfe7ac5d927b8af62e93276e987f1057897d666d613b7128d8",
     "FiberScope/fslab/cell_rules.py": "e7c123fa6d79f0d8c70356d5dcc90cc01d1636ced460a88cc57c5f5e65c76aee",
     "FiberScope/fslab/manufacturing.py": "dbd17590b4468985839977bde5c5d2a103ef76cf81ea7191c3d56bef42cd4e96",
     "FiberScope/fslab/cell_cycles.py": "4214f3b84bc48da2bcf15aed66d26c39a3f7911137114e02c30de1bdb9045980",
@@ -15,9 +15,9 @@
     "fibernet/gen/spectrum.py": "6c0ad37a24c0d38671c06aa2149aab54cd6472d7bc0ca3ad2636edd154c55e19",
     "fibernet/gen/cell_rules.py": "cf2504163839a1c165596f822a9d8c74f5ec2215544d4134bb4f08323f48b47d",
     "fibernet/gen/cell_cycles.py": "8dd63fe03e81ee5487d3796400ae1d8d6ec827dbb3b21e5b1e25a92020f34e70",
-    "fibernet/gen/manufacturing.py": "ee5240255edc105ae7a91c41dae901846b07d6cabd2a29bdd9c6596d01ad4d13",
+    "fibernet/gen/manufacturing.py": "021f9fc3ffe60027593406f8c739bf90c43635b717935a88b28ff0de80290270",
     "fibernet/gen/surface_geometry.py": "6194bc5ee501186d08c96554a0ec0b77e030346650d4632cc59789c217ce6668",
-    "fibernet/sim/reduced_beam.py": "59ce6b1f4770d7f66430534cfef89f13a318e0e2fe442ad42660621e27a31b6e"
+    "fibernet/sim/reduced_beam.py": "4c2ac88102a873568ae94de7206ef33c062bc1ff052fcf013b99b7eea7f8cf4a"
   },
   "driver_normalized_sha256": "f52925df1a81f7101f66ea98b013303665f06232d86c682331026dfa732e866f",
   "cases": [
