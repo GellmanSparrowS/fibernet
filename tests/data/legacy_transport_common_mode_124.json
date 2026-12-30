@@ -1,0 +1,115 @@
+{
+  "schema": "fibernet-linear-conductance-1",
+  "status": "converged",
+  "node_ids": [
+    0,
+    1,
+    2
+  ],
+  "edge_ids": [
+    0,
+    1
+  ],
+  "endpoints_by_id": [
+    [
+      0,
+      1
+    ],
+    [
+      1,
+      2
+    ]
+  ],
+  "conductance_S": [
+    2.0,
+    1.0
+  ],
+  "voltage_V": [
+    9007199254740992.0,
+    9007199254740992.0,
+    9007199254740994.0
+  ],
+  "current_A": [
+    0.0,
+    -2.0
+  ],
+  "node_injection_A": [
+    0.0,
+    -2.0,
+    2.0
+  ],
+  "edge_power_W": [
+    0.0,
+    4.0
+  ],
+  "prescribed_voltage_V": {
+    "0": 9007199254740992.0,
+    "2": 9007199254740994.0
+  },
+  "free_node_residual_A": 2.0,
+  "global_current_balance_A": 0.0,
+  "dissipated_power_W": 4.0,
+  "boundary_power_W": 4.0,
+  "provenance": {
+    "model_kind": "steady-linear-electrical-conductance",
+    "validation_contract": "transport-roundoff-2",
+    "assumptions": [
+      "ideal equipotential junctions",
+      "supplied constant edge conductance",
+      "no distributed sources or transient storage"
+    ],
+    "conductance_source": "caller supplied; no geometry or material inference",
+    "length_unit": "m",
+    "geometry_conversion": "none",
+    "units": {
+      "conductance": "S",
+      "voltage": "V",
+      "current": "A",
+      "power": "W"
+    },
+    "boundary_power_convention": "sum of component reference-shifted boundary supply",
+    "solver": "scipy.sparse.linalg.spsolve; use_umfpack=False; component-local voltage reference",
+    "scipy_version": "1.17.0",
+    "input_sha256": "2c86212a3065261d629fe7e5b7f53bf10e3077aaee3114b6fbff9f907688ec1f",
+    "tolerances": {
+      "rtol": 1e-10,
+      "current_atol_A": 0.0,
+      "power_atol_W": 0.0
+    },
+    "achieved_limits": {
+      "node_current_A": [
+        256.0000000000004,
+        384.0000000002005,
+        128.0000000002002
+      ],
+      "components": [
+        {
+          "node_ids": [
+            0,
+            1,
+            2
+          ],
+          "current_balance_A": 0.0,
+          "current_limit_A": 2e-10,
+          "dissipated_power_W": 4.0,
+          "reference_shifted_boundary_power_W": 4.0,
+          "power_limit_W": 4e-10
+        }
+      ],
+      "roundoff_factor": 7.105427357601002e-15,
+      "solve_roundoff_A": [
+        256.00000000000034,
+        384.00000000000045,
+        128.00000000000017
+      ],
+      "field_evaluation_roundoff_A": [
+        0.0,
+        1.3322676295501894e-15,
+        1.1102230246251577e-15
+      ],
+      "roundoff_coordinates": "absolute returned voltage",
+      "roundoff_scope": "engineering backward-residual margin; not forward accuracy"
+    },
+    "model_metadata": {}
+  }
+}

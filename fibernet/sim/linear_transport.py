@@ -191,7 +191,8 @@ def solve_linear_transport(graph, conductance_S, dirichlet_voltage_V, *,
     remain separate rows and contribute additively to the nodal equations.
     Each driven component is solved relative to the point in its prescribed
     voltage interval closest to zero. Absolute voltages are restored before
-    computing currents, powers and conservation checks.
+    computing currents and powers; conservation checks use the local gauge
+    for solver roundoff. Unrepresentable restored fields are refused.
     """
     if not isinstance(length_unit, str) or length_unit not in {'m', 'cm', 'mm', 'um', 'nm'}:
         raise ValueError('declare geometry length_unit: m, cm, mm, um or nm')
@@ -269,6 +270,9 @@ def solve_linear_transport(graph, conductance_S, dirichlet_voltage_V, *,
     exact_constant_components = all_fixed_components = 0
     v = np.zeros(n, dtype=np.float64)
     for nid, value in prescribed.items(): v[rows[nid]] = value
+    # Keep the actual solved gauge. An arbitrary common-mode potential must
+    # not inflate the allowed free-node KCL error after absolute restoration.
+    local_v = np.zeros(n, dtype=np.float64)
     # Independent components are solved independently. A component with one
     # prescribed potential value has the exact constant solution, avoiding
     # roundoff-only currents in heterogeneous equipotential networks.
@@ -285,6 +289,10 @@ def solve_linear_transport(graph, conductance_S, dirichlet_voltage_V, *,
         component_free = members[~held]
         if not len(component_free):
             all_fixed_components += 1
+            # No solve is needed, but use the same gauge for diagnostics.
+            values = v[members]
+            reference = min(max(0., float(values.min())), float(values.max()))
+            local_v[members] = values - reference if reference else values
             continue
         values = v[component_fixed]
         if np.all(values == values[0]):
@@ -296,6 +304,7 @@ def solve_linear_transport(graph, conductance_S, dirichlet_voltage_V, *,
         # from subtracting opposite-sign boundary values.
         solve_reference = min(max(0., float(values.min())), float(values.max()))
         boundary_values = values - solve_reference if solve_reference else values
+        local_v[component_fixed] = boundary_values
         rhs = -L[component_free, :][:, component_fixed] @ boundary_values
         if not np.isfinite(rhs).all():
             raise TransportSolveError('Dirichlet right-hand side overflowed')
@@ -312,6 +321,7 @@ def solve_linear_transport(graph, conductance_S, dirichlet_voltage_V, *,
                     free_voltage = spsolve(system, rhs, use_umfpack=False)
         except (MatrixRankWarning, RuntimeError, ValueError) as exc:
             raise TransportSolveError('sparse transport solve failed') from exc
+        local_v[component_free] = free_voltage
         with np.errstate(over='ignore', invalid='ignore'):
             v[component_free] = free_voltage + solve_reference if solve_reference else free_voltage
     with np.errstate(over='ignore', invalid='ignore'):
@@ -342,15 +352,15 @@ def solve_linear_transport(graph, conductance_S, dirichlet_voltage_V, *,
     residual = float(np.max(np.abs(injection[free]))) if len(free) else 0.
     balance = float(np.sum(injection))
     incident_current = np.asarray(abs(B).T @ np.abs(q))
-    # The unchanged 32*eps backward-residual margin uses reconstructed
-    # absolute voltages. This is an engineering margin, not a forward error
-    # bound. Account separately for evaluation on the returned float fields.
+    # The 32*eps backward-residual margin uses the component-local solve
+    # gauge. Evaluation roundoff is separately estimated from the returned
+    # edge fields. Inaccurate absolute restoration cannot enlarge the budget.
     try:
         budgets = None
         if e >= 16384:
             from ._transport_roundoff import finite_roundoff_budgets
             try:
-                budgets = finite_roundoff_budgets(conn, g, v, dv, q, rtol, current_atol_A)
+                budgets = finite_roundoff_budgets(conn, g, local_v, dv, q, rtol, current_atol_A)
             except ArithmeticError:
                 # Preserve the original validator and its precise error behavior.
                 budgets = None
@@ -367,7 +377,7 @@ def solve_linear_transport(graph, conductance_S, dirichlet_voltage_V, *,
             for j, (a, b) in enumerate(conn):
                 incident_rows[a].append(j); incident_rows[b].append(j)
             for i, incident in enumerate(incident_rows):
-                local_scale = upper_sum(upper_product(float(g[j]), upper_sum([abs(float(v[a])), abs(float(v[b]))]))
+                local_scale = upper_sum(upper_product(float(g[j]), upper_sum([abs(float(local_v[a])), abs(float(local_v[b]))]))
                                         for j in incident for a, b in [conn[j]])
                 solve_allowance[i] = upper_product(32*np.finfo(float).eps, local_scale)
                 ku = upper_product(len(incident), u)
@@ -384,7 +394,7 @@ def solve_linear_transport(graph, conductance_S, dirichlet_voltage_V, *,
     except ArithmeticError as exc:
         raise TransportSolveError('local conservation scale overflowed') from exc
     if np.any(np.abs(injection[free]) > node_limits[free]):
-        raise TransportSolveError('node-local current conservation tolerance failed')
+        raise TransportSolveError('node-local current conservation tolerance failed (component-local gauge)')
     component_checks = []
     for members, edges in zip(component_rows, component_edges):
         component_fixed = members[is_fixed[members]]
@@ -429,7 +439,7 @@ def solve_linear_transport(graph, conductance_S, dirichlet_voltage_V, *,
                                            roundoff_factor=32*np.finfo(float).eps,
                                            solve_roundoff_A=solve_allowance.tolist(),
                                            field_evaluation_roundoff_A=evaluation_allowance.tolist(),
-                                           roundoff_coordinates='absolute returned voltage',
+                                           roundoff_coordinates='component-local solved voltage',
                                            roundoff_scope='engineering backward-residual margin; not forward accuracy'),
                       model_metadata=meta)
     if accelerated:

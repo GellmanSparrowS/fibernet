@@ -74,14 +74,14 @@ def isolate(monkeypatch):
 def test_public_registry_never_replaced(order):
     saved = {k: f for k, f in pattern._UNIT_FACTORIES.items()
              if not k.startswith('fiberscope.cell.v1:')}
-    expected = pattern.pattern_2d(unit='kagome', grid=(1, 1), seed=0).to_dict()
+    expected = pattern.pattern_2d(unit='kagome', legacy_geometry=True, grid=(1, 1), seed=0).to_dict()
     if order == 'helper_first':
         app._ensure_cells()
-    app.StructureFactory(unit='kagome', topology='legacy', grid_x=1,
+    app.StructureFactory(unit='square_diamond', topology='legacy', grid_x=1,
                          grid_y=1, n_pts_per_side=1).build()
     app._ensure_cells(); app._ensure_cells()
     assert all(pattern._UNIT_FACTORIES[k] is f for k, f in saved.items())
-    assert pattern.pattern_2d(unit='kagome', grid=(1, 1), seed=0).to_dict() == expected
+    assert pattern.pattern_2d(unit='kagome', legacy_geometry=True, grid=(1, 1), seed=0).to_dict() == expected
 
 
 def test_edit_reload_delete_and_preview(tmp_path, monkeypatch):
@@ -111,18 +111,18 @@ def test_edit_reload_delete_and_preview(tmp_path, monkeypatch):
 
 
 def test_shadowing_p1_precedence_ambiguity_and_geometry_digest():
-    app.CUSTOM_CELLS.update(kagome=copy.deepcopy(TRI), square=copy.deepcopy(TRI))
-    _, identity, geometry, _ = app._resolve_pattern_unit('kagome')
+    app.CUSTOM_CELLS.update(square_diamond=copy.deepcopy(TRI), square=copy.deepcopy(TRI))
+    _, identity, geometry, _ = app._resolve_pattern_unit('square_diamond')
     assert geometry['edges'] == TRI['edges']
     assert app._resolve_pattern_unit('square')[1]['provider'] == 'fiberscope.points'
-    app.CUSTOM_CELLS['kagome']['en'] = 'new label'
-    assert app._resolve_pattern_unit('kagome')[1] == identity
-    app.CUSTOM_CELLS['kagome']['edges'].reverse()
-    assert app._resolve_pattern_unit('kagome')[1] != identity
-    app.CUSTOM_CELLS['Kagome'] = copy.deepcopy(TRI)
-    with pytest.raises(ValueError, match='Kagome.*kagome'):
-        app._resolve_pattern_unit('kagome')
-    assert 'Kagome' in app.CUSTOM_CELLS
+    app.CUSTOM_CELLS['square_diamond']['en'] = 'new label'
+    assert app._resolve_pattern_unit('square_diamond')[1] == identity
+    app.CUSTOM_CELLS['square_diamond']['edges'].reverse()
+    assert app._resolve_pattern_unit('square_diamond')[1] != identity
+    app.CUSTOM_CELLS['Square_Diamond'] = copy.deepcopy(TRI)
+    with pytest.raises(ValueError, match='Square_Diamond.*square_diamond'):
+        app._resolve_pattern_unit('square_diamond')
+    assert 'Square_Diamond' in app.CUSTOM_CELLS
 
 
 def test_explicit_library_override_cache_token_and_key():
@@ -144,7 +144,7 @@ def test_explicit_library_override_cache_token_and_key():
 @pytest.mark.parametrize('topology', ['legacy', 'topnet26'])
 def test_graph_and_app_json_identity_roundtrip(tmp_path, topology):
     from fslab.exporter import export_json
-    factory = app.StructureFactory(unit='kagome', topology=topology,
+    factory = app.StructureFactory(unit='square_diamond', topology=topology,
                                    grid_x=1, grid_y=1, n_pts_per_side=1)
     graph = factory.build()
     graph.save_json(str(tmp_path / 'graph.json'))
@@ -152,11 +152,11 @@ def test_graph_and_app_json_identity_roundtrip(tmp_path, topology):
     assert restored.to_dict() == graph.to_dict()
     export_json(factory, str(tmp_path / 'app.json'))
     doc = json.loads((tmp_path / 'app.json').read_text())
-    assert doc['spec']['unit'] == 'kagome'
+    assert doc['spec']['unit'] == 'square_diamond'
     assert doc['version'] == 1
     assert doc['generator_identity'] == graph.metadata['generator_identity']
     if topology == 'legacy':
-        assert graph.metadata['pattern']['unit'] == 'kagome'
+        assert graph.metadata['pattern']['unit'] == 'square_diamond'
 
 
 def test_successive_same_source_closures_get_unique_cache_epochs():
@@ -183,19 +183,19 @@ def test_successive_same_source_closures_get_unique_cache_epochs():
 @pytest.mark.parametrize('rule', ['translate', 'checker_mirror'])
 def test_final_boundary_identity_and_library_registry(topology, rule):
     registry = dict(pattern._UNIT_FACTORIES)
-    factory = app.StructureFactory(unit='kagome', grid_x=2, grid_y=1,
+    factory = app.StructureFactory(unit='square_diamond', grid_x=2, grid_y=1,
                                    n_pts_per_side=2, topology=topology,
                                    expansion_rule=rule,
                                    line_displacements=[[.01, -.02], [-.01, .03]])
     graph = factory.build()
     identity = graph.metadata['generator_identity']
     assert identity['provider'] == 'fiberscope.cell'
-    assert identity['visible_unit'] == 'kagome'
+    assert identity['visible_unit'] == 'square_diamond'
     assert identity['requested_topology'] == topology
     assert graph.num_nodes <= 2000 and graph.num_edges <= 4000
     assert all(pattern._UNIT_FACTORIES[k] is f for k, f in registry.items()
                if not k.startswith('fiberscope.cell.v1:'))
     if topology == 'legacy':
-        assert graph.metadata.get('pattern', {}).get('unit', 'kagome') == 'kagome'
+        assert graph.metadata.get('pattern', {}).get('unit', 'square_diamond') == 'square_diamond'
     else:
         assert identity['topology_compiler'] == 'fibernet.gen.manufacturing:topnet26'

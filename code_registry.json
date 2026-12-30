@@ -1,7 +1,7 @@
 {
  "FiberScope/fslab/simcache.py": {
   "purpose": "Stretch simulation runner on engine2 with per-frame extraction + disk cache.",
-  "sha256": "8de1b2937080ee273a07cf783d64ae190a988ec1e46580e3210a0330ff33cd6e",
+  "sha256": "b5bad40d7bedaa07f6dabfcbc8342f22a6ec806aafc6610645be029ee45480ed",
   "status": "active",
   "symbols": [
    "engine_src_hash",
@@ -3582,7 +3582,7 @@
  },
  "fibernet/sim/_cohesive_junction.py": {
   "purpose": "Pure trial response for irreversible, isotropic point junctions in SI.",
-  "sha256": "5c6f3dea86e2541ea5d690ef4c84ad07b85e54bbc017a5bf06d45a15e34ec5b9",
+  "sha256": "6923bbcbb56b36de17316b645678a961d8ee335d1a8e1bba54ed9502b9cf1968",
   "status": "active",
   "symbols": [
    "BilinearPointJunction",
@@ -4384,7 +4384,7 @@
  },
  "fibernet/sim/fiber_adhesion.py": {
   "purpose": "Conservative sphere/fiber contact dynamics on a 3D fiber network.",
-  "sha256": "ce12976482494aa001c06e8476954bc75b58491309b75bea3574d1e3f957f23e",
+  "sha256": "7ab3cd31aca32ca4e0ad523401ec4507ec7b37dc2fe50e6e44ffc9be87f8b332",
   "status": "active",
   "symbols": [
    "FiberSphereAdhesionResult",
@@ -6508,14 +6508,17 @@
  },
  "tests/_fiber_adhesion_junction_cases.py": {
   "purpose": "Check paired-junction energy and topology via the actual sphere integrator.",
-  "sha256": "2cc3fe67d526fd1c3508b6ee274ac1421d58c6e06c389968bf0dc68a3e8ef874",
+  "sha256": "4fc959851e3a87c6e20a644d446e81e07ee0080349538c899fc146f842e44c9d",
   "status": "active",
   "symbols": [
    "fixture",
    "test_bond_break_integrated_energy_and_unchanged_graph",
    "test_reject_incompatible_pairs_and_dt",
    "test_refuse_skipping_cohesive_softening_range",
-   "test_separable_benchmark_retains_original_physical_edges"
+   "test_separable_benchmark_retains_original_physical_edges",
+   "_boosted_junction_case",
+   "test_uniform_drift_cannot_hide_coarse_internal_energy_error",
+   "test_near_threshold_coarse_false_fracture_is_refused_in_both_frames"
   ]
  },
  "tests/_interlayer_fiber_contact_cases.py": {
@@ -10501,7 +10504,7 @@
  },
  "tests/test_transport_roundoff.py": {
   "purpose": "Local representation contracts, not representative-network substitutes.",
-  "sha256": "7821d3b1a3b96126a1507d8bb09c3dc45e1a6148c196b56b6fda97f4d9811c16",
+  "sha256": "e70a196c7a2f011343d15aac1290bd7cb15a8ccaf0651e46cc4baefd61b5bb53",
   "status": "active",
   "symbols": [
    "graph",
@@ -11268,5 +11271,17 @@
    "UnifiedDefaultMaterialTests"
   ],
   "sha256": "6d6015f3c082cdd08065010733c7e4a834f1d0c4b8359e1b44b5076264fc594b"
+ },
+ "tests/test_audit_historical_contact_transport.py": {
+  "purpose": "Historical P0 113 and 124: geometry and electrical gauge invariance.",
+  "status": "active",
+  "symbols": [
+   "test_initial_contact_exclusion_uses_full_cutoff_under_translation",
+   "test_initial_contact_exclusion_matches_independent_pair_distances",
+   "_series",
+   "test_common_mode_cannot_accept_unrepresentable_series_solution",
+   "test_legacy_bad_common_mode_cannot_be_used_as_joule_heat"
+  ],
+  "sha256": "944ba9be31ab9dbccf3790dc43d8af54822522dae93ac9e2dff7f2c55f4228de"
  }
 }

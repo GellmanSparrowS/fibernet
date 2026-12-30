@@ -246,14 +246,15 @@ class Engine2:
         self._right_disp0 = pos[self.right].copy()
         # pairs already in contact in the as-printed state never count as
         # NEW contact events (they are part of the manufactured structure)
-        all_cand = (self._contact_candidates(pos) if self.cfg.use_contact
-                    else np.empty((0, 2), dtype=np.int64))
+        initial_radius = 1.2 * self.cfg.r_contact
+        all_cand = (self._contact_candidates(pos, search_radius=initial_radius)
+                    if self.cfg.use_contact else np.empty((0, 2), dtype=np.int64))
         if len(all_cand):
             d0 = np.linalg.norm(pos[all_cand[:, 1]] - pos[all_cand[:, 0]],
                                 axis=1)
             self._rest_close = set(
                 tuple(pair) for pair, dd in zip(all_cand, d0)
-                if dd < 1.2 * self.cfg.r_contact)
+                if dd < initial_radius)
         else:
             self._rest_close = set()
         self._rest_codes = np.array(
@@ -262,7 +263,7 @@ class Engine2:
         self._geometry_controls = (self.cfg.grip_pct, self.cfg.use_contact, self.cfg.r_contact)
 
     # ---------------- contact candidates ----------------
-    def _contact_candidates(self, pos, fresh=False):
+    def _contact_candidates(self, pos, fresh=False, *, search_radius=None):
         """Non-neighbour pairs closer than r_contact (uniform grid, vectorized).
 
         Same pair SET as the previous per-point dict scan, but the join over
@@ -272,12 +273,24 @@ class Engine2:
         """
         if not np.isfinite(pos).all():
             raise FloatingPointError('simulation became non-finite; reduce deformation or integration step')
-        rc = self.cfg.r_contact
+        rc = self.cfg.r_contact if search_radius is None else search_radius
         n = self.n
-        cell = np.floor(pos / rc).astype(np.int64)
+        # The initial exclusion criterion is 1.2*r, not r. Its broadphase
+        # uses that full radius and local coordinates so a rigid translation
+        # cannot change which eligible pairs survive the exact distance test.
+        # Keep the historical dynamic candidate-grid policy otherwise.
+        grid_pos = pos if search_radius is None else pos - pos.min(axis=0)
+        with np.errstate(over='ignore', invalid='ignore', divide='ignore'):
+            cell_raw = np.floor(grid_pos / rc)
+        if (not np.isfinite(rc) or rc <= 0 or not np.isfinite(cell_raw).all()
+                or np.any(np.abs(cell_raw) >= 2.**61)):
+            raise ValueError('contact candidate grid exceeds the supported integer range')
+        cell = cell_raw.astype(np.int64)
         cx = cell[:, 0] - cell[:, 0].min()
         cy = cell[:, 1] - cell[:, 1].min()
         stride = int(cy.max()) + 2
+        if (int(cx.max()) + 2) * stride >= 2**63:
+            raise ValueError('contact candidate grid exceeds the supported integer range')
         key = cx * stride + cy
         order = np.argsort(key, kind="stable")
         ukey, start = np.unique(key[order], return_index=True)

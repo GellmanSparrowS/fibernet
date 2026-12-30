@@ -94,6 +94,12 @@ class PointJunctions:
         self.maximum=np.zeros(len(self.ids))
         self.failure_step=np.full(len(self.ids),-1,dtype=int)
         self.spent=0.
+        # Each junction has its own work ledger; unrelated kinetic energy
+        # cannot enlarge the accepted integration defect of this interface.
+        self._previous_displacement = np.zeros((len(self.ids), 3))
+        self._previous_force = np.zeros_like(self._previous_displacement)
+        self._previous_energy = np.zeros(len(self.ids))
+        self._work_defect = np.zeros(len(self.ids))
 
     def incidence(self,n):
         incident=np.bincount(self.a,minlength=n)+np.bincount(self.b,minlength=n)
@@ -107,11 +113,25 @@ class PointJunctions:
         advance=np.clip(maximum,lower,upper)-np.clip(self.maximum,lower,upper)
         if np.any(advance > .2*(upper-lower)):
             raise ValueError("junction softening advance exceeds the timestep budget; reduce time_step_s")
+        g=k[:,None]*displacement
+        # The force pair is conjugate to relative displacement. Compare
+        # trapezoidal interface work with the independently recovered
+        # stored + irreversible energy increment before accepting history.
+        energy = elastic + spent
+        work = .5*np.einsum('ij,ij->i', self._previous_force + g,
+                            displacement - self._previous_displacement)
+        defect = self._work_defect + np.abs(energy - self._previous_energy - work)
+        if (not np.isfinite(defect).all() or
+                np.any(defect > 1e-3*self.law.fracture_work_J)):
+            raise ValueError("junction local work defect exceeds the integration budget; reduce time_step_s")
+        self._previous_displacement = displacement
+        self._previous_force = g
+        self._previous_energy = energy
+        self._work_defect = defect
         self.maximum=maximum
         new=(self.maximum>=self.law.failure_m)&(self.failure_step<0)
         self.failure_step[new]=step
         self.spent=float(spent.sum())
-        g=k[:,None]*displacement
         for i in range(3):
             forces[:,i]+=np.bincount(self.a,weights=g[:,i],minlength=len(points))
             forces[:,i]-=np.bincount(self.b,weights=g[:,i],minlength=len(points))
