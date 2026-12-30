@@ -58,7 +58,15 @@ jobs:
 
     - name: Run tests (Unix)
       if: runner.os != 'Windows'
-      run: pytest tests/ -v --tb=short
+      run: |
+        # Isolate the resource-guarded fracture tests from the full collection.
+        # The forked runner otherwise inherits imports from the entire test tree.
+        if [ "${{ runner.os }}" = "macOS" ]; then
+          pytest tests/test_fracture.py -v --tb=short &&
+          pytest tests/ -v --tb=short --ignore=tests/test_fracture.py
+        else
+          pytest tests/ -v --tb=short
+        fi
 
     - name: Run tests (Windows)
       if: runner.os == 'Windows'
