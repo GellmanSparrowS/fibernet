@@ -142,9 +142,9 @@ def main():
     # S0: retired units still resolve, and the shipped log stays loadable
     from fslab.structure import resolve_unit
     assert resolve_unit("square") == ("square", None)
-    # kagome is live again as a parity-correct cell-graph unit (F8a); the
-    # fibernet original (odd-degree midpoints) is no longer reachable
-    assert resolve_unit("kagome") == ("kagome", None)
+    # The historical APP square-diamond geometry is not a standard Kagome lattice.
+    assert resolve_unit("kagome")[0] == "square_diamond"
+    assert "legacy:kagome->square_diamond" in resolve_unit("kagome")[1]
     assert resolve_unit("honeycomb")[0] == "hexagon"
     assert resolve_unit("nonexistent_unit")[0] == "square"
     log = os.path.join(os.path.dirname(os.path.dirname(

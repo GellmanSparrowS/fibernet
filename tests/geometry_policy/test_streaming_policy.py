@@ -36,6 +36,7 @@ class BatchPolicy(unittest.TestCase):
             def stretch_test(self,g,**kw):
                 owner.calls.append(('solve',kw.copy()))
                 class Result:
+                    metadata={"stretch_protocol":{"partial_boundary_ties":[]}}
                     max_force=max_stretch=mean_stretch=std_stretch=time_seconds=1.
                     def save(self,path,detailed=False):
                         Path(path).write_text(json.dumps({'stubbed_result':True}));owner.calls.append(('save',path))

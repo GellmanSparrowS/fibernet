@@ -86,48 +86,84 @@ class PeriodicBox:
         return float(np.prod(valid_dims))
     
     def wrap_network(self, network: FiberNetwork) -> FiberNetwork:
-        """Wrap all fiber centerlines into the periodic box.
-        
-        Fiber segments that cross the boundary are split
-        at the boundary, creating wrapped image segments.
+        """Wrap only fibers and their recorded junctions by whole translations.
+
+        A FiberNetwork does not encode periodic image shifts on individual
+        segments. A fiber crossing a box face or a junction joining fibers
+        with different image translations therefore cannot be represented
+        by this compatibility API without changing length or connectivity.
+        Use an explicit StructureGraph periodic cell/image-shift model.
         """
+        if (self.box_size.shape != (3,) or self.origin.shape != (3,)
+                or not np.isfinite(self.box_size).all() or not np.isfinite(self.origin).all()
+                or np.any(self.box_size < 0)):
+            raise ValueError("periodic box and origin require finite three-dimensional coordinates")
+        active = self.box_size > 1e-15
+        if not np.any(active):
+            raise ValueError("periodic box requires a positive active dimension")
+        translations = []
+        for fiber in network.fibers:
+            pts = np.asarray(fiber.centerline, dtype=float)
+            if pts.ndim != 2 or pts.shape[1] != 3 or not len(pts) or not np.isfinite(pts).all():
+                raise ValueError("fiber centerline must contain finite 3D sample rows")
+            # Integer image on each active axis. Refuse any internal image
+            # change instead of assigning an artificial endpoint chord.
+            images = np.floor((pts[:, active] - self.origin[active])/self.box_size[active])
+            if not np.isfinite(images).all() or np.any(images != images[0]):
+                raise NotImplementedError("fiber crosses a periodic face; use explicit periodic image shifts")
+            shift = np.zeros(3)
+            shift[active] = -images[0] * self.box_size[active]
+            if not np.isfinite(shift).all():
+                raise ValueError("nonfinite periodic image translation")
+            translated = pts + shift
+            # Large absolute coordinates may erase small segment lengths.
+            # Check actual binary64 differences relative to their own scale.
+            delta = np.diff(pts, axis=0)
+            after = np.diff(translated, axis=0)
+            if not np.isfinite(translated).all() or not np.allclose(after, delta, rtol=1e-10, atol=0):
+                raise ValueError("periodic translation cannot preserve represented fiber geometry")
+            translations.append(shift)
+
+        for link in network.crosslinks:
+            if (not 0 <= link.fiber_i < len(translations)
+                    or not 0 <= link.fiber_j < len(translations)):
+                raise ValueError("crosslink references invalid fiber index")
+            if not np.array_equal(translations[link.fiber_i], translations[link.fiber_j]):
+                raise NotImplementedError("junction spans multiple periodic images; use explicit periodic image shifts")
+            pos = np.asarray(link.position, dtype=float)
+            if pos.shape != (3,) or not np.isfinite(pos).all():
+                raise ValueError("crosslink position must be finite 3D")
+            image = np.floor((pos[active]-self.origin[active])/self.box_size[active])
+            if not np.array_equal(-image*self.box_size[active], translations[link.fiber_i][active]):
+                raise NotImplementedError("junction position lies in another periodic image")
+
         result = deepcopy(network)
-        
-        for fiber in result.fibers:
-            pts = fiber.centerline.copy()
-            wrapped = self.wrap_points(pts)
-            fiber.centerline = wrapped
-        
+        # deepcopy preserves aliases in the legacy record lists. Read from
+        # the untouched source for every slot, not a previously shifted copy.
+        for original, fiber, shift in zip(network.fibers, result.fibers, translations):
+            fiber.centerline = np.asarray(original.centerline, dtype=float) + shift
+        for original, link in zip(network.crosslinks, result.crosslinks):
+            link.position = np.asarray(original.position, dtype=float) + translations[original.fiber_i]
         result.metadata['periodic'] = True
         result.metadata['box'] = self.box_size.tolist()
         result.metadata['origin'] = self.origin.tolist()
         return result
-    
+
     def replicate(self, network: FiberNetwork, repeats: Tuple[int, int, int] = (1, 1, 1)) -> FiberNetwork:
-        """Create a supercell by replicating the network.
-        
-        Parameters
-        ----------
-        repeats : tuple of int
-            Number of repetitions in each direction.
+        """Return the safe one-cell wrap; legacy multi-cell welding is unsupported.
+
+        Automatic geometric crosslinking during replication cannot preserve
+        prescribed contacts or image ownership. Construct a validated
+        StructureGraph cell and use explicit periodic images or native tiling.
         """
-        wrapped = self.wrap_network(network)
-        result = FiberNetwork(dimension=network.dimension)
-        
-        fiber_id = 0
-        for ix in range(repeats[0]):
-            for iy in range(repeats[1]):
-                for iz in range(repeats[2]):
-                    offset = np.array([ix, iy, iz]) * self.box_size
-                    for fiber in wrapped.fibers:
-                        new_fiber = deepcopy(fiber)
-                        new_fiber.centerline = fiber.centerline + offset
-                        new_fiber.fiber_id = fiber_id
-                        fiber_id += 1
-                        result.add_fiber(new_fiber)
-        
-        result.auto_crosslink()
-        return result
+        if (not isinstance(repeats, (list, tuple)) or len(repeats) != 3
+                or any(isinstance(v, (bool, np.bool_)) or not isinstance(v, (int, np.integer))
+                       or v <= 0 for v in repeats)):
+            raise ValueError("repeats must contain three positive integer counts")
+        if tuple(repeats) != (1, 1, 1):
+            raise NotImplementedError("legacy periodic replication has no validated junction mapping; "
+                                      "use explicit StructureGraph periodic images or native tiling")
+        return self.wrap_network(network)
 
 
 def apply_pbc(

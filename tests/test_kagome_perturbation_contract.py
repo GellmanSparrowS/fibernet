@@ -10,9 +10,11 @@ from fibernet.gen import unified
 
 @pytest.fixture(params=[False, True], ids=["direct", "factory"])
 def create_lattice(request):
-    if request.param:
-        return lambda **kwargs: api.create("lattice_2d", **kwargs)
-    return unified.lattice_2d
+    def create(**kwargs):
+        if kwargs.get("topology", "").lower() == "kagome":
+            kwargs["legacy_geometry"] = True
+        return api.create("lattice_2d", **kwargs) if request.param else unified.lattice_2d(**kwargs)
+    return create
 
 
 def centerlines(network):

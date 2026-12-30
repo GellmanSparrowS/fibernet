@@ -1,0 +1,16 @@
+{
+  "schema": "reviewed_api_audit_batch_grips_20261230_delta/1",
+  "source": "fibernet/easy.py",
+  "base_sha256": "5dbfd96d0ed5e308ef900bf0bd86f9c2db82f0cca81218cab23ec7ede3fea21f",
+  "result_sha256": "5029dfe16f1e4dbd607448d190bf9c8ff402807c7dabc0c73974ee13123728f2",
+  "hunks": [
+    {
+      "before": "        points mechanically without changing the graph. Invalid policies fail\n        before provider construction or output writes.\n    \n    Returns\n    -------\n    str\n",
+      "after": "        points mechanically without changing the graph. Invalid policies fail\n        before provider construction or output writes.\n    \n    Tied automatic percentile grips are not admitted for batch results.\n    Such cases, and missing stretch protocol metadata, are recorded as\n    failures without writing a result JSON. Use direct dynamics with\n    explicit fixed_nodes and displacement_schedule for those fixtures.\n    A new output directory is required when restarting a previous run\n    across this source-bound contract change.\n\n    Returns\n    -------\n    str\n"
+    },
+    {
+      "before": "                auto_steps=False,\n                geometry_policy=geometry_policy,\n            )\n            row = {\n                \"filename\": fname,\n                \"n_nodes\": g.num_nodes,\n",
+      "after": "                auto_steps=False,\n                geometry_policy=geometry_policy,\n            )\n            metadata = getattr(r, \"metadata\", None)\n            protocol = metadata.get(\"stretch_protocol\") if isinstance(metadata, dict) else None\n            if not isinstance(protocol, dict) or protocol.get(\"partial_boundary_ties\") != []:\n                raise ValueError(\n                    \"batch simulation requires unambiguous automatic spring grips \"\n                    \"and recorded stretch_protocol; use direct dynamics with explicit \"\n                    \"fixed_nodes and displacement_schedule for tied structures\"\n                )\n            row = {\n                \"filename\": fname,\n                \"n_nodes\": g.num_nodes,\n"
+    }
+  ]
+}

@@ -424,7 +424,9 @@ class _FiniteCell(_Cell):
             if not np.isfinite([f,m,fs,ms]).all() or f>max(1e-12*self.fs,1e-6*fs) or m>max(1e-12*self.energy_ref,1e-6*ms):
                 raise ValueError("finite compatible component physical equilibrium unresolved")
             f_error=max(f_error,f);m_error=max(m_error,m)
-        geometry={};energy={};fields={}
+        geometry={};energy={};fields={};physical={}
+        eligible=(self.shear_formulation=="timoshenko_consistent" and not self.data.rectangles)
+        physical_reason=(None if eligible else "requires straight circular compatible consistent-shear sections")
         lens=np.linalg.norm(self.d,axis=1)
         # Conjugate effective section resultants of this SAME discrete energy.
         # The assumed-shear option's shear slots are not pointwise shear fields.
@@ -455,6 +457,23 @@ class _FiniteCell(_Cell):
             geometry[eid]=(pos,initial[b].copy(),arc[b].copy(),estimate,err)
             a,sy,sz,to,by,bz=modes[b].sum(axis=0)
             energy[eid]=np.array([a,sy+sz,to,by+bz])
+            if eligible and physical_reason is None:
+                # Use the exact effective section values from this solve,
+                # never graph attributes read after the solve or caller guesses.
+                prop=self.data.properties[k]
+                h=lens[b]*self.ls
+                V2=np.sum(resultants[b,1:3]**2,axis=1)
+                with np.errstate(over="ignore",divide="ignore",invalid="ignore"):
+                    Us=float(np.sum(V2*h/(2*.9*prop["G"]*prop["A"])))
+                    dB=float(np.sum(V2*h**3/(24*prop["E"]*prop["Iy"])))
+                terms=np.array([a,Us,to,by+bz+dB])
+                if (prop["Iy"]!=prop["Iz"] or not np.isfinite(terms).all() or np.any(terms<0)
+                        or not np.isclose(Us+dB,sy+sz,rtol=1e-9,atol=0.)
+                        or not np.isclose(terms.sum(),energy[eid].sum(),rtol=1e-9,atol=0.)):
+                    physical_reason="unresolved circular flexibility partition"
+                    physical.clear()
+                else:
+                    physical[eid]=terms
             fields[eid]=(lens[b]*self.ls,strain[b].copy(),curvature[b].copy(),
                          resultants[b,:3].copy(),resultants[b,3:].copy())
         if not np.isfinite(rot_error) or rot_error>1e-8:
@@ -477,6 +496,9 @@ class _FiniteCell(_Cell):
             translation_above_roundoff_floor=bool(np.linalg.norm(u)>10*floor),
             stability_checked=False,edge_geometry=geometry,geometry_origin_m=self.data.origin,
             edge_strain_energy=energy,edge_section_fields=fields,
+            edge_physical_strain_energy=physical,
+            physical_energy_definition=("circular_flexibility_partition_v1" if eligible and physical_reason is None else None),
+            physical_energy_unavailable_reason=physical_reason,
             imposed_work_J=work_p if self.has_prescribed else None,
             applied_force_work_J=work_f if self.has_force else None,
             globalization=self._globalization,trust_negative_trials=self._trust_negative_trials,

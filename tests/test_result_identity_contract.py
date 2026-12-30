@@ -502,9 +502,10 @@ class ResultIdentityContractTests(unittest.TestCase):
         graph = self.graph()
         raw = self.raw_fem(graph, selected=[1, 0])
         raw['field_status'] = {'edge_forces': {'status': 'approximate', 'model': 'fabricated'}}
-        raw['solver_status'] = {'equilibrium': 'unverified'}
         result = BeamFrameFEM(E=100.).to_sim_result(raw, graph,
                                                   node_ids=list(graph.nodes), edge_ids=list(graph.edges))
+        # Loaded historical unverified metadata remains readable; no new conversion.
+        result.metadata['solver_status'] = {'equilibrium': 'unverified'}
         expected = self.expected(graph, result)[0]
         before = copy.deepcopy(vars(result))
         result.compute_detailed(StructureGraph.from_dict(graph.to_dict()))
@@ -597,11 +598,9 @@ class ResultIdentityContractTests(unittest.TestCase):
         raw['beam_resultant_contract'] = eval(
             self.raw_contract_expression('solve_2d_nonlinear'),
             {'_beam_resultant_contract': _beam_resultant_contract, 'result': raw})
-        result = BeamFrameFEM(E=100.).to_sim_result(raw, graph)
-        self.assertEqual(raw['beam_resultant_contract'], result.metadata['beam_resultant_contract'])
+        with self.assertRaisesRegex(ValueError, 'unverified nonlinear'):
+            BeamFrameFEM(E=100.).to_sim_result(raw, graph)
         self.assertEqual([c['status'] for c in raw['beam_resultant_contract']['components']], ['approximate'] * 3)
-        self.assertEqual(result.metadata['solver_status'], {'equilibrium': 'unverified'})
-        self.assert_contract_roundtrip(result)
 
     def test_unrecognized_resultant_width_does_not_gain_contract(self):
         graph = self.graph()
@@ -652,12 +651,8 @@ class ResultIdentityContractTests(unittest.TestCase):
             'model': 'incremental_updated_geometry_linear_solves',
         }}
         raw['solver_status'] = {'equilibrium': 'unverified'}
-        result = BeamFrameFEM(E=100.).to_sim_result(raw, graph)
-        self.assertEqual([c['status'] for c in result.metadata['beam_resultant_contract']['components']],
-                         ['approximate'] * 3)
-        self.assertEqual(result.metadata['field_status']['beam_resultants'], raw['field_status']['edge_forces'])
-        self.assertEqual(result.metadata['solver_status'], raw['solver_status'])
-        self.assert_contract_roundtrip(result)
+        with self.assertRaisesRegex(ValueError, 'unverified nonlinear'):
+            BeamFrameFEM(E=100.).to_sim_result(raw, graph)
 
     def test_legacy_three_column_fem_file_remains_readable(self):
         payload = {'mode': 'fem_beam_frame', 'energy': 1., 'n_nodes': 2, 'n_edges': 1,
@@ -674,19 +669,31 @@ class ResultIdentityContractTests(unittest.TestCase):
 
     def test_public_workflow_metadata_compatibility_without_solver(self):
         import examples.open_source_workflow as workflow
-        graph = self.graph()
-        result = BeamFrameFEM(E=100.).to_sim_result(self.raw_fem(graph), graph)
+        fixture = self.graph()
+        raw = self.raw_fem(fixture)
+        # The example fixes the historical seed-23 grip IDs. Use these IDs
+        # in the inert fixture too while retaining its original row geometry.
+        data = fixture.to_dict()
+        remap = {40: 0, 7: 16, 19: 19}
+        for node in data['nodes']:
+            node['id'] = remap[node['id']]
+        for edge in data['edges']:
+            edge['node_i'] = remap[edge['node_i']]
+            edge['node_j'] = remap[edge['node_j']]
+        graph = StructureGraph.from_dict(data)
+        result = BeamFrameFEM(E=100.).to_sim_result(raw, graph)
+        grips = {'left': [0], 'right': [16]}
+        result.metadata['stretch_protocol'] = {
+            'grip_selection': 'explicit', 'grip_node_ids': grips, 'partial_boundary_ties': []}
         with TemporaryDirectory() as directory, \
                 patch.object(workflow.fn, 'pattern_2d', return_value=graph), \
                 patch.object(workflow.fn, 'show', return_value=None), \
                 patch.object(workflow.fn, 'simulate', return_value=result) as simulate, \
-                patch.object(BeamFrameFEM, 'graph_to_fem_input', return_value={
-                    'boundaries': {'left': [0], 'right': [1, 2]}}), \
                 patch('matplotlib.pyplot.close'):
             summary = workflow.OpenSourceWorkflow(directory).run()
             simulate.assert_called_once_with(
                 graph, backend='fem', mode='stretch', stretch_ratio=1.01,
-                dim=2, pct=.10, nonlinear=False, E=1e9, nu=.3)
+                dim=2, grip_node_ids=grips, nonlinear=False, E=1e9, nu=.3)
             restored = SimResult.load(str(Path(directory) / 'fem_result.json'))
             self.assertEqual(restored.metadata['beam_resultant_contract'], result.metadata['beam_resultant_contract'])
             self.assertEqual(summary['nodes'], 3)

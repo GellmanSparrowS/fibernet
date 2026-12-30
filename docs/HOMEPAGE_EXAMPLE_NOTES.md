@@ -106,7 +106,7 @@ Apply one dimensionless reference-fiber displacement profile to **square, hexago
 
 ### 2. Simulate deformation and compare loading directions
 
-The **3 × 3 perturbed kagome network has 436 nodes and 576 edges**. Blue edges exceed the positive axial-strain threshold; orange edges belong to a thresholded component connecting both grips. The trace follows the recruited-edge fraction through the saved reduced-model trajectory. The strain-threshold statistic connects local extension to network-scale spanning paths. [Trajectory example](../examples/reduced_recruitment_workflow.py) · [Recruitment methods](METHODS_TENSILE_RECRUITMENT.md) · [Source manifest](media/tensile_recruitment_kagome.json)
+The **3 × 3 perturbed historical Kagome-named manufacturing motif has 436 nodes and 576 edges**. Blue edges exceed the positive axial-strain threshold; orange edges belong to a thresholded component connecting both grips. The trace follows the recruited-edge fraction through the saved reduced-model trajectory. The strain-threshold statistic connects local extension to network-scale spanning paths. [Trajectory example](../examples/reduced_recruitment_workflow.py) · [Recruitment methods](METHODS_TENSILE_RECRUITMENT.md) · [Source manifest](media/tensile_recruitment_kagome.json)
 
 Compare horizontal and vertical loading on one hexagonal topology. The saved reduced-model example reaches its specified spanning-recruitment threshold at stretch ratios **1.08 and 1.24**, respectively. [Directional parameters](media/directional_recruitment_hexagon.json) · [Editable comparison](media/directional_recruitment_hexagon_final.svg)
 
@@ -122,7 +122,7 @@ Move from dataset preparation and response learning to a target-curve design wor
 
 #### Compare structural interventions with a continuous-route constraint
 
-Compare the intact structure with low-early-strain, high-late-strain and fixed-random deletion choices. The saved kagome and ring studies match removed edge length and retain an Euler route, exposing how a design choice changes the response. The controlled comparisons isolate the effect of each structural intervention. [Kagome source](media/route_preserving_intervention_kagome.json) · [Ring source](media/route_preserving_intervention_ring.json) · [Comparison methods](CONSTRAINED_CYCLE_INTERVENTION_2026-09-24.md)
+Compare the intact structure with low-early-strain, high-late-strain and fixed-random deletion choices. The saved historical Kagome-named motif and ring studies match removed edge length and retain an Euler route, exposing how a design choice changes the response. The controlled comparisons isolate the effect of each structural intervention. [Kagome source](media/route_preserving_intervention_kagome.json) · [Ring source](media/route_preserving_intervention_ring.json) · [Comparison methods](CONSTRAINED_CYCLE_INTERVENTION_2026-09-24.md)
 
 ### 5. Construct continuous manufacturing routes
 
@@ -170,7 +170,7 @@ Three networks show reset, prescribed action and recorded native response, toget
 
 ### Workflow conventions
 
-**Geometry and response, side by side.** The left view orbits a fixed, saved 3D network; the right replays the recorded reduced-model deformation of a 436-node, 576-edge kagome network. [Media sources and rendering details](MEDIA_GALLERY.md) · [Static poster](media/network_workflow_hero_poster.svg)
+**Geometry and response, side by side.** The left view orbits a fixed, saved 3D network; the right replays the recorded reduced-model deformation of a 436-node, 576-edge historical Kagome-named manufacturing motif. [Media sources and rendering details](MEDIA_GALLERY.md) · [Static poster](media/network_workflow_hero_poster.svg)
 
 The physical-learning workflow shares a **14-feature geometry representation and three response labels** with the desktop app. Start with the synthetic-data demo, then train a response surrogate on your saved physical labels. Use derivative-free cross-entropy search (CEM) for target curves, or the optional reinforcement-learning environments and algorithm adapters for action-based workflows.
 

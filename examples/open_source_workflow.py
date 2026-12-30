@@ -13,7 +13,6 @@ import numpy as np
 
 import fibernet as fn
 from fibernet.analysis import analyze_tensile_recruitment
-from fibernet.ml.beam_frame_fem import BeamFrameFEM
 
 
 class OpenSourceWorkflow:
@@ -33,9 +32,10 @@ class OpenSourceWorkflow:
         plt.close(figure)
 
         result_path = self.output_dir / 'fem_result.json'
-        pct = 0.10
+        # Fixed reference fixture for this exact seed-23 graph.
+        grips = {"left": [0], "right": [16]}
         simulation = fn.simulate(graph, backend='fem', mode='stretch',
-                                 stretch_ratio=self.target_stretch, dim=2, pct=pct,
+                                 stretch_ratio=self.target_stretch, dim=2, grip_node_ids=grips,
                                  nonlinear=False, E=1e9, nu=0.3)
         simulation.save(str(result_path), detailed=True)
         restored = fn.SimResult.load(str(result_path))
@@ -56,9 +56,9 @@ class OpenSourceWorkflow:
             final_xy[edges[:, 1]] - final_xy[edges[:, 0]], axis=1)
         edge_strain = np.stack([np.zeros(len(edges)),
                                 final_length / start_length - 1.0])
-        boundaries = BeamFrameFEM.graph_to_fem_input(
-            graph, dim=2, pct=pct)['boundaries']
-        left, right = boundaries['left'], boundaries['right']
+        actual_grips = restored.metadata["stretch_protocol"]["grip_node_ids"]
+        left, right = ([node_index[nid] for nid in actual_grips[side]]
+                       for side in ("left", "right"))
         recruitment = analyze_tensile_recruitment(
             edge_strain, edges, left, right, n_nodes=len(node_ids),
             alpha=self.alpha)

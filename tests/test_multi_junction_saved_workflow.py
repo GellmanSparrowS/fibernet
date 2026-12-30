@@ -132,7 +132,7 @@ class MultiJunctionSavedWorkflow(unittest.TestCase):
             self.assertIn(b'Infinity', legacy_bytes)
             loaded = FiberNetwork.load_json(str(legacy_path))
             self.assertEqual([f.fiber_id for f in source.fibers], [81, 42, 81, -9, 1000])
-            self.assertEqual([f.fiber_id for f in loaded.fibers], list(range(5)))
+            self.assertEqual([f.fiber_id for f in loaded.fibers], [81, 42, 81, -9, 1000])
             loaded_before = copy.deepcopy(loaded.to_dict())
             graph, report = convert_exact_welded_crosslinks(loaded)
             self.assert_joint_mapping(loaded, graph, report)

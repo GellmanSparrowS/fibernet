@@ -10,6 +10,16 @@ Key fixes vs baseline:
 - Proper PINN_GNN with physics-guided training
 """
 
+# ARCHIVED: historical benchmark labels and reported metrics are invalid as
+# physical ground truth (FN-AUD-119; directed message edges became rods).
+# Physical edge references below are corrected for future review only.
+# Loads/grips/radii are not consistently encoded in training inputs;
+# some training paths also use the unverified FN-AUD-118 physics loss.
+# A validated conditioned pipeline is required before regeneration.
+raise RuntimeError("Archived Phase 2 benchmark: historical labels are invalid; "
+                   "generation and training are disabled pending physical validation")
+
+
 import sys, os, json, time, gc
 from pathlib import Path
 import numpy as np
@@ -43,7 +53,7 @@ def generate_dataset(n_samples=200, seed=42):
             continue
         
         n_nodes = gd['node_features'].shape[0]
-        n_edges = gd['edge_index'].shape[1]
+        n_edges = gd['physical_edge_index'].shape[1]
         if n_nodes < 8:
             continue
         
@@ -66,7 +76,7 @@ def generate_dataset(n_samples=200, seed=42):
         
         try:
             with torch.no_grad():
-                u, sigma = physics.solve(gd['edge_index'], gd['node_features'][:, :2],
+                u, sigma = physics.solve(gd['physical_edge_index'], gd['node_features'][:, :2],
                                         radii, forces, fixed)
             
             # Graph-level features for augmentation

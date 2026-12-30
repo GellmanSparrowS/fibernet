@@ -126,8 +126,8 @@
         "zh": "二维 StructureGraph。"
       },
       "caveat": {
-        "en": "n_pts_per_side creates graph nodes; n_internal stores edge interior points. With custom points, fit_to_box=True requires n_pts_per_side=0 and point_displacements set to None, an empty list/tuple, or an empty (0, 2) array. To add intermediate nodes or displacements, fit the source points explicitly first, then use fit_to_box=False.",
-        "zh": "n_pts_per_side 生成图节点；n_internal 保存边内点。自定义 points 使用 fit_to_box=True 时，要求 n_pts_per_side=0，point_displacements 为 None、空列表、空元组或形状为 (0, 2) 的空数组。若需添加中间节点或位移，请先显式缩放源点，再使用 fit_to_box=False。"
+        "en": "n_pts_per_side creates nodes; n_internal stores edge points. Custom fit_to_box=True requires n_pts_per_side=0 and empty/None point_displacements. Fit source points explicitly before adding intermediate nodes. Historical Kagome requires legacy_geometry=True, not standard geometry.",
+        "zh": "n_pts_per_side 生成节点；n_internal 保存边内点。自定义 fit_to_box=True 时须 n_pts_per_side=0 且 point_displacements 为空。添加中间节点前须先缩放源点。历史 Kagome 需 legacy_geometry=True，非标准结构。"
       },
       "docsPath": "README.md",
       "availability": "source_documented_not_runtime_certified",
@@ -158,8 +158,8 @@
         "zh": "三维 StructureGraph。"
       },
       "caveat": {
-        "en": "HCP/TPMS post-tile repairs are recorded; they do not certify mechanical stability.",
-        "zh": "HCP、TPMS 平铺后的连接修复有单独记录，不代表力学稳定性已验证。"
+        "en": "HCP/TPMS connectivity repairs do not certify mechanics. Historical Octet/BCC/Diamond require legacy_geometry=True; use validated standard generators.",
+        "zh": "HCP/TPMS 连接修复不代表力学验证。历史 Octet/BCC/Diamond 需 legacy_geometry=True；标准晶格用已验证入口。"
       },
       "docsPath": "README.md",
       "availability": "source_documented_not_runtime_certified",
@@ -606,8 +606,8 @@
         "zh": "按路径返回 SimResult 或 ViscoelasticResult。"
       },
       "caveat": {
-        "en": "stretch_ratio=1.01 means 1% extension; omitted ratio retains 2.0. Spring/taichi defaults to geometry_policy='reject_internal_points'; explicit 'endpoint_chord' ignores edge interior points mechanically, not curved-fiber mechanics. Backends are not interchangeable.",
-        "zh": "stretch_ratio=1.01 表示 1% 伸长；省略时仍为 2.0。spring/taichi 默认采用 geometry_policy='reject_internal_points'；显式选择 'endpoint_chord' 会在力学计算中忽略边内部点，并不提供曲纤维力学。各后端不能任意互换。"
+        "en": "stretch_ratio=1.01 is 1% extension. FEM needs an explicit linear ratio; spring/taichi omitted ratio is 2.0. Spring/taichi defaults to geometry_policy='reject_internal_points'; explicit 'endpoint_chord' ignores edge interior points, not curved-fiber mechanics. Backends are not interchangeable.",
+        "zh": "stretch_ratio=1.01 是 1% 伸长。FEM 需显式线性伸长比；spring/taichi 省略时 2.0。spring/taichi 默认 geometry_policy='reject_internal_points'；显式 'endpoint_chord' 忽略边内点，不是曲纤维力学。后端不能互换。"
       },
       "docsPath": "docs/API_LAYERS.md",
       "availability": "source_documented_not_runtime_certified",
@@ -670,8 +670,8 @@
         "zh": "原始框架结果、SimResult 转换结果或 ViscoelasticResult。"
       },
       "caveat": {
-        "en": "3D stretch is linear-only. Stretch can use stable grip IDs; raw solves use row indices. Nonempty internal edge points are rejected; use intermediate graph nodes to represent a curved fiber as piecewise straight members.",
-        "zh": "三维拉伸只支持线性。拉伸可用稳定节点 ID 指定夹具；底层求解用行索引。含内部点的边会被拒绝；需用中间图节点将曲线纤维表示为分段直杆。"
+        "en": "2D/3D stretch is linear-only, with zero artificial stiffness by default. Explicit stable grip IDs are required when automatic grips split tied coordinates; raw solves use row indices. Nonempty internal edge points are rejected; use intermediate graph nodes for piecewise straight members.",
+        "zh": "二维、三维拉伸均只支持线性，默认不加入人工刚度。自动夹具切分并列坐标时须显式给定稳定节点 ID；底层求解用行索引。含内部点的边会被拒绝；需用中间图节点表示分段直杆。"
       },
       "docsPath": "docs/METHODS_BEAM_FEM_CONTRACT.md",
       "availability": "source_documented_not_runtime_certified",
@@ -1150,8 +1150,8 @@
         "zh": "所选矩阵、数据划分和保存的数据集文件。"
       },
       "caveat": {
-        "en": "Use feature_matrix_checked() for the explicit availability policy; ordinary matrices retain legacy behavior.",
-        "zh": "显式可用性检查使用 feature_matrix_checked()；普通矩阵仍沿用原有行为。"
+        "en": "Use feature_matrix_checked() for the explicit availability policy; ordinary matrices retain legacy behavior. Generated spring labels require an unambiguous recorded grip protocol; use explicit dynamics for tied fixtures.",
+        "zh": "显式可用性检查使用 feature_matrix_checked()；普通矩阵仍沿用原有行为。 弹簧标签生成需无歧义且有记录的夹持协议；并列夹持应显式指定动力学边界。"
       },
       "docsPath": "docs/FEATURE_AVAILABILITY.md",
       "availability": "source_documented_not_runtime_certified",
@@ -1374,8 +1374,8 @@
         "zh": "供 compile_planar()/manufacturable_graph() 使用的配置。"
       },
       "caveat": {
-        "en": "The unit-cell scale is 10 in input coordinates; a route constraint is not printability certification.",
-        "zh": "输入坐标的基元尺度为 10；满足路径约束不等于通过可打印性验证。"
+        "en": "Cell scale 10; route does not certify printability. Former Kagome motif is square_diamond (unchanged geometry).",
+        "zh": "基元尺度 10；路径不等于可打印。原 Kagome 基元改名 square_diamond（几何不变）。"
       },
       "docsPath": "docs/METHODS_MANUFACTURING_UNIFIED.md",
       "availability": "source_documented_not_runtime_certified",
@@ -5105,5 +5105,5 @@
       "automatic": false
     }
   ],
-  "sourceCommit": "fdf5351570adb25e40f00930345cc01cb4372de5"
+  "sourceCommit": "7bb6976c48406d0370b7cc0e218e547b01563baa"
 }

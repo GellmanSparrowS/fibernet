@@ -17,13 +17,17 @@ def test_batch_effective_radius_and_rejected_physical_inputs(tmp_path, reporting
              dict(BASE, radius=.05, kwargs={"radius": .1}),
              dict(BASE, kwargs={"unit_kwargs": {"radius": .1}})]
     kw = {"report_path": str(report)} if reporting else {}
-    fn.batch_simulate(cases, str(csv_path), strain=1.01, **kw)
+    fn.batch_simulate(cases, str(csv_path), strain=1.01, grip_policy="extreme_faces", **kw)
     with csv_path.open() as stream:
         rows = list(csv.DictReader(stream))
     assert [int(r["id"]) for r in rows] == [0, 1, 2]
     for r, radius in zip(rows, (.05, .1, .05)):
-        single = fn.simulate(fn.pattern_2d(**BASE, radius=radius),
-                             backend="fem", stretch_ratio=1.01, nonlinear=False)
+        g = fn.pattern_2d(**BASE, radius=radius)
+        x = {nid: node.position[0] for nid, node in g.nodes.items()}
+        grips = {"left": [nid for nid,v in x.items() if v == min(x.values())],
+                 "right": [nid for nid,v in x.items() if v == max(x.values())]}
+        single = fn.simulate(g, backend="fem", stretch_ratio=1.01,
+                             nonlinear=False, grip_node_ids=grips)
         assert float(r["max_force"]) == pytest.approx(single.max_force, rel=1e-12)
     if reporting:
         d = json.loads(report.read_text())
@@ -33,7 +37,8 @@ def test_batch_effective_radius_and_rejected_physical_inputs(tmp_path, reporting
             assert ex["generation"]["radius"] == rad
             assert ex["backend"] == "fem" and ex["stretch_ratio"] == 1.01
             assert ex["material_mode"] == "uniform" and ex["E"] == 1e9
-            assert ex["grip_node_ids"]["left"] and ex["grip_node_ids"]["right"]
+            assert ex["grip_node_ids"] == {"left":[0,3], "right":[4,5]}
+            assert ex["grip_selection"] == "explicit"
         for i in range(3, len(cases)):
             assert d["cases"][i]["stage"] == "configuration"
             assert f"configs[{i}]" in d["cases"][i]["message"]
@@ -46,7 +51,7 @@ def test_all_rejected_preserves_existing_csv(tmp_path, reporting):
     csv_path.write_text("prior\n")
     kw = {"report_path": str(report)} if reporting else {}
     with pytest.raises(RuntimeError, match="All batch"):
-        fn.batch_simulate([dict(BASE, radius=-1.)], str(csv_path), strain=1.01, **kw)
+        fn.batch_simulate([dict(BASE, radius=-1.)], str(csv_path), strain=1.01, grip_policy="extreme_faces", **kw)
     assert csv_path.read_text() == "prior\n"
     if reporting:
         d = json.loads(report.read_text())

@@ -76,9 +76,19 @@ class MultiScaleFeatureExtractor:
     ):
         if scales is None:
             scales = [1.0, 2.0, 4.0]
-        self.scales = scales
+        self.scales = list(scales)
+        self._validate_scales()
         self.rve_method = rve_method
         self.n_rve_per_scale = n_rve_per_scale
+
+    def _validate_scales(self):
+        # Historical scale labels are retained; two different scales may not
+        # silently overwrite each other at their one-decimal presentation.
+        if not self.scales or any(not math.isfinite(s) or s <= 0 for s in self.scales):
+            raise ValueError("scales must be nonempty, finite and positive")
+        labels = [f"{s:.1f}" for s in self.scales]
+        if len(set(labels)) != len(labels):
+            raise ValueError("scales produce duplicate feature names at one decimal precision")
 
     def extract(self, g) -> Dict[str, Any]:
         """Extract multi-scale features from a StructureGraph.
@@ -92,6 +102,7 @@ class MultiScaleFeatureExtractor:
         dict
             Multi-scale features flattened into a single vector, plus per-scale breakdowns.
         """
+        self._validate_scales()
         try:
             bb_min, bb_max = g.bounding_box()
             span = bb_max - bb_min
@@ -193,6 +204,7 @@ class MultiScaleFeatureExtractor:
 
     def get_feature_names(self) -> List[str]:
         """Get ordered list of feature names."""
+        self._validate_scales()
         names = []
         for scale in self.scales:
             base = [
@@ -225,11 +237,14 @@ class MultiScaleFeatureExtractor:
         all_features = [self.extract(g) for g in graphs]
 
         if as_array:
-            names = sorted(all_features[0].keys()) if all_features else []
+            names = self.get_feature_names()
+            expected = set(names)
+            if any(set(features) != expected for features in all_features):
+                raise ValueError("extracted features do not match the named multi-scale schema")
             return np.array([
-                [f.get(name, 0.0) for name in names]
-                for f in all_features
-            ], dtype=np.float32)
+                [features[name] for name in names]
+                for features in all_features
+            ], dtype=np.float32).reshape(len(all_features), len(names))
 
         return all_features
 

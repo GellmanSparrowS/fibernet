@@ -29,7 +29,7 @@ def bar(max_iter):
     return BeamFrameFEM(E=1000.).solve_2d_nonlinear(
         np.array([[0], [1]]), np.array([[0., 0.], [1., 0.]]),
         np.array([.05]), prescribed_disp={1: (.1, 0.)}, fixed_nodes=[0],
-        n_steps=1, max_iter=max_iter)
+        n_steps=1, max_iter=max_iter, allow_unverified=True, damping=0.)
 
 
 def sparse_graph():
@@ -75,7 +75,16 @@ def test_raw_bar_fields_never_masquerade_as_final_state(max_iter):
 @pytest.mark.parametrize('detailed', [False, True])
 def test_simulate_json_status_and_identity_then_render(tmp_path, monkeypatch, detailed):
     graph = sparse_graph()
-    result = fn.simulate(graph, backend='fem', strain=1.1, nonlinear=True, E=1000.)
+    with pytest.raises(NotImplementedError, match='linear'):
+        fn.simulate(graph, backend='fem', strain=1.1, nonlinear=True, E=1000.)
+    result = fn.simulate(graph, backend='fem', strain=1.1, nonlinear=False, E=1000.)
+    historical = bar(1)
+    # Synthetic archive fixture: confirm old metadata still loads and renders.
+    for field in UNAVAILABLE:
+        result.metadata[field] = None
+    result.metadata['field_status'] = historical['field_status']
+    result.metadata['field_status']['beam_resultants'] = historical['field_status']['edge_forces']
+    result.metadata['solver_status'] = historical['solver_status']
     path = tmp_path / 'result.json'
     result.save(path, detailed=detailed)
     saved = json.loads(path.read_text())
@@ -127,27 +136,21 @@ def test_linear_and_legacy_not_retroactively_certified(tmp_path):
     assert 'field_status' not in restored.metadata
     raw = bar(1)
     raw.pop('field_status'); raw.pop('solver_status')
-    adapted = BeamFrameFEM().to_sim_result(raw)
-    assert 'solver_status' not in adapted.metadata
-    assert 'field_status' not in adapted.metadata
+    with pytest.raises(ValueError, match='unverified nonlinear'):
+        BeamFrameFEM().to_sim_result(raw)
 
 
-def test_research_exporter_real_nonlinear_null_path():
+def test_research_exporter_rejects_unverified_large_stretch():
     # Compile the actual function without executing module-level output-directory
     # creation or its batch runner. The solver and export function are real.
     path = Path(__file__).parents[1] / 'scripts/deformation_test/run_large_deformation_fem.py'
     tree = ast.parse(path.read_text(encoding="utf-8"))
-    function = next(node for node in tree.body
-                    if isinstance(node, ast.FunctionDef) and node.name == 'run_fem_2d')
+    functions = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in ('run_fem_2d', 'run_fem_3d')]
     namespace = dict(np=np, time=time, traceback=traceback, E_MODULUS=1000.,
                      NU=.3, PCT_BOUNDARY=.1, MAX_NODES=15000, NONLINEAR_THRESHOLD=.3)
-    exec(compile(ast.Module(body=[function], type_ignores=[]), str(path), 'exec'), namespace)
-    exported = namespace['run_fem_2d'](sparse_graph(), 1.5, .05)
-    assert exported is not None and exported['use_nonlinear'] is True
-    assert json.loads(json.dumps(exported))['reactions'] is None
-    # Known out-of-scope exporter gap: null works, explanations are not copied.
-    assert 'field_status' not in exported
-    assert 'solver_status' not in exported
+    exec(compile(ast.Module(body=functions, type_ignores=[]), str(path), 'exec'), namespace)
+    for name in ('run_fem_2d', 'run_fem_3d'):
+        assert namespace[name](sparse_graph(), 1.5, .05) is None
 
 
 @pytest.mark.parametrize('name', ['n_steps', 'max_iter'])
@@ -156,20 +159,20 @@ def test_invalid_iteration_controls_fail_at_entry(name, value, monkeypatch):
     solver = BeamFrameFEM()
     monkeypatch.setattr(solver, 'solve_2d', lambda *a, **k: pytest.fail('inner solve ran'))
     with pytest.raises(ValueError, match=name):
-        solver.solve_2d_nonlinear(None, None, None, {}, **{name: value})
+        solver.solve_2d_nonlinear(None, None, None, {}, allow_unverified=True, **{name: value})
 
 
 @pytest.mark.parametrize('tol', [-1., np.nan, np.inf, -np.inf, True, np.bool_(False), '1e-6', None])
 def test_invalid_tolerance_fails_at_entry(tol):
     with pytest.raises(ValueError, match='tol'):
-        BeamFrameFEM().solve_2d_nonlinear(None, None, None, {}, tol=tol)
+        BeamFrameFEM().solve_2d_nonlinear(None, None, None, {}, tol=tol, allow_unverified=True)
 
 
 def test_zero_tolerance_and_numpy_integer_controls():
     result = BeamFrameFEM(E=1000.).solve_2d_nonlinear(
         np.array([[0], [1]]), np.array([[0., 0.], [1., 0.]]), np.array([.05]),
         prescribed_disp={1: (.1, 0.)}, fixed_nodes=[0],
-        n_steps=np.int64(1), max_iter=np.int64(2), tol=0.)
+        n_steps=np.int64(1), max_iter=np.int64(2), tol=0., allow_unverified=True, damping=0.)
     step = result['solver_status']['steps'][0]
     assert step['update_norm'] == step['update_threshold'] == 0.
     assert step['update_criterion_met'] is False

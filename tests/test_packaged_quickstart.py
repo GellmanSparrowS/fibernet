@@ -30,6 +30,8 @@ def test_packaged_example_from_another_directory(tmp_path):
     assert summary["nodes"] == result.n_nodes == graph.num_nodes
     assert summary["physical_edges"] == result.n_edges == graph.num_edges
     assert summary["connected_components"] == 1
+    assert result.metadata["stretch_protocol"]["grip_node_ids"] == {"left":[0],"right":[16]}
+    assert result.metadata["stretch_protocol"]["grip_selection"] == "explicit"
     assert summary["max_displacement_m"] > 0
     assert summary["max_member_axial_force_N"] > 0
     assert np.isfinite(result.displacements).all()

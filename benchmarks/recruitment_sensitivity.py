@@ -26,7 +26,7 @@ from fibernet.analysis.tensile_recruitment import compute_percolation
 
 @dataclass
 class SensitivityConfig:
-    units: tuple = ("square", "hexagon", "ring", "kagome")
+    units: tuple = ("square", "hexagon", "ring", "square_diamond")
     seeds: tuple = (11, 23, 41)
     directions: tuple = ("x", "y")
     contact: tuple = (False, True)

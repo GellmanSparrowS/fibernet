@@ -137,8 +137,13 @@ def simulate_fiber_sphere_adhesion(
     per step. Use the result's energy_ledger_J for the full numerical ledger,
     including optional junction and strand-seam energy and work.
     The solver refuses residuals above 0.1% of the initial absolute energy
-    components and overly coarse dissipative substeps; refine the time step
-    to check trajectory accuracy.
+    components and overly coarse dissipative substeps. For a free system
+    with point junctions and no external fiber drag, the check uses the
+    initial center-of-mass velocity frame; output energies stay in the lab
+    frame. Each point junction also has a separate cumulative absolute
+    trapezoidal work defect bound of 0.1% of its fracture work.
+    These numerical guards do not certify fracture timing; refine the time
+    step to establish trajectory accuracy.
     Relative sphere/fiber movement per drift is bounded by 20% of the
     smallest contact scale (the effective radius, or the shorter cohesive
     range when active). This is not continuous collision detection; refine
@@ -229,6 +234,11 @@ def simulate_fiber_sphere_adhesion(
     if np.any(v[anchored] != 0.):
         raise ValueError("fixed nodes must have zero initial velocity")
     support = x[anchored].copy()
+    # Only a free system with no lab-frame drag has this Galilean symmetry.
+    # Anchored systems or externally dissipative motion retain lab energy.
+    relative_energy = junctions is not None and not len(anchored) and not drag
+    center_velocity = (np.sum(mass[:,None]*v, axis=0)/float(mass.sum())
+                       if relative_energy else None)
     edges = [graph.edges[i] for i in edge_ids]
     a,b = np.array([(row[e.node_i],row[e.node_j]) for e in edges],dtype=int).T
     rest = np.linalg.norm(x[b]-x[a],axis=1)
@@ -417,11 +427,24 @@ def simulate_fiber_sphere_adhesion(
         if body_seams is not None:
             body_energy[k] = body_elastic,body_seams.spent
             ledger = math.fsum((ledger,body_elastic,body_seams.spent))
+        check_kinetic = kinetic
+        check_ledger = ledger
+        if relative_energy:
+            # Compute directly in this frame, not by subtracting two large
+            # kinetic totals; the latter erases the weak internal energy.
+            relative_velocity = v - center_velocity
+            check_kinetic = .5*float(np.sum(mass[:,None]*relative_velocity**2))
+            check_ledger = math.fsum((check_kinetic, elastic, contact))
+            if damping is not None:
+                check_ledger = math.fsum((check_ledger, damping.drag_work, damping.axial_work))
+            check_ledger = math.fsum((check_ledger, joint_elastic, junctions.spent))
+            if body_seams is not None:
+                check_ledger = math.fsum((check_ledger, body_elastic, body_seams.spent))
         if k==0:
-            initial_total=ledger
-            budget=MAX_RELATIVE_ENERGY_DRIFT*math.fsum((kinetic,abs(elastic),abs(contact),
+            initial_total=check_ledger
+            budget=MAX_RELATIVE_ENERGY_DRIFT*math.fsum((check_kinetic,abs(elastic),abs(contact),
                                                         joint_elastic,body_elastic))
-        elif not math.isfinite(ledger) or abs(ledger-initial_total)>budget:
+        elif not math.isfinite(check_ledger) or abs(check_ledger-initial_total)>budget:
             raise ValueError("contact energy drift exceeds the integration budget; reduce time_step_s")
         energies[k]=(kinetic,elastic,contact,total)
         if k==steps:
@@ -430,8 +453,9 @@ def simulate_fiber_sphere_adhesion(
             damping.apply(x, v)
         half=v+.5*h*accel
         shift=h*half
-        endpoint_limit=float(np.max(np.linalg.norm(shift[:-1],axis=1)))
-        sphere_limit=float(np.linalg.norm(shift[-1]))
+        check_shift = shift-h*center_velocity if relative_energy else shift
+        endpoint_limit=float(np.max(np.linalg.norm(check_shift[:-1],axis=1)))
+        sphere_limit=float(np.linalg.norm(check_shift[-1]))
         if not math.isfinite(endpoint_limit+sphere_limit) or endpoint_limit+sphere_limit>maximum_drift:
             raise ValueError("relative contact movement exceeds the timestep budget; reduce time_step_s")
         if body_seams is not None:

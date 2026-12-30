@@ -475,6 +475,8 @@ def lattice_2d(
     radius: float = 0.1,
     material: Optional[Material] = None,
     seed: Optional[int] = None,
+    *,
+    legacy_geometry: bool = False,
     **kwargs,
 ) -> FiberNetwork:
     """Unified 2D lattice generator.
@@ -512,12 +514,14 @@ def lattice_2d(
     Examples
     --------
     >>> net = fn.create("lattice_2d", topology="honeycomb", cell_size=8.0)
-    >>> net = fn.create("lattice_2d", topology="kagome", perturbation=0.2)
+    Historical Kagome motif reproduction requires legacy_geometry=True;
+    it is not a standard Kagome lattice.
     """
     if kwargs:
         raise TypeError("lattice_2d does not support keyword options: "
                         + ", ".join(sorted(kwargs)))
     topology = topology.lower()
+    legacy_record = {}
     nx, ny = grid_size
     
     # Direct construction functions
@@ -530,7 +534,10 @@ def lattice_2d(
     if topology in direct_builders:
         nodes, edges, cw, ch = direct_builders[topology](nx, ny, cell_size)
     elif topology == 'kagome':
-        # Kagome works with original tiling approach
+        from fibernet.gen._input_contract import require_legacy_geometry
+        legacy_record = require_legacy_geometry(
+            "kagome", legacy_geometry, "Supply independently validated Kagome points and edges explicitly.")
+        # Historical motif only; connectivity is not canonical Kagome.
         cell_nodes, cell_edges, cw, ch = _unit_cell_kagome(cell_size)
         nodes, edges = _tile_unit_cell(
             cell_nodes, cell_edges, grid_size, cw, ch,
@@ -556,7 +563,10 @@ def lattice_2d(
             x, y = nodes[nid]
             nodes[nid] = (x * cos_r - y * sin_r, x * sin_r + y * cos_r)
     
-    return _edges_to_network(nodes, edges, radius=radius, material=material, dimension=2)
+    result = _edges_to_network(nodes, edges, radius=radius, material=material, dimension=2)
+    if isinstance(result, FiberNetwork):
+        result.metadata.update(legacy_record)
+    return result
 
 
 

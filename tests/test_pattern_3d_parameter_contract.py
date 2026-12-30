@@ -190,7 +190,7 @@ def test_octet_total_mismatch_precedes_graph_construction(monkeypatch, count, le
         raise AssertionError('octet must validate total vector before graph construction')
     monkeypatch.setattr(pattern, 'StructureGraph', forbidden_graph)
     with pytest.raises(ValueError, match=f'Expected {20 * count} point_displacements.*got {length}'):
-        fn.pattern_3d(unit='octet', grid=(1, 1, 1), n_pts_per_side=count,
+        fn.pattern_3d(unit='octet', legacy_geometry=True, grid=(1, 1, 1), n_pts_per_side=count,
                       point_displacements=[(0., 0., 0.)] * length)
 
 
@@ -202,7 +202,7 @@ def test_octet_exact_total_places_center_tail_and_preserves_ids_radii(monkeypatc
     displacements = [(0., 0., 0.)] * 12 + [(0., 0., .25)] * 8
     if as_array:
         displacements = np.asarray(displacements)
-    graph = fn.pattern_3d(unit='octet', box=(10., 10., 10.), grid=(1, 1, 1),
+    graph = fn.pattern_3d(unit='octet', legacy_geometry=True, box=(10., 10., 10.), grid=(1, 1, 1),
                           radius=.1, n_pts_per_side=1, point_displacements=displacements)
     assert (graph.num_nodes, graph.num_edges) == (29, 40)
     assert list(graph.nodes) == list(range(29))
@@ -227,7 +227,7 @@ def test_octet_none_and_empty_keep_two_seeded_sequences():
     # Existing outer/center helpers each restart the supplied seed; do not unify them.
     explicit = legacy_draws(12) + legacy_draws(8)
     def generate(displacements):
-        return fn.pattern_3d(unit='octet', box=(10., 10., 10.), grid=(1, 1, 1),
+        return fn.pattern_3d(unit='octet', legacy_geometry=True, box=(10., 10., 10.), grid=(1, 1, 1),
                              radius=.1, n_pts_per_side=1, seed=23,
                              point_displacements=displacements)
     expected = _snapshot(generate(explicit))

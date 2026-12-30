@@ -72,7 +72,7 @@ class BatchInputPreflightTests(unittest.TestCase):
 
     def run_batch(self, configs, report=False):
         kwargs = {'report_path': self.report} if report else {}
-        return easy.batch_simulate(configs, str(self.output), **kwargs)
+        return easy.batch_simulate(configs, str(self.output), strain=1.01, **kwargs)
 
     def assert_no_work(self):
         self.assertEqual(self.generated, [])

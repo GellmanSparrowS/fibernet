@@ -37,6 +37,7 @@ Displacements are in m and forces are in N.
 
    result = fn.simulate(
        graph, backend="fem", mode="stretch", stretch_ratio=1.01,
+       grip_node_ids={"left": [0], "right": [16]},
        nonlinear=False, E=1e9, nu=0.3,
    )
    result.save("fem_result.json", detailed=True)

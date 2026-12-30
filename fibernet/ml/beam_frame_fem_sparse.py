@@ -1,12 +1,12 @@
 """Sparse Beam Frame FEM for large-scale fiber networks"""
 import numpy as np
 from scipy import sparse
-from scipy.sparse.linalg import spsolve
 from typing import Dict, List, Tuple
 from fibernet.core._fem_row_identity import validate_prepared_rows
 from fibernet.ml.beam_frame_fem import (
     BeamFrameFEM, _beam_positions, _beam_edges, _beam_radii,
-    _beam_float_array, _reject_missing,
+    _beam_float_array, _reject_missing, _require_supported_frame,
+    _solve_verified_linear,
 )
 try:
     import torch
@@ -41,9 +41,8 @@ class SparseBeamFrameFEM:
             E: Young's modulus (Pa)
             nu: Poisson's ratio
         """
-        self.E = E
-        self.nu = nu
-        self.G = E / (2 * (1 + nu))  # Shear modulus
+        material = BeamFrameFEM(E=E, nu=nu)
+        self.E, self.nu, self.G = material.E, material.nu, material.G
     
     def section_properties(self, r: float) -> Dict[str, float]:
         """Compute circular cross-section properties
@@ -86,7 +85,7 @@ class SparseBeamFrameFEM:
                 if key not in seen:
                     seen.add(key)
                     unique_edges.append(e)
-            edge_list = np.array(unique_edges)
+            edge_list = np.array(unique_edges, dtype=np.intp)
         else:
             edge_list = np.arange(edge_index.shape[1])
         
@@ -159,7 +158,7 @@ class SparseBeamFrameFEM:
         return K_global.tocsr(), edge_list
     
     def solve_2d(self, edge_index, node_pos, radii, forces, fixed_nodes, 
-                 damping=1e-6, deduplicate=False):
+                 damping=0., deduplicate=False):
         """Solve 2D beam frame problem
         
         Args:
@@ -168,7 +167,7 @@ class SparseBeamFrameFEM:
             radii: (n_edges,) fiber radii
             forces: (n_nodes, 2) applied forces; None for zero loads
             fixed_nodes: list of fixed node indices
-            damping: regularization parameter
+            damping: must be zero; use BeamFrameFEM raw diagnostics for artificial stiffness
             deduplicate: whether to remove duplicate edges
             
         Returns:
@@ -192,6 +191,11 @@ class SparseBeamFrameFEM:
         
         edge_index, node_pos, radii, forces, fixed_nodes = _validated_sparse_inputs(
             edge_index, node_pos, radii, forces, fixed_nodes, 2)
+        if (isinstance(damping, (bool, np.bool_))
+                or not isinstance(damping, (int, float, np.integer, np.floating))
+                or not np.isfinite(damping) or damping != 0):
+            raise ValueError("SparseBeamFrameFEM requires damping=0; use BeamFrameFEM "
+                             "raw numerical diagnostics for artificial stiffness")
         # Build stiffness matrix
         K_global, edge_list = self.build_sparse_stiffness_2d(
             edge_index, node_pos, radii, deduplicate=deduplicate
@@ -200,8 +204,6 @@ class SparseBeamFrameFEM:
         n_nodes = node_pos.shape[0]
         n_dof = 3 * n_nodes
         
-        # Add damping (regularization)
-        K_global = K_global + damping * sparse.eye(n_dof, format='csr')
         
         # Build force vector
         f_global = np.zeros(n_dof)
@@ -214,20 +216,11 @@ class SparseBeamFrameFEM:
         fixed_dofs = []
         for node in fixed_nodes:
             fixed_dofs.extend([3*node, 3*node+1, 3*node+2])
-        fixed_dofs = np.array(fixed_dofs)
-        
+        fixed_dofs = np.asarray(fixed_dofs, dtype=np.intp)
         free_dofs = np.setdiff1d(all_dofs, fixed_dofs)
-        
-        # Slice sparse rows and columns separately to avoid quadratic indices.
-        K_reduced = K_global[free_dofs, :][:, free_dofs]
-        f_reduced = f_global[free_dofs]
-        
-        # Solve
-        u_reduced = spsolve(K_reduced, f_reduced)
-        
-        # Full solution
-        u_full = np.zeros(n_dof)
-        u_full[free_dofs] = u_reduced
+        _require_supported_frame(node_pos, edge_index, edge_list, fixed_dofs)
+        u_full = _solve_verified_linear(
+            K_global, f_global, {}, fixed_dofs, free_dofs, damping, ndof=3)
         
         # Reshape to (n_nodes, 3)
         u = u_full.reshape(n_nodes, 3)
@@ -275,8 +268,8 @@ class SparseBeamFrameFEM:
         return u, sigma, moments, edge_list
     
     def solve_3d(self, edge_index, node_pos, radii, forces, fixed_nodes, 
-                 damping=1e-6, deduplicate=False):
-        """Solve 3D beam frame problem (6 DOF per node)"""
+                 damping=0., deduplicate=False):
+        """Solve 3D beam frame problem (6 DOF per node), without artificial stiffness."""
         # Convert to numpy if needed
         if torch is not None and isinstance(edge_index, torch.Tensor):
             edge_index = edge_index.numpy()
@@ -291,6 +284,11 @@ class SparseBeamFrameFEM:
         
         edge_index, node_pos, radii, forces, fixed_nodes = _validated_sparse_inputs(
             edge_index, node_pos, radii, forces, fixed_nodes, 3)
+        if (isinstance(damping, (bool, np.bool_))
+                or not isinstance(damping, (int, float, np.integer, np.floating))
+                or not np.isfinite(damping) or damping != 0):
+            raise ValueError("SparseBeamFrameFEM requires damping=0; use BeamFrameFEM "
+                             "raw numerical diagnostics for artificial stiffness")
         # Deduplicate edges
         if deduplicate:
             seen = set()
@@ -301,7 +299,7 @@ class SparseBeamFrameFEM:
                 if key not in seen:
                     seen.add(key)
                     unique_edges.append(e)
-            edge_list = np.array(unique_edges)
+            edge_list = np.array(unique_edges, dtype=np.intp)
         else:
             edge_list = np.arange(edge_index.shape[1])
         
@@ -397,8 +395,6 @@ class SparseBeamFrameFEM:
         K_global = sparse.coo_matrix((vals, (rows, cols)), shape=(n_dof, n_dof))
         K_global = K_global.tocsr()
         
-        # Add damping
-        K_global = K_global + damping * sparse.eye(n_dof, format='csr')
         
         # Build force vector
         f_global = np.zeros(n_dof)
@@ -412,20 +408,11 @@ class SparseBeamFrameFEM:
         fixed_dofs = []
         for node in fixed_nodes:
             fixed_dofs.extend([6*node + k for k in range(6)])
-        fixed_dofs = np.array(fixed_dofs)
-        
+        fixed_dofs = np.asarray(fixed_dofs, dtype=np.intp)
         free_dofs = np.setdiff1d(all_dofs, fixed_dofs)
-        
-        # Slice sparse rows and columns separately to avoid quadratic indices.
-        K_reduced = K_global[free_dofs, :][:, free_dofs]
-        f_reduced = f_global[free_dofs]
-        
-        # Solve
-        u_reduced = spsolve(K_reduced, f_reduced)
-        
-        # Full solution
-        u_full = np.zeros(n_dof)
-        u_full[free_dofs] = u_reduced
+        _require_supported_frame(node_pos, edge_index, edge_list, fixed_dofs)
+        u_full = _solve_verified_linear(
+            K_global, f_global, {}, fixed_dofs, free_dofs, damping, ndof=6)
         
         # Reshape to (n_nodes, 6)
         u = u_full.reshape(n_nodes, 6)

@@ -58,7 +58,7 @@ def _require_gym():
 
 
 if HAS_GYM:
-    from fibernet.gen.pattern import pattern_2d, list_units
+    from fibernet.gen.pattern import pattern_2d, list_units, _UNIT_FACTORIES, _unit_kagome
     from fibernet.sim.accelerated import TaichiEngine
 
     class FiberStructureEnv(gym.Env):
@@ -343,8 +343,12 @@ if HAS_GYM:
     class FiberDesignEnv(gym.Env):
         """RL environment for discrete + continuous structure design.
 
-        Agent chooses unit type, grid size, and beam parameters.
-        Multi-step episodes allow iterative refinement.
+        Agent chooses unit type, grid size, and a uniform circular rod radius.
+        The mechanical reward uses the Taichi axial spring law F = k * strain,
+        with k = 1e5 * (radius / 0.1)**2 (constant effective material,
+        reference radius 0.1). This is a relative EA scaling, not beam
+        bending or a calibrated material model. Multi-step episodes allow
+        iterative refinement.
 
         Parameters
         ----------
@@ -383,7 +387,13 @@ if HAS_GYM:
             self.geometry_policy = validate_geometry_policy(geometry_policy)
             super().__init__()
 
-            self.available_units = available_units or ["honeycomb", "square", "triangle", "kagome", "reentrant"]
+            self.available_units = list(available_units or ["honeycomb", "square", "triangle", "reentrant"])
+            for unit in self.available_units:
+                if not isinstance(unit, str) or unit.lower() not in _UNIT_FACTORIES:
+                    raise ValueError(f"unavailable design unit: {unit!r}")
+                if (unit.lower() == "kagome" and
+                        _UNIT_FACTORIES["kagome"] is _unit_kagome):
+                    raise ValueError("historical Kagome motif is not a validated design unit")
             self.max_grid = max_grid
             self.box = box
             self.target_properties = target_properties or {"max_force": 100.0}
@@ -455,30 +465,40 @@ if HAS_GYM:
             return self._get_obs(), {"step": 0}
 
         def step(self, action: dict) -> Tuple[np.ndarray, float, bool, bool, dict]:
-            self._step_count += 1
-
             unit_name = self.available_units[action["unit_idx"]]
             grid_x = int(action["grid_x"]) + 2
             grid_y = int(action["grid_y"]) + 2
             radius = float(action["radius"][0])
+            if not float(np.float32(0.02)) <= radius <= 0.5:
+                raise ValueError("radius must be finite and within the declared action bounds")
             n_internal = int(action["n_internal"])
+            self._step_count += 1
+            stiffness = 1e5 * (radius / 0.1) ** 2
 
-            info = {"step": self._step_count}
+            info = {"step": self._step_count, "radius": radius,
+                    "axial_force_coefficient": stiffness}
 
             try:
                 g = pattern_2d(
                     unit=unit_name, box=self.box, grid=(grid_x, grid_y),
-                    n_internal=n_internal,
+                    n_internal=n_internal, radius=radius,
                     seed=self.np_random.integers(0, 10000),
                 )
 
                 geometry_record = preflight_taichi_geometry(
                     g, geometry_policy=self.geometry_policy,
                 )
+                if not g.edges or any(
+                    getattr(edge, "radius", None) != radius for edge in g.edges.values()
+                ):
+                    raise GeometryPolicyError(
+                        "design unit did not produce the requested uniform radius; "
+                        "the uniform axial coefficient cannot be applied"
+                    )
                 if self.engine is None:
                     self.engine = TaichiEngine()
                 r = self.engine.stretch_test(
-                    g, target_stretch=1.5, stiffness=1e5, damping=0.3,
+                    g, target_stretch=1.5, stiffness=stiffness, damping=0.3,
                     num_steps=1000, save_interval=1000, auto_steps=False,
                     geometry_policy=self.geometry_policy,
                 )

@@ -34,8 +34,8 @@ def _edges_to_network_safe(nodes, edges, radius=0.1, material=None, dimension=2)
 
     node_to_fibers = {}
     for i, (u, v) in enumerate(valid_edges):
-        for node in [u, v]:
-            node_to_fibers.setdefault(node, []).append(i)
+        for node, param in ((u, 0.0), (v, 1.0)):
+            node_to_fibers.setdefault(node, []).append((i, param))
 
     crosslinks = []
     for node, fiber_indices in node_to_fibers.items():
@@ -47,14 +47,16 @@ def _edges_to_network_safe(nodes, edges, radius=0.1, material=None, dimension=2)
         seen = set()
         for ii in range(len(fiber_indices)):
             for jj in range(ii + 1, len(fiber_indices)):
-                pair = (min(fiber_indices[ii], fiber_indices[jj]),
-                        max(fiber_indices[ii], fiber_indices[jj]))
+                (fi, pi), (fj, pj) = sorted(
+                    (fiber_indices[ii], fiber_indices[jj]), key=lambda incidence: incidence[0]
+                )
+                pair = (fi, fj)
                 if pair in seen:
                     continue
                 seen.add(pair)
                 crosslinks.append(Crosslink(
-                    position=pos, fiber_i=pair[0], fiber_j=pair[1],
-                    param_i=0.5, param_j=0.5,
+                    position=pos, fiber_i=fi, fiber_j=fj,
+                    param_i=pi, param_j=pj,
                 ))
 
     net.crosslinks = crosslinks
@@ -69,10 +71,13 @@ def lattice_3d_fixed(
     radius: float = 0.1,
     material: Optional[Material] = None,
     seed: Optional[int] = None,
+    *,
+    legacy_geometry: bool = False,
     **kwargs,
 ) -> FiberNetwork:
     """Fixed 3D lattice with correct node indexing and multi-junction crosslinks."""
     topology = topology.lower()
+    legacy_record = {}
     rng = np.random.RandomState(seed)
     s = cell_size
     nx, ny, nz = grid_size
@@ -103,6 +108,10 @@ def lattice_3d_fixed(
                     all_edges.append((nid, idx_map[key]))
 
     elif topology == 'octet':
+        from fibernet.gen._input_contract import require_legacy_geometry
+        legacy_record = require_legacy_geometry(
+            "octet", legacy_geometry,
+            "Use octet_fcc_v1(a=..., grid=..., radius=..., material=...).")
         idx_map = {}
         for ix in range(nx + 1):
             for iy in range(ny + 1):
@@ -118,6 +127,12 @@ def lattice_3d_fixed(
                     all_edges.append((nid, idx_map[key]))
 
     elif topology == 'diamond':
+        from fibernet.gen._input_contract import require_legacy_geometry
+        legacy_record = require_legacy_geometry(
+            "diamond", legacy_geometry,
+            "Use gen.diamond_lattice_3d(spacing=..., grid_size=...).")
+        if s * np.sqrt(2) / 2 <= 1e-6:
+            raise ValueError("historical diamond scale is below its fixed neighbor cutoff")
         # Diamond: FCC basis with tetrahedral bonds
         node_positions = []
         for ix in range(nx):
@@ -160,5 +175,7 @@ def lattice_3d_fixed(
     else:
         raise ValueError(f"Unknown topology: {topology}")
 
-    return _edges_to_network_safe(all_nodes, all_edges, radius=radius,
-                                  material=material, dimension=3)
+    result = _edges_to_network_safe(all_nodes, all_edges, radius=radius,
+                                   material=material, dimension=3)
+    result.metadata.update(legacy_record)
+    return result

@@ -99,7 +99,10 @@ runpy.run_path(sys.argv[0], run_name="__main__")
                 self.assertLessEqual(c["direct_delta_ohm"], hi + 1e-8)
         y = breakdown["directions"]["y"]
         self.assertAlmostEqual(y["affine_change_percent"], .0932367631, places=8)
-        self.assertAlmostEqual(y["mechanical_vs_baseline"]["sum_negative_ohm"], -.9949959452, places=7)
+        # The physical default is now unregularized FEM. An independently
+        # assembled dense electrical Laplacian on this same deformed network
+        # gives -0.9950024769499222 ohm (legacy artificial diagonal: -0.9949959452420896).
+        self.assertAlmostEqual(y["mechanical_vs_baseline"]["sum_negative_ohm"], -.99500247695, places=7)
 
     def test_reversed_edge_current_keeps_negative_signed_contribution(self):
         import runpy

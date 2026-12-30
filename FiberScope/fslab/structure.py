@@ -97,7 +97,7 @@ CELL_UNITS = {
                  + [(1.,.5),(.5,1.),(0.,.5),(.5,0.)],
         'edges': [(k,(k+1)%4) for k in range(4)] + [(0,4),(1,5),(2,6),(3,7)],
     },
-    'kagome': {
+    'square_diamond': {
         'nodes': [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0),
                   (0.5, 0.0), (1.0, 0.5), (0.5, 1.0), (0.0, 0.5)],
         'edges': [(0, 4), (4, 1), (1, 5), (5, 2), (2, 6), (6, 3), (3, 7),
@@ -145,13 +145,17 @@ UNIT_DISPLAY = {
     'star': ('星形', 'Star'),
     'cross': ('十字形', 'Cross'),
     'diamond': ('菱形', 'Diamond'),
-    'kagome': ('笼目', 'Kagome'),
+    'square_diamond': ('方框菱形', 'Square-diamond'),
     'octagon': ('八角方形', 'Truncated square'),
 }
 
 
 def unit_display(key, lang='zh'):
     """Human-readable unit name; falls back to the raw key."""
+    if isinstance(key, str) and key.casefold() == 'kagome':
+        if any(name.casefold() == 'kagome' for name in CUSTOM_CELLS):
+            return '旧自定义名称（需重命名）' if lang == 'zh' else 'Historical custom label (rename)'
+        return '方框菱形（旧名称笼目）' if lang == 'zh' else 'Square-diamond (historical label)'
     names = UNIT_DISPLAY.get(key, (key, key))
     return names[0] if lang == 'zh' else names[1]
 
@@ -167,6 +171,11 @@ def resolve_unit(key):
 
     Returns (resolved_key, note); note is None for a currently listed unit.
     """
+    if isinstance(key, str) and key.casefold() == 'kagome':
+        if any(name.casefold() in ('kagome', 'square_diamond') for name in CUSTOM_CELLS):
+            raise ValueError("Ambiguous historical Kagome key: a user-authored cell "
+                             "exists; rename that cell explicitly to preserve its geometry.")
+        return 'square_diamond', 'legacy:kagome->square_diamond (not standard Kagome)'
     if key in UNIT_PRESETS or key in CUSTOM_CELLS:
         return key, None
     if key in LEGACY_UNIT_MAP:
@@ -248,6 +257,9 @@ def _resolve_pattern_unit(unit):
     Qualified names are a convention, not a private or concurrent registry.
     """
     from fibernet.gen.pattern import register_unit, _UNIT_FACTORIES
+    if isinstance(unit, str) and unit.casefold() == 'kagome':
+        raise ValueError("Obsolete APP Kagome unit: use square_diamond for the "
+                         "historical square-boundary motif, not a standard Kagome lattice.")
     specs = _all_cell_specs()
     _validate_cell_names(specs)
     identity = dict(provider='fibernet.pattern', visible_unit=unit,
@@ -267,6 +279,8 @@ def _resolve_pattern_unit(unit):
         _CELLS_REGISTERED.add(unit)
         identity.update(provider='fiberscope.cell', lookup_key=key,
                         cell_geometry_sha256=_identity_digest(geometry))
+        if unit == 'square_diamond' and unit not in CUSTOM_CELLS:
+            identity['physical_family'] = 'square_diamond'
         return key, identity, geometry, identity['cell_geometry_sha256']
     # Never accept a stale private registry entry as an APP-visible unit.
     key = unit.lower()
@@ -299,7 +313,7 @@ def _ensure_cells():
     """Compatibility entry point: register only qualified APP cell names."""
     ensure_fibernet()
     for key in _all_cell_specs():
-        if key not in SPECTRUM_PRESETS:
+        if key not in SPECTRUM_PRESETS and key.casefold() != 'kagome':
             _resolve_pattern_unit(key)
 
 
@@ -352,7 +366,7 @@ def save_custom_cell(key, nodes, edges, zh=None, en=None, settings=None):
     if not valid_cell_spec(spec):
         raise ValueError('invalid cell spec')
     key = re.sub(r'[^a-z0-9_]+', '_', str(key).lower()).strip('_') or 'cell'
-    while key in CELL_UNITS or key in SPECTRUM_PRESETS \
+    while key == 'kagome' or key in CELL_UNITS or key in SPECTRUM_PRESETS \
             or key in CLASSIC_UNITS:
         key += '_x'
     previous = CUSTOM_CELLS.get(key)
@@ -386,7 +400,7 @@ def delete_custom_cell(key):
 
 def all_unit_keys():
     """Every buildable base unit: built-ins first, then user cells."""
-    return BASE_UNIT_KEYS + sorted(CUSTOM_CELLS)
+    return BASE_UNIT_KEYS + sorted(key for key in CUSTOM_CELLS if key.casefold() != "kagome")
 
 _INTERMEDIATE_CACHE = {}
 

@@ -11,7 +11,7 @@ def main():
     from fslab.manufacturing import compile_planar
     from fslab.structure import StructureFactory
 
-    for unit in ('square', 'hexagon', 'ring', 'kagome'):
+    for unit in ('square', 'hexagon', 'ring', 'square_diamond'):
         for points in (0, 1, 2):
             factory = StructureFactory(unit=unit, grid_x=2, grid_y=2,
                                        n_pts_per_side=points)

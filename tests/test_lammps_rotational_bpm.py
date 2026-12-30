@@ -327,7 +327,7 @@ def test_optional_pinned_native_bpm_rupture_and_owned_checkpoint(tmp_path):
 
 def test_optional_pinned_native_bpm_restarts_generated_octet_at_rupture(tmp_path):
     runtime=_optional_native_runtime()
-    graph=pattern_3d(unit='octet',grid=(3,1,1),box=(40,40,40),n_internal=0)
+    graph=pattern_3d(unit='octet', legacy_geometry=True,grid=(3,1,1),box=(40,40,40),n_internal=0)
     assert (len(graph.nodes),len(graph.edges))==(19,52)
     mass=1000*math.pi*4e-6**3/6
     particles={i:BPMParticle(mass*(1+.04*(i%5)),4e-6*(1+.03*(i%4))) for i in graph.nodes}

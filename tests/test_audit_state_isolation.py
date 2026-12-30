@@ -89,7 +89,7 @@ def test_193_batch(tmp_path,monkeypatch):
         def stretch_test(self,g,**kw):
             calls.append(g.num_nodes)
             return SimResult(mode='dynamics',n_nodes=g.num_nodes,n_edges=g.num_edges,
-                             max_force=1.,displacements=np.zeros((g.num_nodes,3)))
+                             max_force=1.,displacements=np.zeros((g.num_nodes,3)),metadata={"stretch_protocol":{"partial_boundary_ties":[]}})
     monkeypatch.setattr(easy,'_taichi_engine_class',lambda:Engine)
     a,b,out=[tmp_path/n for n in ['A','B','out']]
     a.mkdir();b.mkdir();graph(2).save_json(a/'bar.json');graph(3).save_json(b/'BAR.json')

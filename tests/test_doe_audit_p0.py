@@ -146,3 +146,21 @@ def test_136_anisotropic_material_preserves_tensor_dtype_and_extra():
     bad=ExperimentResult(effective_parameters={'box_size':np.ma.array([1.,2.],mask=[0,1])},row_index=3)
     with pytest.raises(TypeError,match=r'row 3: effective_parameters.box_size'):
         bad.to_dict()
+
+
+def test_136_original_design_and_executed_integer_both_recoverable():
+    """Designed continuous points are not silently rewritten as executed integers."""
+    from fibernet.doe import decode_effective_parameters
+    doe=DOE(gen.random_straight_2d,BASE, lambda g:{'actual_count':len(g.fibers)})
+    run=doe.latin_hypercube({'num_fibers':(20.,21.)},num_samples=12,seed=42)
+    saved=json.loads(json.dumps(run.to_dict(),allow_nan=False))
+    for i, row in enumerate(saved['results']):
+        original=row['parameters']['num_fibers']
+        assert original == run.design.design_points[i,0]
+        assert type(original) is float and 20<original<21
+        effective=decode_effective_parameters(row['effective_parameters'])
+        assert type(effective['num_fibers']) is int
+        assert effective['num_fibers']==round(original)==row['outputs']['actual_count']
+        np.testing.assert_array_equal(centerlines(gen.random_straight_2d(**effective)),centerlines(run.results[i].network))
+    assert len({r['parameters']['num_fibers'] for r in saved['results']})==12
+    assert {decode_effective_parameters(r['effective_parameters'])['num_fibers'] for r in saved['results']}=={20,21}

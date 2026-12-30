@@ -201,7 +201,7 @@ def test_rigid_motion_has_zero_physical_energy(dimension, motion):
 
 
 @pytest.mark.parametrize("grid", [2, 4])
-def test_heterogeneous_network_energy_quadrature_and_regularized_work(grid):
+def test_heterogeneous_network_energy_quadrature_and_physical_work(grid):
     graph = synthetic_graph(grid)
     fem = BeamFrameFEM(E=9e8)
     prepared = fem.graph_to_fem_input(graph)
@@ -216,7 +216,8 @@ def test_heterogeneous_network_energy_quadrature_and_regularized_work(grid):
     ):
         part, _ = quadrature_matrix(pos, [edge], [radius], law.youngs_modulus)
         oracle += part
-    damping = 1e-6
+    damping = 0.
+    grips = {side: [list(graph.nodes)[int(row)] for row in prepared["boundaries"][side]] for side in ("left", "right")}
     delta = prepared["x_range"] * (1.001 - 1)
     u, free, fixed = dense_oracle(
         oracle,
@@ -228,6 +229,7 @@ def test_heterogeneous_network_energy_quadrature_and_regularized_work(grid):
     raw = fem.stretch_test(
         graph,
         target_stretch=1.001,
+        grip_node_ids=grips,
         nonlinear=False,
         material_mode="graph",
         length_unit="m",
@@ -240,7 +242,7 @@ def test_heterogeneous_network_energy_quadrature_and_regularized_work(grid):
     work = 0.5 * u[fixed] @ residual[fixed]
     penalty = 0.5 * damping * (u[free] @ u[free])
     np.testing.assert_allclose(energy(raw), work - penalty, rtol=2e-8, atol=1e-13)
-    assert penalty > 0
+    assert penalty == 0
     assert raw["beam_energy"]["unit_system"] == "SI"
     assert result.metadata["beam_energy"] == raw["beam_energy"]
     assert result.metadata["energy_kind"] == "axial_stress_proxy"

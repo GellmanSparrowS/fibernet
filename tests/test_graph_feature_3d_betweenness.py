@@ -137,7 +137,7 @@ def test_structure_graph_saved_workflow_and_sparse_ids(tmp_path):
 
 
 def test_generated_network_persistence(tmp_path):
-    graph = fn.pattern_3d(unit="bcc", grid=(2, 1, 1), box=(4, 2, 2), radius=0.05)
+    graph = fn.pattern_3d(unit="bcc", legacy_geometry=True, grid=(2, 1, 1), box=(4, 2, 2), radius=0.05)
     graph.save_json(tmp_path / "bcc.json")
     restored = fn.StructureGraph.load_json(tmp_path / "bcc.json")
     expected = pairwise_gini(shortest_path_counts(restored.to_networkx()))

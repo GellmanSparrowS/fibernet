@@ -22,7 +22,7 @@ def run(output_dir):
     # Caller declares SI units; FiberNet does not convert or infer these units.
     side_m, radius_m = 0.01, 0.0001
     E_Pa, nu, force_x_N = 1e6, 0.3, 1e-5
-    coefficient = 1e-6  # Numerical diagonal regularization, not physical support.
+    coefficient = 0.0  # No artificial diagonal stiffness.
     graph = fn.pattern_2d(
         unit="square", box=(side_m, side_m), grid=(1, 1),
         n_pts_per_side=0, radius=radius_m, seed=23,

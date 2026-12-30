@@ -125,6 +125,9 @@ saves an artifact with canonical features, target and version, accepted by
 `predict_named` with already-loaded trusted artifacts. Its historical
 feature_names key is also retained. Older unversioned CSV artifacts can be
 replayed with their saved feature_names but cannot recover an omitted target.
+Legacy models trained with sorted feature arrays and differently ordered labels
+must be retrained and validated, or explicitly reordered using their verified
+original numeric column order. Renaming columns alone does not repair a model.
 
 R² requires at least two test observations and a nonconstant target in every
 scored output/fold. The convenience training workflows reject unavailable R²

@@ -43,8 +43,10 @@ def test_two_endpoint_3d_series_beams_with_two_materials():
 
 
 def test_empty_two_row_connectivity_keeps_existing_shape_contract():
-    result = BeamFrameFEM().solve_3d(np.empty((2,0),dtype=np.int64),
-        np.array([[0.,0.,0.],[.005,0.,0.]]),np.empty(0),fixed_nodes=[0])
+    args = np.empty((2,0),dtype=np.int64), np.array([[0.,0.,0.],[.005,0.,0.]]), np.empty(0)
+    with pytest.raises(ValueError, match='rigid-body'):
+        BeamFrameFEM().solve_3d(*args, fixed_nodes=[0])
+    result = BeamFrameFEM().solve_3d(*args, fixed_nodes=[0, 1])
     assert result['n_edges']==0 and result['edge_forces'].shape==(0,3)
     assert result['K'].shape==(12,12) and result['K'].nnz==0
     np.testing.assert_array_equal(result['u'],np.zeros((2,6)))

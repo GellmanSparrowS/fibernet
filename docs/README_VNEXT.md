@@ -102,11 +102,13 @@ import fibernet as fn
 
 graph = fn.pattern_2d(unit="honeycomb", box=(10, 10), grid=(2, 2),
                       radius=0.05, seed=23)
-result = fn.simulate(graph, backend="fem", mode="stretch", strain=1.01)
+# Reference fixture IDs for this specific generated geometry.
+grips = {"left": [0], "right": [16]}
+result = fn.simulate(graph, backend="fem", stretch_ratio=1.01, grip_node_ids=grips)
 print(graph.num_nodes, graph.num_edges, result.max_displacement)
 ```
 
-The [full example](../examples/open_source_workflow.py) shows edge ordering, grip selection, and result serialization explicitly. For several structures, `fn.batch_simulate(configs, "results.csv", strain=1.01)` writes `max_force`, `max_displacement`, and `energy` columns. In the beam-FEM backend, `max_force` is the **largest individual beam axial force**, computed with that beam's actual radius; it is not a grip reaction or an effective Young's modulus. `energy` is an axial-stress proxy rather than total bending-plus-contact energy. The public stretch shortcut retains independent parallel fibers; the [beam-FEM API and units](METHODS_BEAM_FEM_CONTRACT.md) and [corrected independent-model scope](RECRUITMENT_SENSITIVITY_2026-09-24.md) explain why those distinctions matter.
+The [full example](../examples/open_source_workflow.py) shows edge ordering, grip selection, and result serialization explicitly. For several structures, `fn.batch_simulate(configs, "results.csv", strain=1.01, grip_policy="extreme_faces")` writes `max_force`, `max_displacement`, and `energy` columns. In the beam-FEM backend, `max_force` is the **largest individual beam axial force**, computed with that beam's actual radius; it is not a grip reaction or an effective Young's modulus. `energy` is an axial-stress proxy rather than total bending-plus-contact energy. The public stretch shortcut retains independent parallel fibers; the [beam-FEM API and units](METHODS_BEAM_FEM_CONTRACT.md) and [corrected independent-model scope](RECRUITMENT_SENSITIVITY_2026-09-24.md) explain why those distinctions matter.
 
 ### Measure a network snapshot
 
@@ -138,7 +140,7 @@ Run `python -m examples.manufacturing_workflow --output-dir demo_routes` from th
 ```python
 from fibernet.gen import PlanarManufacturingConfig, compile_planar
 
-config = PlanarManufacturingConfig(unit="kagome", grid_x=2, grid_y=2,
+config = PlanarManufacturingConfig(unit="square_diamond", grid_x=2, grid_y=2,
                                    n_pts_per_side=2, seed=23)
 network = compile_planar(config)
 assert network.route_nodes[0] == network.route_nodes[-1]

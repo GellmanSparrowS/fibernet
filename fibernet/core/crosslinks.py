@@ -166,55 +166,31 @@ class BreakableCrosslink(CrosslinkModel):
 
 
 class FrictionCrosslink(CrosslinkModel):
-    """Friction-based crosslink with slip.
-    
-    - Below friction force: elastic spring
-    - Above friction force: slips with constant friction force
-    
-    Parameters
-    ----------
-    stiffness : float
-        Spring stiffness.
-    friction_force : float
-        Maximum friction force.
+    """Legacy radial-slip record, not a validated physical friction model.
+
+    The scalar history did not preserve reverse slip and could change the
+    force at a held configuration. Construction remains available for
+    inspecting historical records, but force and energy evaluation are
+    disabled. For new contact research use the explicit
+    prepare_interlayer_friction workflow, which has different inputs and
+    semantics; there is no automatic conversion.
     """
-    
+
     def __init__(self, stiffness: float = 1e6, friction_force: float = 100.0):
         self.k = stiffness
         self.f_friction = friction_force
-    
+
     def compute_force(self, p1, p2, state):
-        p1 = np.asarray(p1)
-        p2 = np.asarray(p2)
-        
-        dr = p2 - p1
-        slip = state.slip_displacement
-        
-        elastic_disp = dr - slip * (dr / (np.linalg.norm(dr) + 1e-15))
-        r_elastic = np.linalg.norm(elastic_disp)
-        
-        if r_elastic < 1e-15:
-            force = np.zeros(3)
-        else:
-            force_mag = min(self.k * r_elastic, self.f_friction)
-            force = force_mag * elastic_disp / r_elastic
-        
-        # Update slip if friction is exceeded
-        if self.k * r_elastic > self.f_friction:
-            slip_new = np.linalg.norm(dr) - self.f_friction / self.k
-        else:
-            slip_new = slip
-        
-        new_state = CrosslinkState(
-            force=force, displacement=dr,
-            slip_displacement=slip_new,
+        raise NotImplementedError(
+            "legacy FrictionCrosslink is unavailable for physical evaluation; "
+            "use prepare_interlayer_friction with explicit contact geometry"
         )
-        return force, new_state
-    
+
     def energy(self, p1, p2):
-        dr = np.asarray(p2) - np.asarray(p1)
-        r = np.linalg.norm(dr)
-        return min(0.5 * self.k * r**2, self.f_friction * r)
+        raise NotImplementedError(
+            "legacy FrictionCrosslink has no validated stored-energy definition; "
+            "use prepare_interlayer_friction with explicit contact geometry"
+        )
 
 
 class BondedCrosslink(CrosslinkModel):
@@ -612,7 +588,7 @@ def create_crosslink(
     Parameters
     ----------
     crosslink_type : str
-        Type of crosslink: 'rigid', 'spring', 'breakable', 'friction',
+        Type of crosslink: 'rigid', 'spring', 'breakable',
         'bonded', 'covalent', 'hydrogen', 'entanglement', 'ionic'
     **kwargs
         Parameters passed to the crosslink constructor
@@ -627,11 +603,12 @@ def create_crosslink(
     >>> crosslink = create_crosslink('covalent', stiffness=1e9, bond_energy=5e-19)
     >>> crosslink = create_crosslink('hydrogen', strength=1e7)
     """
+    if crosslink_type == 'friction':
+        raise ValueError("legacy friction crosslink is not a physical model; use prepare_interlayer_friction")
     crosslink_types = {
         'rigid': RigidCrosslink,
         'spring': SpringCrosslink,
         'breakable': BreakableCrosslink,
-        'friction': FrictionCrosslink,
         'bonded': BondedCrosslink,
         'covalent': CovalentBond,
         'hydrogen': HydrogenBond,

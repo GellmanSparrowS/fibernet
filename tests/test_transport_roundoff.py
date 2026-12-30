@@ -148,7 +148,7 @@ def test_electrical_gauges_scales_and_resolved_bad_solver(monkeypatch,offset,sca
     np.testing.assert_allclose(clean.edge_power_W/scale,[.25,.25,0.],rtol=1e-14,atol=4*np.finfo(float).eps)
     np.testing.assert_allclose([clean.dissipated_power_W/scale,clean.boundary_power_W/scale],
                                [.5,.5],rtol=1e-14,atol=0.)
-    assert clean.provenance['achieved_limits']['roundoff_coordinates']=='absolute returned voltage'
+    assert clean.provenance['achieved_limits']['roundoff_coordinates']=='component-local solved voltage'
     assert 'component-local voltage reference' in clean.provenance['solver']
     # Deliberately perturb above the stated engineering resolution at this
     # gauge. A fixed tiny perturbation is not resolvable at arbitrary offset.

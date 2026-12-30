@@ -47,3 +47,10 @@ This is a sampled soft contact/friction law for use by a solver. It does not
 solve equilibrium or dynamics, model adhesion, detect swept collisions or
 evaluate self-contact. Start without sampled overlap, keep within the declared
 motion envelope, and refine reference sample spacing and load increments.
+
+The historical FrictionCrosslink radial-slip record is not a supported
+physical evaluation path: its scalar state does not preserve reversal.
+The factory and force/energy evaluation reject it. Historical records may
+still be inspected; use prepare_interlayer_friction with explicitly supplied
+contact geometry for new simulations. The models are not automatically
+interchangeable.

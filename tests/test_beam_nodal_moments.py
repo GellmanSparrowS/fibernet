@@ -105,7 +105,11 @@ def test_moments_only_physical_solution_and_default_regularization():
           [0.,.13/(2*E*I),0.,.08/(2*G*I),0.,.13/(E*I)],rtol=5e-12,atol=3e-14)
     np.testing.assert_allclose(physical["reactions"][0],
           [0.,0.,0.,-.08,0.,-.13],rtol=5e-12,atol=3e-14)
-    regularized=beam.solve_3d(*args,fixed_nodes=[0],moments=moments)
+    default=beam.solve_3d(*args,fixed_nodes=[0],moments=moments)
+    np.testing.assert_array_equal(default["u"], physical["u"])
+    np.testing.assert_array_equal(default["reactions"], physical["reactions"])
+    with pytest.warns(UserWarning, match='artificial diagonal'):
+        regularized=beam.solve_3d(*args,fixed_nodes=[0],moments=moments,damping=1e-6)
     np.testing.assert_allclose(regularized["reactions"][1],
                                -1e-6*regularized["u"][1],rtol=4e-8,atol=2e-15)
 

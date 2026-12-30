@@ -1,10 +1,10 @@
 # 梁框架 FEM 公开接口与量纲口径
 
-库端 `simulate(..., backend="fem", mode="stretch", strain=λ)` 的 `strain` 参数在当前 API 中表示**目标伸长比** λ，而不是工程应变；例如 λ=1.01 对应名义伸长 1%。二维梁框架节点有水平、竖直和平面转角三个自由度。每条边按自身半径 r 赋予圆截面积 A=πr² 与截面二次矩 I=πr⁴/4；线性解组装平面梁的轴向和弯曲刚度，位移控制在右侧节点施加沿 x 位移 (λ−1) 乘初始 x 跨度，并约束左侧节点。非线性选项使用原实现的增量更新；其具体收敛及反力近似尚需额外验证，不能与实验材料本构等同。
+库端 `simulate(..., backend="fem", mode="stretch", strain=λ)` 的 `strain` 参数在当前 API 中表示**目标伸长比** λ，而不是工程应变；例如 λ=1.01 对应名义伸长 1%。二维梁框架节点有水平、竖直和平面转角三个自由度。每条边按自身半径 r 赋予圆截面积 A=πr² 与截面二次矩 I=πr⁴/4；线性解组装平面梁的轴向和弯曲刚度，位移控制在右侧节点施加沿 x 位移 (λ−1) 乘初始 x 跨度，并约束左侧节点。拉伸入口只支持线性模型；旧增量法不再自动派发，也不能转换为科研结果。
 
 图的独立平行边代表独立纤维。公开拉伸快捷入口、直接梁组装/求解入口及稀疏梁组装/求解入口现在均默认**保留每个边 ID**，把全部边分别组装到刚度矩阵；若用户为了复现旧的简单图结果显式设置 `deduplicate=True`，则按无序端点对只保留一条边，不能用于独立平行纤维的力学分析。两节点同半径双梁的夹持反力和轴向能量均为单梁的两倍，直接及稀疏刚度组装亦给出相同的双边刚度，为该约束提供解析回归。线性 NumPy/SciPy 梁求解无需 PyTorch；仅当输入为 PyTorch 张量时才需该可选依赖。
 
-统一结果中的 `max_force` 是所有已组装梁的**最大单边轴向力绝对值**，由逐梁截面及轴向应变得到，不是左右夹持反力总和。逐梁有符号轴向力和变形后长度/初始长度数组分别保存在 `edge_forces`、`edge_stretches`；`max_stretch`、`mean_stretch` 与标准差从后者计算，压缩边不会因为取应力绝对值而被误记为拉伸。线性解的夹持反力位于 `metadata["reactions"]`，须按边界节点及 x 分量聚合，并检查平衡；当前二维非线性增量路径的该字段为 `None`，不可聚合或视为零，详见下方可用性约束。`energy` 当前只按轴向应力积分近似，结果元数据标为 `axial_stress_proxy`；它不是包括弯曲、接触或损伤的总功。
+统一结果中的 `max_force` 是所有已组装梁的**最大单边轴向力绝对值**，由逐梁截面及轴向应变得到，不是左右夹持反力总和。逐梁有符号轴向力和变形后长度/初始长度数组分别保存在 `edge_forces`、`edge_stretches`；`max_stretch`、`mean_stretch` 与标准差从后者计算，压缩边不会因为取应力绝对值而被误记为拉伸。线性解的夹持反力位于 `metadata["reactions"]`，须按边界节点及 x 分量聚合，并检查平衡；旧二维非线性增量结果不能生成公开 SimResult，历史文件的该字段为 `None`，不可聚合或视为零，详见下方可用性约束。`energy` 当前只按轴向应力积分近似，结果元数据标为 `axial_stress_proxy`；它不是包括弯曲、接触或损伤的总功。
 
 本地修正前的非线性梁 FEM 方向性 18 案例位于 `benchmarks/results/recruitment_fem_validation.json`，旧最大边力以固定半径 0.05 换算，不能引用其力值。修正后含真实半径与平行边语义的复算结果位于 `benchmarks/results/recruitment_fem_validation_parallel.json`；18/18 个预设阈值下的贯通判定没有变化，而记录的最大单边轴力为旧值四倍。该结果只支持在两种不同数值假设下检查方向性阈值图，不证明简化求解器在定量力值或实验材料上准确。独立平行边、不同半径和压缩伸长的公开回归位于 `tests/test_fem_parallel_contract.py`。
 
@@ -15,23 +15,22 @@ import fibernet as fn
 
 # SI units: coordinates and radius in m; E in Pa; forces in N.
 graph = fn.pattern_2d(unit="honeycomb", box=(10, 10), grid=(2, 2), radius=0.05)
+# Reference fixture IDs for this specific generated geometry.
+grips = {"left": [0], "right": [16]}
 result = fn.simulate(
     graph, backend="fem", mode="stretch", stretch_ratio=1.01,
-    nonlinear=False, E=1e9, nu=0.3,
+    grip_node_ids=grips, nonlinear=False, E=1e9, nu=0.3,
 )
 ```
 
 Here `stretch_ratio=1.01` is 1% extension, `nu` is dimensionless, and displacement
 is in m. These illustrative parameters are not an experimental calibration.
-The shortcut still defaults to a stretch ratio of 2.0 for compatibility.
-In 2-D, `nonlinear=None` selects incremental updated-geometry linear solves when
-|λ−1|>0.3; explicit `nonlinear=True` selects them at any ratio. Both selections
-warn that this is an experimental model with unverified final nonlinear
-equilibrium and unavailable final stiffness, reactions and nodal moments.
-With `nonlinear=False`, the solver stays linear even at large stretch and warns
-when |λ−1|>0.3. The warnings describe the actual branch; they do not change its
-numerical results. The legacy 0.3 switch is not a validated small-deformation
-limit. A call without a warning still needs an appropriate model and loading.
+The FEM shortcut requires an explicit ratio and is linear-only. It rejects
+ratios outside [0.7, 1.3] and explicit nonlinear=True; that interval is an
+admission bound, not a guarantee of linear accuracy. Use an appropriate
+finite-deformation model for large motion. Auto-grips that split tied coordinates
+are rejected; provide physical grip IDs. Default numerical regularization is
+zero. Explicit positive regularization is raw diagnostic-only, not a SimResult.
 
 ## Uniform isotropic material admission
 
@@ -167,7 +166,7 @@ selecting it does not introduce a nonlinear 3D formulation.
 
 ## Incremental nonlinear result availability
 
-The 2D `solve_2d_nonlinear` path uses
+The isolated legacy 2D `solve_2d_nonlinear` raw research path uses
 `incremental_updated_geometry_linear_solves`. This availability guard does not
 change its assembly, iteration order, or physical formulation. It does not establish
 nonlinear equilibrium. In the raw result, `K`, `reactions`, and `node_moment` are
@@ -187,9 +186,7 @@ The existing recovery of `sigma_axial`, `sigma_bending`, `sigma_total`, `moments
 `edge_forces`, and `node_stress` is unchanged but labeled `status="approximate"`
 and `approximation="original_geometry_total_displacement_linear_reference"`.
 These are original-geometry, total-displacement linear-reference estimates, not
-verified nonlinear equilibrium stress/resultants. The unified result's signed
-axial `edge_forces` inherits this label; its full `beam_resultants` metadata has
-an explicit matching label. The energy remains `energy_kind="axial_stress_proxy"`
+verified nonlinear equilibrium stress/resultants. Historical unified results may carry these labels; new conversion is rejected. The energy remains `energy_kind="axial_stress_proxy"`
 and must not be interpreted as a validated nonlinear stored energy.
 
 `solver_status.equilibrium` is always `"unverified"` on this path. Per-step
@@ -202,12 +199,7 @@ is false. Raw history's `max_disp` describes accumulated translation, whereas
 `max_stress` is from the last inner linear increment; `history_field_scope`
 records this distinction without changing historical values.
 
-`to_sim_result` preserves availability and solver status in metadata, along with
-null unavailable fields. Both existing summary and full JSON exports retain
-these values and node/edge identity maps. Full JSON also carries the displacement
-arrays needed for rendering. The renderer skips null reaction metadata and does
-not synthesize replacement values. Linear 2D/3D outputs and metadata are
-unchanged. Historical raw results and files without these status objects retain
+`to_sim_result` rejects new unverified legacy results. Existing historical JSON remains readable with its stored availability and identity; it is not a verified training or ranking label. Historical raw results and files without these status objects retain
 unknown/legacy validity: absence does not certify them or convert old zero arrays
 to missing fields.
 

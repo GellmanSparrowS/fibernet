@@ -1,3 +1,4 @@
+# Historical braced-cubic motif retained for numerical replay; not standard BCC/Octet.
 """Compare two relaxation-time layouts in a quasi-static 3-D welded frame.
 
 Run from a source checkout: python examples/viscoelastic_welded_frame_3d.py
@@ -80,7 +81,7 @@ def run_example(*, electrical_readout=False):
     from fibernet.ml.beam_frame_fem import BeamFrameFEM
 
     modulus, nu = 1e9, 0.3
-    graph = pattern_3d(unit="bcc", box=(0.004,) * 3, grid=(3,) * 3, radius=1e-4)
+    graph = pattern_3d(unit="bcc", legacy_geometry=True, box=(0.004,) * 3, grid=(3,) * 3, radius=1e-4)
     frame = BeamFrameFEM(E=modulus, nu=nu)
     inputs = frame.graph_to_fem_input(graph, dim=3, pct=16.25 / 91)
     edges, pos, radii = (inputs[key] for key in ("edge_index", "node_pos", "radii"))

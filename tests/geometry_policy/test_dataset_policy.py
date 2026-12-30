@@ -39,7 +39,7 @@ class DatasetPolicy(unittest.TestCase):
         class Engine:
             def __init__(self):owner.calls.append(('engine',))
             def stretch_test(self,g,**kw):
-                owner.calls.append(('solve',kw));return types.SimpleNamespace(max_force=1.,max_stretch=1.,mean_stretch=1.,std_stretch=0.,time_seconds=.1)
+                owner.calls.append(('solve',kw));return types.SimpleNamespace(max_force=1.,max_stretch=1.,mean_stretch=1.,std_stretch=0.,time_seconds=.1,metadata={"stretch_protocol":{"partial_boundary_ties":[]}})
         class Sample(types.SimpleNamespace):pass
         class Dataset:
             def __init__(self,samples,feature_names=None,target_names=None):

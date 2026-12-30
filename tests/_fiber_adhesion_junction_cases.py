@@ -77,3 +77,47 @@ def test_separable_benchmark_retains_original_physical_edges():
             np.testing.assert_array_equal(g.nodes[i].position,src.nodes[j].position)
         assert e.radius == old.radius
     assert sum(mass.values()) == pytest.approx(sum(src_masses.values()),rel=1e-13,abs=0)
+
+
+def _boosted_junction_case(speed, boost, dt, horizon, *, axial_EA=.001):
+    graph, a, b, c, d, args = fixture()
+    args.update(time_step_s=dt, steps=int(horizon/dt), save_every=100,
+                axial_EA_N=axial_EA)
+    args['nodal_velocities_m_per_s'] = {
+        i: (boost, 0., speed if i in (a,b) else -speed) for i in graph.nodes}
+    args['sphere_velocity_m_per_s'] = (boost, 0., 0.)
+    return simulate_fiber_sphere_adhesion(
+        graph, **args, junction_pairs=((a,c),),
+        junction_material=BilinearPointJunction(100.,3e-5,6e-11))
+
+
+@pytest.mark.parametrize('boost', [0., .9])
+def test_uniform_drift_cannot_hide_coarse_internal_energy_error(boost):
+    # Previously unboosted rejected, boosted accepted despite identical
+    # relative dynamics. Fine integration remains admitted in either frame.
+    with pytest.raises(ValueError, match='contact energy drift'):
+        _boosted_junction_case(.005, boost, 1e-5, .0006)
+    fine = _boosted_junction_case(.005, boost, 3e-6, .0006)
+    assert fine.junction_failure_steps[0] == -1
+
+
+def test_near_threshold_coarse_false_fracture_is_refused_in_both_frames():
+    # Weak axial members nearly isolate the relative-motion pair.
+    # Initial local relative kinetic energy is 0.995**2 of Gc; fine
+    # independent refinements retain the bond. This is not a universal
+    # theoretical threshold for a coupled network.
+    speed = .995*np.sqrt(6e-11/1e-6)
+    for boost in (0., .9):
+        with pytest.raises(ValueError, match='junction local work defect'):
+            _boosted_junction_case(speed, boost, 2.4e-5, .002, axial_EA=1e-9)
+    references = [_boosted_junction_case(speed, boost, dt, .002, axial_EA=1e-9)
+                  for dt in (1e-6,5e-7) for boost in (0.,.9)]
+    for result in references:
+        assert result.junction_failure_steps[0] == -1
+        assert result.junction_energy_J[:,1].max() < 6e-11
+    # Same dt, two frames: irreversible energy is frame independent.
+    for first, second in zip(references[::2], references[1::2]):
+        np.testing.assert_allclose(first.junction_energy_J, second.junction_energy_J,
+                                   rtol=1e-9, atol=1e-20)
+    assert references[0].junction_energy_J[:,1].max() == pytest.approx(
+        references[2].junction_energy_J[:,1].max(), rel=.001)

@@ -271,10 +271,14 @@ def network_case(grid, case_dir, *, native_vtk=False):
     # Use the exact represented lambda rather than assume subtraction is exact.
     assert prepared["x_range"] == np.ptp(pos[:, 0])
     delta = np.ptp(pos[:, 0]) * ((1 + DELTA_RATIO) - 1)
-    raw = fem.stretch_test(graph, target_stretch=1 + DELTA_RATIO, nonlinear=False)
+    ids = list(graph.nodes)
+    grips = {"left": [ids[i] for i in left], "right": [ids[i] for i in right]}
+    raw = fem.stretch_test(graph, target_stretch=1 + DELTA_RATIO,
+                           nonlinear=False, grip_node_ids=grips)
     result = fn.simulate(
         graph,
         backend="fem",
+        grip_node_ids=grips,
         stretch_ratio=1 + DELTA_RATIO,
         E=E,
         nu=0.3,
@@ -284,14 +288,14 @@ def network_case(grid, case_dir, *, native_vtk=False):
     np.testing.assert_array_equal(result.displacements[:, :2], raw["u"][:, :2])
     K, axial = quadrature_matrix(pos, edges, radii, E)
     np.testing.assert_allclose(raw["K"].toarray(), K, rtol=2e-14, atol=1e-10)
-    u, free, fixed = dense_oracle(K, left, right, delta, REGULARIZATION)
+    u, free, fixed = dense_oracle(K, left, right, delta, 0.0)
     np.testing.assert_allclose(raw["u"].ravel(), u, rtol=2e-8, atol=2e-11)
     physical_residual = K @ u
     np.testing.assert_allclose(
         raw["reactions"].ravel(), physical_residual, rtol=2e-7, atol=2e-11
     )
     np.testing.assert_allclose(
-        physical_residual[free], -REGULARIZATION * u[free], atol=2e-11
+        physical_residual[free], 0.0, atol=2e-11
     )
     strains = np.array([B @ u[dofs] for dofs, B, EA, length in axial])
     forces = np.array([EA * strain for strain, (_, _, EA, _) in zip(strains, axial)])
@@ -305,21 +309,20 @@ def network_case(grid, case_dir, *, native_vtk=False):
     full_energy = 0.5 * u @ K @ u
     work = 0.5 * np.dot(u[fixed], physical_residual[fixed])
     np.testing.assert_allclose(
-        full_energy, work - 0.5 * REGULARIZATION * np.dot(u[free], u[free]), atol=2e-11
+        full_energy, work, atol=2e-11
     )
     eigenvalues = np.linalg.eigvalsh(K[np.ix_(free, free)])
     assert eigenvalues[0] > 0
-    u_zero, _, _ = dense_oracle(K, left, right, delta, 0.0)
-    raw_zero = fem.solve_2d(
-        prepared["edge_index"],
-        pos,
-        radii,
-        fixed_nodes=left,
-        prescribed_disp={int(i): (delta, 0.0) for i in right},
-        damping=0.0,
-    )
-    np.testing.assert_allclose(raw_zero["u"].ravel(), u_zero, rtol=2e-8, atol=2e-11)
-    np.testing.assert_allclose((K @ u_zero)[free], 0.0, atol=2e-11)
+    u_damped, _, _ = dense_oracle(K, left, right, delta, REGULARIZATION)
+    with pytest.warns(UserWarning, match="artificial diagonal"):
+        raw_damped = fem.solve_2d(
+            prepared["edge_index"], pos, radii, fixed_nodes=left,
+            prescribed_disp={int(i): (delta, 0.0) for i in right},
+            damping=REGULARIZATION,
+        )
+    np.testing.assert_allclose(raw_damped["u"].ravel(), u_damped, rtol=2e-8, atol=2e-11)
+    np.testing.assert_allclose((K @ u_damped)[free],
+                               -REGULARIZATION * u_damped[free], atol=2e-11)
     # Metadata-only material changes must not silently modify the uniform law.
     changed = fn.StructureGraph.from_dict(graph.to_dict())
     for edge in changed.edges.values():
@@ -327,6 +330,7 @@ def network_case(grid, case_dir, *, native_vtk=False):
     unchanged = fn.simulate(
         changed,
         backend="fem",
+        grip_node_ids=grips,
         stretch_ratio=1 + DELTA_RATIO,
         E=E,
         nonlinear=False,
@@ -392,7 +396,7 @@ def network_case(grid, case_dir, *, native_vtk=False):
         ),
         "max_free_physical_residual": float(np.max(np.abs(physical_residual[free]))),
         "regularization": REGULARIZATION,
-        "regularization_max_displacement_change": float(np.max(np.abs(u - u_zero))),
+        "regularization_max_displacement_change": float(np.max(np.abs(u - u_damped))),
         "axial_energy_proxy_J": result.energy,
         "full_beam_energy_J": float(full_energy),
         "bending_energy_fraction": float(1 - axial_energy / full_energy),

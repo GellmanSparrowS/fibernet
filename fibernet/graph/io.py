@@ -28,11 +28,13 @@ from fibernet.core.material import Material
 
 
 def to_networkx(network: FiberNetwork, include_material: bool = True) -> "nx.Graph":
-    """Convert FiberNetwork to NetworkX Graph.
-    
-    Creates a graph where:
-    - Nodes = crosslink positions
-    - Edges = fiber segments between crosslinks
+    """Project FiberNetwork crosslink intervals to a NetworkX Graph or MultiGraph.
+
+    This is not a full physical network roundtrip: fiber ends outside the
+    first/last crosslink and unlinked fibers are omitted, and pairwise weld
+    positions are not a validated many-way junction reconstruction. Use
+    StructureGraph native/lossless interchange for a complete physical model.
+    Distinct crosslink intervals between the same row pair are retained.
     
     Parameters
     ----------
@@ -43,9 +45,10 @@ def to_networkx(network: FiberNetwork, include_material: bool = True) -> "nx.Gra
     
     Returns
     -------
-    nx.Graph
-        Graph with 'pos' node attribute (3D tuple) and optional
-        'material' edge attribute.
+    nx.Graph or nx.MultiGraph
+        Crosslink positions and projected intervals; a MultiGraph is used
+        when two or more physical intervals share endpoint rows. Material
+        attributes retain their existing optional scope.
     """
     if not HAS_NETWORKX:
         raise ImportError("networkx is required: pip install networkx")
@@ -77,8 +80,12 @@ def to_networkx(network: FiberNetwork, include_material: bool = True) -> "nx.Gra
                 if include_material and fiber.material:
                     edge_data['youngs_modulus'] = fiber.material.youngs_modulus
                     edge_data['radius'] = fiber.radius
+                # Promote only on the first duplicate; retaining the simple
+                # graph type for nonparallel cases is backward-compatible.
+                if not G.is_multigraph() and G.has_edge(ni, nj):
+                    G = nx.MultiGraph(G)
                 G.add_edge(ni, nj, **edge_data)
-    
+
     return G
 
 

@@ -65,18 +65,91 @@ def _require_torch():
 
 if HAS_TORCH:
 
-    def _robust_solve(K: torch.Tensor, f: torch.Tensor) -> torch.Tensor:
-        """Robust linear solve Kx = f using pseudoinverse with adaptive threshold.
+    def _edge_length(d: torch.Tensor) -> torch.Tensor:
+        """True geometric length, never a dimensionful epsilon in the norm."""
+        length = torch.linalg.vector_norm(d)
+        if not bool(torch.isfinite(length)) or bool(length <= 0):
+            raise ValueError("edge length must be finite, positive and representable")
+        return length
 
-        Handles near-singular matrices by using SVD-based pseudoinverse
-        with a threshold based on the matrix size and precision.
+
+    def _mechanical_inputs(node_pos, radii, forces, dim, beam=False):
+        if (node_pos.ndim != 2 or node_pos.shape[1] != dim or
+                node_pos.dtype not in (torch.float32, torch.float64)):
+            raise ValueError(f"expected floating node_pos of shape (n_nodes, {dim})")
+        if not bool(torch.isfinite(node_pos).all()):
+            raise ValueError("node_pos must be finite")
+        radii = radii.to(node_pos)
+        forces = forces.to(node_pos)
+        if radii.ndim != 1 or not bool(torch.isfinite(radii).all()) or bool((radii <= 0).any()):
+            raise ValueError("radii must be finite and positive")
+        allowed = (2, 3) if beam else (dim,)
+        if (forces.ndim != 2 or forces.shape[0] != node_pos.shape[0] or
+                forces.shape[1] not in allowed or not bool(torch.isfinite(forces).all())):
+            raise ValueError("forces must match the model dimension and be finite")
+        return radii, forces
+
+
+    def _physical_solve(K: torch.Tensor, f: torch.Tensor, *, damping=0.,
+                        allow_unloaded_coordinate_null=False) -> torch.Tensor:
+        """Diagonal congruence scaling, then solve the constrained equations.
+
+        A singular free mode is not silently deleted by a pseudoinverse.
+        A truss may have exactly zero coordinate rows with exactly zero load;
+        their arbitrary displacement is defined as zero (no strain energy).
+        All other unresolved modes are refused.
         """
-        n = K.shape[0]
-        # Use pseudoinverse with size-dependent threshold
-        # This is more reliable than lstsq for near-singular FEA matrices
-        rcond = n * torch.finfo(K.dtype).eps * 10  # 10x default for safety margin
-        K_pinv = torch.linalg.pinv(K, rcond=rcond)
-        return K_pinv @ f
+        if K.shape[0] == 0:
+            return f
+        if not bool(torch.isfinite(K).all()) or not bool(torch.isfinite(f).all()):
+            raise ValueError("nonfinite stiffness or force")
+        diagonal = K.diagonal()
+        if bool((diagonal < 0).any()):
+            raise ValueError("negative diagonal in constrained physical stiffness")
+        active = diagonal > 0
+        if bool((~active).any()):
+            if (not allow_unloaded_coordinate_null or bool((K[~active] != 0).any())
+                    or bool((f[~active] != 0).any())):
+                raise ValueError("unsupported unloaded or loaded singular stiffness mode")
+            if not bool(active.any()):
+                # No stiffness or load: every coordinate is free and the
+                # zero displacement representative has zero strain.
+                return f * 0
+            inner = _physical_solve(K[active][:, active], f[active], damping=damping)
+            return f.new_zeros(f.shape).masked_scatter(active, inner)
+
+        # S = D K D, with D = 1/sqrt(K_ii), removes the artificial
+        # comparison between translational and rotational DOF magnitudes.
+        D = diagonal.rsqrt()
+        S = (D[:, None] * K) * D[None, :]
+        rhs = D * f
+        if not bool(torch.isfinite(S).all()) or not bool(torch.isfinite(rhs).all()):
+            raise ValueError("scaled stiffness or force is not representable")
+        eps = torch.finfo(K.dtype).eps
+        # A rank check independent of the load prevents artificial damping
+        # from making an unsupported stiffness mechanism look resolvable.
+        with torch.no_grad():
+            eig = torch.linalg.eigvalsh(S.detach())
+            if (not bool(torch.isfinite(eig).all()) or
+                    bool(eig[0] <= 10 * S.shape[0] * eps * eig[-1])):
+                raise ValueError("constrained stiffness has unresolved modes; use a supported model or higher precision")
+
+        # Only trusses with explicitly supplied damping can reach this path.
+        # The physical (unregularized) residual must still be satisfied.
+        operator = S + torch.diag(damping * D.square()) if damping else S
+        z = torch.linalg.solve(operator, rhs)
+        u = D * z
+        physical_residual = S @ z - rhs
+        # Use scaled equations, rather than an unscaled residual dominated
+        # by the stiffest units. The documented solution is not a least-
+        # squares fit to incompatible prescribed boundary conditions.
+        floor = torch.finfo(K.dtype).tiny
+        residual_scale = torch.linalg.vector_norm(rhs).clamp_min(floor)
+        tolerance = max(1e-9, 64 * eps)
+        if (not bool(torch.isfinite(u).all()) or
+                bool(torch.linalg.vector_norm(physical_residual) > tolerance * residual_scale)):
+            raise ValueError("physical equilibrium unresolved in constrained stiffness solve")
+        return u
 
     # ==================================================================
     # Differentiable Spring/Truss Network
@@ -99,7 +172,9 @@ if HAS_TORCH:
         solver : str
             "direct" (solve Ku=f) or "iterative" (conjugate gradient).
         damping : float
-            Small regularization for numerical stability.
+            Explicit translational regularization; defaults to zero. A
+            nonzero value is accepted only if the unregularized physical
+            equilibrium residual remains resolved.
 
         Examples
         --------
@@ -119,10 +194,12 @@ if HAS_TORCH:
             youngs_modulus: float = 1e9,
             dim: int = 2,
             solver: str = "direct",
-            damping: float = 1e-3,
+            damping: float = 0.,
         ):
             super().__init__()
             self.E = youngs_modulus
+            if dim not in (2, 3):
+                raise ValueError("spring dimension must be 2 or 3")
             self.dim = dim
             self.solver = solver
             self.damping = damping
@@ -145,7 +222,7 @@ if HAS_TORCH:
             (2*dim, 2*dim) element stiffness matrix
             """
             d = pos_j - pos_i
-            L = torch.sqrt((d ** 2).sum() + 1e-12)
+            L = _edge_length(d)
             c = d / L  # direction cosines
 
             # Axial stiffness k = EA/L
@@ -156,7 +233,7 @@ if HAS_TORCH:
 
             # Element stiffness in global coords (block form)
             # K_e = k * [cc, -cc; -cc, cc]
-            K = torch.zeros(2 * self.dim, 2 * self.dim, device=pos_i.device)
+            K = pos_i.new_zeros(2 * self.dim, 2 * self.dim)
             K[:self.dim, :self.dim] = k * cc
             K[:self.dim, self.dim:] = -k * cc
             K[self.dim:, :self.dim] = -k * cc
@@ -182,9 +259,12 @@ if HAS_TORCH:
             -------
             (n_nodes*dim, n_nodes*dim) global stiffness matrix
             """
+            if node_pos.ndim != 2 or node_pos.shape[1] != self.dim:
+                raise ValueError("node_pos dimension does not match spring model")
+            radii = radii.to(node_pos)
             n_nodes = node_pos.shape[0]
             n_dof = n_nodes * self.dim
-            K = torch.zeros(n_dof, n_dof, device=node_pos.device)
+            K = node_pos.new_zeros(n_dof, n_dof)
 
             areas = math.pi * radii ** 2
 
@@ -230,13 +310,14 @@ if HAS_TORCH:
             displacements : (n_nodes, dim) nodal displacements
             stresses : (n_edges,) signed cross-section-average axial stress (N/A)
             """
+            radii, forces = _mechanical_inputs(node_pos, radii, forces, self.dim)
             n_nodes = node_pos.shape[0]
             n_dof = n_nodes * self.dim
 
             K = self.assemble_global_stiffness(edge_index, node_pos, radii)
 
-            # Apply damping for numerical stability
-            K = K + self.damping * torch.eye(n_dof, device=K.device)
+            if not math.isfinite(self.damping) or self.damping < 0:
+                raise ValueError("damping must be finite and nonnegative")
 
             # Flatten forces
             f = forces.flatten()
@@ -253,14 +334,15 @@ if HAS_TORCH:
                 K_free = K[free_dofs][:, free_dofs]
                 f_free = f[free_dofs]
 
-                # Use lstsq for robustness (handles near-singular matrices via SVD)
-                u_free = _robust_solve(K_free, f_free)
+                u_free = _physical_solve(K_free, f_free, damping=self.damping,
+                                         allow_unloaded_coordinate_null=True)
 
-                u = torch.zeros(n_dof, device=node_pos.device)
+                u = node_pos.new_zeros(n_dof)
                 for idx, dof in enumerate(free_dofs):
                     u[dof] = u_free[idx]
             else:
-                u = _robust_solve(K, f)
+                u = _physical_solve(K, f, damping=self.damping,
+                                    allow_unloaded_coordinate_null=True)
 
             displacements = u.reshape(n_nodes, self.dim)
 
@@ -271,7 +353,7 @@ if HAS_TORCH:
                 i = edge_index[0, e].item()
                 j = edge_index[1, e].item()
                 d = node_pos[j] - node_pos[i]
-                L = torch.sqrt((d ** 2).sum() + 1e-12)
+                L = _edge_length(d)
                 direction = d / L
                 # Axial strain = (u_j - u_i) · direction / L
                 du = displacements[j] - displacements[i]
@@ -286,7 +368,7 @@ if HAS_TORCH:
         def compliance(self, displacements: torch.Tensor,
                        forces: torch.Tensor) -> torch.Tensor:
             """Compute structural compliance C = f^T u (to minimize)."""
-            return (forces.flatten() * displacements.flatten()).sum()
+            return (forces.to(displacements).flatten() * displacements.flatten()).sum()
 
 
     class DifferentiableBeamNetwork(nn.Module):
@@ -305,7 +387,10 @@ if HAS_TORCH:
         dim : int
             Must be 2 for beam elements.
         include_bending : bool
-            If True, includes bending stiffness (EI terms).
+            Must be True. Use the spring model for axial-only elements.
+        damping : float
+            Must be zero; mixed translational/rotational diagonal damping
+            does not represent a physical elastic stiffness.
         """
 
         def __init__(
@@ -313,10 +398,12 @@ if HAS_TORCH:
             youngs_modulus: float = 1e9,
             dim: int = 2,
             include_bending: bool = True,
-            damping: float = 1e-3,
+            damping: float = 0.,
         ):
             super().__init__()
             self.E = youngs_modulus
+            if dim != 2:
+                raise ValueError("differentiable beam model supports only 2D geometry")
             self.dim = dim
             self.include_bending = include_bending
             self.damping = damping
@@ -345,11 +432,16 @@ if HAS_TORCH:
             stresses : (n_edges,) signed cross-section-average axial stress (N/A),
                 excluding bending stress
             """
+            radii, forces = _mechanical_inputs(node_pos, radii, forces, 2, beam=True)
+            if not self.include_bending:
+                raise ValueError("use DifferentiableSpringNetwork for an axial-only model")
+            if self.damping != 0:
+                raise ValueError("beam damping adds artificial mixed-unit stiffness; use damping=0")
             n_nodes = node_pos.shape[0]
             # 3 DOFs per node: ux, uy, theta (rotation)
             n_dof = n_nodes * 3
 
-            K = torch.zeros(n_dof, n_dof, device=node_pos.device)
+            K = node_pos.new_zeros(n_dof, n_dof)
 
             areas = math.pi * radii ** 2
             I_vals = math.pi * radii ** 4 / 4  # second moment of area
@@ -358,7 +450,7 @@ if HAS_TORCH:
                 i = edge_index[0, e].item()
                 j = edge_index[1, e].item()
                 d = node_pos[j] - node_pos[i]
-                L = torch.sqrt((d ** 2).sum() + 1e-12)
+                L = _edge_length(d)
                 c = d / L
                 cx, cy = c[0], c[1]
 
@@ -373,49 +465,37 @@ if HAS_TORCH:
 
                 # Simplified 6x6 beam element stiffness (local → global)
                 # For 2D: DOFs are [ux_i, uy_i, theta_i, ux_j, uy_j, theta_j]
-                k_local = torch.zeros(6, 6, device=node_pos.device)
+                k_local = node_pos.new_zeros(6, 6)
 
-                if self.include_bending:
-                    # Axial terms
-                    k_local[0, 0] = EA_L
-                    k_local[0, 3] = -EA_L
-                    k_local[3, 0] = -EA_L
-                    k_local[3, 3] = EA_L
+                # Axial terms
+                k_local[0, 0] = EA_L
+                k_local[0, 3] = -EA_L
+                k_local[3, 0] = -EA_L
+                k_local[3, 3] = EA_L
 
-                    # Bending terms (Euler-Bernoulli)
-                    k_local[1, 1] = 12 * EI_L3
-                    k_local[1, 2] = 6 * EI_L2
-                    k_local[1, 4] = -12 * EI_L3
-                    k_local[1, 5] = 6 * EI_L2
+                # Bending terms (Euler-Bernoulli)
+                k_local[1, 1] = 12 * EI_L3
+                k_local[1, 2] = 6 * EI_L2
+                k_local[1, 4] = -12 * EI_L3
+                k_local[1, 5] = 6 * EI_L2
 
-                    k_local[2, 1] = 6 * EI_L2
-                    k_local[2, 2] = 4 * EI_L
-                    k_local[2, 4] = -6 * EI_L2
-                    k_local[2, 5] = 2 * EI_L
+                k_local[2, 1] = 6 * EI_L2
+                k_local[2, 2] = 4 * EI_L
+                k_local[2, 4] = -6 * EI_L2
+                k_local[2, 5] = 2 * EI_L
 
-                    k_local[4, 1] = -12 * EI_L3
-                    k_local[4, 2] = -6 * EI_L2
-                    k_local[4, 4] = 12 * EI_L3
-                    k_local[4, 5] = -6 * EI_L2
+                k_local[4, 1] = -12 * EI_L3
+                k_local[4, 2] = -6 * EI_L2
+                k_local[4, 4] = 12 * EI_L3
+                k_local[4, 5] = -6 * EI_L2
 
-                    k_local[5, 1] = 6 * EI_L2
-                    k_local[5, 2] = 2 * EI_L
-                    k_local[5, 4] = -6 * EI_L2
-                    k_local[5, 5] = 4 * EI_L
-                else:
-                    # Pure truss (only axial)
-                    k_local[0, 0] = EA_L
-                    k_local[0, 3] = -EA_L
-                    k_local[3, 0] = -EA_L
-                    k_local[3, 3] = EA_L
-                    # Small bending regularization
-                    k_local[1, 1] = 1e-3 * EI_L3
-                    k_local[2, 2] = 1e-3 * EI_L
-                    k_local[4, 4] = 1e-3 * EI_L3
-                    k_local[5, 5] = 1e-3 * EI_L
+                k_local[5, 1] = 6 * EI_L2
+                k_local[5, 2] = 2 * EI_L
+                k_local[5, 4] = -6 * EI_L2
+                k_local[5, 5] = 4 * EI_L
 
                 # Rotation matrix (local to global)
-                T = torch.zeros(6, 6, device=node_pos.device)
+                T = node_pos.new_zeros(6, 6)
                 T[0, 0] = cx; T[0, 1] = cy
                 T[1, 0] = -cy; T[1, 1] = cx
                 T[2, 2] = 1.0
@@ -433,11 +513,9 @@ if HAS_TORCH:
                     for b in range(6):
                         K[dofs[a], dofs[b]] = K[dofs[a], dofs[b]] + K_e[a, b]
 
-            K = K + self.damping * torch.eye(n_dof, device=K.device)
-
             # Flatten forces (pad to 3 DOFs if needed)
             if forces.shape[1] == 2:
-                f = torch.zeros(n_dof, device=forces.device)
+                f = node_pos.new_zeros(n_dof)
                 for n in range(n_nodes):
                     f[n * 3] = forces[n, 0]
                     f[n * 3 + 1] = forces[n, 1]
@@ -453,12 +531,12 @@ if HAS_TORCH:
                 free_dofs = sorted(set(range(n_dof)) - set(fixed_dofs))
                 K_free = K[free_dofs][:, free_dofs]
                 f_free = f[free_dofs]
-                u_free = _robust_solve(K_free, f_free)
-                u = torch.zeros(n_dof, device=node_pos.device)
+                u_free = _physical_solve(K_free, f_free)
+                u = node_pos.new_zeros(n_dof)
                 for idx, dof in enumerate(free_dofs):
                     u[dof] = u_free[idx]
             else:
-                u = _robust_solve(K, f)
+                u = _physical_solve(K, f)
 
             displacements = u.reshape(n_nodes, 3)
 
@@ -468,7 +546,7 @@ if HAS_TORCH:
                 i_node = edge_index[0, e].item()
                 j_node = edge_index[1, e].item()
                 d = node_pos[j_node] - node_pos[i_node]
-                L = torch.sqrt((d ** 2).sum() + 1e-12)
+                L = _edge_length(d)
                 direction = d / L
                 du = displacements[j_node, :2] - displacements[i_node, :2]
                 axial_strain = (du * direction).sum() / L
@@ -497,7 +575,9 @@ if HAS_TORCH:
         element_type : str
             "spring" or "beam".
         include_bending : bool
-            Include bending stiffness (beam only).
+            Must be True for beam elements. Use spring for axial-only mechanics.
+        dim : int
+            Spatial dimension, 2 or 3 for springs and 2 for beams.
         """
 
         def __init__(
@@ -505,6 +585,7 @@ if HAS_TORCH:
             youngs_modulus: float = 1e9,
             element_type: str = "beam",
             include_bending: bool = True,
+            dim: int = 2,
         ):
             super().__init__()
             self.youngs_modulus = youngs_modulus
@@ -514,11 +595,15 @@ if HAS_TORCH:
                 self.solver = DifferentiableBeamNetwork(
                     youngs_modulus=youngs_modulus,
                     include_bending=include_bending,
+                    dim=dim,
                 )
-            else:
+            elif element_type == "spring":
                 self.solver = DifferentiableSpringNetwork(
                     youngs_modulus=youngs_modulus,
+                    dim=dim,
                 )
+            else:
+                raise ValueError("element_type must be spring or beam")
 
         def forward(
             self,
@@ -542,9 +627,9 @@ if HAS_TORCH:
                 - volume: scalar
             """
             u, sigma = self.solver.solve(edge_index, node_pos, radii, forces, fixed_nodes)
-            compliance = self.solver.compliance(u, forces) if hasattr(self.solver, 'compliance') else (forces.flatten() * u[:, :forces.shape[1]].flatten()).sum()
+            compliance = self.solver.compliance(u, forces) if hasattr(self.solver, 'compliance') else (forces.to(u).flatten() * u[:, :forces.shape[1]].flatten()).sum()
 
-            volumes = math.pi * radii ** 2 * self._edge_lengths(edge_index, node_pos)
+            volumes = math.pi * radii.to(node_pos) ** 2 * self._edge_lengths(edge_index, node_pos)
 
             max_abs_axial_stress = sigma.abs().max()
             return {
@@ -562,21 +647,29 @@ if HAS_TORCH:
                 i = edge_index[0, e].item()
                 j = edge_index[1, e].item()
                 d = node_pos[j] - node_pos[i]
-                lengths.append(torch.sqrt((d ** 2).sum() + 1e-12))
+                lengths.append(_edge_length(d))
             return torch.stack(lengths)
 
         @classmethod
         def from_structure_graph(cls, g, youngs_modulus=1e9, element_type="beam"):
-            """Create DifferentiableFEA from a StructureGraph."""
+            """Create a model preserving graph dimension and sorted node IDs.
+
+            A 3D graph is supported by the spring solver, never silently
+            projected to the planar beam solver. Node rows follow sorted IDs;
+            edge columns retain the input graph edge order. Reference
+            coordinates use float64 to retain StructureGraph geometry
+            even when short rods are far from the coordinate origin.
+            """
             node_ids = sorted(g.nodes.keys())
             node_map = {nid: i for i, nid in enumerate(node_ids)}
-            n_nodes = len(node_ids)
-
-            positions = []
-            for nid in node_ids:
-                pos = g.nodes[nid].position[:2]
-                positions.append(pos.tolist())
-            node_pos = torch.tensor(positions, dtype=torch.float32)
+            dim = g.dimension
+            if element_type == "beam" and dim != 2:
+                raise ValueError("3D graph requires a 3D spring model; the differentiable beam model is 2D")
+            raw = [g.nodes[nid].position for nid in node_ids]
+            if dim == 2 and raw and any(pos[2] != raw[0][2] for pos in raw):
+                raise ValueError("2D graph contains nonplanar heights; explicit projection is required")
+            positions = [pos[:dim].tolist() for pos in raw]
+            node_pos = torch.tensor(positions, dtype=torch.float64).reshape(len(node_ids), dim)
 
             src, dst = [], []
             for edge in g.edges.values():
@@ -584,7 +677,7 @@ if HAS_TORCH:
                 dst.append(node_map[edge.node_j])
             edge_index = torch.tensor([src, dst], dtype=torch.long)
 
-            return cls(youngs_modulus=youngs_modulus, element_type=element_type), node_pos, edge_index
+            return cls(youngs_modulus=youngs_modulus, element_type=element_type, dim=dim), node_pos, edge_index
 
 
     # ==================================================================
@@ -606,9 +699,10 @@ if HAS_TORCH:
         lr : float
             Learning rate.
         volume_constraint : float or None
-            Maximum total volume (None = unconstrained).
+            Hard upper bound on total reference fiber volume (None = unconstrained).
         penalty_weight : float
-            Lagrange penalty for volume constraint.
+            Retained for API compatibility; hard feasibility is enforced by
+            projection rather than a penalty.
         """
 
         def __init__(
@@ -651,6 +745,55 @@ if HAS_TORCH:
             dict with optimized radii, history, etc.
             """
             radii = initial_radii.clone().requires_grad_(True)
+            budget = self.volume_constraint
+            if budget is not None:
+                if (not math.isfinite(budget) or budget <= 0 or
+                        not math.isfinite(min_radius) or not math.isfinite(max_radius) or
+                        not 0 < min_radius <= max_radius):
+                    raise ValueError("invalid volume budget or radius bounds")
+                with torch.no_grad():
+                    lengths = self.fea._edge_lengths(edge_index, node_pos).detach()
+                    if (radii.ndim != 1 or radii.numel() != lengths.numel() or
+                            not bool(torch.isfinite(radii).all())):
+                        raise ValueError("initial radii must be finite and match edges")
+                    lower = torch.full_like(radii, min_radius)
+                    upper = torch.full_like(radii, max_radius)
+                    if (not bool((lower > 0).all()) or not bool(torch.isfinite(upper).all())):
+                        raise ValueError("radius bounds are not representable")
+
+                def volume(values):
+                    return (math.pi * values.to(node_pos) ** 2 * lengths).sum().item()
+
+                with torch.no_grad():
+                    minimum_volume = volume(lower)
+                    if not math.isfinite(minimum_volume) or minimum_volume > budget:
+                        raise ValueError("volume budget is infeasible at the minimum radius")
+
+                def enforce_volume():
+                    # Shrink radii along a feasible monotonic path toward their
+                    # common lower bound. Bisection uses the actual rounded
+                    # volume, so a tight budget cannot become an overshoot.
+                    with torch.no_grad():
+                        radii.clamp_(min_radius, max_radius)
+                        current_volume = volume(radii)
+                        if not math.isfinite(current_volume):
+                            raise ValueError("nonfinite candidate volume")
+                        if current_volume <= budget:
+                            return
+                        span = radii - lower
+                        feasible = lower
+                        a, b = 0., 1.
+                        for _ in range(53 if radii.dtype == torch.float64 else 24):
+                            mid = (a + b) / 2
+                            candidate = (lower + mid * span).clamp(min_radius, max_radius)
+                            if volume(candidate) <= budget:
+                                a, feasible = mid, candidate
+                            else:
+                                b = mid
+                        radii.copy_(feasible)
+
+                enforce_volume()
+
             optimizer = torch.optim.Adam([radii], lr=self.lr)
             scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
                 optimizer, T_max=n_iterations, eta_min=1e-4
@@ -667,18 +810,21 @@ if HAS_TORCH:
                 else:
                     obj = result["max_stress"]
 
-                loss = obj
-                if self.volume_constraint is not None:
-                    vol_penalty = F.relu(result["volume"] - self.volume_constraint)
-                    loss = loss + self.penalty_weight * vol_penalty
-
-                loss.backward()
+                obj.backward()
                 optimizer.step()
                 scheduler.step()
 
                 # Clamp radii
                 with torch.no_grad():
                     radii.clamp_(min_radius, max_radius)
+
+                if budget is not None:
+                    enforce_volume()
+                    # Record the actual feasible post-step design rather
+                    # than its previous (potentially different) design.
+                    with torch.no_grad():
+                        result = self.fea(edge_index, node_pos, radii, forces, fixed_nodes)
+                        obj = result["compliance"] if objective == "compliance" else result["max_stress"]
 
                 history["objective"].append(obj.item())
                 history["volume"].append(result["volume"].item())
@@ -689,10 +835,16 @@ if HAS_TORCH:
                           f"vol={result['volume'].item():.4f} | "
                           f"max_abs_axial_stress={result['max_stress'].item():.2f}")
 
+            final_result = self.fea(edge_index, node_pos, radii.detach(), forces, fixed_nodes)
+            if budget is not None:
+                final_volume = final_result["volume"].item()
+                if (not math.isfinite(final_volume) or final_volume > budget or
+                        bool((radii < lower).any()) or bool((radii > upper).any())):
+                    raise ValueError("final design violates the hard volume or radius bounds")
             return {
                 "optimized_radii": radii.detach(),
                 "history": history,
-                "final_result": self.fea(edge_index, node_pos, radii.detach(), forces, fixed_nodes),
+                "final_result": final_result,
             }
 
 

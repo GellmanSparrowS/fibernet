@@ -24,8 +24,22 @@ def test_nonunit_zero_span(dim, backend):
     for ratio in [1.01, .99]:
         with pytest.raises(ValueError, match="nonzero x span"):
             fn.simulate(chain(dim, True), backend=backend, stretch_ratio=ratio, **kwargs)
-    r = fn.simulate(chain(dim, True), backend=backend, stretch_ratio=1., **kwargs)
-    assert r.max_displacement == pytest.approx(0.)
+    if backend == "fem":
+        # Unit ratio does not define opposing physical x grips on a vertical
+        # member. Keep the neutral-state oracle through explicit raw supports.
+        g = chain(dim, True)
+        with pytest.raises(ValueError, match="split tied"):
+            fn.simulate(g, backend=backend, stretch_ratio=1., **kwargs)
+        from fibernet.sim.fem import BeamFrameFEM
+        p,e,radii = g.to_numpy()
+        solve = getattr(BeamFrameFEM(), f"solve_{dim}d")
+        raw = solve(e.T, p[:, :dim], radii, forces=np.zeros((len(p),dim)),
+                    fixed_nodes=[0])
+        np.testing.assert_array_equal(raw["u"],0.)
+        np.testing.assert_array_equal(raw["reactions"],0.)
+    else:
+        r = fn.simulate(chain(dim, True), backend=backend, stretch_ratio=1., **kwargs)
+        assert r.max_displacement == pytest.approx(0.)
 
 
 @pytest.mark.parametrize("ratio", [0., -.01, np.nan, np.inf, True])

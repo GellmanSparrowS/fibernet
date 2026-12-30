@@ -23,13 +23,16 @@ def solve(dim, parallel=False, **kwargs):
     return getattr(BeamFrameFEM(E=1000.), f'solve_{dim}d')(*inputs(dim, parallel), **kwargs)
 
 
-def assert_diagnostics(raw, dim, free, damping=1e-6):
+def assert_diagnostics(raw, dim, free, damping=0.0):
     diagnostic = raw['numerical_diagnostics']
     assert diagnostic['schema_version'] == 1
     assert diagnostic['model'] == 'linear_beam_frame'
-    assert diagnostic['regularization'] == {
+    expected = {
         'status': 'available', 'method': 'diagonal_identity', 'coefficient': damping,
         'interpretation': 'numerical_not_physical_support'}
+    if damping:
+        expected['solution_scope'] = 'perturbed_diagnostic_only'
+    assert diagnostic['regularization'] == expected
     for claim in ('physical_equilibrium', 'load_compatibility', 'solution_uniqueness'):
         assert diagnostic[claim] == 'not_evaluated'
     residual = diagnostic['physical_free_residual']
@@ -51,7 +54,7 @@ def assert_diagnostics(raw, dim, free, damping=1e-6):
 @pytest.mark.parametrize('prescribed_tip', [False, True])
 def test_actual_coefficient_and_physical_free_dof_entries(dim, parallel, damping, prescribed_tip):
     kwargs = {} if damping is None else {'damping': damping}
-    coefficient = 1e-6 if damping is None else damping
+    coefficient = 0.0 if damping is None else damping
     forces = np.zeros((2, dim)); forces[:, :2] = [[.02, -.01], [.03, .005]]
     prescribed = {0: (.004, -.002) + (0.,) * (dim - 2)}
     if prescribed_tip:
@@ -76,14 +79,8 @@ def test_free_loads_are_observations_without_equilibrium_or_uniqueness_claims(di
         forces[1, 0] = .1
     elif kind == 'net_couple':
         forces[:, 1] = [-.1, .1]
-    raw = solve(dim, forces=forces, damping=.25)
-    free = np.arange(raw['u'].size)
-    residual = assert_diagnostics(raw, dim, free, .25)
-    np.testing.assert_allclose(residual['values'], -.25 * raw['u'].ravel(), atol=1e-12)
-    if kind == 'zero':
-        assert residual['values'] == [0.] * len(free)
-    elif kind in ('net_force', 'net_couple'):
-        assert np.max(np.abs(residual['values'])) > 1e-3
+    with pytest.raises(ValueError, match='rigid-body'):
+        solve(dim, forces=forces, damping=.25)
 
 
 @pytest.mark.parametrize('dim', [2, 3])
@@ -196,7 +193,7 @@ def test_synthetic_nonfinite_free_residual_is_unavailable_json_null(dim, bad):
 def test_nonlinear_finalization_never_exposes_inner_increment_diagnostics(max_iter, tmp_path):
     fem = BeamFrameFEM(E=1000.)
     raw = fem.solve_2d_nonlinear(*inputs(2), prescribed_disp={1: (.01, .002)},
-                               fixed_nodes=[0], n_steps=2, max_iter=max_iter)
+                               fixed_nodes=[0], n_steps=2, max_iter=max_iter, allow_unverified=True, damping=0.)
     diagnostic = raw['numerical_diagnostics']
     assert diagnostic['model'] == 'incremental_updated_geometry_linear_solves'
     residual = diagnostic['physical_free_residual']
@@ -204,11 +201,8 @@ def test_nonlinear_finalization_never_exposes_inner_increment_diagnostics(max_it
     assert residual['reason'] == 'final_nonlinear_equilibrium_residual_not_recovered'
     assert residual['values'] is None
     assert 'node_rows' not in residual and 'node_ids' not in residual
-    result = fem.to_sim_result(raw)
-    for detailed in (False, True):
-        path = tmp_path / f'nonlinear-{detailed}.json'
-        result.save(path, detailed=detailed)
-        assert SimResult.load(path).metadata['numerical_diagnostics'] == diagnostic
+    with pytest.raises(ValueError, match='unverified nonlinear'):
+        fem.to_sim_result(raw)
     json.dumps(diagnostic, allow_nan=False)
 
 
@@ -269,7 +263,7 @@ def test_unavailable_synthetic_residual_survives_id_adaptation_and_json(tmp_path
     raw = solve(2, fixed_nodes=[0])
     reactions = np.zeros((2, 3)); reactions[1, 0] = np.nan
     raw['numerical_diagnostics'] = BeamFrameFEM._linear_numerical_diagnostics(
-        reactions, np.arange(3, 6), .25)
+        reactions, np.arange(3, 6), 0.)
     # Only the diagnostic is synthetic; physical arrays remain the valid fixture.
     graph = sparse_graph(2)
     result = BeamFrameFEM().to_sim_result(raw, graph,
@@ -285,10 +279,10 @@ def test_unavailable_synthetic_residual_survives_id_adaptation_and_json(tmp_path
 
 def test_nonlinear_adapter_rejects_leaked_increment_indices():
     raw = BeamFrameFEM(E=1000.).solve_2d_nonlinear(
-        *inputs(2), prescribed_disp={1: (.01, .002)}, fixed_nodes=[0], n_steps=1, max_iter=1)
+        *inputs(2), prescribed_disp={1: (.01, .002)}, fixed_nodes=[0], n_steps=1, max_iter=1, allow_unverified=True, damping=0.)
     raw['numerical_diagnostics']['physical_free_residual']['node_rows'] = [1]
     with pytest.raises(ValueError, match='numerical_diagnostics.*without increment indices'):
-        BeamFrameFEM().to_sim_result(raw)
+        BeamFrameFEM._copy_numerical_diagnostics(raw['numerical_diagnostics'], 2, 3)
 
 
 @pytest.mark.parametrize('with_rows', [False, True])
@@ -318,7 +312,7 @@ def test_unknown_dof_count_is_not_inferred_as_3d(ndof):
                                       ('dof_components', ['ux'])])
 def test_nonlinear_adapter_rejects_every_increment_index_field(key, value):
     raw = BeamFrameFEM(E=1000.).solve_2d_nonlinear(
-        *inputs(2), prescribed_disp={1: (.01, .002)}, fixed_nodes=[0], n_steps=1, max_iter=1)
+        *inputs(2), prescribed_disp={1: (.01, .002)}, fixed_nodes=[0], n_steps=1, max_iter=1, allow_unverified=True, damping=0.)
     raw['numerical_diagnostics']['physical_free_residual'][key] = value
     with pytest.raises(ValueError, match='numerical_diagnostics.*without increment indices'):
-        BeamFrameFEM().to_sim_result(raw)
+        BeamFrameFEM._copy_numerical_diagnostics(raw["numerical_diagnostics"], 2, 3)

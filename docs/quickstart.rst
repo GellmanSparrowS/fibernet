@@ -73,8 +73,8 @@ on each end face. To reuse exact grips after reordering the graph, pass
 ``grip_node_ids={"left": left_ids, "right": right_ids}`` instead of changing
 ``pct``. Each group uses stable node IDs and may have a different size.
 The example explicitly selects the end faces. The stroke still uses the full
-specimen x span. Automatic selection warns if an exact coordinate tie crosses
-the cutoff; it does not silently increase the number of clamped nodes. Inspect
+specimen x span. Automatic selection rejects an exact coordinate tie across
+the cutoff; give explicit stable grip IDs. Inspect
 ``result.metadata["stretch_protocol"]`` for the actual IDs and tied sides.
 The spring shortcut also records actual fixed/moving IDs and warns on partial
 ties, including its single bottom anchor. For an exact spring fixture use
@@ -83,11 +83,9 @@ ties, including its single bottom anchor. For an exact spring fixture use
 See the `rendered 3D material-placement notebook <https://github.com/GellmanSparrowS/fibernet/blob/main/tutorials/FiberNet_3D_materials.ipynb>`_
 for an end-face displacement check.
 
-Omitting the ratio retains the legacy default 2.0, which automatically selects
-experimental 2-D updated-geometry increments with unverified final equilibrium.
-That route is not a validated nonlinear beam solver. The warning switch at
-``abs(stretch - 1) > 0.3`` is not a physical validity bound; no warning does not certify
-that a structure remains within small-deformation assumptions.
+FEM stretch requires an explicit ratio in [0.7, 1.3] and is linear-only.
+This admission range does not certify the small-deformation assumption.
+Use a suitable finite-deformation solver for large motion.
 The example checks the software workflow; it is not a calibrated material
 prediction. ``max_force`` is the largest individual beam axial force, not a
 grip reaction or effective modulus. The result's ``energy`` is an axial-stress

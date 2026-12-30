@@ -13,8 +13,8 @@ from fibernet.core.network import FiberNetwork
 
 CASES = (
     ('lattice_3d', {'topology': 'cubic', 'grid_size': (1, 1, 1)}),
-    ('lattice_3d', {'topology': 'octet', 'grid_size': (1, 1, 1)}),
-    ('lattice_3d', {'topology': 'diamond', 'grid_size': (1, 1, 1)}),
+    ('lattice_3d', {'topology': 'octet', 'legacy_geometry': True, 'grid_size': (1, 1, 1)}),
+    ('lattice_3d', {'topology': 'diamond', 'legacy_geometry': True, 'grid_size': (1, 1, 1)}),
     ('curved_random_2d', {'num_fibers': 2, 'num_points': 4, 'seed': 7}),
     ('entangled_3d', {'num_fibers': 2, 'num_points': 4, 'seed': 7}),
     ('hierarchical_lattice', {'levels': 1}),
@@ -58,9 +58,8 @@ class RemainingGeneratorMaterialTests(unittest.TestCase):
                             record = net.to_dict()
                             preserved = deepcopy(record)
                             expected_restored = deepcopy(record)
-                            # Existing native reader assigns list-index IDs.
-                            for i, fiber_record in enumerate(expected_restored['fibers']):
-                                fiber_record['fiber_id'] = i
+                            # Native reading keeps existing labels; crosslinks
+                            # retain their list-index meaning.
                             self.assertEqual(FiberNetwork.from_dict(record).to_dict(), expected_restored)
                             sequence += 1
                             path = Path(directory) / f'{sequence}.json'

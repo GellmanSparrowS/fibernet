@@ -11,13 +11,118 @@ Fixes from v4/v5:
 import numpy as np
 from numbers import Integral
 from scipy import sparse
-from scipy.sparse.linalg import spsolve
+from scipy.sparse.linalg import spsolve, MatrixRankWarning
 from typing import Dict, List, Tuple, Optional
 import sys
 import warnings
 
 from fibernet.core._nodal_moments import _validated_moment_components
 from fibernet.core._fem_row_identity import reference_digest, validate_prepared_rows, graph_reference_digest
+
+
+def _require_supported_frame(node_pos, edge_index, edge_list, fixed_dofs):
+    """Check rigid-body constraints independently of numerical regularization.
+
+    Valid welded beam members have only rigid-body zero-energy modes. This
+    check is necessary for that model; it is not a numerical condition-number
+    or general nonlinear stability certificate.
+    """
+    n, dim = node_pos.shape
+    ndof = 3 if dim == 2 else 6
+    i, j = edge_index[:, edge_list]
+    lengths = np.linalg.norm(node_pos[j] - node_pos[i], axis=1)
+    if not np.isfinite(lengths).all() or np.any(lengths < 1e-12):
+        raise ValueError("frame requires finite member lengths >= 1e-12")
+    adjacency = sparse.csr_matrix(
+        (np.ones(len(i), dtype=np.bool_), (i, j)), shape=(n, n))
+    count, labels = sparse.csgraph.connected_components(adjacency, directed=False)
+    fixed = np.zeros(n * ndof, dtype=bool)
+    fixed[fixed_dofs] = True
+    clamped = fixed.reshape(n, ndof).all(axis=1)
+    supported = np.zeros(count, dtype=bool)
+    supported[labels[clamped]] = True
+    if supported.all():
+        return
+    # Group only constrained rows, not every node, once. Full clamps are
+    # common and already handled above. Rank tests have at most six columns.
+    node_rows = fixed_dofs // ndof
+    order = np.argsort(labels[node_rows], kind='stable')
+    grouped = labels[node_rows[order]]
+    for component in np.flatnonzero(~supported):
+        begin = np.searchsorted(grouped, component)
+        end = np.searchsorted(grouped, component, side='right')
+        dofs = fixed_dofs[order[begin:end]]
+        if len(dofs) < ndof:
+            raise ValueError("frame component has unconstrained rigid-body modes")
+        xyz = node_pos[dofs // ndof]
+        xyz = xyz - xyz[0]
+        scale = np.max(np.abs(xyz))
+        xyz = xyz / scale if scale > 0 else xyz
+        rigid = np.zeros((len(dofs), ndof))
+        for row, (component_dof, x) in enumerate(zip(dofs % ndof, xyz)):
+            if component_dof >= dim:
+                rigid[row, component_dof] = 1.
+            else:
+                rigid[row, component_dof] = 1.
+                if dim == 2:
+                    rigid[row, 2] = (-x[1], x[0])[component_dof]
+                else:
+                    rigid[row, 3:] = np.cross(x, np.eye(3)[component_dof])
+        if np.linalg.matrix_rank(rigid) < ndof:
+            raise ValueError("frame component has unconstrained rigid-body modes")
+
+
+def _solve_verified_linear(K, f_global, prescribed, fixed_dofs, free_dofs, damping, *, ndof):
+    """Solve the physical frame, or an explicitly requested perturbation."""
+    if (isinstance(damping, (bool, np.bool_))
+            or not isinstance(damping, (int, float, np.integer, np.floating))
+            or not np.isfinite(damping) or damping < 0):
+        raise ValueError("damping must be a finite nonnegative real number")
+    if not np.isfinite(K.data).all():
+        raise ValueError("nonfinite assembled frame stiffness")
+    if damping:
+        warnings.warn("Explicit damping is artificial diagonal stiffness; "
+                      "this is a perturbed diagnostic, not the undamped physical solution.",
+                      UserWarning, stacklevel=3)
+    matrix = K + damping * sparse.eye(K.shape[0], format='csr') if damping else K
+    rhs = _ordered_prescribed_rhs(matrix, f_global, prescribed)
+    u = np.zeros(K.shape[0])
+    for dof, value in prescribed.items():
+        u[dof] = value
+    if len(free_dofs):
+        reduced = matrix[free_dofs, :][:, free_dofs]
+        if np.any(reduced.diagonal() <= 0):
+            raise ValueError("nonpositive free stiffness diagonal")
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter('error', MatrixRankWarning)
+                u[free_dofs] = spsolve(reduced, rhs[free_dofs])
+        except MatrixRankWarning as exc:
+            raise ValueError("singular frame stiffness; no verified solution") from exc
+    if not np.isfinite(u).all():
+        raise ValueError("nonfinite frame solution")
+    residual = K @ u - f_global
+    if not np.isfinite(residual).all():
+        raise ValueError("nonfinite physical frame reactions")
+    if not damping and len(free_dofs):
+        # Componentwise, rather than mixing force and moment in a single
+        # dimensional norm; denominator is a backward-error scale.
+        scale = abs(K) @ np.abs(u) + np.abs(f_global)
+        # A nominally unloaded row can have a near-zero denominator from
+        # rounded zero transverse displacements. Allow only a roundoff
+        # floor per physical quantity (force versus moment). Roundoff in
+        # one Cartesian direction can be induced by elimination in another,
+        # so same-unit vector components share the roundoff scale only.
+        reshaped = scale.reshape(-1, ndof)
+        dimension = 2 if ndof == 3 else 3
+        force_floor = 128 * np.finfo(float).eps * np.max(reshaped[:, :dimension], initial=0.)
+        moment_floor = 128 * np.finfo(float).eps * np.max(reshaped[:, dimension:], initial=0.)
+        floor = np.where(free_dofs % ndof < dimension, force_floor, moment_floor)
+        tolerance = 1e-8 * scale[free_dofs] + floor
+        if (not np.isfinite(scale).all() or not np.isfinite(residual).all()
+                or np.any(np.abs(residual[free_dofs]) > tolerance)):
+            raise ValueError("physical free-DOF equilibrium residual exceeds tolerance")
+    return u
 
 
 def _ordered_prescribed_rhs(stiffness, force, prescribed):
@@ -522,6 +627,8 @@ class BeamFrameFEM:
             'coefficient': coefficient,
             'interpretation': 'numerical_not_physical_support',
         }
+        if np.isfinite(coefficient) and coefficient > 0.:
+            regularization['solution_scope'] = 'perturbed_diagnostic_only'
         if not np.isfinite(coefficient):
             regularization.update(
                 status='unavailable', coefficient=None,
@@ -803,7 +910,7 @@ class BeamFrameFEM:
     def solve_2d(self, edge_index, node_pos, radii,
                  forces=None, fixed_nodes=None,
                  prescribed_disp=None,
-                 damping=1e-6, deduplicate=False, *, edge_materials=None):
+                 damping=0.0, deduplicate=False, *, edge_materials=None):
         """Solve 2D beam frame with force and/or displacement BCs.
 
         edge_forces columns are [axial_N, shear_V, mean_bending_moment];
@@ -815,6 +922,8 @@ class BeamFrameFEM:
 
         forces: None (zero loads), or an exact (n_nodes, 2) array [Fx, Fy].
         Applied nodal moments are unsupported; extra columns raise ValueError.
+        The default damping=0 uses physical stiffness; explicit positive damping
+        gives artificial diagonal stiffness for raw research diagnostics only.
 
         edge_materials: optional Material sequence in original input edge-row
         order, before deduplication. Overrides constructor E/nu for this solve.
@@ -884,23 +993,11 @@ class BeamFrameFEM:
             prescribed_dof_values[dof_x] = ux
             prescribed_dof_values[dof_y] = uy
         
-        fixed_dofs = np.array(sorted(fixed_dofs))
-        all_dofs = np.arange(n_dof)
-        free_dofs = np.setdiff1d(all_dofs, fixed_dofs)
-        
-        K_damped = K + damping * sparse.eye(n_dof, format='csr')
-        f_modified = _ordered_prescribed_rhs(K_damped, f_global, prescribed_dof_values)
-        
-        # Slice one sparse axis at a time; Cartesian advanced indexing can
-        # broadcast O(n_free**2) dense index arrays in SciPy.
-        K_reduced = K_damped[free_dofs, :][:, free_dofs]
-        f_reduced = f_modified[free_dofs]
-        u_reduced = spsolve(K_reduced, f_reduced)
-        
-        u_full = np.zeros(n_dof)
-        u_full[free_dofs] = u_reduced
-        for dof, val in prescribed_dof_values.items():
-            u_full[dof] = val
+        fixed_dofs = np.array(sorted(fixed_dofs), dtype=np.intp)
+        free_dofs = np.setdiff1d(np.arange(n_dof), fixed_dofs)
+        _require_supported_frame(node_pos, edge_index, edge_list, fixed_dofs)
+        u_full = _solve_verified_linear(K, f_global, prescribed_dof_values,
+                                        fixed_dofs, free_dofs, damping, ndof=3)
         
         u = u_full.reshape(n_nodes, 3)
         
@@ -921,6 +1018,9 @@ class BeamFrameFEM:
         
         # Reactions
         reactions = (K @ u_full - f_global).reshape(n_nodes, 3)
+        if not all(np.isfinite(field).all() for field in
+                   (sigma_axial, sigma_bending, sigma_total, moments, edge_forces, reactions)):
+            raise ValueError('nonfinite physical frame quantities')
         
         return {
             'u': u, 'sigma_axial': sigma_axial, 'sigma_bending': sigma_bending,
@@ -940,7 +1040,7 @@ class BeamFrameFEM:
     def solve_2d_nonlinear(self, edge_index, node_pos, radii,
                            prescribed_disp, fixed_nodes=None,
                            forces=None, n_steps=10, tol=1e-6, max_iter=20,
-                           damping=1e-6, deduplicate=False):
+                           damping=1e-6, deduplicate=False, *, allow_unverified=False):
         """Incremental updated-geometry linear solves (equilibrium unverified).
 
         Final stress/resultant recovery is a linear-reference approximation.
@@ -952,6 +1052,13 @@ class BeamFrameFEM:
           3. Update node positions
           4. Repeat
         """
+        if allow_unverified is not True:
+            raise NotImplementedError(
+                "legacy incremental FEM has unverified nonlinear equilibrium; "
+                "allow_unverified=True permits raw research diagnostics only")
+        warnings.warn("Legacy incremental FEM equilibrium is unverified; "
+                      "not for physical reaction, ranking or training results.",
+                      UserWarning, stacklevel=2)
         for name, value in (('n_steps', n_steps), ('max_iter', max_iter)):
             if (isinstance(value, (bool, np.bool_))
                     or not isinstance(value, (int, np.integer)) or value <= 0):
@@ -1184,7 +1291,7 @@ class BeamFrameFEM:
     def solve_3d(self, edge_index, node_pos, radii,
                  forces=None, fixed_nodes=None,
                  prescribed_disp=None,
-                 damping=1e-6, deduplicate=False, *, edge_materials=None,
+                 damping=0.0, deduplicate=False, *, edge_materials=None,
                  moments=None):
         """Solve 3D beam frame with corrected stress computation.
 
@@ -1210,9 +1317,9 @@ class BeamFrameFEM:
         contract. Derived per-edge G also controls torsional stiffness.
         beam_energy includes axial, bending and torsional strain energy from
         the physical stiffness, without numerical regularization energy.
-        damping is diagonal numerical regularization, not physical damping.
-        For an independently stable frame, use damping=0 for unregularized
-        work and reaction comparisons.
+        damping=0 gives the physical stiffness. Positive damping is artificial
+        diagonal numerical stiffness, not physical damping; raw diagnostics
+        only (not convertible to SimResult).
         """
         torch = sys.modules.get("torch")
         if torch is not None and isinstance(edge_index, torch.Tensor):
@@ -1254,8 +1361,6 @@ class BeamFrameFEM:
         n_dof = 6 * n_nodes
         K = self._assemble_3d_physical_stiffness(
             edge_index, node_pos, radii, materials, edge_list, n_dof)
-        K_damped = K + damping * sparse.eye(n_dof, format='csr')
-        
         f_global = np.zeros(n_dof)
         f_global[0::6] = forces[:, 0]
         f_global[1::6] = forces[:, 1]
@@ -1272,16 +1377,11 @@ class BeamFrameFEM:
             for k, val in enumerate(disp):
                 dof = 6*int(node)+k; fixed_dofs.add(dof); prescribed_dof_values[dof] = val
         
-        fixed_dofs = np.array(sorted(fixed_dofs))
+        fixed_dofs = np.array(sorted(fixed_dofs), dtype=np.intp)
         free_dofs = np.setdiff1d(np.arange(n_dof), fixed_dofs)
-        
-        f_modified = _ordered_prescribed_rhs(K_damped, f_global, prescribed_dof_values)
-        
-        # As in solve_2d, preserve sparse principal-submatrix extraction.
-        K_reduced = K_damped[free_dofs, :][:, free_dofs]
-        u_reduced = spsolve(K_reduced, f_modified[free_dofs])
-        u_full = np.zeros(n_dof); u_full[free_dofs] = u_reduced
-        for dof, val in prescribed_dof_values.items(): u_full[dof] = val
+        _require_supported_frame(node_pos, edge_index, edge_list, fixed_dofs)
+        u_full = _solve_verified_linear(K, f_global, prescribed_dof_values,
+                                        fixed_dofs, free_dofs, damping, ndof=6)
         u = u_full.reshape(n_nodes, 6)
         
         # Stresses
@@ -1354,6 +1454,9 @@ class BeamFrameFEM:
             N = E * A * (uj_axial - ui_axial) / L
             edge_forces[idx, 0] = N
         
+        if not all(np.isfinite(field).all() for field in
+                   (sigma_axial, sigma_bending, sigma_total, edge_forces, reactions)):
+            raise ValueError('nonfinite physical frame quantities')
         return {
             'u': u, 'sigma_axial': sigma_axial, 'sigma_bending': sigma_bending,
             'sigma_total': sigma_total, 'node_stress': node_stress,
@@ -1460,7 +1563,7 @@ class BeamFrameFEM:
             'x_range': x_range,
         }
 
-    def stretch_test(self, graph, target_stretch=2.0, dim=2, pct=0.10,
+    def stretch_test(self, graph, target_stretch=None, dim=2, pct=0.10,
                      nonlinear=None, deduplicate=False, *,
                      material_mode='uniform', length_unit=None, grip_node_ids=None):
         """One-liner uniaxial stretch test using beam frame FEM.
@@ -1489,18 +1592,13 @@ class BeamFrameFEM:
             translations (axial stroke and zero transverse movement). Stroke
             is (target_stretch - 1) times the full reference x span, not the
             distance between the selected grips. Omit for automatic selection;
-            if the cutoff splits a coordinate tie, it warns that the selected
-            nodes can depend on input row order. Results record actual grip IDs.
+            if the cutoff splits a coordinate tie, explicit IDs are required.
+            Results record actual grip IDs.
         nonlinear : bool or None
-            In 2-D, None auto-selects incremental updated-geometry solves for
-            |stretch-1| > 0.3; True selects this experimental path explicitly.
-            This path warns at any stretch: final nonlinear equilibrium is
-            unverified, and final stiffness/reactions/nodal moments are unavailable.
-            False retains the small-deformation linear solve and warns when
-            |stretch-1| > 0.3. This legacy switch is not a validity bound.
-            In 3-D, only the linear solver exists: True is unsupported, while
-            None and False retain the linear solve. Large 3-D stretches warn
-            because this small-deformation model is not a nonlinear solution.
+            None and False select linear small-deformation analysis.
+            True is unsupported. Ratios outside [0.7, 1.3] are rejected; this
+            admission bound does not guarantee linear model accuracy within
+            the interval. Use a supported finite-deformation solver instead.
         deduplicate : bool
             False preserves independent parallel fibers. True is available
             only for reproducing legacy simple-graph calculations.
@@ -1525,12 +1623,16 @@ class BeamFrameFEM:
             raise ValueError('dim must be 2 or 3')
         if nonlinear is not None and not isinstance(nonlinear, (bool, np.bool_)):
             raise TypeError('nonlinear must be bool or None')
-        if dim == 3 and nonlinear is not None and bool(nonlinear):
-            raise NotImplementedError('3-D beam-frame stretch is linear-only; nonlinear=True is unsupported')
+        if nonlinear is not None and bool(nonlinear):
+            raise NotImplementedError('beam-frame stretch is linear-only; nonlinear=True is unsupported')
+        if target_stretch is None:
+            raise ValueError('FEM stretch requires an explicit target_stretch ratio')
         if (isinstance(target_stretch, (bool, np.bool_))
                 or not isinstance(target_stretch, (int, float, np.integer, np.floating))
                 or not np.isfinite(target_stretch) or target_stretch <= 0):
             raise ValueError('target_stretch must be a finite positive real stretch ratio')
+        if not 0.7 <= target_stretch <= 1.3:
+            raise NotImplementedError('stretch ratio is outside the supported linear FEM admission range [0.7, 1.3]; use a supported finite-deformation model')
         if not isinstance(material_mode, str) or material_mode not in ('uniform', 'graph'):
             raise ValueError("material_mode must be 'uniform' or 'graph'")
         grip_rows = None
@@ -1571,9 +1673,6 @@ class BeamFrameFEM:
             material_kwargs['edge_materials'] = tuple(materials)
         elif length_unit is not None:
             raise ValueError("length_unit is only supported with material_mode='graph'")
-        if dim == 3 and abs(target_stretch - 1.0) > 0.3:
-            warnings.warn('3-D beam-frame stretch uses a small-deformation linear solver even at large stretch; '
-                          'no 3-D nonlinear solver is available', UserWarning, stacklevel=2)
         inp = self.graph_to_fem_input(graph, dim=dim, pct=pct)
         if material_mode == 'graph':
             positions = np.asarray([node.position for node in graph.nodes.values()], dtype=float)
@@ -1599,12 +1698,10 @@ class BeamFrameFEM:
             partial_ties = _partial_boundary_ties(inp['node_pos'],
                                                     {'left': left, 'right': right})
             if partial_ties:
-                warnings.warn(
+                raise ValueError(
                     'Automatic FEM grips split tied coordinates at '
                     + ', '.join(partial_ties)
-                    + '; selected nodes can depend on graph row order. '
-                      'Pass explicit grip_node_ids for reproducible boundary controls.',
-                    UserWarning, stacklevel=2)
+                    + '; pass explicit grip_node_ids for reproducible boundary controls.')
         else:
             left, right = grip_rows
             x = inp['node_pos'][:, 0]
@@ -1614,29 +1711,11 @@ class BeamFrameFEM:
         
         if dim == 2:
             prescribed = {ni: (target_disp, 0.0) for ni in right}
-            if nonlinear is None:
-                nonlinear = abs(target_stretch - 1.0) > 0.3
-            if nonlinear:
-                warnings.warn(
-                    '2-D beam-frame stretch uses experimental incremental updated-geometry linear solves; '
-                    'final nonlinear equilibrium is unverified, and final stiffness, reactions and nodal moments '
-                    'are unavailable. For small-deformation analysis, use nonlinear=False with a suitably small '
-                    'stretch (for example, target_stretch=1.01).', UserWarning, stacklevel=2)
-                result = self.solve_2d_nonlinear(
-                    inp['edge_index'], inp['node_pos'], inp['radii'],
-                    prescribed_disp=prescribed, fixed_nodes=left, n_steps=10,
-                    deduplicate=deduplicate
-                )
-            else:
-                if abs(target_stretch - 1.0) > 0.3:
-                    warnings.warn(
-                        '2-D beam-frame stretch uses a small-deformation linear solver even at large stretch; '
-                        'nonlinear=False does not provide a large-deformation solution.', UserWarning, stacklevel=2)
-                result = self.solve_2d(
-                    inp['edge_index'], inp['node_pos'], inp['radii'],
-                    fixed_nodes=left, prescribed_disp=prescribed,
-                    deduplicate=deduplicate, **material_kwargs
-                )
+            result = self.solve_2d(
+                inp['edge_index'], inp['node_pos'], inp['radii'],
+                fixed_nodes=left, prescribed_disp=prescribed,
+                deduplicate=deduplicate, **material_kwargs
+            )
         else:
             prescribed = {ni: (target_disp, 0.0, 0.0) for ni in right}
             result = self.solve_3d(
@@ -1709,6 +1788,18 @@ class BeamFrameFEM:
         SimResult
         """
         from fibernet.sim.accelerated import SimResult, _graph_to_arrays
+        if fem_result.get('solver_status', {}).get('equilibrium') == 'unverified':
+            raise ValueError('unverified nonlinear research diagnostics cannot be converted to SimResult')
+        diagnostic = fem_result.get('numerical_diagnostics')
+        if isinstance(diagnostic, dict):
+            if diagnostic.get('model') == 'incremental_updated_geometry_linear_solves':
+                raise ValueError('unverified nonlinear research diagnostics cannot be converted to SimResult')
+            regularization = diagnostic.get('regularization')
+            if (isinstance(regularization, dict) and
+                    regularization.get('status') == 'available' and
+                    isinstance(regularization.get('coefficient'), (int, float, np.integer, np.floating)) and
+                    regularization['coefficient'] > 0.0):
+                raise ValueError('artificially regularized research diagnostics cannot be converted to SimResult')
         
         u = fem_result['u']
         n_nodes = fem_result['n_nodes']

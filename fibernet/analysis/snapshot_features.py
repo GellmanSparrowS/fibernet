@@ -505,14 +505,27 @@ def _planarize(pos, edges, inter):
                 new_edges.append(sorted((n1, n2)))
     new_pos = np.asarray(nodes, float)
     if new_edges:
-        # Exact duplicate coordinates are one vertex in this planar embedding,
-        # even when the caller used separate IDs for a touching endpoint.
-        first_at = {}
-        representative = np.asarray([
-            first_at.setdefault(tuple(point), i) for i, point in enumerate(new_pos)
-        ], int)
-        if len(first_at) != len(new_pos):
-            new_edges = np.sort(representative[np.asarray(new_edges, int)], axis=1).tolist()
+        # Exact and roundoff-equivalent coordinates are the same planar
+        # embedding vertex. Reverse-sampled manufacturing boundary twins
+        # can differ by a few binary64 ulps after normalization although
+        # they represent the same geometric line. Do not merge at the
+        # much larger crossing/T-junction tolerance: retain narrow pores.
+        from math import floor
+        tol = 64*np.finfo(float).eps
+        bins = {}
+        representative = np.arange(len(new_pos), dtype=int)
+        used_nodes = np.unique(np.asarray(new_edges, int))
+        for i in used_nodes:
+            point = new_pos[i]
+            key = tuple(floor(float(x)/tol) for x in point)
+            candidates = [j for dx in (-1,0,1) for dy in (-1,0,1)
+                          for j in bins.get((key[0]+dx,key[1]+dy),())
+                          if np.max(np.abs(new_pos[j]-point)) <= tol]
+            if candidates:
+                representative[i] = min(candidates)
+            else:
+                bins.setdefault(key,[]).append(int(i))
+        new_edges = np.sort(representative[np.asarray(new_edges, int)], axis=1).tolist()
         new_edges = np.asarray(sorted({tuple(edge) for edge in new_edges
                                        if edge[0] != edge[1]}), int).reshape(-1, 2)
     else:

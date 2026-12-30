@@ -368,81 +368,25 @@ def simulate_dynamics(
     backend: str = "taichi",
     **kwargs,
 ) -> Dict:
-    """Run the explicit legacy NumPy mass-spring path.
+    """Unsupported legacy FiberNetwork dynamics; retained for migration.
 
-    The historical default backend="taichi" is retained in the signature but
-    rejects before conversion. Its crosslink topology and mixed unit/coefficient
-    conventions have no validated mapping to the current StructureGraph engine.
-    Use fibernet.simulate with a prepared StructureGraph for native dynamics.
-    The explicit NumPy implementation is preserved; this dispatch repair does
-    not validate or correct its physical units or integration conventions.
-    
-    Parameters
-    ----------
-    network : FiberNetwork
-        Fiber network with crosslinks.
-    dt : float
-        Time step (seconds). Should be small enough for stability.
-    steps : int
-        Number of integration steps.
-    damping : float
-        Velocity damping coefficient (0 = no damping, 0.01 = light damping).
-    external_force : ndarray, optional
-        External force on each node (N, 3).
-    fixed_nodes : list of int, optional
-        Node indices to fix in space.
-    save_interval : int
-        Save trajectory every N steps.
-    backend : str
-        Explicit "numpy" selects the unchanged legacy implementation.
-        "taichi" raises NotImplementedError with migration guidance; unknown
-        names raise ValueError. No backend is selected as a fallback.
-    
-    Returns
-    -------
-    dict
-        ``positions`` (final), ``trajectory`` (list of position snapshots),
-        ``velocities``, ``forces``, ``energy``, ``time_seconds``.
-    
-    See Also
-    --------
-    simulate_mechanics : Unsupported legacy mechanics (migration error).
-    
-    Notes
-    -----
-    See docs/TAICHI_API_DISPATCH.md. Legacy NumPy output semantics are unchanged;
-    do not treat this wrapper as a unit-consistent native-backend adapter.
+    The old pairwise crosslink-to-node projection can split a physical weld
+    and its NumPy recurrence mixes millimetres with SI stiffness/mass. Neither
+    historical backend is admitted as a physical result. Prepare a
+    StructureGraph with explicit topology, units, masses and coefficients,
+    then use fibernet.simulate(..., mode="dynamics", backend="taichi").
     """
     if not isinstance(backend, str) or backend not in ("taichi", "numpy"):
-        if isinstance(backend,str) and backend in _registry.backends:
+        if isinstance(backend, str) and backend in _registry.backends:
             raise ValueError("registered legacy backend has no public dispatcher; call its decorated function directly")
         raise ValueError("backend must be 'taichi' or 'numpy'")
-    if backend == "taichi":
-        raise NotImplementedError(
-            "Legacy FiberNetwork Taichi dynamics has no validated crosslink-topology "
-            "and unit mapping to StructureGraph (EA/L versus EA; mm versus physical "
-            "length units). Prepare a StructureGraph with explicit coefficients, "
-            "masses and units, then use fibernet.simulate(graph, mode='dynamics', "
-            "backend='taichi', ...). Endpoint-only conversion is not equivalent. "
-            "See docs/TAICHI_API_DISPATCH.md."
-        )
-    
-    # Build spring-mass system from network
-    edges, rest_lengths, stiffness, masses, positions = _build_mass_spring_system(network)
-    
-    if fixed_nodes is None:
-        fixed_nodes = []
-    
-    velocities = np.zeros_like(positions)
-    
-    if external_force is not None:
-        velocities = velocities  # placeholder
-    
-    return _numpy_dynamics(
-        positions, velocities, masses, edges, rest_lengths, stiffness,
-        dt=dt, steps=steps, damping=damping,
-        fixed_nodes=fixed_nodes, external_force=external_force,
-        save_interval=save_interval,
+    raise NotImplementedError(
+        "Legacy FiberNetwork dynamics has no validated crosslink-topology "
+        "and unit mapping to StructureGraph (EA/L versus EA; mm versus physical "
+        "length units). Prepare a StructureGraph with explicit coefficients, "
+        "masses and units, then use fibernet.simulate(graph, mode='dynamics', "
+        "backend='taichi', ...). Endpoint-only conversion is not equivalent. "
+        "See docs/TAICHI_API_DISPATCH.md."
     )
 
 

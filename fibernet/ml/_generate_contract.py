@@ -109,12 +109,14 @@ def validate_plan_geometry(pattern, plan, geometry_policy):
     n_internal contract; their actual graphs still require per-job preflight.
     """
     policy = validate_geometry_policy(geometry_policy)
-    if policy != 'reject_internal_points':
-        return
     for params in plan:
         name = params['unit'].lower()
         expected = getattr(pattern, '_unit_'+name, None) if name in BUILTINS else None
-        if (params['n_internal'] > 0 and expected is not None
+        if (name == 'kagome' and expected is not None
+                and pattern._UNIT_FACTORIES.get(name) is expected):
+            raise ValueError("historical Kagome motif is not a validated dataset unit; "
+                             "use independently validated geometry")
+        if (policy == 'reject_internal_points' and params['n_internal'] > 0 and expected is not None
                 and pattern._UNIT_FACTORIES.get(name) is expected):
             raise GeometryPolicyError(
                 "geometry_policy='reject_internal_points' rejects the built-in plan: "

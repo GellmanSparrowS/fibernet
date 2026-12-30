@@ -106,3 +106,7 @@ tests/fixtures/api_audit_20261229_v1/*.json -text
 
 # Reviewed audit P1 API source deltas.
 tests/fixtures/api_audit_20261229_p1_v1/*.json -text
+
+tests/fixtures/api_audit_fem_20261230_v1/*.json -text
+
+tests/fixtures/api_audit_batch_grips_20261230_v1/*.json -text

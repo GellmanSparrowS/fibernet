@@ -102,6 +102,10 @@ class FEMRadiusAdmissionTests(unittest.TestCase):
                     edge.material.youngs_modulus = 9876.
                 options = dict(backend='fem', stretch_ratio=1.01,
                                nonlinear=False, E=1e9, nu=.3)
+                coordinates = {i: n.position[0] for i, n in graph.nodes.items()}
+                options['grip_node_ids'] = {side: [i for i, x in coordinates.items() if x == extreme]
+                                            for side, extreme in (('left', min(coordinates.values())),
+                                                                  ('right', max(coordinates.values())))}
                 a = fn.simulate(graph, **options)
                 b = fn.simulate(restored, **options)
                 np.testing.assert_array_equal(a.edge_forces, b.edge_forces)

@@ -45,7 +45,7 @@ print("  Generating ordered lattices...")
 networks['Square'] = gen.square_lattice_2d(spacing=2.0, grid_size=(8, 8))
 networks['Triangular'] = gen.triangular_lattice_2d(spacing=2.0, grid_size=(8, 8))
 networks['Honeycomb'] = gen.honeycomb_lattice_2d(cell_size=2.0, grid_size=(8, 8))
-networks['Kagome'] = gen.kagome_lattice_2d(spacing=3.0, grid_size=(5, 5))
+networks['Historical motif (not Kagome)'] = gen.kagome_lattice_2d(spacing=3.0, grid_size=(5, 5), legacy_geometry=True)
 
 # Special structures
 print("  Generating special structures...")

@@ -38,11 +38,11 @@ def test_nonzero_span_matches_series_beam_and_preserves_stable_ids():
 
 def test_unit_ratio_and_manual_z_load_keep_valid_zero_x_span_uses():
     g=pinned_graph(vertical=True)
-    r=fn.simulate(g,backend='fem',stretch_ratio=1.0,nonlinear=False,
-                  material_mode='graph',length_unit='m')
-    np.testing.assert_array_equal(r.displacements,np.zeros((2,3)))
-    # Unit ratio only describes the legacy neutral state. Actually stretching
-    # a vertical member requires explicit controls, not the x convenience API.
+    with pytest.raises(ValueError, match='split tied'):
+        fn.simulate(g,backend='fem',stretch_ratio=1.0,nonlinear=False,
+                    material_mode='graph',length_unit='m')
+    # Even unit x ratio does not uniquely select vertical member grips.
+    # The raw control remains a valid way to specify the neutral/loaded state.
     p,e,radii=g.to_numpy()
     f=np.zeros_like(p); f[1,2]=1
     raw=BeamFrameFEM(E=1e9).solve_3d(e.T,p,radii,forces=f,fixed_nodes=[0],damping=0.)

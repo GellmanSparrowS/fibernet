@@ -60,7 +60,7 @@ class TestPattern3DGeneration:
     @pytest.mark.parametrize("unit", unit_cases(ALL_3D_UNITS))
     def test_generates_3d_graph(self, unit):
         ukw = SPECIAL_KWARGS.get(unit, {})
-        g = fn.pattern_3d(unit=unit, box=(10, 10, 10), grid=(1, 1, 1), unit_kwargs=ukw)
+        g = fn.pattern_3d(unit=unit, legacy_geometry=unit in {"octet", "bcc", "diamond_3d"}, box=(10, 10, 10), grid=(1, 1, 1), unit_kwargs=ukw)
         assert g.dimension == 3
         assert g.num_nodes > 0
         assert g.num_edges > 0
@@ -68,16 +68,16 @@ class TestPattern3DGeneration:
     @pytest.mark.parametrize("unit", unit_cases(ALL_3D_UNITS))
     def test_tiling(self, unit):
         ukw = SPECIAL_KWARGS.get(unit, {})
-        g1 = fn.pattern_3d(unit=unit, box=(10, 10, 10), grid=(1, 1, 1), unit_kwargs=ukw)
-        g2 = fn.pattern_3d(unit=unit, box=(10, 10, 10), grid=(2, 2, 2), unit_kwargs=ukw)
+        g1 = fn.pattern_3d(unit=unit, legacy_geometry=unit in {"octet", "bcc", "diamond_3d"}, box=(10, 10, 10), grid=(1, 1, 1), unit_kwargs=ukw)
+        g2 = fn.pattern_3d(unit=unit, legacy_geometry=unit in {"octet", "bcc", "diamond_3d"}, box=(10, 10, 10), grid=(2, 2, 2), unit_kwargs=ukw)
         assert g2.num_nodes > g1.num_nodes
         assert g2.num_edges > g1.num_edges
 
     @pytest.mark.parametrize("unit", sorted(set(ALL_3D_UNITS) - TPMS_UNITS))
     def test_n_pts_per_side(self, unit):
         ukw = SPECIAL_KWARGS.get(unit, {})
-        g0 = fn.pattern_3d(unit=unit, box=(10, 10, 10), grid=(1, 1, 1), unit_kwargs=ukw)
-        g2 = fn.pattern_3d(unit=unit, box=(10, 10, 10), grid=(1, 1, 1),
+        g0 = fn.pattern_3d(unit=unit, legacy_geometry=unit in {"octet", "bcc", "diamond_3d"}, box=(10, 10, 10), grid=(1, 1, 1), unit_kwargs=ukw)
+        g2 = fn.pattern_3d(unit=unit, legacy_geometry=unit in {"octet", "bcc", "diamond_3d"}, box=(10, 10, 10), grid=(1, 1, 1),
                            n_pts_per_side=1, unit_kwargs=ukw)
         # With intermediate points, should have more nodes
         assert g2.num_nodes >= g0.num_nodes
@@ -96,7 +96,7 @@ class TestPattern3DGeneration:
 
         monkeypatch.setattr(pattern, "_build_tpms_unit", forbidden_builder)
         with pytest.raises(ValueError, match="TPMS units require"):
-            fn.pattern_3d(unit=unit, grid=(1, 1, 1), **controls)
+            fn.pattern_3d(unit=unit, legacy_geometry=unit in {"octet", "bcc", "diamond_3d"}, grid=(1, 1, 1), **controls)
 
     def test_invalid_unit_raises(self):
         with pytest.raises(ValueError, match="Unknown 3D unit"):
@@ -114,7 +114,7 @@ class TestSimulation3D:
     @requires_taichi
     def test_stretch_test(self, unit):
         ukw = SPECIAL_KWARGS.get(unit, {})
-        g = fn.pattern_3d(unit=unit, box=(10, 10, 10), grid=(2, 2, 2), unit_kwargs=ukw)
+        g = fn.pattern_3d(unit=unit, legacy_geometry=unit in {"octet", "bcc", "diamond_3d"}, box=(10, 10, 10), grid=(2, 2, 2), unit_kwargs=ukw)
         engine = fn.TaichiEngine()
         result = engine.stretch_test(g, target_stretch=1.3, num_steps=50)
         assert result.displacements is not None
@@ -149,7 +149,7 @@ class TestGraphFeatureExtractor3D:
     @pytest.mark.parametrize("unit", unit_cases(["cubic", "bcc", "gyroid", "chiral_3d"]))
     def test_extract_returns_dict(self, unit):
         ukw = SPECIAL_KWARGS.get(unit, {})
-        g = fn.pattern_3d(unit=unit, box=(10, 10, 10), grid=(2, 2, 2), unit_kwargs=ukw)
+        g = fn.pattern_3d(unit=unit, legacy_geometry=unit in {"octet", "bcc", "diamond_3d"}, box=(10, 10, 10), grid=(2, 2, 2), unit_kwargs=ukw)
         ext = GraphFeatureExtractor3D()
         features = ext.extract(g)
         assert isinstance(features, dict)
@@ -158,7 +158,7 @@ class TestGraphFeatureExtractor3D:
     @pytest.mark.parametrize("unit", unit_cases(["cubic", "bcc", "gyroid", "chiral_3d"]))
     def test_extract_no_nan(self, unit):
         ukw = SPECIAL_KWARGS.get(unit, {})
-        g = fn.pattern_3d(unit=unit, box=(10, 10, 10), grid=(2, 2, 2), unit_kwargs=ukw)
+        g = fn.pattern_3d(unit=unit, legacy_geometry=unit in {"octet", "bcc", "diamond_3d"}, box=(10, 10, 10), grid=(2, 2, 2), unit_kwargs=ukw)
         ext = GraphFeatureExtractor3D()
         vec = ext.extract_vector(g)
         assert not np.any(np.isnan(vec))
@@ -166,7 +166,7 @@ class TestGraphFeatureExtractor3D:
 
     def test_batch_extraction(self):
         graphs = [
-            fn.pattern_3d(unit=u, box=(10, 10, 10), grid=(2, 2, 2))
+            fn.pattern_3d(unit=u, legacy_geometry=u in {"octet", "bcc", "diamond_3d"}, box=(10, 10, 10), grid=(2, 2, 2))
             for u in ["cubic", "bcc"]
         ]
         ext = GraphFeatureExtractor3D()
@@ -177,7 +177,7 @@ class TestGraphFeatureExtractor3D:
         """Verify that different structures produce different feature vectors."""
         ext = GraphFeatureExtractor3D()
         g1 = fn.pattern_3d(unit="cubic", box=(10, 10, 10), grid=(2, 2, 2))
-        g2 = fn.pattern_3d(unit="bcc", box=(10, 10, 10), grid=(2, 2, 2))
+        g2 = fn.pattern_3d(unit="bcc", legacy_geometry=True, box=(10, 10, 10), grid=(2, 2, 2))
         v1 = ext.extract_vector(g1)
         v2 = ext.extract_vector(g2)
         assert not np.allclose(v1, v2), "cubic and bcc should have different features"
@@ -211,10 +211,10 @@ class TestVisualization3D:
         import matplotlib
         matplotlib.use('Agg')
         graphs = [
-            fn.pattern_3d(unit=u, box=(10, 10, 10), grid=(2, 2, 2))
+            fn.pattern_3d(unit=u, legacy_geometry=u in {"octet", "bcc", "diamond_3d"}, box=(10, 10, 10), grid=(2, 2, 2))
             for u in ["cubic", "bcc", "fcc"]
         ]
-        fig = fn.render_gallery_3d(graphs, titles=["cubic", "bcc", "fcc"])
+        fig = fn.render_gallery_3d(graphs, titles=["cubic", "historical BCC motif", "fcc"])
         assert fig is not None
         import matplotlib.pyplot as plt
         plt.close(fig)

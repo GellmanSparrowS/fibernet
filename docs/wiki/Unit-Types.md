@@ -10,7 +10,7 @@ FiberNet provides built-in unit cell types organized into structural families. E
 | **Cellular** | `honeycomb`, `reentrant`, `missing_rib` | Auxetic and cellular solid models |
 | **Chiral/Auxetic** | `chiral`, `star` | Negative Poisson's ratio structures |
 | **Braced** | `cross`, `diamond` | Cross-braced and diamond patterns |
-| **Tri-hexagonal** | `kagome` | Kagome lattice |
+| **Historical motif** | `kagome` | Nonstandard geometry; explicit `legacy_geometry=True` only |
 | **Disordered** | `voronoi` | Random Voronoi tessellation |
 
 ### Querying Available Units

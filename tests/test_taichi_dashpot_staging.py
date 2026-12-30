@@ -9,9 +9,13 @@ from fibernet.sim.accelerated import TaichiEngine
 @pytest.fixture(scope='module')
 def engine():
     threads=int(os.environ.get('FIBERNET_TEST_THREADS','1'))
+    ti.reset()
     engine=TaichiEngine(arch='cpu',num_threads=threads)
     assert ti.cfg.cpu_max_num_threads == threads
-    return engine
+    try:
+        yield engine
+    finally:
+        ti.reset()
 
 def graph(edges):
     g=StructureGraph(dimension=3)

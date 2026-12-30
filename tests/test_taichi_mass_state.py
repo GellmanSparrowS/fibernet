@@ -21,9 +21,15 @@ def graph(n=2):
 @pytest.fixture(scope='module')
 def engine():
     ti=pytest.importorskip('taichi')
+    # The production runtime intentionally retains the first engine's thread
+    # count. Isolate this module's physical oracle from earlier tests.
+    ti.reset()
     e=TaichiEngine(arch='cpu',num_threads=1)
     assert ti.cfg.cpu_max_num_threads==1
-    return e
+    try:
+        yield e
+    finally:
+        ti.reset()
 
 
 def run(e,g,**kw):

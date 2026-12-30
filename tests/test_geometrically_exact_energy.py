@@ -39,10 +39,21 @@ def _assert_partition(result):
             np.einsum('ij,ij->i',section.force_local_N,section.strain_local)+
             np.einsum('ij,ij->i',section.moment_local_Nm,section.curvature_change_local_per_m)))
         np.testing.assert_allclose(reconstructed,energy.total_J,rtol=5e-9,atol=1e-30)
-        assert np.isfinite(list(dataclasses.asdict(energy).values())).all()
-        assert min(dataclasses.asdict(energy).values())>=0
+        # Energy partition has four numerical values and a named shear
+        # definition, not a fifth numeric component. Validate both explicitly.
+        record=dataclasses.asdict(energy)
+        names=("axial_J","shear_J","torsion_J","bending_J")
+        assert set(record)==set(names)|{"shear_kind"}
+        numeric=np.asarray([record[name] for name in names],dtype=float)
+        assert np.isfinite(numeric).all()
+        assert np.min(numeric)>=0
+        assert record["shear_kind"]=="native_section_shear_mode"
+        assert result.backend=="exudyn" and result.shear_formulation=="screw"
     np.testing.assert_allclose(sum(v.total_J for v in vals.values()),result.strain_energy_J,
                                rtol=5e-9,atol=0)
+    assert result.edge_physical_strain_energy=={}
+    assert result.physical_energy_definition is None
+    assert result.physical_energy_unavailable_reason=="unsupported formulation or backend"
 
 
 def test_axial_torsional_bending_energies():

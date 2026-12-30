@@ -1,10 +1,13 @@
 # FiberScope cell providers and cache identity
 
-FiberScope's visible cell labels are unchanged. `StructureFactory(unit='kagome')`
-continues to use FiberScope's existing geometry. Library
-`pattern_2d(unit='kagome')` keeps the library's separate existing definition;
-initializing FiberScope no longer replaces it. This change does not certify either
-shape as a scientific standard-cell definition.
+FiberScope's historical square-boundary and inscribed-diamond cell is now
+named `square_diamond` (Square-diamond / 方框菱形). It is not a standard Kagome
+lattice. The existing geometry and edge ordering are unchanged. Saved UI
+inputs using the obsolete `kagome` key resolve to `square_diamond` with an
+explicit migration notice; direct old-key generation rejects. When a custom
+cell shadows either old or new key, ambiguous migration rejects and the
+user-authored definition is not modified. The library's distinct historical
+`pattern_2d(unit='kagome')` motif is separately gated by explicit opt-in.
 
 APP cells use qualified internal registry keys. The public label remains in APP
 configuration and, when present, `metadata['pattern']['unit']`; additive
@@ -33,7 +36,6 @@ isolated by this change.
 
 The engine fingerprint changes with this source change. New caches and dataset
 configuration IDs are expected; old checkpoint resume must reject a different
-configuration rather than relabel historical data. Feature dimensionality/schema
-is unchanged. This source version records `e2v14 / a35e2dffdbee` for new outputs only.
-Historical `e2v13 / bf791d21316c` results remain unchanged; different source builds
-may have different fingerprints.
+configuration rather than relabel historical data. Feature dimensionality/schema is unchanged. New outputs record the engine version
+and source fingerprint from the current build. Historical results retain their
+original fingerprints; a naming migration does not relabel existing records.

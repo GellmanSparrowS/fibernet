@@ -23,6 +23,8 @@ def batch(tmp_path, monkeypatch):
     save_failures = set()
 
     class Result:
+
+        metadata={"stretch_protocol":{"partial_boundary_ties":[]}}
         max_force = 12.5
         max_stretch = 1.5
         mean_stretch = 1.2

@@ -635,12 +635,13 @@ def kagome_lattice_2d(
     grid_size: Tuple[int, int] = (8, 8),
     radius: float = 0.1,
     material: Optional[Material] = None,
+    *,
+    legacy_geometry: bool = False,
 ) -> FiberNetwork:
-    """Generate a 2D Kagome lattice (trihexagonal tiling) — properly connected.
-    
-    The Kagome lattice consists of corner-sharing triangles arranged on
-    a triangular lattice. Each node has coordination number 4.
-    """
+    """Historical nonstandard motif; opt in only for reproducibility."""
+    from fibernet.gen._input_contract import require_legacy_geometry
+    legacy_record = require_legacy_geometry("kagome", legacy_geometry,
+        "Supply independently validated Kagome points and edges explicitly.")
     mat = material or Material(name="kagome")
     nx, ny = grid_size
     a = spacing
@@ -701,7 +702,7 @@ def kagome_lattice_2d(
     
     return graph.to_network(
         radius=radius, material=mat, dimension=2,
-        metadata={"generator": "kagome_lattice_2d", "spacing": spacing},
+        metadata={**legacy_record, "generator": "kagome_lattice_2d", "spacing": spacing},
         box_size=bb,
     )
 
@@ -715,8 +716,13 @@ def proper_octet_truss_3d(
     grid_size: Tuple[int, int, int] = (3, 3, 3),
     radius: float = 0.15,
     material: Optional[Material] = None,
+    *,
+    legacy_geometry: bool = False,
 ) -> FiberNetwork:
-    """Generate a 3D octet truss with all 12 struts per unit cell."""
+    """Historical nonstandard motif; opt in only for reproducibility."""
+    from fibernet.gen._input_contract import require_legacy_geometry
+    legacy_record = require_legacy_geometry("octet", legacy_geometry,
+        "Use octet_fcc_v1(a=..., grid=..., radius=..., material=...).")
     mat = material or Material(name="octet")
     nx, ny, nz = grid_size
     a = spacing
@@ -753,7 +759,7 @@ def proper_octet_truss_3d(
     
     return graph.to_network(
         radius=radius, material=mat, dimension=3,
-        metadata={"generator": "proper_octet_truss_3d", "spacing": spacing},
+        metadata={**legacy_record, "generator": "proper_octet_truss_3d", "spacing": spacing},
         box_size=np.array([nx * a, ny * a, nz * a]),
     )
 

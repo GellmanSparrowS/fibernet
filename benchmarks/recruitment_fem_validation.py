@@ -42,7 +42,7 @@ class FemRecruitmentValidation:
         if (cfg.grid < 1 or cfg.max_nodes < 1 or cfg.max_edges < 1 or
                 any(direction not in ("x", "y")
                     for direction in cfg.directions) or
-                any(stretch <= 1 or stretch > 1.5
+                any(stretch <= 1 or stretch > 1.3
                     for stretch in cfg.stretches) or
                 any(threshold <= 0 or threshold >= 1
                     for threshold in cfg.min_actives)):
@@ -75,9 +75,14 @@ class FemRecruitmentValidation:
         geometry = hashlib.sha256()
         geometry.update(np.asarray(graph.node_positions(), dtype=float).tobytes())
         geometry.update(np.asarray(graph.edge_array(), dtype=int).tobytes())
-        result = simulate(graph, backend="fem", mode="stretch",
-                          strain=stretch, nonlinear=True, pct=0.05)
         positions = np.asarray(graph.node_positions(), dtype=float)[:, :2]
+        x = positions[:, 0]
+        width = .05 * np.ptp(x)
+        ids = list(graph.nodes)
+        grips = {"left": [ids[i] for i in np.flatnonzero(x <= x.min() + width)],
+                 "right": [ids[i] for i in np.flatnonzero(x >= x.max() - width)]}
+        result = simulate(graph, backend="fem", mode="stretch",
+                          stretch_ratio=stretch, nonlinear=False, grip_node_ids=grips)
         final = np.asarray(result.deformed_positions, dtype=float)[:, :2]
         edges = np.asarray(graph.edge_array(), dtype=int)[:, :2]
         rest = np.linalg.norm(positions[edges[:, 1]] -

@@ -239,6 +239,7 @@ def _electrical_binding(graph, data, length_unit):
         raise ValueError('electrical global-current field is inconsistent')
     controls = provenance.get('tolerances', {})
     rtol = _number(controls['rtol'], 'electrical rtol', nonnegative=True)
+    current_atol = _number(controls['current_atol_A'], 'electrical current_atol_A', nonnegative=True)
     power_atol = _number(controls['power_atol_W'], 'electrical power_atol_W', nonnegative=True)
     components = []
     unseen = set(ids)
@@ -253,6 +254,35 @@ def _electrical_binding(graph, data, length_unit):
         if not fixed:
             raise ValueError('electrical conducting component lacks its voltage anchor')
         edge_rows = [j for j, (a, b) in enumerate(endpoints) if conductance[j] > 0 and a in members]
+        # Old archives recorded a KCL allowance proportional to the absolute
+        # voltage. Recompute an independent bound in the component's local
+        # physical gauge so that an arbitrary common mode cannot authorize
+        # a large false current or heat load. Preserve readable valid archives.
+        component_free = members.difference(fixed)
+        if component_free:
+            solve_reference = min(max(0., min(bc[n] for n in fixed)), max(bc[n] for n in fixed))
+            local = {n: voltage[rows[n]] - solve_reference for n in members}
+            scale_terms = {n: [] for n in component_free}
+            edge_roundoff = {n: [] for n in component_free}
+            for j in edge_rows:
+                a, b = endpoints[j]
+                if a not in component_free and b not in component_free:
+                    continue
+                scale = upper_product(conductance[j], upper_sum([abs(local[a]), abs(local[b])]))
+                drop = voltage[rows[a]] - voltage[rows[b]]
+                field = upper_sum([upper_product(conductance[j], evaluation_ulp(drop)),
+                                   evaluation_ulp(current[j])])
+                for n in (a, b):
+                    if n in component_free:
+                        scale_terms[n].append(scale)
+                        edge_roundoff[n].append(field)
+            for n in component_free:
+                physical_limit = upper_sum([
+                    current_atol, upper_product(rtol, upper_sum(abs(q) for q in incident[n])),
+                    upper_product(32*_EPS, upper_sum(scale_terms[n])),
+                    upper_sum(edge_roundoff[n]), evaluation[n]])
+                if abs(injection[n]) > physical_limit:
+                    raise ValueError('electrical free-node balance fails independent component-local KCL')
         component_power = _sum(power[j] for j in edge_rows)
         reference = voltage[rows[fixed[0]]]
         terms = [_product(voltage[rows[n]]-reference, injection[n], 'electrical boundary power') for n in fixed]

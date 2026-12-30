@@ -1,24 +1,24 @@
 """
 Physics-Informed Graph Neural Networks for FiberNet.
 
-Embeds physical laws directly into GNN message passing, ensuring that
-predictions satisfy mechanical equilibrium, constitutive relations,
-and energy conservation at the graph level.
+Physics-inspired message passing and learned graph/field prediction.
+The current model does not enforce compatible displacement/strain, integrated
+physical energy, or mechanical equilibrium. Its combined physics-loss
+interface is unavailable pending a validated physical formulation. Explicit
+data-only supervised training and prediction remain available.
 
 Implements:
 - PhysicsInformedMessagePassing: Force-balanced message passing layer
-- PhysicsInformedGNN: Full physics-constrained GNN model
+- PhysicsInformedGNN: Physics-inspired graph/field prediction model
 - ForceBalanceLoss: Nodal equilibrium residual (ΣF = 0)
 - ConstitutiveLoss: Stress-strain law enforcement
-- EnergyConservationLoss: Total energy conservation constraint
-- PhysicsGNNTrainer: Training with combined data + physics loss
+- EnergyConservationLoss: Residual of caller-supplied energy and actual work
+- PhysicsGNNTrainer: Explicit supervised, data-only training
 
 Features
 --------
-- Force balance at every node (Newton's third law in messages)
-- Constitutive law embedding in edge features (σ = Eε)
-- Strain energy conservation across the network
-- Symmetric message passing (undirected edges)
+- Pairwise opposite learned message forces (not equilibrium)
+- Independent graph and field prediction heads
 - Compatible with StructureGraph input via graph_from_structure
 - Multi-task prediction: displacement + stress + strain
 
@@ -38,9 +38,9 @@ Examples
 ...     node_dim=5, edge_dim=2, hidden=64, n_layers=4,
 ...     physics_weight=1.0,
 ... )
->>> trainer = PhysicsGNNTrainer(pinn_gnn, physics_loss_weight=0.5)
+>>> trainer = PhysicsGNNTrainer(pinn_gnn, physics_loss_weight=0.0)
 >>> history = trainer.fit(train_graphs, labels, epochs=200)
->>> pred = pinn_gnn.predict(test_graphs)
+>>> pred = pinn_gnn(test_graphs)
 """
 
 from __future__ import annotations
@@ -71,10 +71,10 @@ if HAS_TORCH:
     # ==================================================================
 
     class PhysicsInformedMessagePassing(nn.Module):
-        """Message passing layer with embedded force balance constraints.
+        """Message passing with paired opposite learned force-like vectors.
 
-        In standard GNNs, messages flow freely. Here, edge messages represent
-        physical forces and must satisfy equilibrium at each node.
+        Pairwise action–reaction aggregation does not constrain local
+        equilibrium or enforce a constitutive relationship.
 
         The message from node i to j is:
             m_ij = MLP(h_i, h_j, e_ij)  (raw message)
@@ -191,8 +191,10 @@ if HAS_TORCH:
     # ==================================================================
 
     class ForceBalanceLoss(nn.Module):
-        """Compute nodal force balance residual.
+        """Squared residual of caller-supplied internal and external forces.
 
+        Inputs must be physically consistent forces and an applicable free-DOF
+        selection. A small residual alone does not establish compatibility.
         At equilibrium, the sum of forces at each non-boundary node must be zero:
             Σ_j f_ij + f_ext_i = 0
 
@@ -236,10 +238,10 @@ if HAS_TORCH:
 
 
     class ConstitutiveLoss(nn.Module):
-        """Enforce constitutive law (stress-strain relation) on edge predictions.
+        """Residual for a caller-supplied uniaxial linear elastic stress/strain pair.
 
-        For linear elastic: σ = E * ε
-        For nonlinear: σ = f(ε) (learned)
+        Uses σ = E * ε, but does not establish strain compatibility,
+        equilibrium or a nonlinear/multiaxial constitutive model.
 
         Parameters
         ----------
@@ -267,10 +269,12 @@ if HAS_TORCH:
 
 
     class EnergyConservationLoss(nn.Module):
-        """Enforce energy conservation across the network.
+        """Squared residual of caller-supplied strain energy and actual work.
 
-        Total strain energy U = Σ_edges (0.5 * σ * ε * V) should be consistent
-        with external work W = Σ_nodes (f_ext · u).
+        The caller must integrate physical energy and work with consistent
+        units and loading history. For a linear elastic ramp from zero load,
+        the actual work is one half of the final force-displacement product.
+        This primitive does not compute work or energy from predicted fields.
 
         Parameters
         ----------
@@ -296,10 +300,11 @@ if HAS_TORCH:
     # ==================================================================
 
     class PhysicsInformedGNN(nn.Module):
-        """Full physics-informed GNN for fiber network property prediction.
+        """Physics-inspired GNN for supervised fiber-network property prediction.
 
-        Combines multiple physics-informed message passing layers with
-        task-specific heads for displacement, stress, and property prediction.
+        Independent displacement, stress and strain heads are model outputs,
+        not a verified physical equilibrium solution. Combined physics loss
+        is intentionally unavailable.
 
         Parameters
         ----------
@@ -502,51 +507,15 @@ if HAS_TORCH:
             external_forces: Optional[torch.Tensor] = None,
             free_node_mask: Optional[torch.Tensor] = None,
         ) -> Dict[str, torch.Tensor]:
-            """Compute physics-based loss terms for a graph.
+            """Unavailable until a validated compatible physical loss is provided.
 
-            Parameters
-            ----------
-            graph : dict from graph_from_structure()
-            external_forces : (N, force_dim) or None
-            free_node_mask : (N,) bool or None
-
-            Returns
-            -------
-            dict with force_balance, constitutive, energy, total_physics
+            Independent learned fields and message forces do not resolve
+            compatible strain, integrated energy or actual external work.
             """
-            nf = graph["node_features"]
-            ei = graph["edge_index"]
-            ef = graph["edge_features"]
-            enc = self.encode(nf, ei, ef)
-
-            losses = {}
-
-            # Force balance loss
-            losses["force_balance"] = self.force_balance_loss(
-                enc["nodal_forces"], external_forces, free_node_mask
+            raise NotImplementedError(
+                "combined physics loss is unverified and unavailable; "
+                "use explicitly supervised data-only training (physics_loss_weight=0)"
             )
-
-            # Constitutive loss (if predicting fields)
-            if self.predict_field:
-                fields = self.predict_fields(graph)
-                losses["constitutive"] = self.constitutive_loss(
-                    fields["stress"].squeeze(-1),
-                    fields["strain"].squeeze(-1),
-                )
-
-                # Energy conservation
-                strain_energy = (fields["stress"] * fields["strain"]).sum() * 0.5
-                if external_forces is not None:
-                    external_work = (external_forces * fields["displacement"]).sum()
-                else:
-                    external_work = strain_energy  # self-consistency
-                losses["energy"] = self.energy_loss(strain_energy, external_work)
-            else:
-                losses["constitutive"] = torch.tensor(0.0, device=nf.device)
-                losses["energy"] = torch.tensor(0.0, device=nf.device)
-
-            losses["total_physics"] = sum(losses.values())
-            return losses
 
 
     # ==================================================================
@@ -554,13 +523,18 @@ if HAS_TORCH:
     # ==================================================================
 
     class PhysicsGNNTrainer:
-        """Trainer for PhysicsInformedGNN with combined data + physics loss.
+        """Trainer for explicit supervised data-only learning.
+
+        The existing positive physics-weight default is retained so former
+        physics-training requests fail explicitly rather than silently switch
+        to data-only training.
 
         Parameters
         ----------
         model : PhysicsInformedGNN
         physics_loss_weight : float
-            Overall weight for physics loss vs data loss.
+            Must be explicitly set to zero for supervised training. Nonzero
+            weights are unavailable until the physical loss is verified.
         lr : float
         weight_decay : float
         """
@@ -593,22 +567,75 @@ if HAS_TORCH:
             external_forces_list: Optional[List[Optional[torch.Tensor]]] = None,
             verbose: bool = True,
         ) -> Dict[str, Any]:
-            """Train with combined data + physics loss.
+            """Train against supplied supervised labels only.
 
             Parameters
             ----------
             graphs : list of graph dicts
-            labels : (n_samples,) target values
-            external_forces_list : list of force tensors per graph (optional)
+            labels : (n_samples,) or (n_samples, n_outputs)
+                Finite unmasked supervised targets. Scalar labels are normalized
+                to one column; only exact row/output correspondence is accepted.
+            external_forces_list : None
+                External loads are not consumed by this data-only trainer;
+                encode conditioning in supervised input features explicitly.
 
             Returns
             -------
             dict with training history
             """
+            if self.physics_loss_weight != 0:
+                raise NotImplementedError(
+                    "combined physics loss is unverified and unavailable; "
+                    "set physics_loss_weight=0 explicitly for data-only training"
+                )
+            if external_forces_list is not None:
+                raise ValueError("data-only training does not consume external_forces_list")
+
             from fibernet.ml.training import TrainingHistory
+            from fibernet.utils._data_validation import reject_masked
 
             n = len(graphs)
-            labels = np.asarray(labels, dtype=np.float32)
+            n_outputs = self.model.n_outputs
+            reject_masked(labels, "labels")
+            raw = np.asarray(labels)
+            if (not n or raw.dtype.kind not in "iuf" or
+                    not np.isfinite(raw).all()):
+                raise ValueError("labels must contain finite real observations for nonempty graphs")
+            if n_outputs == 1 and raw.shape == (n,):
+                raw = raw[:, None]
+            if raw.shape != (n, n_outputs):
+                raise ValueError("labels must match graph rows and model output columns exactly")
+            parameter = next(self.model.parameters())
+            if parameter.dtype not in (torch.float32, torch.float64):
+                raise ValueError("data-only training requires float32 or float64 model parameters")
+            with np.errstate(over="ignore", invalid="ignore", under="ignore"):
+                labels = raw.astype(np.float64 if parameter.dtype == torch.float64 else np.float32)
+            if not np.isfinite(labels).all() or np.any((raw != 0) & (labels == 0)):
+                raise ValueError("labels are not representable in the model precision")
+            if (not isinstance(batch_size, (int, np.integer)) or batch_size <= 0
+                    or not isinstance(epochs, (int, np.integer)) or epochs <= 0
+                    or not math.isfinite(val_split) or not 0 <= val_split < 1):
+                raise ValueError("invalid supervised training batch size, epochs or validation split")
+
+            def checked_prediction(batch):
+                pred = self.model(batch)
+                if (not isinstance(pred, torch.Tensor) or
+                        pred.shape != (len(batch), n_outputs) or
+                        not pred.is_floating_point() or not bool(torch.isfinite(pred).all())):
+                    raise ValueError("model prediction must have finite real values and exact graph/output shape")
+                return pred
+
+            # Preflight all graph batches in inference mode before any training
+            # step; a later malformed output cannot partially update the model.
+            was_training = self.model.training
+            try:
+                self.model.eval()
+                with torch.no_grad():
+                    for start in range(0, n, batch_size):
+                        checked_prediction(graphs[start:start + batch_size])
+            finally:
+                self.model.train(was_training)
+
             rng = np.random.RandomState(42)
             idx = rng.permutation(n)
             n_val = int(n * val_split)
@@ -627,57 +654,37 @@ if HAS_TORCH:
             for epoch in range(epochs):
                 self.model.train()
                 train_loss = 0.0
-                physics_loss_sum = 0.0
                 n_batches = 0
 
                 for start in range(0, len(train_graphs), batch_size):
                     end = min(start + batch_size, len(train_graphs))
                     batch_g = train_graphs[start:end]
-                    batch_y = torch.tensor(train_labels[start:end], dtype=torch.float32)
-
                     self.optimizer.zero_grad()
 
-                    # Data loss
-                    pred = self.model(batch_g).squeeze(-1)
+                    # Data loss: never squeeze or implicitly broadcast labels.
+                    pred = checked_prediction(batch_g)
+                    batch_y = torch.as_tensor(train_labels[start:end], dtype=pred.dtype,
+                                              device=pred.device)
                     data_loss = F.mse_loss(pred, batch_y)
 
-                    # Physics loss (sample a few graphs per batch)
-                    p_loss = torch.tensor(0.0)
-                    n_physics = 0
-                    for gi, g in enumerate(batch_g):
-                        ef = None
-                        if external_forces_list is not None:
-                            idx_g = train_idx[start + gi]
-                            if idx_g < len(external_forces_list):
-                                ef = external_forces_list[idx_g]
-                        p_losses = self.model.compute_physics_loss(g, ef)
-                        p_loss = p_loss + p_losses["total_physics"]
-                        n_physics += 1
-
-                    if n_physics > 0:
-                        p_loss = p_loss / n_physics
-
-                    total = data_loss + self.physics_loss_weight * p_loss
-                    total.backward()
+                    data_loss.backward()
                     torch.nn.utils.clip_grad_norm_(self.model.parameters(), 1.0)
                     self.optimizer.step()
 
                     train_loss += data_loss.item()
-                    physics_loss_sum += p_loss.item() if isinstance(p_loss, torch.Tensor) else 0.0
                     n_batches += 1
 
                 self.scheduler.step()
                 train_loss /= max(n_batches, 1)
-                physics_loss_sum /= max(n_batches, 1)
 
                 # Validate
                 val_loss = 0.0
                 if val_graphs:
                     self.model.eval()
                     with torch.no_grad():
-                        pred = self.model(val_graphs).squeeze(-1)
+                        pred = checked_prediction(val_graphs)
                         val_loss = F.mse_loss(
-                            pred, torch.tensor(val_labels)
+                            pred, torch.as_tensor(val_labels, dtype=pred.dtype, device=pred.device)
                         ).item()
 
                 history.update(epoch, train_loss, val_loss,
@@ -696,12 +703,13 @@ if HAS_TORCH:
 
                 if verbose and (epoch % max(epochs // 10, 1) == 0 or epoch == epochs - 1):
                     print(f"Epoch {epoch:3d} | data={train_loss:.4f} | "
-                          f"physics={physics_loss_sum:.4f} | val={val_loss:.4f}")
+                          f"val={val_loss:.4f}")
 
             return {
                 "history": history,
                 "best_val_loss": best_val_loss,
-                "final_physics_loss": physics_loss_sum,
+                "final_physics_loss": None,
+                "training_scope": "supervised_data_only",
             }
 
 else:

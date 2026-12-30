@@ -15,7 +15,7 @@ Examples
 >>> g = pattern_2d(unit="honeycomb", box=(10,10), grid=(4,4))
 >>> show(g)  # 一行出图
 >>> result = simulate(g, mode="stretch", strain=2.0)  # 一行模拟
->>> batch_simulate([{"unit": "honeycomb"}, {"unit": "kagome"}], "results.csv")  # 一行批量
+>>> batch_simulate([{"unit": "honeycomb"}, {"unit": "square"}], "results.csv", strain=1.01, grip_policy="extreme_faces")  # 一行批量
 """
 
 from __future__ import annotations
@@ -144,7 +144,9 @@ def simulate(
         for FEM; "dynamics" only for LAMMPS.
     strain : float or None
         Target stretch ratio, not engineering strain (1.01 = 1% extension).
-        None (including omission) uses 2.0 for stretch. Non-stretch modes
+        None (including omission) uses 2.0 for spring stretch. FEM stretch
+        instead requires an explicit supported linear loading ratio.
+        Non-stretch modes
         accept only None; explicit numeric strain is rejected, even 2.0.
     backend : str
         "spring" (default), "taichi" (an alias for the same spring engine),
@@ -159,8 +161,10 @@ def simulate(
         axial and bending response, not strain or graph moduli. See
         docs/VISCOELASTIC_NETWORK.md. FEM stretch accepts E, nu, pct, nonlinear.
         Its dim defaults to graph.dimension; an explicit dim=2 or dim=3
-        overrides this selection. 3-D FEM stretch is linear-only and rejects
-        nonlinear=True; nonlinear=None preserves its legacy linear solve.
+        overrides this selection. FEM stretch uses the supported linear
+        model only and rejects automatic or explicit legacy nonlinear
+        switching. Use the explicit geometrically exact frame interface
+        for supported finite 3-D welded-frame problems.
     save_path : str, optional
         JSON export path. SimResult saves a summary by default, not a full-state
         checkpoint. For detailed arrays call result.save(path, detailed=True);
@@ -169,7 +173,8 @@ def simulate(
         Explicit target ratio lambda (1.01 = 1% extension), only for stretch.
         Must be finite and positive; booleans are rejected. Prefer this name
         for new code. Do not combine a non-None value with legacy strain.
-        None means unset; when both names are unset the legacy default is 2.0.
+        None means unset; spring stretch retains the legacy default 2.0.
+        FEM stretch requires an explicit ratio in the supported linear range.
         This names the loading ratio, not the model's range of validity.
     **kwargs
         For spring/taichi, arch="cpu" or "gpu" and a positive integer
@@ -278,6 +283,9 @@ def simulate(
             signature(BeamFrameFEM.history).bind(None, graph, **kwargs)
             result = BeamFrameFEM().history(graph, **kwargs)
         elif mode == "stretch":
+            if not strain_supplied:
+                raise ValueError("FEM stretch requires an explicit supported linear stretch_ratio; "
+                                 "the spring default is not a FEM loading recommendation")
             dim = kwargs.setdefault("dim", graph.dimension)
             if isinstance(dim, (bool, np.bool_)) or not isinstance(dim, (int, np.integer)) or dim not in (2, 3):
                 raise ValueError("The FEM dimension must be 2 or 3")
@@ -472,36 +480,36 @@ def _batch_stretch_inputs(mode, strain):
     """Batch CSV is a stretch-only interface; use simulate for other modes."""
     if not isinstance(mode, str) or mode != "stretch":
         raise ValueError("batch_simulate requires mode='stretch'; use simulate for other modes")
-    ratio = 2.0 if strain is None else strain
+    if strain is None:
+        raise ValueError("batch_simulate requires an explicit linear FEM stretch ratio")
+    ratio = strain
     if (isinstance(ratio, (bool, np.bool_)) or
             not isinstance(ratio, (int, float, np.integer, np.floating)) or
             not np.isfinite(ratio) or ratio <= 0):
         raise ValueError("batch_simulate strain must be a finite positive stretch ratio")
+    if not 0.7 <= ratio <= 1.3:
+        raise ValueError("batch_simulate requires a supported linear FEM stretch ratio in [0.7, 1.3]")
     return ratio
 
-def _batch_execution_record(graph, generation, mode, strain):
+def _batch_execution_record(graph, generation, mode, strain, result):
     """Describe the actual uniform 2-D FEM shortcut, without changing it."""
-    grips = None
-    if isinstance(graph, StructureGraph):
-        from fibernet.ml.beam_frame_fem import BeamFrameFEM
-        inp = BeamFrameFEM.graph_to_fem_input(graph, dim=graph.dimension, pct=0.10)
-        node_ids = list(graph.nodes)
-        grips = {side: [int(node_ids[row]) for row in inp["boundaries"][side]]
-                 for side in ("left", "right")}
+    protocol = getattr(result, "metadata", {}).get("stretch_protocol", {})
     return {"generation": generation, "generation_contract": "pattern_2d_call_arguments",
             "backend": "fem", "mode": mode,
-            "stretch_ratio": 2.0 if strain is None else strain,
+            "stretch_ratio": strain,
             "material_mode": "uniform", "E": 1e9, "nu": 0.3,
-            "grip_selection": "automatic", "grip_node_ids": grips}
+            "grip_selection": protocol.get("grip_selection"),
+            "grip_node_ids": protocol.get("grip_node_ids")}
 
 
 def batch_simulate(
     configs: List[Dict[str, Any]],
     output: str = "results.csv",
     mode: str = "stretch",
-    strain: float = 2.0,
+    strain: Optional[float] = None,
     *,
     report_path: Optional[str] = None,
+    grip_policy: str = "automatic",
 ) -> str:
     """Run independent FEM stretch cases and write their measured outputs to CSV.
 
@@ -520,7 +528,12 @@ def batch_simulate(
     mode : str
         Only "stretch" is supported.
     strain : float or None
-        Finite positive stretch ratio; None uses the historical default 2.0.
+        Explicit ratio in the linear FEM admission range [0.7, 1.3].
+        This range does not guarantee small-deformation accuracy.
+    grip_policy : {"automatic", "extreme_faces"}
+        Automatic rejects split coordinate ties. Explicit extreme_faces clamps
+        all nodes at the minimum x and prescribes all nodes at the maximum x.
+        These fixtures are not interchangeable; use simulate for arbitrary IDs.
 
     report_path : str, optional
         Opt-in private JSON diagnostic report. Parent must exist; cannot alias
@@ -546,10 +559,10 @@ def batch_simulate(
     >>> from fibernet import batch_simulate
     >>> configs = [
     ...     {"unit": "honeycomb", "grid": (4,4)},
-    ...     {"unit": "kagome", "grid": (4,4)},
+    ...     {"unit": "square", "grid": (4,4)},
     ...     {"unit": "reentrant", "grid": (3,3)},
     ... ]
-    >>> batch_simulate(configs, "results.csv")
+    >>> batch_simulate(configs, "results.csv", strain=1.01, grip_policy="extreme_faces")
     """
     import csv
 
@@ -558,6 +571,8 @@ def batch_simulate(
         report_destination, report_configs = _batch_report_inputs(
             configs, output, report_path, mode, strain)
     configs = _batch_config_inputs(configs)
+    if not isinstance(grip_policy, str) or grip_policy not in ("automatic", "extreme_faces"):
+        raise ValueError("grip_policy must be automatic or extreme_faces")
     cases = []
     rows = []
     for i, cfg in enumerate(configs):
@@ -571,10 +586,23 @@ def batch_simulate(
             stage = "generation"
             g = pattern_2d(**generation)
             stage = "simulation"
-            result = simulate(g, mode=mode, strain=ratio, backend="fem")
+            controls = {}
+            if grip_policy == "extreme_faces":
+                ids = list(g.nodes)
+                x = np.asarray([g.nodes[n].position[0] for n in ids], dtype=float)
+                if not len(x) or not np.isfinite(x).all():
+                    raise ValueError("extreme_faces requires finite nonzero x span")
+                xmin, xmax = x.min(), x.max()
+                if xmin == xmax:
+                    raise ValueError("extreme_faces requires finite nonzero x span")
+                controls["grip_node_ids"] = {
+                    "left": [ids[i] for i in np.flatnonzero(x == xmin)],
+                    "right": [ids[i] for i in np.flatnonzero(x == xmax)],
+                }
+            result = simulate(g, mode=mode, strain=ratio, backend="fem", **controls)
 
             stage = "result"
-            execution = (_batch_execution_record(g, effective, mode, ratio)
+            execution = (_batch_execution_record(g, effective, mode, ratio, result)
                          if report_destination is not None else None)
             row = {
                 "id": i,
@@ -616,7 +644,7 @@ def batch_simulate(
     if report_destination is not None:
         import hashlib
         report = {'schema': 'fibernet.batch_report/1',
-                  'mode': mode, 'strain': strain,
+                  'mode': mode, 'strain': strain, 'grip_policy': grip_policy,
                   'status': 'completed' if rows else 'all_failed',
                   'success_count': sum(c['status'] == 'success' for c in cases),
                   'failure_count': sum(c['status'] == 'failure' for c in cases),
@@ -1584,6 +1612,13 @@ def batch_simulate_from_json(
         points mechanically without changing the graph. Invalid policies fail
         before provider construction or output writes.
     
+    Tied automatic percentile grips are not admitted for batch results.
+    Such cases, and missing stretch protocol metadata, are recorded as
+    failures without writing a result JSON. Use direct dynamics with
+    explicit fixed_nodes and displacement_schedule for those fixtures.
+    A new output directory is required when restarting a previous run
+    across this source-bound contract change.
+
     Returns
     -------
     str
@@ -1835,6 +1870,14 @@ def batch_simulate_from_json(
                 auto_steps=False,
                 geometry_policy=geometry_policy,
             )
+            metadata = getattr(r, "metadata", None)
+            protocol = metadata.get("stretch_protocol") if isinstance(metadata, dict) else None
+            if not isinstance(protocol, dict) or protocol.get("partial_boundary_ties") != []:
+                raise ValueError(
+                    "batch simulation requires unambiguous automatic spring grips "
+                    "and recorded stretch_protocol; use direct dynamics with explicit "
+                    "fixed_nodes and displacement_schedule for tied structures"
+                )
             row = {
                 "filename": fname,
                 "n_nodes": g.num_nodes,

@@ -215,7 +215,7 @@ def test_rustworkx_matches_real_generated_3d_network(topology):
     pytest.importorskip("rustworkx")
     from fibernet.gen.unified import lattice_3d
 
-    g = StructureGraph.from_fiber_network(lattice_3d(topology, cell_size=1.,
+    g = StructureGraph.from_fiber_network(lattice_3d(topology, legacy_geometry=True, cell_size=1.,
                                                       grid_size=(7, 7, 7)))
     start = next(iter(g.nodes))
     tail = g.add_node((-1., -1., -1.))

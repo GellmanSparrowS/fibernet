@@ -17,7 +17,7 @@ import fibernet as fn
 
 class StudioTests(unittest.TestCase):
     def setUp(self):
-        self.net = fn.gen.lattice_3d(topology="octet", grid_size=(3, 2, 2), radius=.10)
+        self.net = fn.gen.lattice_3d(topology="octet", legacy_geometry=True, grid_size=(3, 2, 2), radius=.10)
 
     def tearDown(self):
         plt.close("all")

@@ -677,6 +677,12 @@ class FiberNetDataset:
             intermediate graph nodes connected by straight edges remain eligible.
             The policy and helper implementation are bound into checkpoints.
 
+        Tied automatic percentile grips are not admitted as training labels.
+        Their physical fixture can depend on node row order. Use direct
+        dynamics with explicit fixed_nodes and displacement_schedule to
+        create reproducible labels. This source-bound change requires a
+        new save_dir for historical checkpoints.
+
         Returns
         -------
         FiberNetDataset
@@ -764,6 +770,15 @@ class FiberNetDataset:
                     geometry_policy=solver['geometry_policy'],
                 )
 
+                metadata = getattr(result, "metadata", None)
+                protocol = metadata.get("stretch_protocol") if isinstance(metadata, dict) else None
+                if not isinstance(protocol, dict) or protocol.get("partial_boundary_ties") != []:
+                    raise GeometryPolicyError(
+                        "dataset generation requires unambiguous automatic spring grips "
+                        "and recorded stretch_protocol; use direct dynamics with explicit "
+                        "fixed_nodes and displacement_schedule for tied structures"
+                    )
+
                 feat = _extract_graph_features(g)
                 labels = {
                     "max_force": float(result.max_force),
@@ -794,7 +809,8 @@ class FiberNetDataset:
                     features=feat,
                     labels=labels,
                     metadata={"time_s": float(getattr(result, "time_seconds", 0)),
-                              "taichi_geometry": geometry_record},
+                              "taichi_geometry": geometry_record,
+                              "stretch_protocol": protocol},
                 )
                 # Reject nonfinite accepted rows before they enter a checkpoint.
                 contract.validate_rows([{

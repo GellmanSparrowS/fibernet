@@ -83,6 +83,7 @@ class BatchInputOutputCollisionTests(unittest.TestCase):
             output = root / 'output'
             calls = []
             class Result:
+                metadata={"stretch_protocol":{"partial_boundary_ties":[]}}
                 max_force = 2.0
                 max_stretch = 1.5
                 mean_stretch = 1.2

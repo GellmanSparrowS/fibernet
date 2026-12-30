@@ -104,11 +104,13 @@ def test_bent_honeycomb_dense_quadrature_identity_and_roundtrip(tmp_path, grid, 
         K += part
         axial.extend(records)
     left, right = prepared["boundaries"]["left"], prepared["boundaries"]["right"]
+    grips = {side: [list(graph.nodes)[int(row)] for row in prepared["boundaries"][side]] for side in ("left", "right")}
     delta = prepared["x_range"] * (1.001 - 1)
-    u, free, fixed = dense_oracle(K, left, right, delta, 1e-6)
+    u, free, fixed = dense_oracle(K, left, right, delta, 0.)
     raw = fem.stretch_test(
         graph,
         target_stretch=1.001,
+        grip_node_ids=grips,
         nonlinear=False,
         material_mode="graph",
         length_unit="m",
@@ -117,6 +119,7 @@ def test_bent_honeycomb_dense_quadrature_identity_and_roundtrip(tmp_path, grid, 
         graph,
         backend="fem",
         stretch_ratio=1.001,
+        grip_node_ids=grips,
         nonlinear=False,
         material_mode="graph",
         length_unit="m",
@@ -130,7 +133,7 @@ def test_bent_honeycomb_dense_quadrature_identity_and_roundtrip(tmp_path, grid, 
     np.testing.assert_allclose(
         raw["reactions"].ravel(), residual, rtol=2e-7, atol=3e-11
     )
-    np.testing.assert_allclose(residual[free], -1e-6 * u[free], atol=3e-11)
+    np.testing.assert_allclose(residual[free], 0., atol=3e-11)
     strains = np.array([B @ u[dofs] for dofs, B, EA, length in axial])
     forces = np.array([EA * strain for strain, (_, _, EA, _) in zip(strains, axial)])
     proxy = sum(
@@ -147,7 +150,7 @@ def test_bent_honeycomb_dense_quadrature_identity_and_roundtrip(tmp_path, grid, 
     np.testing.assert_allclose(converted.energy, proxy, rtol=2e-7)
     full = 0.5 * u @ K @ u
     work = 0.5 * u[fixed] @ residual[fixed]
-    np.testing.assert_allclose(full, work - 0.5e-6 * u[free] @ u[free], atol=3e-13)
+    np.testing.assert_allclose(full, work, atol=3e-13)
     assert result.metadata["energy_kind"] == "axial_stress_proxy"
     assert full > 1.1 * proxy  # Bending energy must not be mislabeled as the proxy.
     assert graph.to_dict() == original
@@ -172,7 +175,7 @@ def test_bent_honeycomb_dense_quadrature_identity_and_roundtrip(tmp_path, grid, 
     assert restored.energy == result.energy
     # Graph mode changes actual mechanics; the old default remains uniform.
     uniform = fn.simulate(
-        graph, backend="fem", stretch_ratio=1.001, E=1e6, nonlinear=False
+        graph, backend="fem", stretch_ratio=1.001, grip_node_ids=grips, E=1e6, nonlinear=False
     )
     assert not np.allclose(result.edge_forces, uniform.edge_forces, rtol=0.01)
     changed = copy.deepcopy(graph)
@@ -185,12 +188,13 @@ def test_bent_honeycomb_dense_quadrature_identity_and_roundtrip(tmp_path, grid, 
         changed,
         backend="fem",
         stretch_ratio=1.001,
+        grip_node_ids=grips,
         nonlinear=False,
         material_mode="graph",
         length_unit="m",
     )
-    # Fixed numerical damping does not scale with E: solve the scaled oracle.
-    scaled_u, _, _ = dense_oracle(3 * K, left, right, delta, 1e-6)
+    # The unregularized physical stiffness scales with E.
+    scaled_u, _, _ = dense_oracle(3 * K, left, right, delta, 0.)
     scaled_forces = np.array(
         [3 * EA * (B @ scaled_u[dofs]) for dofs, B, EA, length in axial]
     )
@@ -306,6 +310,7 @@ def test_raw_permuted_rows_and_ids_preserve_material_and_physics():
         graph,
         backend="fem",
         stretch_ratio=1.001,
+        grip_node_ids={side: [original_ids[int(i)] for i in original["boundaries"][side]] for side in ("left", "right")},
         material_mode="graph",
         length_unit="m",
         nonlinear=False,
@@ -330,7 +335,7 @@ def test_raw_permuted_rows_and_ids_preserve_material_and_physics():
 @pytest.mark.parametrize("dimension, unit", [(2, "honeycomb"), (3, "octet")])
 def test_sampled_fiber_radii_preserve_public_axial_energy(tmp_path, dimension, unit):
     factory = fn.pattern_2d if dimension == 2 else fn.pattern_3d
-    graph = factory(unit=unit, box=(.03,) * dimension, grid=(3,) * dimension,
+    graph = factory(unit=unit, legacy_geometry=unit=="octet", box=(.03,) * dimension, grid=(3,) * dimension,
                     n_pts_per_side=0, seed=23)
     radii_m = np.array([8e-5, 1e-4, 1.25e-4], dtype=np.float16)
     laws = materials()
@@ -341,8 +346,10 @@ def test_sampled_fiber_radii_preserve_public_axial_energy(tmp_path, dimension, u
     reference = copy.deepcopy(graph)
     for edge in reference.edges.values():
         edge.radius = float(edge.radius)
+    prepared = BeamFrameFEM.graph_to_fem_input(graph, dim=dimension)
+    grips = {side: [list(graph.nodes)[int(row)] for row in prepared["boundaries"][side]] for side in ("left", "right")}
     options = dict(backend="fem", stretch_ratio=1.001, nonlinear=False,
-                   material_mode="graph", length_unit="m")
+                   grip_node_ids=grips, material_mode="graph", length_unit="m")
     result = fn.simulate(graph, **options)
     wide = fn.simulate(reference, **options)
 

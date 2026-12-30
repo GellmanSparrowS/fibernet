@@ -29,7 +29,7 @@ class BatchSavedResultInputTests(unittest.TestCase):
                 calls.append((graph.num_nodes, graph.num_edges))
                 return SimResult(mode='dynamics', n_nodes=graph.num_nodes,
                                  n_edges=graph.num_edges, max_force=1.,
-                                 displacements=np.zeros((graph.num_nodes, 3)))
+                                 displacements=np.zeros((graph.num_nodes, 3)),metadata={"stretch_protocol":{"partial_boundary_ties":[]}})
 
         engine = patch.object(easy, '_taichi_engine_class', return_value=Engine)
         engine.start()

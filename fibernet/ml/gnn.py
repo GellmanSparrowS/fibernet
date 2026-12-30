@@ -82,8 +82,15 @@ def graph_from_structure(
     Returns
     -------
     dict
-        Keys: node_features (N, F_n), edge_index (2, E), edge_features (E, F_e),
-        adjacency (sparse N×N), n_nodes, n_edges.
+        Legacy keys include two directed message columns per physical rod:
+        edge_index (2, 2E), edge_features (2E, F_e), node_features
+        (N, F_n), adjacency, n_nodes, n_edges. Never use edge_index as
+        mechanical connectivity: it duplicates each physical member.
+        physical_edge_index (2, E) is a strided view of forward members;
+        physical_edge_ids and node_ids are exact, ordered identity tuples.
+        Treat this shared topology as read-only. Legacy node features
+        are planar ML features, not general physical coordinates. Use
+        graph_batch for a full-dimensional authoritative geometry snapshot.
     """
     _require_torch()
 
@@ -115,10 +122,12 @@ def graph_from_structure(
     # Edge index and features
     src_list, dst_list = [], []
     ef_list = []
+    physical_edge_ids = []
     for edge_id, edge in g.edges.items():
         src = node_map.get(edge.node_i)
         dst = node_map.get(edge.node_j)
         if src is not None and dst is not None:
+            physical_edge_ids.append(edge_id)
             src_list.extend([src, dst])
             dst_list.extend([dst, src])
 
@@ -149,6 +158,9 @@ def graph_from_structure(
         "adjacency": adjacency,
         "n_nodes": n_nodes,
         "n_edges": len(g.edges),
+        "physical_edge_index": edge_index[:, ::2],
+        "physical_edge_ids": tuple(physical_edge_ids),
+        "node_ids": tuple(node_ids),
     }
 
 

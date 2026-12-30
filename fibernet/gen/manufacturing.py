@@ -69,6 +69,9 @@ class PlanarManufacturingConfig:
             raise ValueError('build() is only used for the legacy base cell')
         if self.base_graph is not None:
             return self.base_graph.copy()
+        if self.unit == 'kagome':
+            raise ValueError("historical manufacturing Kagome is a square-diamond motif, "
+                             "not a standard Kagome lattice; use unit='square_diamond'")
         from fibernet.core.structure_graph import StructureGraph
         from fibernet.gen.pattern import pattern_2d
         if self.unit == 'square':
@@ -96,7 +99,7 @@ _CELL_SPECS = {
         'edges': [(k, (k + 1) % 4) for k in range(4)]
                  + [(0, 4), (1, 5), (2, 6), (3, 7)],
     },
-    'kagome': {
+    'square_diamond': {
         'nodes': [(0., 0.), (1., 0.), (1., 1.), (0., 1.),
                   (.5, 0.), (1., .5), (.5, 1.), (0., .5)],
         'edges': [(0, 4), (4, 1), (1, 5), (5, 2), (2, 6), (6, 3),

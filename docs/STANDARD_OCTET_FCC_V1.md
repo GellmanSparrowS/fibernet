@@ -33,6 +33,6 @@ The metadata field `source_blobs` contains the fixed Git blob SHA-1 identifiers 
 
 ## Compatibility and limits
 
-Existing `octet`, `bcc`, `fcc`, `kagome`, `diamond_3d` and named diamond functions are unchanged. The same function is available as `fibernet.octet_fcc_v1`, `fibernet.gen.octet_fcc_v1` and the explicit module import above. It is not an alias or new `pattern_3d` registry entry.
+Historical `octet`, `bcc`, `kagome` and `diamond_3d` generator names do not represent their standard lattice families. They now require explicit `legacy_geometry=True` for historical reproduction and return tagged nonstandard geometry. Use this versioned FCC/Octet function for standard closed cubic FCC geometry and `gen.diamond_lattice_3d` for finite diamond geometry. The unperturbed cubic `pattern_3d(unit="fcc")` route rejects unsafe small scales; use the versioned generator for scale-safe FCC geometry. The same function is available as `fibernet.octet_fcc_v1`, `fibernet.gen.octet_fcc_v1` and the explicit module import above. It is not an alias or new `pattern_3d` registry entry.
 
 Validation covers finite geometry, adjacency, four scales from1m to1nm, material copying, identities and native lookup/roundtrip behavior in small cases. It does **not** establish beam slenderness, solid-overlap validity, junction mechanics, stiffness, strength, density, isotropy, homogenization or solver accuracy. Choose and independently validate the mechanical model and loading before physical interpretation.

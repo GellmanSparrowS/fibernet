@@ -48,7 +48,9 @@ class OpenSourceWorkflowTests(unittest.TestCase):
             self.assertEqual(kwargs['E'], 1e9)
             self.assertEqual(kwargs['nu'], 0.3)
             self.assertNotIn('strain', kwargs)
-            self.assertEqual(kwargs['pct'], 0.10)
+            self.assertNotIn('pct', kwargs)
+            grips = {"left": [0], "right": [16]}
+            self.assertEqual(kwargs['grip_node_ids'], grips)
             self.assertEqual(kwargs['dim'], 2)
             observed['graph'] = graph
             result = simulate(graph, **kwargs)
@@ -72,13 +74,11 @@ class OpenSourceWorkflowTests(unittest.TestCase):
             return prepared
 
         def check_recruitment(edge_strain, edges, left, right, **kwargs):
-            # The first preparation is the one used by the actual FEM solve.
-            self.assertEqual(len(preparations), 2)
+            self.assertEqual(len(preparations), 1)
+            ids = list(observed['graph'].nodes)
+            protocol = observed['restored'].metadata['stretch_protocol']
             for side, rows in [('left', left), ('right', right)]:
-                np.testing.assert_array_equal(
-                    rows, preparations[0]['boundaries'][side])
-                np.testing.assert_array_equal(
-                    rows, preparations[1]['boundaries'][side])
+                self.assertEqual([ids[row] for row in rows], protocol['grip_node_ids'][side])
             np.testing.assert_array_equal(edges, preparations[0]['edge_index'].T)
             initial = preparations[0]['node_pos']
             final = observed['restored'].deformed_positions[:, :2]
@@ -128,7 +128,7 @@ class OpenSourceWorkflowTests(unittest.TestCase):
             fn.simulate(graph, backend='missing')
         output = tmp_path / 'results.csv'
         fn.batch_simulate([{'unit': 'honeycomb', 'grid': (2, 2)}],
-                          str(output), strain=1.01)
+                          str(output), strain=1.01, grip_policy="extreme_faces")
         with output.open(newline='') as file:
             row = next(csv.DictReader(file))
         self.assertGreater(float(row['max_force']), 0)

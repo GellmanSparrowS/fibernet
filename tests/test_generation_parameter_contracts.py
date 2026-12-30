@@ -74,15 +74,15 @@ def test_exact_primitive_displacement_slots(unit):
     assert count>0
     for n in (0,1,2):
         slots=count*n
-        options=dict(unit=unit,grid=1,box=box,n_pts_per_side=n,unit_kwargs=kwargs,seed=83)
+        options=dict(unit=unit,legacy_geometry=unit=="kagome",grid=1,box=box,n_pts_per_side=n,unit_kwargs=kwargs,seed=83)
         g=fn.pattern_2d(**options,point_displacements=[(0.,0.)]*slots)
         assert g.num_edges>0
         for wrong in ({slots-1,slots+1} if slots else {1}):
             with pytest.raises(ValueError,match=f'Expected {slots} point_displacements.*got {wrong}'):
                 fn.pattern_2d(**options,point_displacements=[(0.,0.)]*wrong)
     # Verify all slots are consumed, by changing the last one and checking a new node exists.
-    base=fn.pattern_2d(unit=unit,grid=1,box=box,n_pts_per_side=1,unit_kwargs=kwargs,seed=83,point_displacements=[(0.,0.)]*count)
-    displaced=fn.pattern_2d(unit=unit,grid=1,box=box,n_pts_per_side=1,unit_kwargs=kwargs,seed=83,point_displacements=[(0.,0.)]*(count-1)+[(.123,.234)])
+    base=fn.pattern_2d(unit=unit,legacy_geometry=unit=="kagome",grid=1,box=box,n_pts_per_side=1,unit_kwargs=kwargs,seed=83,point_displacements=[(0.,0.)]*count)
+    displaced=fn.pattern_2d(unit=unit,legacy_geometry=unit=="kagome",grid=1,box=box,n_pts_per_side=1,unit_kwargs=kwargs,seed=83,point_displacements=[(0.,0.)]*(count-1)+[(.123,.234)])
     assert any(not any(np.allclose(node.position, b.position) for b in base.nodes.values())
                for node in displaced.nodes.values())
 
@@ -91,7 +91,7 @@ def test_3d_unknown_builtin_parameters_and_custom():
     from unittest.mock import patch
     for key in list(_UNIT_FACTORIES_3D):
         with pytest.raises(ValueError,match='unknown unit_kwargs.*typo'):
-            fn.pattern_3d(unit=key,grid=1,unit_kwargs={'typo':1})
+            fn.pattern_3d(unit=key,legacy_geometry=key in {"octet","bcc","diamond_3d"},grid=1,unit_kwargs={'typo':1})
     a=fn.pattern_3d(unit='reentrant_3d',grid=1,unit_kwargs={'angle':5})
     b=fn.pattern_3d(unit='reentrant_3d',grid=1,unit_kwargs={'angle':35})
     assert a.metadata['reentrant_angle']==5 and b.metadata['reentrant_angle']==35

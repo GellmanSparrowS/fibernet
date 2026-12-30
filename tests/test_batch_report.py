@@ -17,7 +17,7 @@ class Tests(unittest.TestCase):
    if g.unit=='badsim':raise RuntimeError('simulation did not converge')
    return SimpleNamespace(max_force=1.,max_displacement=2.,energy=3.)
   bindings=patch.dict(ns,pattern_2d=gen,simulate=sim);bindings.start();self.addCleanup(bindings.stop)
- def runbatch(self,cfg,**kw):return ns['batch_simulate'](cfg,str(self.csv),**kw)
+ def runbatch(self,cfg,**kw):return ns['batch_simulate'](cfg,str(self.csv),strain=1.01,**kw)
  def test_default_unchanged(self):
   out=self.runbatch([{'unit':'good'},{'unit':'badsim'}]);self.assertEqual(out,str(self.csv));self.assertFalse(self.report.exists());self.assertEqual(list(csv.DictReader(self.csv.read_text().splitlines()))[0]['id'],'0')
  def test_mixed_order_and_links(self):

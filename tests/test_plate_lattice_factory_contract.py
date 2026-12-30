@@ -130,9 +130,13 @@ def test_public_factory_signature_is_unchanged():
                 ("radius", 0.1), ("material", None), ("seed", None)]
     for factory in (unified.lattice_3d, _fixes.lattice_3d_fixed):
         parameters = list(inspect.signature(factory).parameters.values())
-        assert [(p.name, p.default) for p in parameters[:-1]] == expected
-        assert all(p.kind == inspect.Parameter.POSITIONAL_OR_KEYWORD
-                   for p in parameters[:-1])
+        direct = factory is _fixes.lattice_3d_fixed
+        assert [(p.name, p.default) for p in parameters[:7]] == expected
+        assert all(p.kind == inspect.Parameter.POSITIONAL_OR_KEYWORD for p in parameters[:7])
+        if direct:
+            assert (parameters[7].name, parameters[7].default, parameters[7].kind) == (
+                "legacy_geometry", False, inspect.Parameter.KEYWORD_ONLY)
+        assert len(parameters) == (9 if direct else 8)
         assert parameters[-1].name == "kwargs"
         assert parameters[-1].kind == inspect.Parameter.VAR_KEYWORD
 

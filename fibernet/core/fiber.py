@@ -139,17 +139,41 @@ class Fiber:
 
     @property
     def second_moment_area(self) -> Tuple[float, float]:
-        """Second moment of area (I_y, I_z) for circular/rectangular sections."""
+        """Centroidal (I_y, I_z) for circular, rectangular, elliptical or hollow sections.
+
+        The rectangular width and elliptical radius are along the local y
+        axis; height and semi_minor along the local z axis. These are geometric
+        section moments, not a noncircular Saint-Venant torsion constant.
+        """
+        def positive(value, label, *, zero_ok=False):
+            if (isinstance(value, (bool, np.bool_)) or
+                    not isinstance(value, (int,float,np.integer,np.floating)) or
+                    not np.isfinite(value) or value < 0 or (not zero_ok and value == 0)):
+                raise ValueError(f"{label} must be a finite {'nonnegative' if zero_ok else 'positive'} real scalar")
+            # Avoid overflow in narrow storage arithmetic without narrowing longdouble.
+            return np.asarray(value, dtype=np.result_type(np.float64, type(value)))[()]
+        r = positive(self.radius, "radius")
         if self.cross_section == CrossSection.CIRCULAR:
-            I_val = np.pi * self.radius**4 / 4.0
-            return I_val, I_val
+            Iy = Iz = np.pi * r**4 / 4.0
         elif self.cross_section == CrossSection.RECTANGULAR:
-            w = self.cross_section_params.get("width", 2 * self.radius)
-            h = self.cross_section_params.get("height", 2 * self.radius)
-            return w * h**3 / 12.0, h * w**3 / 12.0
+            w = positive(self.cross_section_params.get("width", 2*r), "width")
+            h = positive(self.cross_section_params.get("height", 2*r), "height")
+            Iy, Iz = w*h**3/12.0, h*w**3/12.0
+        elif self.cross_section == CrossSection.ELLIPTICAL:
+            b = positive(self.cross_section_params.get("semi_minor", r*.5), "semi_minor")
+            Iy, Iz = np.pi*r*b**3/4.0, np.pi*r**3*b/4.0
+        elif self.cross_section == CrossSection.HOLLOW_CIRCULAR:
+            inner = positive(self.cross_section_params.get("inner_radius", r*.7),
+                             "inner_radius", zero_ok=True)
+            if inner >= r:
+                raise ValueError("inner_radius must be smaller than radius")
+            # Factored difference retains thin-wall information.
+            Iy = Iz = (np.pi/4.0)*(r-inner)*(r+inner)*(r*r+inner*inner)
         else:
-            I_val = np.pi * self.radius**4 / 4.0
-            return I_val, I_val
+            raise NotImplementedError("second moment is not defined for this cross-section")
+        if not np.isfinite(Iy) or not np.isfinite(Iz) or Iy <= 0 or Iz <= 0:
+            raise ValueError("section moments are not representable and positive")
+        return Iy, Iz
 
     @property
     def polar_moment(self) -> float:
@@ -219,17 +243,39 @@ class Fiber:
         return normals, binormals
 
     def curvature(self) -> np.ndarray:
-        """Compute curvature at each point along the centerline."""
-        tangents = self.local_tangents()
-        dt = np.diff(tangents, axis=0)
-        
-        kappa = np.zeros(len(self.centerline))
-        if len(dt) > 0:
-            kappa[1:] = np.linalg.norm(dt, axis=1)
-            ds = np.linalg.norm(np.diff(self.centerline, axis=0), axis=1)
-            ds_safe = np.maximum(ds, 1e-12)
-            kappa[1:] /= ds_safe
-        kappa[0] = kappa[1] if len(kappa) > 1 else 0.0
+        """Discrete three-point circumcircle curvature at centerline samples.
+
+        Interior values use neighboring physical chords; endpoints use the
+        nearest interior estimate. It is exact for nonuniform samples of a
+        circular arc, but cannot infer unsampled continuous curvature.
+        Coincident consecutive samples or exactly reversing chords have no
+        unique local curvature and are rejected.
+        """
+        if _centerline_has_mask(self.centerline):
+            raise ValueError("centerline must not contain masked coordinates")
+        pts = np.asarray(self.centerline, dtype=float)
+        if pts.ndim != 2 or pts.shape[1] != 3 or not len(pts) or not np.isfinite(pts).all():
+            raise ValueError("curvature requires finite 3D sample rows")
+        kappa = np.zeros(len(pts))
+        if len(pts) == 1:
+            return kappa
+        chords = np.diff(pts, axis=0)
+        lengths = np.linalg.norm(chords, axis=1)
+        if not np.isfinite(lengths).all() or np.any(lengths <= 0):
+            raise ValueError("curvature requires distinct adjacent samples")
+        if len(pts) == 2:
+            return kappa
+        chord2 = np.linalg.norm(pts[2:]-pts[:-2], axis=1)
+        left = chords[:-1]/lengths[:-1,None]
+        right = chords[1:]/lengths[1:,None]
+        sin = np.linalg.norm(np.cross(left,right), axis=1)
+        # A reversing collinear centerline is a cusp, not a zero-curvature line.
+        if np.any((sin == 0) & (np.sum(left*right,axis=1) < 0)) or np.any(chord2 <= 0):
+            raise ValueError("curvature is undefined at reversing chords")
+        kappa[1:-1] = 2*sin/chord2
+        if not np.isfinite(kappa).all():
+            raise ValueError("curvature is not representable")
+        kappa[0], kappa[-1] = kappa[1], kappa[-2]
         return kappa
 
     def tortuosity(self) -> float:
