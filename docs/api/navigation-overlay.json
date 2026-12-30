@@ -1150,8 +1150,8 @@
         "zh": "所选矩阵、数据划分和保存的数据集文件。"
       },
       "caveat": {
-        "en": "Use feature_matrix_checked() for the explicit availability policy; ordinary matrices retain legacy behavior.",
-        "zh": "显式可用性检查使用 feature_matrix_checked()；普通矩阵仍沿用原有行为。"
+        "en": "Use feature_matrix_checked() for the explicit availability policy; ordinary matrices retain legacy behavior. Generated spring labels require an unambiguous recorded grip protocol; use explicit dynamics for tied fixtures.",
+        "zh": "显式可用性检查使用 feature_matrix_checked()；普通矩阵仍沿用原有行为。 弹簧标签生成需无歧义且有记录的夹持协议；并列夹持应显式指定动力学边界。"
       },
       "docsPath": "docs/FEATURE_AVAILABILITY.md",
       "availability": "source_documented_not_runtime_certified",
@@ -5105,5 +5105,5 @@
       "automatic": false
     }
   ],
-  "sourceCommit": "e1f7ada4f3c0ec2737ecf39dfd89cb664d88ce8f"
+  "sourceCommit": "7bb6976c48406d0370b7cc0e218e547b01563baa"
 }
