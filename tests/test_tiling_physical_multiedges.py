@@ -171,7 +171,7 @@ def test_regular_2d_lattice_counts_are_unchanged(unit, nodes, edges, monkeypatch
         "kagome": pattern._unit_kagome,
     }
     monkeypatch.setitem(pattern._UNIT_FACTORIES, unit, factories[unit])
-    graph = fn.pattern_2d(unit=unit, box=(10, 10), grid=(2, 2), n_internal=4)
+    graph = fn.pattern_2d(unit=unit, legacy_geometry=unit=="kagome", box=(10, 10), grid=(2, 2), n_internal=4)
     assert (graph.num_nodes, graph.num_edges) == (nodes, edges)
 
 
@@ -179,7 +179,7 @@ def test_regular_2d_lattice_counts_are_unchanged(unit, nodes, edges, monkeypatch
     ("cubic", 27, 54), ("octet", 35, 118), ("diamond_3d", 63, 144),
 ])
 def test_regular_3d_lattice_counts_are_unchanged(unit, nodes, edges):
-    graph = fn.pattern_3d(unit=unit, box=(10, 10, 10), grid=(2, 2, 2), n_internal=4)
+    graph = fn.pattern_3d(unit=unit, legacy_geometry=unit in {"octet","diamond_3d"}, box=(10, 10, 10), grid=(2, 2, 2), n_internal=4)
     assert (graph.num_nodes, graph.num_edges) == (nodes, edges)
 
 

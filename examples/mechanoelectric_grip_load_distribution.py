@@ -1,3 +1,4 @@
+# Historical braced-cubic motif retained for numerical replay; not standard BCC/Octet.
 """Matched material layouts under statically equivalent grip loads."""
 import json
 from collections import defaultdict
@@ -14,7 +15,7 @@ from fibernet.sim.linear_transport import solve_linear_transport
 def compare(grid):
     """Compare two layouts at equal grip resultant and moment."""
     phase = 0
-    graph=fn.pattern_3d(unit="bcc",box=(.002,)*3,grid=grid,radius=.0001)
+    graph=fn.pattern_3d(unit="bcc", legacy_geometry=True,box=(.002,)*3,grid=grid,radius=.0001)
     nids=tuple(graph.nodes)
     eids=tuple(graph.edges)
     rows={n:i for i,n in enumerate(nids)}

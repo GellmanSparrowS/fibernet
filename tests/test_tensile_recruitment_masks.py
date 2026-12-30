@@ -63,11 +63,13 @@ def test_generated_octet_missing_cut_cannot_determine_spanning():
     import fibernet as fn
     from fibernet.ml.beam_frame_fem import BeamFrameFEM
 
-    graph = fn.pattern_3d(unit='octet', grid=(2, 2, 2), box=(.01, .015, .02),
+    graph = fn.pattern_3d(unit='octet', legacy_geometry=True, grid=(2, 2, 2), box=(.01, .015, .02),
                           radius=.0005, n_pts_per_side=0, seed=23)
     grips = BeamFrameFEM.graph_to_fem_input(graph, dim=3, pct=.1)['boundaries']
+    ids=list(graph.nodes)
+    grip_ids={side:[ids[row] for row in grips[side]] for side in ('left','right')}
     result = fn.simulate(graph, backend='fem', mode='stretch', stretch_ratio=1.002,
-                         nonlinear=False, E=1e6, nu=.3, pct=.1)
+                         nonlinear=False, E=1e6, nu=.3, grip_node_ids=grip_ids)
     node_ids = result.metadata['node_ids']
     rows = {nid: row for row, nid in enumerate(node_ids)}
     members = [graph.edges[eid] for eid in result.metadata['edge_ids']]

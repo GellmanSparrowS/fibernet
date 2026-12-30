@@ -187,14 +187,14 @@ Selectors are case-sensitive. Default `simulate` is `backend="spring"`,
 `mode="stretch"`; it requires Taichi, with no silent NumPy fallback.
 Prefer the keyword-only `stretch_ratio` for new stretch calls. Legacy
 `strain` means the same **stretch ratio λ**, not engineering strain ε: λ=1.01 means
-ε=0.01 (1% extension). The effective default stretch ratio is 2.0, not 2%.
+ε=0.01 (1% extension). The spring/taichi default stretch ratio is 2.0, not 2%. FEM requires an explicit supported linear ratio.
 The facade default `strain=None` means unset; omission or `None` resolves to
-λ=2.0 for stretch. Every non-`None` `strain` is rejected outside stretch,
+λ=2.0 for spring/taichi stretch only. Every non-`None` `strain` is rejected outside stretch,
 including explicit `2.0` and NaN. Other modes take explicit controls. There is
 no facade `target_stretch` alias; direct solver methods use that parameter.
 `stretch_ratio` must be a finite positive real scalar, not a boolean, and is
 rejected outside stretch. Do not supply both non-`None` names, even with equal
-values. `None` means unset for either name; the omitted default remains 2.0.
+values. `None` means unset for either name; only spring/taichi retain the omitted default 2.0.
 Legacy positional calls retain their argument order and behavior. A positive
 ratio does not establish physical applicability: choose a small deformation
 for the small-strain FEM model.
@@ -240,17 +240,13 @@ spring/stretch only. Neither is a general backend router.
   The elastic ledger requires `record_state=True`; only that path permits zero
   dynamics steps. Observation does not advance constitutive state.
 - FEM facade stretch infers `dim` from `graph.dimension` unless explicitly 2 or 3.
-  Direct `BeamFrameFEM.stretch_test` instead defaults to 2. Its 2-D
-  `nonlinear=None` selects updated-geometry increments for |λ−1|>0.3; this is not
-  a nonlinear material law. Every selected 2-D incremental call warns, including
-  explicit `nonlinear=True` at small stretch: final nonlinear equilibrium is
-  unverified and final stiffness, reactions and nodal moments are unavailable.
-  With 2-D `nonlinear=False`, |λ−1|>0.3 warns about the small-deformation linear
-  model instead. The 3-D solver is linear only: do not request `nonlinear=True`
-  (rejected before solving). In 3-D, `None` preserves the linear solve;
-  |λ−1|>0.3 emits an applicability warning. This unchanged dispatch/warning
-  threshold is not a physical validity bound, and silence is not a qualification
-  of any particular network or loading.
+  Direct `BeamFrameFEM.stretch_test` defaults to dimension 2. Both dimensions
+  require an explicit stretch ratio in [0.7, 1.3] and reject nonlinear=True.
+  This is an admission range, not a guarantee of small-deformation accuracy.
+  Automatic grips that split tied coordinates fail; specify stable grip IDs.
+  Default static numerical regularization is zero. Explicit positive
+  regularization is a raw diagnostic, not a SimResult. Unverified legacy
+  incremental results cannot become new physical labels.
   `BeamFrameFEM(E=1e9, nu=0.3)` resides in
   `fibernet.ml.beam_frame_fem` for historical reasons. Its raw `solve_2d` and
   `solve_3d` expose DOFs, constraints, loads, reactions and beam resultants, not

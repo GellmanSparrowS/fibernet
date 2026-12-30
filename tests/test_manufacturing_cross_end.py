@@ -11,7 +11,7 @@ from fibernet.gen.manufacturing import (PlanarManufacturingConfig,
 from examples.manufacturing_workflow import ManufacturingWorkflow
 
 
-@pytest.mark.parametrize('unit', ['square', 'hexagon', 'ring', 'kagome', 'octagon'])
+@pytest.mark.parametrize('unit', ['square', 'hexagon', 'ring', 'square_diamond', 'octagon'])
 @pytest.mark.parametrize('rule', ['translate', 'checker_mirror'])
 def test_planar_library_matches_app(unit, rule):
     settings = dict(unit=unit, grid_x=2, grid_y=2, n_pts_per_side=2,
@@ -26,7 +26,7 @@ def test_planar_library_matches_app(unit, rule):
     assert graph.metadata['topology_id'] == library.topology_id
 
 
-@pytest.mark.parametrize('unit', ['square', 'hexagon', 'kagome'])
+@pytest.mark.parametrize('unit', ['square', 'hexagon', 'square_diamond'])
 def test_surface_library_matches_app(unit):
     vertices = np.array([[0, 0, 0], [1, 0, 0], [2, 0, 0.2],
                          [0, 1, 0.1], [1, 1, 0.2], [2, 1, 0.4]])

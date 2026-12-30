@@ -31,7 +31,7 @@ def damping_kwargs(damping):
 
 
 def damping_value(damping):
-    return 1e-6 if damping is None else damping
+    return 0.0 if damping is None else damping
 
 
 @pytest.mark.parametrize("dim", [2, 3])

@@ -18,13 +18,12 @@ def make():
     assert (len(g.nodes),len(g.edges),len(left),len(right))==(122,508,18,17)
     return g,dict(left=left,right=right)
 
-def test_exact_legacy_when_not_opted_in():
-    graph,_=make()
-    baseline=fn.simulate(graph,**opts)
-    result=fn.simulate(graph,**opts,grip_node_ids=None)
-    np.testing.assert_array_equal(result.deformed_positions,baseline.deformed_positions)
-    np.testing.assert_array_equal(result.edge_forces,baseline.edge_forces)
-    assert result.metadata["beam_energy"] == baseline.metadata["beam_energy"]
+def test_ambiguous_automatic_requires_explicit_fixture():
+    graph, _ = make()
+    with pytest.raises(ValueError, match='split tied'):
+        fn.simulate(graph, **opts)
+    with pytest.raises(ValueError, match='split tied'):
+        fn.simulate(graph, **opts, grip_node_ids=None)
 
 def indexed(result, key):
     if key=='u':

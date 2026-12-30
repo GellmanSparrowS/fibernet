@@ -11,6 +11,16 @@ Usage:
     python benchmarks/phase2_synthetic_pipeline.py [--epochs 50] [--n_samples 60]
 """
 
+# ARCHIVED: historical benchmark labels and reported metrics are invalid as
+# physical ground truth (FN-AUD-119; directed message edges became rods).
+# Physical edge references below are corrected for future review only.
+# Loads/grips/radii are not consistently encoded in training inputs;
+# some training paths also use the unverified FN-AUD-118 physics loss.
+# A validated conditioned pipeline is required before regeneration.
+raise RuntimeError("Archived Phase 2 benchmark: historical labels are invalid; "
+                   "generation and training are disabled pending physical validation")
+
+
 import sys, os, json, time, argparse, gc, traceback
 from pathlib import Path
 from datetime import datetime
@@ -57,8 +67,8 @@ def generate_diverse_dataset(n_samples=60, seed=42):
         # Convert to graph dict
         gd = graph_from_structure(g)
 
-        # Use edge_index size (bidirectional = 2 * undirected edges)
-        n_edge_entries = gd['edge_index'].shape[1]
+        # Physical rods, not directed message edges.
+        n_edge_entries = gd['physical_edge_index'].shape[1]
 
         # Random radii (design variables)
         radii = torch.ones(n_edge_entries) * (0.005 + rng.uniform(0, 0.01))
@@ -78,7 +88,7 @@ def generate_diverse_dataset(n_samples=60, seed=42):
         # Ground truth solve
         try:
             with torch.no_grad():
-                u, sigma = physics.solve(gd['edge_index'], gd['node_features'][:, :2],
+                u, sigma = physics.solve(gd['physical_edge_index'], gd['node_features'][:, :2],
                                         radii, forces, fixed)
             compliance = physics.compliance(u, forces)
         except Exception as e:

@@ -1,3 +1,4 @@
+# Historical braced-cubic motif retained for numerical replay; not standard BCC/Octet.
 """Generated octet radii through linear FEM, saved analysis and VTK fields.
 
 Run: python -m examples.heterogeneous_radius_workflow --output-dir NEW_DIRECTORY
@@ -25,7 +26,7 @@ def run(output_dir):
     out.mkdir(parents=True, exist_ok=False)
     # box is the per-cell size, not the complete grid's extent.
     graph = fn.pattern_3d(
-        unit="octet",
+        unit="octet", legacy_geometry=True,
         grid=(2, 2, 2),
         box=(0.01, 0.015, 0.02),
         radius=0.0005,
@@ -34,7 +35,7 @@ def run(output_dir):
     )
     graph.save_json(out / "graph.json")
     graph = fn.StructureGraph.load_json(out / "graph.json")
-    # Native octet edges and body diagonals have different stored radii.
+    # Historical braced-cubic edges and body diagonals have different stored radii.
     assert len({edge.radius for edge in graph.edges.values()}) == 2
     prepared = BeamFrameFEM.graph_to_fem_input(graph, dim=3, pct=0.1)
     result = fn.simulate(
@@ -45,6 +46,8 @@ def run(output_dir):
         E=1e6,
         nu=0.3,
         pct=0.1,
+        # Historical numerical fixture: bind physical grip-node IDs explicitly.
+        grip_node_ids={"left": [0, 3, 7], "right": [28, 27, 33]},
     )
     result.save(out / "result.json", detailed=True)
     restored = fn.SimResult.load(out / "result.json")

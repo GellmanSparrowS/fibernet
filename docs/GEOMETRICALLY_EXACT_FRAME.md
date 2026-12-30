@@ -75,6 +75,16 @@ For mechanism analysis, `result.edge_strain_energy[edge_id]` gives
 section strains, with each component measured from the stress-free
 reference configuration. Their sum is checked against native elastic
 potential energy. These are stored energies, not work or dissipation.
+For consistent shear, the original shear slot includes span-bending
+flexibility; its shear_kind is effective_including_span_bending, not physical
+shear energy alone. For finite compatible straight circular sections,
+edge_physical_strain_energy separately partitions this flexibility using the
+effective section data and native resultants from the solve. Its total equals
+the original energy. Rectangular and other formulations leave the mapping
+empty with physical_energy_unavailable_reason. Historical records lacking a
+shear_kind must be treated as unknown. The original numeric fields are
+unchanged; the partition is model-specific, not a continuum stress integral.
+
 `result.edge_section_fields[edge_id]` gives native-segment axial/shear
 strain, relative curvature (1/m), local section force (N), moment (N·m),
 and reference integration length (m). Local frames vary by section.

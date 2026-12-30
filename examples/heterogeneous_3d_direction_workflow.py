@@ -1,3 +1,4 @@
+# Historical braced-cubic motif retained for numerical replay; not standard BCC/Octet.
 """Compare equal amounts of stiff material in two orientations of one 3-D lattice.
 
 Run with FiberNet installed. Geometry and force use SI units. This synthetic
@@ -14,7 +15,7 @@ import fibernet as fn
 
 def run_example(*, compare_resistance=False):
     """Return the grip reactions and full linear strain energies."""
-    graph = fn.pattern_3d(unit="bcc", box=(0.004,) * 3, grid=(3,) * 3, radius=0.0001)
+    graph = fn.pattern_3d(unit="bcc", legacy_geometry=True, box=(0.004,) * 3, grid=(3,) * 3, radius=0.0001)
     graph = graph.with_edge_materials(youngs_modulus=1e9, poissons_ratio=0.3)
 
     groups = {"parallel": [], "transverse": []}

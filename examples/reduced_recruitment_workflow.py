@@ -17,7 +17,7 @@ from fibernet.analysis import compute_percolation
 
 
 class ReducedRecruitmentWorkflow:
-    def __init__(self, output_dir, unit="kagome", grid=3, seed=23,
+    def __init__(self, output_dir, unit="square_diamond", grid=3, seed=23,
                  stretch=1.4, alpha=0.05):
         self.output_dir = Path(output_dir)
         self.unit = unit
@@ -114,7 +114,7 @@ class ReducedRecruitmentWorkflow:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", default="demo_stretch")
-    parser.add_argument("--unit", default="kagome")
+    parser.add_argument("--unit", default="square_diamond")
     parser.add_argument("--grid", type=int, default=3)
     parser.add_argument("--seed", type=int, default=23)
     parser.add_argument("--stretch", type=float, default=1.4)

@@ -1963,6 +1963,7 @@ def pattern_2d(
     boundary_mode: str = "none",
     fit_to_box: bool = False,
     unit_kwargs: Optional[Dict[str, Any]] = None,
+    legacy_geometry: bool = False,
 ) -> StructureGraph:
     """Generate a 2D periodic structure using Base Unit + Transform + Tiling.
 
@@ -2023,6 +2024,10 @@ def pattern_2d(
         box metadata. Custom ``points`` retain the top-level ``box`` and do
         not use ``unit_kwargs``.
 
+    legacy_geometry : bool
+        Explicitly reproduce a historical, nonstandard built-in Kagome motif.
+        It is not a scientific Kagome lattice; default requests are rejected.
+
     Returns
     -------
     StructureGraph
@@ -2054,6 +2059,7 @@ def pattern_2d(
 
     # Step 1: Create unit cell
     unit_name = None
+    legacy_record = {}
     if unit is not None:
         unit_name = unit.lower()
         if unit_name not in _UNIT_FACTORIES:
@@ -2085,6 +2091,13 @@ def pattern_2d(
         if unit_name == "voronoi" and factory_kwargs["seed"] is None:
             factory_kwargs["seed"] = 42
         factory = _UNIT_FACTORIES[unit_name]
+        if unit_name == "kagome" and factory is _unit_kagome:
+            from fibernet.gen._input_contract import require_legacy_geometry
+            legacy_record = require_legacy_geometry(
+                "kagome", legacy_geometry,
+                "Supply independently validated Kagome points and edges explicitly.")
+            if min(box) / (2 * (n_pts_per_side + 1)) <= 1e-6:
+                raise ValueError("historical Kagome scale is below its merging tolerance")
         unit_cell = factory(**factory_kwargs)
         # Boundary/repair operations and execution metadata use the actual
         # factory controls, not shadowed top-level defaults.
@@ -2190,6 +2203,7 @@ def pattern_2d(
         "rotation": rotation,
     }
 
+    result._metadata.update(legacy_record)
     return result
 
 
@@ -2426,6 +2440,7 @@ def pattern_3d(
     material=None,
     seed=None,
     unit_kwargs=None,
+    legacy_geometry=False,
 ):
     """Generate a 3D periodic structure.
 
@@ -2433,6 +2448,10 @@ def pattern_3d(
     ----------
     unit : str
         Built-in 3D unit type. Use ``list_units_3d()`` to see available types.
+        The historical octet, diamond_3d and BCC motifs are not standard
+        crystallographic lattices. Reproducing these or an anisotropic FCC
+        motif requires explicit ``legacy_geometry=True``; standard Octet/FCC
+        use ``octet_fcc_v1``, and standard diamond uses ``gen.diamond_lattice_3d``.
     box : (w, h, d)
         Three finite positive real unit-cell dimensions. Booleans, strings,
         complex values and missing dimensions are rejected before the factory
@@ -2509,6 +2528,25 @@ def pattern_3d(
         ) from exc
 
     factory = _UNIT_FACTORIES_3D[unit_name]
+    legacy_record = {}
+    historical = {
+        "octet": (_unit_octet_3d, "Use octet_fcc_v1(a=..., grid=..., radius=..., material=...)."),
+        "diamond_3d": (_unit_diamond_3d, "Use gen.diamond_lattice_3d(spacing=..., grid_size=...)."),
+        "bcc": (_unit_bcc_3d, "Supply an independently validated standard BCC network.")
+    }
+    if unit_name in historical and factory is historical[unit_name][0]:
+        from fibernet.gen._input_contract import require_legacy_geometry
+        legacy_record = require_legacy_geometry(unit_name, legacy_geometry, historical[unit_name][1])
+    if (legacy_record or factory is _unit_fcc_3d):
+        if min(box) / (2 * (n_pts_per_side + 1)) <= 1e-6:
+            raise ValueError("legacy pattern scale is below its merging tolerance; "
+                             "use a scale-safe validated lattice generator")
+        if factory is _unit_fcc_3d and len(set(box)) != 1:
+            # The standard FCC geometry requires a cubic lattice parameter.
+            # An anisotropic affine pattern remains available explicitly.
+            from fibernet.gen._input_contract import require_legacy_geometry
+            legacy_record = require_legacy_geometry(
+                "fcc", legacy_geometry, "Use octet_fcc_v1 for a standard cubic FCC lattice.")
     fkwargs = dict(unit_kwargs) if unit_kwargs else {}
     fkwargs.update(
         box=box,
@@ -2549,6 +2587,7 @@ def pattern_3d(
         "grid": list(grid),
         "n_pts_per_side": n_pts_per_side,
     }
+    result._metadata.update(legacy_record)
     return result
 
 def _add_3d_edges(

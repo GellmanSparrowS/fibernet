@@ -75,7 +75,7 @@ A simulated 0.93 m/s impact shows the web deflecting and rebounding. The sphere 
 
 ![A fixed 3D network camera orbit beside recorded kagome deformation](media/network_workflow_hero.gif)
 
-The left panel changes the camera around the saved braced-cubic graph in [`examples/data/lammps_braced_network_si.json`](../examples/data/lammps_braced_network_si.json). It does not replay LAMMPS dynamics. The right panel reuses the saved kagome recruitment animation described below; it does not interpolate or recompute mechanical states. The two panels illustrate separate workflows, not a coupled 3D-to-2D experiment.
+The left panel changes the camera around the saved braced-cubic graph in [`examples/data/lammps_braced_network_si.json`](../examples/data/lammps_braced_network_si.json). It does not replay LAMMPS dynamics. The right panel reuses the saved historical Kagome-named recruitment animation described below; it does not interpolate or recompute mechanical states. The two panels illustrate separate workflows, not a coupled 3D-to-2D experiment.
 
 [Static poster](media/network_workflow_hero_poster.svg) · [Source and render manifest](media/network_workflow_hero.json) · [Rendering script](../scripts/render_saved_homepage_hero.py)
 
@@ -97,9 +97,9 @@ The same dimensionless reference-fiber displacement profile changes the geometry
 
 ## Recorded stretch and recruitment
 
-![Saved reduced-model stretch of a 436-node kagome network](media/tensile_recruitment_kagome.gif)
+![Saved reduced-model stretch of a 436-node historical Kagome-named manufacturing motif](media/tensile_recruitment_kagome.gif)
 
-The perturbed 3 × 3 kagome graph has **436 nodes and 576 edges**. The saved reduced spring/bending trajectory uses target stretch 1.4, seed 23, bending enabled, and contact disabled. Blue edges exceed the positive axial-strain threshold; orange edges belong to a recruited component spanning both grips. The trace records recruited-edge fraction. These colors show thresholded connectivity, not a complete force-flow field.
+The perturbed 3 × 3 historical Kagome-named manufacturing graph has **436 nodes and 576 edges**. The saved reduced spring/bending trajectory uses target stretch 1.4, seed 23, bending enabled, and contact disabled. Blue edges exceed the positive axial-strain threshold; orange edges belong to a recruited component spanning both grips. The trace records recruited-edge fraction. These colors show thresholded connectivity, not a complete force-flow field.
 
 [Editable final frame](media/tensile_recruitment_kagome_final.svg) · [Manifest](media/tensile_recruitment_kagome.json) · [Reduced-model methods](METHODS_REDUCED_SOLVER_UNIFIED.md) · [Recruitment definition](METHODS_TENSILE_RECRUITMENT.md)
 
@@ -121,17 +121,17 @@ For this 3 × 3 hexagon topology and a positive axial-strain minimum of 0.05, th
 
 ## Continuous fiber route
 
-![Closed Euler route through a kagome manufacturing graph](media/continuous_route_kagome.gif)
+![Closed Euler route through a historical Kagome-named manufacturing graph](media/continuous_route_kagome.gif)
 
-The orange point follows a closed Euler route through a 2 × 2 kagome graph containing **201 nodes and 264 edges**. Every independent edge is visited once, including parallel fibers. Blue segments have been visited; gray segments remain. This is graph traversal, not printer motion, collision clearance, or bond-quality validation.
+The orange point follows a closed Euler route through a 2 × 2 historical Kagome-named manufacturing graph containing **201 nodes and 264 edges**. Every independent edge is visited once, including parallel fibers. Blue segments have been visited; gray segments remain. This is graph traversal, not printer motion, collision clearance, or bond-quality validation.
 
 [Editable final frame](media/continuous_route_kagome_final.svg) · [Manifest](media/continuous_route_kagome.json) · [Planar and curved workflow](../examples/manufacturing_workflow.py)
 
 ## Route-preserving interventions
 
-![Matched route-preserving deletion choices on a kagome network](media/route_preserving_intervention_kagome.gif)
+![Matched route-preserving deletion choices on a historical Kagome-named manufacturing motif](media/route_preserving_intervention_kagome.gif)
 
-The four panels share the original kagome graph and loading. Each deletion removes the same **1.00% edge-length class** and retains an Euler route. In this saved case, low-early-strain and fixed-random choices retain approximately the original final reduced-model reaction; the high-late-strain choice has a ratio of **0.850**. The [same-graph independent FEM comparison](INDEPENDENT_FEM_CYCLE_INTERVENTION_2026-09-24.md) does not support a general safe-deletion claim.
+The four panels share the original historical Kagome-named manufacturing graph and loading. Each deletion removes the same **1.00% edge-length class** and retains an Euler route. In this saved case, low-early-strain and fixed-random choices retain approximately the original final reduced-model reaction; the high-late-strain choice has a ratio of **0.850**. The [same-graph independent FEM comparison](INDEPENDENT_FEM_CYCLE_INTERVENTION_2026-09-24.md) does not support a general safe-deletion claim.
 
 [Kagome editable frame](media/route_preserving_intervention_kagome_final.svg) · [Kagome manifest](media/route_preserving_intervention_kagome.json)
 

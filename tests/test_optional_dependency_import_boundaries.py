@@ -97,7 +97,7 @@ def test_regular_lattice_defers_spatial_import_until_voronoi(tmp_path):
         import fibernet as fn
 
         assert 'scipy.spatial' not in sys.modules
-        graph = fn.pattern_3d(unit='bcc', box=(3, 3, 3), grid=(3, 3, 3))
+        graph = fn.pattern_3d(unit='bcc', legacy_geometry=True, box=(3, 3, 3), grid=(3, 3, 3))
         assert (graph.num_nodes, graph.num_edges) == (91, 360)
         assert 'scipy.spatial' not in sys.modules
 
@@ -139,7 +139,7 @@ def test_utilities_and_graph_io_do_not_probe_optional_dependencies(tmp_path):
         signatures = {
             'show': "(graph, *, theme='dark', save_path=None, title='', **kwargs)",
             'simulate': "(graph, mode='stretch', strain=None, backend='spring', save_path=None, *, stretch_ratio=None, **kwargs)",
-            'batch_simulate': "(configs, output='results.csv', mode='stretch', strain=2.0, *, report_path=None)",
+            'batch_simulate': "(configs, output='results.csv', mode='stretch', strain=None, *, report_path=None, grip_policy='automatic')",
             'train_model': "(csv_path, target='max_force', features=None, model_type='rf', test_size=0.2, save_path=None, *, split=None, groups=None, metadata_keys=None)",
             'predict_named': "(artifact, data, *, extra_columns='error')",
             'train_rl': '(env_config=None, n_episodes=100, save_path=None)',

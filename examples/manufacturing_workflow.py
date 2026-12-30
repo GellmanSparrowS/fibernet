@@ -37,7 +37,7 @@ class ManufacturingWorkflow:
     def run(self):
         self.output_dir.mkdir(parents=True, exist_ok=True)
         config = PlanarManufacturingConfig(
-            unit='kagome', grid_x=2, grid_y=2, n_pts_per_side=2,
+            unit='square_diamond', grid_x=2, grid_y=2, n_pts_per_side=2,
             line_displacements=[[0.02, -0.01], [0.01, 0.03]], seed=23)
         planar = compile_planar(config)
         vertices = np.array([[0, 0, 0], [1, 0, 0], [2, 0, 0.2],

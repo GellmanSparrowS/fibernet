@@ -11,7 +11,7 @@ from examples.reduced_recruitment_workflow import ReducedRecruitmentWorkflow
 
 def test_public_reduced_solver_matches_app():
     graph = manufacturable_graph(PlanarManufacturingConfig(
-        unit="kagome", grid_x=2, grid_y=2, n_pts_per_side=1,
+        unit="square_diamond", grid_x=2, grid_y=2, n_pts_per_side=1,
         perturbation=0.04, seed=11))
     result = ReducedBeamSolver(graph, ReducedBeamConfig(
         target_stretch=1.2, n_increments=4, num_steps=300,

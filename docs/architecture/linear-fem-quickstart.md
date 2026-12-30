@@ -37,7 +37,7 @@ explicit constructor E/nu, not that record.
    `positions[:, :2]`, exact `(N,2)` translational forces, and clamped row indices.
    Applied nodal moments are unsupported; do not add a third force column
 4. `BeamFrameFEM(E=..., nu=...).solve_2d(...)` executes one linear solve with
-   explicit `damping=1e-6`. The root `fn.simulate(..., backend='fem')` convenience
+   explicit `damping=0`. The root `fn.simulate(..., backend='fem')` convenience
    route only exposes stretch loading; explicit forces/BCs intentionally use the
    public module API rather than an invented root keyword or new helper
 5. `to_sim_result(raw, graph, node_ids=..., edge_ids=...)` preserves row identity;

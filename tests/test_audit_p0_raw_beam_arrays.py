@@ -143,7 +143,7 @@ def test_integer_2d_builder_and_incremental_positions_use_safe_float():
     expected, _ = fem.build_stiffness_2d(edges, pos.astype(float), radii)
     np.testing.assert_allclose(K.toarray(), expected.toarray(), rtol=1e-14, atol=1e-14)
     kw = dict(prescribed_disp={1: (1., 0.)}, fixed_nodes=[0],
-              n_steps=1, max_iter=1, damping=0)
+              n_steps=1, max_iter=1, damping=0, allow_unverified=True)
     raw = fem.solve_2d_nonlinear(edges[::-1], pos, radii, **kw)
     ref = fem.solve_2d_nonlinear(edges, pos.astype(float), radii, **kw)
     np.testing.assert_allclose(raw['u'], ref['u'], atol=1e-14)

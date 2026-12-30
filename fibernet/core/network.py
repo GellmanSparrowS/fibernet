@@ -534,7 +534,9 @@ class FiberNetwork:
         archives. Empty arrays represent a legal empty network. In this
         explicitly typed reader, legacy records with fibers keep precedence
         over extra nodes/edges headers. Other legacy version handling is
-        unchanged.
+        unchanged. Serialized fiber_id labels are retained as given, including
+        repeated or sparse labels; Crosslink fiber_i/fiber_j remain indices into
+        the serialized list, not these labels.
         """
         if not isinstance(data, dict):
             raise ValueError("FiberNetwork JSON must be an object")
@@ -559,7 +561,9 @@ class FiberNetwork:
             metadata=data.get("metadata", {}),
         )
         for fd in data.get("fibers", []):
-            net.add_fiber(Fiber.from_dict(fd))
+            # Native records already carry labels. add_fiber would overwrite
+            # them with list positions and break external data associations.
+            net.fibers.append(Fiber.from_dict(fd))
         for cd in data.get("crosslinks", []):
             net.add_crosslink(Crosslink(
                 fiber_i=cd["fiber_i"], fiber_j=cd["fiber_j"],
@@ -579,6 +583,9 @@ class FiberNetwork:
         filesystem writes or interruption after the destination has been opened.
         """
         payload = json.dumps(self.to_dict(), indent=2)
+        # As with StructureGraph, reject keys colliding after encoder coercion
+        # before touching the destination; both native readers reject them.
+        json.loads(payload, object_pairs_hook=_unique_json_object_pairs)
         with open(filepath, 'w') as f:
             f.write(payload)
 

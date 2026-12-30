@@ -3,7 +3,7 @@ Disordered fiber network generators.
 
 Generates random/disordered fiber networks with geometric crosslink candidates.
 In 3D, radius-based segment proximity is a modeling rule, not proof of
-physical contact or bonding, and its midpoint-cell search is not exhaustive.
+physical contact or bonding.
 
 Available generators:
 - random_2d: Random straight fibers in 2D
@@ -22,6 +22,7 @@ from fibernet.core.fiber import Fiber
 from fibernet.core.network import FiberNetwork, Crosslink
 from fibernet.core.material import Material
 from fibernet.gen._input_contract import nonnegative_count, positive_real
+from fibernet.utils.geometry import segment_distance
 
 
 def _compute_percolation_box_2d(num_fibers, fiber_length, threshold_factor=2.0):
@@ -91,56 +92,16 @@ def _segment_min_distance_3d(p1, p2, p3, p4):
     Returns (min_dist, t1, t2) where t1, t2 are parametric positions
     on segments 1 and 2 respectively (0 to 1).
     """
-    d1 = p2 - p1  # direction of segment 1
-    d2 = p4 - p3  # direction of segment 2
-    r = p1 - p3
-    
-    a = np.dot(d1, d1)  # |d1|^2
-    e = np.dot(d2, d2)  # |d2|^2
-    f = np.dot(d2, r)
-    
-    eps = 1e-12
-    
-    if a <= eps and e <= eps:
-        # Both segments degenerate to points
-        return np.linalg.norm(r), 0.0, 0.0
-    
-    if a <= eps:
-        # First segment is a point
-        s = 0.0
-        t = np.clip(f / e, 0.0, 1.0)
-    else:
-        c = np.dot(d1, r)
-        if e <= eps:
-            # Second segment is a point
-            t = 0.0
-            s = np.clip(-c / a, 0.0, 1.0)
-        else:
-            # General case
-            b = np.dot(d1, d2)
-            denom = a * e - b * b
-            
-            if abs(denom) > eps:
-                s = np.clip((b * f - c * e) / denom, 0.0, 1.0)
-            else:
-                # Parallel segments
-                s = 0.0
-            
-            t = (b * s + f) / e
-            
-            # Clamp t and recompute s if needed
-            if t < 0.0:
-                t = 0.0
-                s = np.clip(-c / a, 0.0, 1.0)
-            elif t > 1.0:
-                t = 1.0
-                s = np.clip((b - c) / a, 0.0, 1.0)
-    
-    closest1 = p1 + s * d1
-    closest2 = p3 + t * d2
-    dist = np.linalg.norm(closest1 - closest2)
-    
-    return dist, s, t
+    # The shared geometry kernel normalizes relative lengths before testing
+    # degeneracy or near parallelism (no dimensional absolute epsilon).
+    d1, d2 = p2 - p1, p4 - p3
+    dist, closest1, closest2 = segment_distance(p1, p2, p3, p4)
+
+    def parameter(point, origin, span):
+        k = np.argmax(np.abs(span))
+        return float(np.clip((point[k] - origin[k]) / span[k], 0., 1.)) if span[k] else 0.
+
+    return dist, parameter(closest1, p1, d1), parameter(closest2, p3, d2)
 
 
 def _detect_intersections_3d(fibers, threshold_factor=2.0):
@@ -148,9 +109,10 @@ def _detect_intersections_3d(fibers, threshold_factor=2.0):
 
     Preserve same-cell results, then search same and adjacent midpoint cells
     for previously unlinked pairs, adding at most one closest candidate per
-    pair. Long segments or large thresholds can still produce contacts beyond
-    that neighborhood. Proximity is a modeling rule, not proof of physical
-    contact or bonding. Dense cells can have quadratic candidate counts.
+    pair. Cell size bounds the maximum midpoint separation of all possible
+    threshold contacts along any coordinate. Proximity is a modeling rule,
+    not proof of physical contact or bonding. Dense cells can have quadratic
+    candidate counts; the number of records per pair may depend on grouping.
     Returns (fiber_i, fiber_j, param_i, param_j, midpoint) records.
     """
     from collections import defaultdict
@@ -165,7 +127,19 @@ def _detect_intersections_3d(fibers, threshold_factor=2.0):
     
     # Estimate cell size from fiber lengths
     avg_length = np.mean([f.length for f in fibers])
-    cell_size = max(avg_length / 2, 5.0)
+    # A contacting pair has midpoint separation along every axis bounded
+    # by half the sum of the segment spans plus its contact threshold.
+    # This bound removes the fixed length-unit floor and prevents contacts
+    # falling more than one cell apart (including highly unequal lengths).
+    max_span = max(float(np.max(np.abs(np.diff(f.centerline, axis=0))))
+                   if f.num_points > 1 else 0. for f in fibers)
+    max_threshold = 2. * max(f.radius for f in fibers) * threshold_factor
+    cell_size = max(avg_length / 2, max_span + max_threshold)
+    if not np.isfinite(cell_size):
+        raise ValueError("3D proximity grid requires finite lengths and thresholds")
+    if cell_size <= 0.:
+        # There are no positive-distance-threshold pairs in this degenerate case.
+        return crosslinks
     
     # Map segments to grid cells
     grid = defaultdict(list)  # cell_key -> [(fiber_idx, seg_idx)]
@@ -390,7 +364,7 @@ def random_straight_2d(
                 ))
 
     if ensure_connected:
-        _ensure_connected(net)
+        _ensure_connected(net, rng=rng)
     
     return net
 
@@ -412,7 +386,7 @@ def random_straight_3d(
     link at the midpoint of the two closest points on the candidate segments.
     This radius-based proximity rule is not proof of physical contact or
     bonding. Candidate search covers same and adjacent midpoint-grid cells;
-    long segments or large thresholds may have contacts outside that range.
+    cell widths account for the largest segment span and contact threshold.
     ``ensure_connected`` may add separate bridging links; additional detected
     links can change which bridges are subsequently added.
     
@@ -479,7 +453,7 @@ def random_straight_3d(
         ))
     
     if ensure_connected:
-        _ensure_connected(net, max_gap_factor=threshold_factor)
+        _ensure_connected(net, max_gap_factor=threshold_factor, rng=rng)
     
     return net
 
@@ -504,8 +478,8 @@ def random_walk_fibers(
     wall-contact points; its chords therefore do not represent the full
     reflected path length or every wall contact.
     Crosslinks use radius-based segment proximity in the same or adjacent
-    midpoint-grid cells, not a proof of physical contact. Long segments or
-    large thresholds may have contacts outside that neighborhood. Additional
+    midpoint-grid cells, not a proof of physical contact. Cell widths account
+    for the largest segment span and contact threshold. Additional
     detected links can change subsequent ``ensure_connected`` bridging.
     """
     if kwargs:
@@ -569,7 +543,7 @@ def random_walk_fibers(
         ))
     
     if ensure_connected:
-        _ensure_connected(net, max_gap_factor=threshold_factor)
+        _ensure_connected(net, max_gap_factor=threshold_factor, rng=rng)
     
     return net
 
@@ -651,7 +625,7 @@ def oriented_random_2d(
                 ))
     
     if ensure_connected:
-        _ensure_connected(net)
+        _ensure_connected(net, rng=rng)
     
     return net
 
@@ -671,8 +645,8 @@ def oriented_random_3d(
 ) -> FiberNetwork:
     """Generate oriented random fibers in 3D with proximity-based crosslinks.
 
-    Segment candidates use same or adjacent midpoint-grid cells; long
-    segments or large thresholds may have contacts outside that neighborhood.
+    Segment candidates use same or adjacent midpoint-grid cells sized to
+    account for the largest segment span and contact threshold.
     Proximity is not proof of physical contact or bonding. When enabled,
     ``ensure_connected`` may add separate bridging links; additional detected
     links can change which bridges are subsequently added.
@@ -723,7 +697,7 @@ def oriented_random_3d(
         ))
     
     if ensure_connected:
-        _ensure_connected(net, max_gap_factor=threshold_factor)
+        _ensure_connected(net, max_gap_factor=threshold_factor, rng=rng)
     
     return net
 
@@ -799,7 +773,7 @@ def electrospun_random(
     
     # Ensure connected
     from fibernet.gen.disordered import _ensure_connected
-    _ensure_connected(net, max_gap_factor=5.0)
+    _ensure_connected(net, max_gap_factor=5.0, rng=rng)
     
     return net
 
@@ -969,8 +943,8 @@ def random_curved_fibers_3d(
     """Generate random curved fibers in 3D with proximity-based crosslinks.
     
     Each fiber is a random walk with controlled curvature. Segment candidates
-    use same or adjacent midpoint-grid cells, so long segments or large
-    thresholds may have contacts outside that neighborhood. Proximity is not
+    use same or adjacent midpoint-grid cells sized to account for the largest
+    segment span and contact threshold. Proximity is not
     proof of physical contact; additional detected links can change subsequent
     component bridging.
     """
@@ -1032,6 +1006,6 @@ def random_curved_fibers_3d(
     # Note: network may have multiple components. Use net.connect_components() to bridge if needed.
     # Ensure connected
     from fibernet.gen.disordered import _ensure_connected
-    _ensure_connected(net, max_gap_factor=5.0)
+    _ensure_connected(net, max_gap_factor=5.0, rng=rng)
     
     return net

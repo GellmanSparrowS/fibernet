@@ -218,6 +218,8 @@ def test_nonlinear_inner_energy_is_not_retained_as_final_energy(tmp_path):
             fixed_nodes=[0],
             n_steps=2,
             max_iter=1,
+            allow_unverified=True,
+            damping=0.,
         )
     assert inner.call_count == 2
     expected = {
@@ -230,14 +232,8 @@ def test_nonlinear_inner_energy_is_not_retained_as_final_energy(tmp_path):
         "unit_system": "not_declared",
     }
     assert raw["beam_energy"] == expected
-    result = fem.to_sim_result(raw, graph)
-    assert result.metadata["beam_energy"] == expected
-    assert result.metadata["energy_kind"] == "axial_stress_proxy"
-    result.save(tmp_path / "nonlinear.json", detailed=True)
-    assert (
-        fn.SimResult.load(tmp_path / "nonlinear.json").metadata["beam_energy"]
-        == expected
-    )
+    with pytest.raises(ValueError, match="unverified nonlinear"):
+        fem.to_sim_result(raw, graph)
     raw["beam_energy"]["strain_energy"] = 0.0
     with pytest.raises(ValueError, match="beam_energy"):
-        fem.to_sim_result(raw, graph)
+        fem._copy_beam_energy(raw["beam_energy"], 2)

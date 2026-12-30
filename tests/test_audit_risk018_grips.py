@@ -47,13 +47,14 @@ def test_fem_tied_grips_trace_and_explicit_replay(tmp_path):
     for i, order in enumerate(historical_orders()):
         g = specimen(order)
         opts = dict(backend='fem', nonlinear=False, E=1e6, nu=.3, stretch_ratio=1.01)
-        with pytest.warns(UserWarning, match='Automatic FEM grips split tied'):
-            r = fn.simulate(g, **opts)
+        with pytest.raises(ValueError, match='Automatic FEM grips split tied'):
+            fn.simulate(g, **opts)
+        actual = {'left': [IDS[0]], 'right': [IDS[3] if i == 0 else IDS[2]]}
+        r = fn.simulate(g, **opts, grip_node_ids=actual)
         protocol = r.metadata['stretch_protocol']
-        assert protocol['partial_boundary_ties'] == ['left', 'right']
-        assert protocol['grip_selection'] == 'automatic'
-        actual = protocol['grip_node_ids']
-        assert actual == {'left': [IDS[0]], 'right': [IDS[3] if i == 0 else IDS[2]]}
+        assert protocol['partial_boundary_ties'] == []
+        assert protocol['grip_selection'] == 'explicit'
+        assert protocol['grip_node_ids'] == actual
         by_id = dict(zip(r.metadata['node_ids'], r.displacements))
         np.testing.assert_allclose(by_id[actual['left'][0]], [0.,0.,0.])
         np.testing.assert_allclose(by_id[actual['right'][0]], [.02,0.,0.])
@@ -71,13 +72,14 @@ def test_fem_tied_grips_trace_and_explicit_replay(tmp_path):
         assert x.metadata['stretch_protocol']['grip_selection'] == 'explicit'
         assert x.metadata['stretch_protocol']['partial_boundary_ties'] == []
         explicit.append(x)
-    assert results[0].max_force == pytest.approx(40.21238596594939)
-    assert results[1].max_force == pytest.approx(28.274333882308163)
+    # Different explicitly specified grips are physically different tests.
+    assert abs(results[0].max_force/results[1].max_force - 1.) > .1
     assert explicit[0].max_force == pytest.approx(explicit[1].max_force, rel=1e-13)
-    for name in ('edge_forces','displacements'):
+    for name in ('edge_forces','displacements','reactions'):
         ids = 'edge_ids' if name == 'edge_forces' else 'node_ids'
-        a = dict(zip(explicit[0].metadata[ids],getattr(explicit[0],name)))
-        b = dict(zip(explicit[1].metadata[ids],getattr(explicit[1],name)))
+        get = lambda result: result.metadata[name] if name == 'reactions' else getattr(result, name)
+        a = dict(zip(explicit[0].metadata[ids],get(explicit[0])))
+        b = dict(zip(explicit[1].metadata[ids],get(explicit[1])))
         np.testing.assert_allclose([a[i] for i in a],[b[i] for i in a],rtol=1e-12,atol=1e-14)
 
 

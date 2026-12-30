@@ -106,6 +106,9 @@ class RLPolicy(unittest.TestCase):
 
         def factory(**kwargs):
             owner.calls.append(('graph', kwargs))
+            if 'radius' in kwargs:
+                for edge in owner.current_graph.edges.values():
+                    edge.radius = kwargs['radius']
             return owner.current_graph
 
         self.factory = factory

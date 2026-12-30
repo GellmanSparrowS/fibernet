@@ -138,11 +138,10 @@ StructureGraph engine. Endpoint-only `StructureGraph.from_fiber_network` is
 approximate and is not equivalent. Prepare the full graph and consistent
 physical inputs explicitly before using the current API.
 
-Explicit `backend="numpy"` keeps the existing legacy builder, recurrence and
-return dictionary unchanged. This dispatch repair does not correct or certify
-that legacy path's physical units. Unknown legacy backend names now raise
-`ValueError` instead of silently selecting NumPy. No legacy/native numerical
-parity is claimed.
+Explicit `backend="numpy"` is also rejected: the historical builder can split
+a physical weld into separate masses, and the recurrence mixes unit systems.
+Unknown backend names raise `ValueError`. No legacy/native numerical parity
+is claimed. Use a prepared StructureGraph, explicit units and coefficients.
 
 ## Verification boundary
 

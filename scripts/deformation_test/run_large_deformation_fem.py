@@ -93,8 +93,7 @@ UNITS_3D = ["octet", "diamond_3d", "reentrant_3d", "cubic", "fcc", "bcc"]
 
 MAX_NODES = 15000
 
-# Nonlinear threshold: use nonlinear solver for |stretch-1| > 0.3
-NONLINEAR_THRESHOLD = 0.3
+# Linear model admission only; this is not a guarantee of finite-strain accuracy.
 
 
 # ═══════════════════════════════════════════════════════════
@@ -158,12 +157,15 @@ def run_fem_2d(graph, target_stretch, radius, E=E_MODULUS, nu=NU,
     
     - Left 10%: fully fixed (ux=uy=θ=0)
     - Right 10%: prescribed (ux=target_disp, uy=0)
-    - Uses nonlinear solver for large deformation
+    - Large deformation is rejected until a verified finite model is used.
     """
-    from fibernet.sim.accelerated import _graph_to_arrays, _get_boundary_indices
+    if not np.isfinite(target_stretch) or not 0.7 <= target_stretch <= 1.3:
+        print(f"  ✗ {label}: unsupported linear FEM stretch ratio; no physical result exported")
+        return None
+    from fibernet.sim.accelerated import _graph_to_arrays, _get_boundary_indices, _partial_boundary_ties
     from fibernet.ml.beam_frame_fem import BeamFrameFEM
     
-    pos, elements, _, _ = _graph_to_arrays(graph)
+    pos, elements, node_ids, _ = _graph_to_arrays(graph)
     edge_index = elements.T.astype(np.int64)
     node_pos = pos[:, :2]  # 2D
     radii = np.full(edge_index.shape[1], radius)
@@ -173,6 +175,9 @@ def run_fem_2d(graph, target_stretch, radius, E=E_MODULUS, nu=NU,
         return None
     
     boundaries = _get_boundary_indices(pos, pct=pct)
+    if _partial_boundary_ties(pos, boundaries):
+        print(f"  ✗ {label}: ambiguous tied grips; explicit stable grip IDs are required")
+        return None
     left_nodes = boundaries.get("left", [])
     right_nodes = boundaries.get("right", [])
     
@@ -182,6 +187,9 @@ def run_fem_2d(graph, target_stretch, radius, E=E_MODULUS, nu=NU,
     
     # Calculate prescribed displacement
     x_range = pos[:, 0].max() - pos[:, 0].min()
+    if x_range == 0. and target_stretch != 1.0:
+        print(f"  ✗ {label}: nonunit x stretch requires nonzero x span")
+        return None
     target_disp = x_range * (target_stretch - 1.0)
     
     prescribed = {}
@@ -190,27 +198,14 @@ def run_fem_2d(graph, target_stretch, radius, E=E_MODULUS, nu=NU,
     
     solver = BeamFrameFEM(E=E, nu=nu)
     
-    # Choose solver based on deformation magnitude
-    strain_mag = abs(target_stretch - 1.0)
-    use_nonlinear = strain_mag > NONLINEAR_THRESHOLD
-    
+    use_nonlinear = False
     try:
         t0 = time.time()
-        if use_nonlinear:
-            res = solver.solve_2d_nonlinear(
-                edge_index, node_pos, radii,
-                prescribed_disp=prescribed,
-                fixed_nodes=left_nodes,
-                n_steps=10,
-                tol=1e-6,
-                max_iter=20,
-            )
-        else:
-            res = solver.solve_2d(
-                edge_index, node_pos, radii,
-                fixed_nodes=left_nodes,
-                prescribed_disp=prescribed,
-            )
+        res = solver.solve_2d(
+            edge_index, node_pos, radii,
+            fixed_nodes=left_nodes,
+            prescribed_disp=prescribed,
+        )
         elapsed = time.time() - t0
     except Exception as e:
         print(f"  ✗ {label}: FEM failed: {e}")
@@ -352,6 +347,7 @@ def run_fem_2d(graph, target_stretch, radius, E=E_MODULUS, nu=NU,
         "interior_affected_pct": interior_affected,
         "mean_interior_strain": mean_interior_strain,
         "mean_boundary_strain": mean_boundary_strain,
+        "admission": "unregularized_linear_frame_v1",
         "use_nonlinear": use_nonlinear,
         "elapsed_seconds": elapsed,
         # Arrays for visualization (edges, not points)
@@ -366,6 +362,8 @@ def run_fem_2d(graph, target_stretch, radius, E=E_MODULUS, nu=NU,
         "edge_list": [int(e) for e in edge_list],
         "left_nodes": [int(x) for x in left_nodes],
         "right_nodes": [int(x) for x in right_nodes],
+        "grip_node_ids": {"left": [int(node_ids[row]) for row in left_nodes],
+                          "right": [int(node_ids[row]) for row in right_nodes]},
         "reactions": reactions.tolist() if reactions is not None else None,
     }
 
@@ -373,10 +371,13 @@ def run_fem_2d(graph, target_stretch, radius, E=E_MODULUS, nu=NU,
 def run_fem_3d(graph, target_stretch, radius, E=E_MODULUS, nu=NU,
                pct=PCT_BOUNDARY, label=""):
     """Run 3D beam frame FEM with prescribed displacement."""
-    from fibernet.sim.accelerated import _graph_to_arrays, _get_boundary_indices
+    if not np.isfinite(target_stretch) or not 0.7 <= target_stretch <= 1.3:
+        print(f"  ✗ {label}: unsupported linear FEM stretch ratio; no physical result exported")
+        return None
+    from fibernet.sim.accelerated import _graph_to_arrays, _get_boundary_indices, _partial_boundary_ties
     from fibernet.ml.beam_frame_fem import BeamFrameFEM
     
-    pos, elements, _, _ = _graph_to_arrays(graph)
+    pos, elements, node_ids, _ = _graph_to_arrays(graph)
     edge_index = elements.T.astype(np.int64)
     node_pos = pos  # Full 3D
     radii = np.full(edge_index.shape[1], radius)
@@ -386,6 +387,9 @@ def run_fem_3d(graph, target_stretch, radius, E=E_MODULUS, nu=NU,
         return None
     
     boundaries = _get_boundary_indices(pos, pct=pct)
+    if _partial_boundary_ties(pos, boundaries):
+        print(f"  ✗ {label}: ambiguous tied grips; explicit stable grip IDs are required")
+        return None
     left_nodes = boundaries.get("left", [])
     right_nodes = boundaries.get("right", [])
     
@@ -394,6 +398,9 @@ def run_fem_3d(graph, target_stretch, radius, E=E_MODULUS, nu=NU,
         return None
     
     x_range = pos[:, 0].max() - pos[:, 0].min()
+    if x_range == 0. and target_stretch != 1.0:
+        print(f"  ✗ {label}: nonunit x stretch requires nonzero x span")
+        return None
     target_disp = x_range * (target_stretch - 1.0)
     
     prescribed = {}
@@ -510,6 +517,7 @@ def run_fem_3d(graph, target_stretch, radius, E=E_MODULUS, nu=NU,
         "interior_affected_pct": interior_affected,
         "mean_interior_strain": mean_interior_strain,
         "mean_boundary_strain": mean_boundary_strain,
+        "admission": "unregularized_linear_frame_v1",
         "use_nonlinear": False,
         "elapsed_seconds": elapsed,
         "deformed_positions": deformed_pos.tolist(),
@@ -523,6 +531,8 @@ def run_fem_3d(graph, target_stretch, radius, E=E_MODULUS, nu=NU,
         "edge_list": [int(e) for e in res.get('edge_list', [])],
         "left_nodes": [int(x) for x in left_nodes],
         "right_nodes": [int(x) for x in right_nodes],
+        "grip_node_ids": {"left": [int(node_ids[row]) for row in left_nodes],
+                          "right": [int(node_ids[row]) for row in right_nodes]},
         "reactions": reactions.tolist() if reactions is not None else None,
     }
 
@@ -965,7 +975,7 @@ def main():
     print(f"3D: {len(UNITS_3D)} units × {len(RADII_3D)} radii × {len(STRETCH_TARGETS_3D)} tests = "
           f"{len(UNITS_3D) * len(RADII_3D) * len(STRETCH_TARGETS_3D)} sims")
     print(f"Boundary: {PCT_BOUNDARY*100:.0f}% each side (rigid plate)")
-    print(f"Nonlinear solver: |stretch-1| > {NONLINEAR_THRESHOLD}")
+    print("Linear FEM admission only: [0.7, 1.3]; no legacy nonlinear export")
     print()
     
     ckpt = load_checkpoint()
@@ -984,17 +994,24 @@ def main():
             for test_name, target_stretch in STRETCH_TARGETS.items():
                 task_key = make_task_key("2d", unit, radius, test_name)
                 
+                if not 0.7 <= target_stretch <= 1.3:
+                    print(f"  [skip] {task_key}: unsupported linear FEM ratio")
+                    continue
                 if task_key in completed:
                     save_path = OUTPUT_DIR / f"{task_key}.json"
                     if save_path.exists():
                         with open(save_path) as f:
-                            all_results[task_key] = json.load(f)
-                        print(f"  [skip] {task_key}")
+                            cached = json.load(f)
+                        if cached.get("admission") == "unregularized_linear_frame_v1":
+                            all_results[task_key] = cached
+                            print(f"  [skip] {task_key}")
+                            continue
+                        print(f"  [skip] {task_key}: legacy cached result not re-exported")
                         continue
                     else:
                         completed.discard(task_key)
                 
-                nl_tag = " [NL]" if abs(target_stretch - 1.0) > NONLINEAR_THRESHOLD else ""
+                nl_tag = ""
                 print(f"\n[2D] {unit} r={radius:.2f} {test_name} (stretch={target_stretch:.1f}x){nl_tag}")
                 
                 try:
@@ -1049,12 +1066,19 @@ def main():
             for test_name, target_stretch in STRETCH_TARGETS_3D.items():
                 task_key = make_task_key("3d", unit, radius, test_name)
                 
+                if not 0.7 <= target_stretch <= 1.3:
+                    print(f"  [skip] {task_key}: unsupported linear FEM ratio")
+                    continue
                 if task_key in completed:
                     save_path = OUTPUT_DIR / f"{task_key}.json"
                     if save_path.exists():
                         with open(save_path) as f:
-                            all_results[task_key] = json.load(f)
-                        print(f"  [skip] {task_key}")
+                            cached = json.load(f)
+                        if cached.get("admission") == "unregularized_linear_frame_v1":
+                            all_results[task_key] = cached
+                            print(f"  [skip] {task_key}")
+                            continue
+                        print(f"  [skip] {task_key}: legacy cached result not re-exported")
                         continue
                     else:
                         completed.discard(task_key)

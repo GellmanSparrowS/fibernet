@@ -66,7 +66,7 @@ def test_graph_mode_retains_uniform_defaults_and_reuses_solver(dim):
         ({"material_mode": "other"}, "material_mode"),
         ({"material_mode": True}, "material_mode"),
         ({"material_mode": "graph"}, "nonlinear=False"),
-        ({"material_mode": "graph", "nonlinear": True}, "nonlinear=False"),
+        ({"material_mode": "graph", "nonlinear": True}, "linear-only"),
         ({"material_mode": "graph", "nonlinear": False}, "length_unit='m'"),
         (
             {"material_mode": "graph", "nonlinear": False, "length_unit": "mm"},
@@ -77,7 +77,7 @@ def test_graph_mode_retains_uniform_defaults_and_reuses_solver(dim):
 )
 def test_graph_controls_reject_before_preparation(kwargs, message):
     with patch.object(BeamFrameFEM, "graph_to_fem_input") as prepare:
-        with pytest.raises(ValueError, match=message):
+        with pytest.raises((ValueError, NotImplementedError), match=message):
             BeamFrameFEM().stretch_test(graph_fixture(), target_stretch=1.001, **kwargs)
         prepare.assert_not_called()
 

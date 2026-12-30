@@ -23,7 +23,7 @@ class ObjSurfaceWorkflow:
         vertices, faces, info = load_obj(
             self.obj_path, return_info=True, target_faces=self.target_faces)
         config = PlanarManufacturingConfig(
-            unit="kagome", grid_x=1, grid_y=1, n_pts_per_side=2,
+            unit="square_diamond", grid_x=1, grid_y=1, n_pts_per_side=2,
             line_displacements=[[0.02, -0.01], [0.01, 0.03]], seed=23)
         network = compile_surface(vertices, faces, config)
         if (network.health["components"] != 1 or network.health["odd"] != 0 or

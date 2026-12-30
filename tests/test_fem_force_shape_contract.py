@@ -135,7 +135,7 @@ def test_translational_load_rows_follow_sparse_graph_input_order(dim):
     assert result.metadata["node_ids"] == [42, 7]
     assert result.metadata["edge_ids"] == [11]
     np.testing.assert_array_equal(result.metadata["reactions"], raw["reactions"])
-    np.testing.assert_allclose(raw["u"][0, 0], .125 / (1000 * np.pi * .05**2 + 1e-6))
+    np.testing.assert_allclose(raw["u"][0, 0], .125 / (1000 * np.pi * .05**2))
     assert raw["u"][1, 0] == 0.
 
 
@@ -172,4 +172,4 @@ def test_nonlinear_forwarding_inherits_linear_shape_rejection(shape, monkeypatch
     with pytest.raises(ValueError, match="translational"):
         BeamFrameFEM(E=1000.).solve_2d_nonlinear(
             *bar_inputs(2), forces=np.zeros(shape), fixed_nodes=[0],
-            prescribed_disp={1: (.01, 0.)}, n_steps=1, max_iter=1)
+            prescribed_disp={1: (.01, 0.)}, n_steps=1, max_iter=1, allow_unverified=True)

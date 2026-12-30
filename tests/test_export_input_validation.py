@@ -83,7 +83,7 @@ def test_json_config_grid_has_numeric_csv_columns(tmp_path, monkeypatch):
     configs = json.loads('[{"unit":"square","grid":[2,3]}]')
     monkeypatch.setattr(easy, 'simulate', lambda *a, **k: SimpleNamespace(max_force=1., max_displacement=.1, energy=.01))
     output = tmp_path / 'batch.csv'
-    easy.batch_simulate(configs, str(output))
+    easy.batch_simulate(configs, str(output), strain=1.01)
     row = next(csv.DictReader(output.open()))
     assert int(row['grid_x']) == 2
     assert int(row['grid_y']) == 3

@@ -15,7 +15,7 @@ gracefully for 2D inputs).
 
 Graph inputs must be simple and undirected. StructureGraph inputs with parallel
 physical edges are rejected because collapsing them changes fiber counts and
-total length. The existing FiberNetwork centerline conversion remains supported.
+total length. Unlinked FiberNetwork centerlines retain their segment geometry and radii; linked inputs require an explicit topology conversion.
 """
 
 from typing import Dict, List, Optional
@@ -42,7 +42,9 @@ class GraphFeatureExtractor3D:
 
     Accepts simple undirected ``networkx.Graph`` objects with ``pos`` node
     attributes, or ``StructureGraph`` objects without parallel physical edges.
-    ``FiberNetwork`` inputs retain the existing centerline-segment conversion.
+    Unlinked ``FiberNetwork`` inputs retain their centerline segments and radii.
+    Linked inputs require an explicit topology conversion: interpreting welds,
+    contacts and other crosslinks as graph junctions is not implicit.
     StructureGraph edges use straight endpoint chords in this feature schema.
     ``max_k_core`` is the maximum unweighted core number. ``kcore_frac`` is
     that value divided by the unweighted mean degree over all nodes, including
@@ -50,6 +52,10 @@ class GraphFeatureExtractor3D:
     Cylinder volume and lateral area sum each edge's own radius and chord
     length; a missing NetworkX radius retains the 0.05 default. These are
     additive cylinder estimates, not a union solid or exposed surface.
+    Tortuosity uses chord-weighted shortest paths over up to 50 distinct
+    connected pairs and their Euclidean distances, not hop count or mutable
+    NetworkX length attributes. If no distinct-coordinate connected pair
+    exists, the historical (mean,max,std)=(1,1,0) placeholder is retained.
     ``edge_betweenness_gini`` is the population Gini coefficient of normalized,
     unweighted edge betweenness. Larger values mean greater concentration;
     the existing zero fallback for graphs with 500 or more nodes is unchanged.
@@ -138,13 +144,20 @@ class GraphFeatureExtractor3D:
         except AttributeError:
             pass
         
-        # FiberNetwork
+        # FiberNetwork: the simple-feature schema must not silently erase
+        # physical crosslink incidence or interpret contact as a welded node.
+        if getattr(obj, "crosslinks", ()):
+            raise ValueError(
+                "GraphFeatureExtractor3D requires explicit topology conversion "
+                "for FiberNetwork inputs with crosslinks; supply a simple "
+                "undirected graph preserving the intended junction semantics."
+            )
         try:
             for i, fiber in enumerate(obj.fibers):
                 for j, pt in enumerate(fiber.centerline):
                     G.add_node((i, j), pos=tuple(pt))
                 for j in range(len(fiber.centerline) - 1):
-                    G.add_edge((i, j), (i, j + 1))
+                    G.add_edge((i, j), (i, j + 1), radius=fiber.radius)
             return G
         except Exception:
             raise TypeError(f"Cannot convert {type(obj)} to NetworkX graph")
@@ -381,31 +394,58 @@ class GraphFeatureExtractor3D:
         # Compactness
         feat['compactness'] = float(total_vol / max(feat['surface_area_approx'] ** 1.5, 1e-12))
         
-        # Tortuosity (ratio of path length to straight-line distance)
+        # Sample physically connected node pairs. Each path is weighted with
+        # the same endpoint chord length used elsewhere in this feature schema,
+        # not NetworkX's absent-attribute default of one hop per edge.
         tortuosities = []
         node_list = list(G.nodes())
-        if n_edges > 0 and n_nodes > 2 and HAS_SCIPY:
-            try:
-                # Sample pairs and compute shortest path vs straight line
-                if nx.is_connected(G):
-                    sample_size = min(50, n_nodes * (n_nodes - 1) // 2)
-                    rng = np.random.default_rng(42)
-                    node_idx = {n: i for i, n in enumerate(node_list)}
-                    for _ in range(sample_size):
-                        i, j = rng.choice(n_nodes, 2, replace=False)
-                        ni, nj = node_list[i], node_list[j]
-                        try:
-                            sp_len = nx.shortest_path_length(G, ni, nj, weight='length')
-                            if sp_len is None:
-                                sp_len = nx.shortest_path_length(G, ni, nj)
-                                sp_len *= float(edge_lengths.mean())
-                            straight = np.linalg.norm(positions[i] - positions[j])
-                            if straight > 1e-12:
-                                tortuosities.append(sp_len / straight)
-                        except (nx.NetworkXNoPath, nx.NodeNotFound):
-                            pass
-            except Exception:
-                pass
+        if n_edges > 0 and n_nodes > 1:
+            node_idx = {n: i for i, n in enumerate(node_list)}
+            lengths = {}
+            for (u, v), length in zip(G.edges(), edge_lengths):
+                if not np.isfinite(length) or length < 0:
+                    raise ValueError("tortuosity requires finite geometric edge lengths")
+                i, j = node_idx[u], node_idx[v]
+                lengths[min(i,j), max(i,j)] = float(length)
+
+            def weight(u, v, _attrs):
+                i, j = node_idx[u], node_idx[v]
+                return lengths[min(i,j), max(i,j)]
+
+            components = [sorted(node_idx[n] for n in c)
+                          for c in nx.connected_components(G) if len(c) > 1]
+            counts = [len(c)*(len(c)-1)//2 for c in components]
+            total = sum(counts)
+            if total <= 50:
+                pairs = [(i,j) for c in components for index,i in enumerate(c) for j in c[index+1:]]
+            else:
+                rng = np.random.default_rng(42)
+                cumulative = np.cumsum(counts, dtype=np.int64)
+                pairs = []
+                # Sample pair ranks without replacement and invert triangular
+                # ranks by binary search: bounded 50 samples even near 50 pairs.
+                for raw_rank in rng.choice(total, size=50, replace=False):
+                    rank = int(raw_rank)
+                    ci = int(np.searchsorted(cumulative, rank, side='right'))
+                    rank -= int(cumulative[ci-1]) if ci else 0
+                    c = components[ci]
+                    m = len(c)
+                    lo, hi = 0, m-1
+                    while lo+1 < hi:
+                        mid = (lo+hi)//2
+                        if mid*(2*m-mid-1)//2 <= rank:
+                            lo = mid
+                        else:
+                            hi = mid
+                    j = lo+1+rank-lo*(2*m-lo-1)//2
+                    pairs.append((c[lo],c[j]))
+            for i,j in pairs:
+                straight = np.linalg.norm(positions[i]-positions[j])
+                if not np.isfinite(straight):
+                    raise ValueError("tortuosity requires finite pair distances")
+                if straight > 0:
+                    path = nx.shortest_path_length(G, node_list[i], node_list[j], weight=weight)
+                    tortuosities.append(float(path/straight))
         
         if tortuosities:
             feat['mean_tortuosity_3d'] = float(np.mean(tortuosities))
@@ -603,7 +643,8 @@ class GraphFeatureExtractor3D:
         obj : StructureGraph, FiberNetwork, or nx.Graph
             The structure to analyze. Graph inputs must be simple and undirected,
             without parallel physical edges. StructureGraph edges use endpoint
-            chords; FiberNetwork inputs use the existing centerline segments.
+            chords; unlinked FiberNetwork inputs use their centerline segments
+            and radii. Linked inputs require an explicit topology conversion.
             
         Returns
         -------

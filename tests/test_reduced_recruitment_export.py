@@ -56,7 +56,7 @@ def test_export_replays_native_analysis_and_solver_without_hidden_defaults(
         np.testing.assert_array_equal(saved["edge_ids"], [91, 5, 27])
         assert _json(saved, "graph_config_json") == asdict(
             PlanarManufacturingConfig(
-                unit="kagome",
+                unit="square_diamond",
                 grid_x=3,
                 grid_y=3,
                 n_pts_per_side=2,

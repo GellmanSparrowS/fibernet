@@ -92,7 +92,7 @@ def test_equal_lengths_still_require_mean_square_radius():
 @pytest.mark.parametrize("unit", ["octet", "bcc", "cubic"])
 def test_native_generated_members_and_json_roundtrip(unit, tmp_path):
     graph = fn.pattern_3d(
-        unit=unit, box=(10.0, 10.0, 10.0), grid=(1, 1, 1), radius=0.1, n_pts_per_side=0
+        unit=unit, legacy_geometry=unit in {"octet","bcc"}, box=(10.0, 10.0, 10.0), grid=(1, 1, 1), radius=0.1, n_pts_per_side=0
     )
     graph.save_json(tmp_path / "graph.json")
     restored = fn.StructureGraph.load_json(tmp_path / "graph.json")

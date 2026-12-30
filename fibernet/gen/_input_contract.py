@@ -21,3 +21,13 @@ def positive_real(value, name):
     if not valid:
         raise ValueError(f"{name} must be a finite positive real scalar")
     return value
+
+
+def require_legacy_geometry(family, legacy_geometry, replacement):
+    """Require explicit opt-in to known nonstandard historical geometry."""
+    if legacy_geometry is not True:
+        raise ValueError(f"{family} is unverified historical geometry, not the standard "
+                         f"lattice. {replacement} For historical reproduction only, "
+                         "set legacy_geometry=True.")
+    return {"legacy_geometry": True, "requested_family": family,
+            "physical_family": "unverified_historical_geometry"}

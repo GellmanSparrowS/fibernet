@@ -973,17 +973,14 @@ class TestPhysicsInformedGNN:
         gnn = PhysicsInformedGNN(node_dim=5, edge_dim=2, hidden=16, n_layers=2,
                                   predict_field=True, force_dim=2)
         g = self._make_graph()
-        losses = gnn.compute_physics_loss(g)
-        assert "force_balance" in losses
-        assert "constitutive" in losses
-        assert "energy" in losses
-        assert "total_physics" in losses
+        with pytest.raises(NotImplementedError, match="unverified"):
+            gnn.compute_physics_loss(g)
 
     def test_pinn_gnn_trainer(self):
         from fibernet.ml.pinn_gnn import PhysicsInformedGNN, PhysicsGNNTrainer
         gnn = PhysicsInformedGNN(node_dim=5, edge_dim=2, hidden=16, n_layers=2,
                                   n_outputs=1, predict_field=True, force_dim=2)
-        trainer = PhysicsGNNTrainer(gnn, physics_loss_weight=0.3, lr=1e-3)
+        trainer = PhysicsGNNTrainer(gnn, physics_loss_weight=0.0, lr=1e-3)
 
         graphs = [self._make_graph() for _ in range(20)]
         labels = np.random.randn(20).astype(np.float32)
@@ -1299,7 +1296,7 @@ class TestNewModuleIntegration:
         assert losses[-1] < losses[0]  # Should improve
 
     def test_pinn_gnn_physics_loss_backward(self):
-        """Physics-informed GNN with physics loss gradient."""
+        """Unverified combined residual cannot drive gradients."""
         from fibernet.ml.pinn_gnn import PhysicsInformedGNN
 
         gnn = PhysicsInformedGNN(node_dim=5, edge_dim=2, hidden=16, n_layers=2,
@@ -1313,12 +1310,9 @@ class TestNewModuleIntegration:
             "n_edges": 5,
         }
 
-        losses = gnn.compute_physics_loss(graph)
-        losses["total_physics"].backward()
-        # Check gradients exist
-        has_grad = any(p.grad is not None and p.grad.abs().sum() > 0
-                       for p in gnn.parameters())
-        assert has_grad
+        with pytest.raises(NotImplementedError, match="unverified"):
+            gnn.compute_physics_loss(graph)
+        assert all(p.grad is None for p in gnn.parameters())
 
     def test_neural_ode_trajectory_prediction(self):
         """Neural ODE full trajectory pipeline."""

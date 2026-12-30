@@ -71,8 +71,12 @@ class DispatchContract(unittest.TestCase):
         for options in ({}, {'strain': None}):
             self.calls.clear(); self.assertIs(self.simulate(self.graph, **options), self.result)
             self.assertEqual(self.calls[-1], ('stretch', 2.))
-        self.simulate(self.graph, backend='fem')
-        self.assertEqual(self.calls[-1], ('fem_stretch', 2., 3))
+        self.calls.clear()
+        with self.assertRaisesRegex(ValueError, 'explicit'):
+            self.simulate(self.graph, backend='fem')
+        self.assertEqual(self.calls, [])
+        self.simulate(self.graph, backend='fem', stretch_ratio=1.01)
+        self.assertEqual(self.calls[-1], ('fem_stretch', 1.01, 3))
         self.simulate(self.graph, mode='dynamics', backend='lammps')
         self.assertEqual(self.calls[-1], ('lammps', 'dynamics', 2.))
 
@@ -100,7 +104,8 @@ class DispatchContract(unittest.TestCase):
         for backend, mode in [('spring','stretch'),('taichi','dynamics'),('fem','stretch'),('fem','history')]:
             with self.subTest(backend=backend, mode=mode):
                 with self.assertRaises(TypeError):
-                    self.simulate(self.graph, backend=backend, mode=mode, unknown_option=1)
+                    options = {'stretch_ratio': 1.01} if backend == 'fem' and mode == 'stretch' else {}
+                    self.simulate(self.graph, backend=backend, mode=mode, unknown_option=1, **options)
                 self.assertEqual(self.calls, [])
         with self.assertRaises(TypeError): self.simulate(self.graph, target_stretch=1.1)
         self.assertEqual(self.calls, [])
@@ -167,14 +172,12 @@ class FEMContract(unittest.TestCase):
                 self.fem.stretch_test(object(),dim=3,nonlinear=nonlinear)
             self.assertEqual(self.calls,[])
 
-    def test_3d_legacy_linear_large_stretch_warns_once(self):
-        for nonlinear in (None,False,np.bool_(False)):
+    def test_3d_large_stretch_rejected_before_conversion(self):
+        for nonlinear in (None, False, np.bool_(False)):
             self.calls.clear()
-            with warnings.catch_warnings(record=True) as seen:
-                warnings.simplefilter('always');result=self.fem.stretch_test(self.graph,dim=3,nonlinear=nonlinear)
-            self.assertEqual(self.calls,['convert','linear3'])
-            self.assertEqual(len(seen),1);self.assertIn('small-deformation',str(seen[0].message))
-            self.assert_grip_protocol(result)
+            with self.assertRaisesRegex(NotImplementedError, 'linear'):
+                self.fem.stretch_test(self.graph, dim=3, nonlinear=nonlinear, target_stretch=2.)
+            self.assertEqual(self.calls, [])
 
     def test_3d_small_stretch_no_warning(self):
         with warnings.catch_warnings(record=True) as seen:
@@ -182,11 +185,16 @@ class FEMContract(unittest.TestCase):
         self.assertEqual(seen,[]);self.assertEqual(self.calls,['convert','linear3'])
         self.assert_grip_protocol(result)
 
-    def test_2d_valid_dispatch_preserved(self):
-        for ratio, nonlinear, method in [(2.,None,'incremental2'),(1.01,None,'linear2'),(2.,False,'linear2'),(1.01,True,'incremental2')]:
+    def test_2d_valid_dispatch_is_linear_only(self):
+        for ratio, nonlinear in [(1.01,None), (1.3,None), (.7,False)]:
             self.calls.clear();result=self.fem.stretch_test(self.graph,target_stretch=ratio,nonlinear=nonlinear)
-            self.assertEqual(self.calls,['convert',method])
+            self.assertEqual(self.calls,['convert','linear2'])
             self.assert_grip_protocol(result)
+        for ratio, nonlinear in [(2.,None), (2.,False), (1.01,True)]:
+            self.calls.clear()
+            with self.assertRaisesRegex(NotImplementedError, 'linear'):
+                self.fem.stretch_test(self.graph, target_stretch=ratio, nonlinear=nonlinear)
+            self.assertEqual(self.calls, [])
 
     def test_malformed_controls_fail_before_conversion(self):
         for options in [{'nonlinear':v} for v in (1,0,'false',[],{})]+[{'dim':v} for v in (True,4,'3')]+[{'target_stretch':v} for v in (True,None,'2',float('nan'),float('inf'),[2])]:

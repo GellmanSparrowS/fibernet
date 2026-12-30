@@ -137,7 +137,7 @@ def test_valid_box_objects_reach_custom_factory_unchanged_and_detach_from_output
 
 @pytest.mark.parametrize("unit", ORDINARY_UNITS)
 def test_valid_rectangular_builtin_geometry_and_native_roundtrip(unit):
-    options = dict(unit=unit, grid=(1, 1, 1), n_internal=2, seed=37)
+    options = dict(unit=unit, grid=(1, 1, 1), n_internal=2, seed=37, legacy_geometry=unit in {"octet", "diamond_3d", "bcc", "fcc"})
     graph = pattern_3d(box=np.array([6.0, 8.0, 10.0]), **options)
     expected = pattern_3d(box=(6.0, 8.0, 10.0), **options)
     assert graph.to_dict() == expected.to_dict()

@@ -22,13 +22,16 @@ def test_inactive_factory_and_shape_inputs(tmp_path, reporting):
              dict(BASE, kwargs={"unit_kwargs": {"material": {"youngs_modulus": 4.}}}),
              dict(BASE, kwargs={"material": {"youngs_modulus": 4.}})]
     out, report = tmp_path / "r.csv", tmp_path / "r.json"
-    fn.batch_simulate(cases, str(out), strain=1.01,
+    fn.batch_simulate(cases, str(out), strain=1.01, grip_policy="extreme_faces",
                       **({"report_path": str(report)} if reporting else {}))
     with out.open() as stream:
         rows = list(csv.DictReader(stream))
     assert [int(r["id"]) for r in rows] == [0]
-    x = fn.simulate(fn.pattern_2d(**dict(BASE, unit="reentrant"), unit_kwargs={"angle": 20}),
-                    backend="fem", stretch_ratio=1.01)
+    graph = fn.pattern_2d(**dict(BASE, unit="reentrant"), unit_kwargs={"angle":20})
+    coords = {nid: node.position[0] for nid,node in graph.nodes.items()}
+    grips = {"left":[nid for nid,v in coords.items() if v==min(coords.values())],
+             "right":[nid for nid,v in coords.items() if v==max(coords.values())]}
+    x = fn.simulate(graph, backend="fem", stretch_ratio=1.01, grip_node_ids=grips)
     assert float(rows[0]["max_force"]) == pytest.approx(x.max_force, rel=1e-12)
     if reporting:
         d = json.loads(report.read_text())
@@ -58,10 +61,12 @@ def test_invalid_batch_schedule_never_generates(tmp_path, monkeypatch, reporting
     if reporting:
         assert json.loads(report.read_text())["cases"][0]["stage"] == "configuration"
 
-def test_legacy_default_is_recorded_as_effective_ratio(tmp_path):
+@pytest.mark.parametrize("ratio", [None, 2.0])
+def test_legacy_default_or_large_ratio_never_creates_label(tmp_path, ratio):
     out, report = tmp_path / "r.csv", tmp_path / "r.json"
-    with pytest.warns(UserWarning):
-        fn.batch_simulate([BASE], str(out), strain=None, report_path=str(report))
-    assert float(list(csv.DictReader(out.open()))[0]["strain"]) == 2.0
+    with pytest.raises(RuntimeError, match="All batch"):
+        fn.batch_simulate([BASE], str(out), strain=ratio, report_path=str(report))
+    assert not out.exists()
     d = json.loads(report.read_text())
-    assert d["strain"] is None and d["cases"][0]["execution"]["stretch_ratio"] == 2.0
+    assert d["strain"] == ratio and d["cases"][0]["stage"] == "configuration"
+    assert d["success_indices"] == []

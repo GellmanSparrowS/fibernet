@@ -226,17 +226,14 @@ class DispatchChecks(unittest.TestCase):
             legacy(self.graph, backend='research_backend')
         self.assertEqual(self.calls, [])
 
-    def test_legacy_numpy_arguments_and_return_match_original(self):
-        legacy = self.legacy(); old = self.legacy(base=True)
-        fake = types.SimpleNamespace(TaichiEngine=self.engine, HAS_TAICHI=False)
-        real = builtins.__import__
-        def allow_legacy(name, *args, **kwargs):
-            return fake if name == 'fibernet.sim.accelerated' else real(name, *args, **kwargs)
-        with patch('builtins.__import__', side_effect=allow_legacy):
-            for options in ({}, {'dt': .1, 'steps': 2, 'damping': .2, 'external_force': 'force', 'fixed_nodes': [2], 'save_interval': 1, 'unused': 3}):
-                self.calls.clear(); self.assertIs(old(self.graph, backend='numpy', **options), self.result); before = list(self.calls)
-                self.calls.clear(); self.assertIs(legacy(self.graph, backend='numpy', **options), self.result)
-                self.assertEqual(self.calls, before)
+    def test_legacy_numpy_rejects_before_builder_or_recurrence(self):
+        legacy = self.legacy()
+        for options in ({}, {'dt': .1, 'steps': 2, 'damping': .2, 'external_force': 'force',
+                             'fixed_nodes': [2], 'save_interval': 1, 'unused': 3}):
+            with self.assertRaises(NotImplementedError) as caught:
+                legacy(self.graph, backend='numpy', **options)
+            self.assertIn('crosslink-topology', str(caught.exception))
+            self.assertEqual(self.calls, [])
 
     def test_no_actual_native_modules_loaded(self):
         self.assertFalse(any(n == 'taichi' or n.startswith('taichi.') or n == 'numpy' or n.startswith('numpy.') or n == 'fibernet' or n.startswith('fibernet.') for n in set(sys.modules) - self.module_names_before))

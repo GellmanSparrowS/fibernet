@@ -1,3 +1,4 @@
+# Historical braced-cubic motif retained for numerical replay; not standard BCC/Octet.
 """Stretch a complete 3D beam network and recalculate its DC resistance."""
 import argparse
 import json
@@ -11,7 +12,7 @@ import numpy as np
 def build_sample():
     import fibernet as fn
 
-    graph = fn.pattern_3d(unit="bcc", box=(.002,) * 3, grid=(3, 3, 3), radius=.0001)
+    graph = fn.pattern_3d(unit="bcc", legacy_geometry=True, box=(.002,) * 3, grid=(3, 3, 3), radius=.0001)
     node_ids = tuple(graph.nodes)
     edge_ids = tuple(graph.edges)
     if (len(node_ids), len(edge_ids)) != (91, 360):

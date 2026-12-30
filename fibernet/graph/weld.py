@@ -20,47 +20,47 @@ except ImportError:
     HAS_NETWORKX = False
 
 
-def _line_segment_intersection(p1, p2, p3, p4, eps=1e-10):
-    """Find intersection point of two line segments.
-    
-    Parameters
-    ----------
-    p1, p2 : array-like
-        Endpoints of first segment.
-    p3, p4 : array-like
-        Endpoints of second segment.
-    eps : float
-        Tolerance for parallel lines.
-    
-    Returns
-    -------
-    tuple or None
-        Intersection point (x, y) if segments cross, None otherwise.
-    """
-    p1 = np.asarray(p1, dtype=np.float64)[:2]
-    p2 = np.asarray(p2, dtype=np.float64)[:2]
-    p3 = np.asarray(p3, dtype=np.float64)[:2]
-    p4 = np.asarray(p4, dtype=np.float64)[:2]
-    
-    d1 = p2 - p1
-    d2 = p4 - p3
-    
-    cross = d1[0] * d2[1] - d1[1] * d2[0]
-    
-    if abs(cross) < eps:
-        return None  # Parallel or collinear
-    
-    t = ((p3[0] - p1[0]) * d2[1] - (p3[1] - p1[1]) * d2[0]) / cross
-    s = ((p3[0] - p1[0]) * d1[1] - (p3[1] - p1[1]) * d1[0]) / cross
-    
-    if 0 < t < 1 and 0 < s < 1:
-        return p1 + t * d1
-    
+def _planar_positions(G, pos_attr):
+    """Admit only simple, finite graphs in a single XY-parallel plane."""
+    if not isinstance(G, nx.Graph) or G.is_multigraph() or G.is_directed():
+        raise ValueError("welding requires a simple undirected planar graph")
+    positions = {}
+    for node, attrs in G.nodes(data=True):
+        pos = np.asarray(attrs.get(pos_attr), dtype=float)
+        if pos.shape not in ((2,), (3,)) or not np.all(np.isfinite(pos)):
+            raise ValueError(f"node {node!r} requires a finite 2D or 3D position")
+        positions[node] = pos
+    dimensions = {len(pos) for pos in positions.values()}
+    heights = {float(pos[2]) for pos in positions.values() if len(pos) == 3}
+    if len(dimensions) > 1 or len(heights) > 1:
+        raise ValueError("welding accepts only a single XY-parallel plane; "
+                         "nonplanar graphs require explicit 3D junction geometry")
+    return positions, next(iter(heights), None)
+
+
+def _line_segment_intersection(p1, p2, p3, p4):
+    """Find a proper interior crossing using dimensionless coordinates."""
+    p1, p2, p3, p4 = (np.asarray(p, dtype=float)[:2] for p in (p1, p2, p3, p4))
+    a, b, r = p2 - p1, p4 - p3, p3 - p1
+    scale = max(np.max(np.abs(a)), np.max(np.abs(b)), np.max(np.abs(r)))
+    if scale == 0.:
+        return None
+    a, b, r = a / scale, b / scale, r / scale
+    cross = a[0] * b[1] - a[1] * b[0]
+    if cross == 0.:
+        return None  # Parallel or collinear, not a proper interior crossing.
+    t = (r[0] * b[1] - r[1] * b[0]) / cross
+    u = (r[0] * a[1] - r[1] * a[0]) / cross
+    if 0. < t < 1. and 0. < u < 1.:
+        return p1 + t * (p2 - p1)
     return None
 
 
+
 def find_intersections(G: "nx.Graph", pos_attr: str = "pos") -> Dict[Tuple, List[Tuple]]:
-    """Find all edge-edge intersection points in a graph.
+    """Find proper interior crossing points in a simple planar graph.
+
+    Positions must be 2D or 3D in a single XY-parallel plane.
     
     Parameters
     ----------
@@ -78,7 +78,7 @@ def find_intersections(G: "nx.Graph", pos_attr: str = "pos") -> Dict[Tuple, List
     if not HAS_NETWORKX:
         raise ImportError("networkx is required: pip install networkx")
     
-    pos = nx.get_node_attributes(G, pos_attr)
+    pos, _ = _planar_positions(G, pos_attr)
     edges = list(G.edges())
     intersections = {}
     
@@ -107,7 +107,11 @@ def weld_graph(G: "nx.Graph",
                remove_self_loops: bool = True) -> "nx.Graph":
     """Detect edge intersections and insert weld nodes.
     
-    This is the core weld operation. For every pair of crossing edges,
+    This operation accepts a simple undirected graph in one XY-parallel plane,
+    rejecting nonplanar inputs rather than projecting them. Uniform section
+    and material attributes are inherited by each split segment. Other
+    attributes on split edges require an explicit projection.
+    For every pair of crossing edges,
     a new node is inserted at the intersection point, splitting both
     edges into sub-segments. This creates a proper "welded" graph where
     all fiber crossings are connected nodes.
@@ -151,81 +155,64 @@ def weld_graph(G: "nx.Graph",
     if not HAS_NETWORKX:
         raise ImportError("networkx is required: pip install networkx")
     
+    if not np.isfinite(tolerance) or tolerance < 0.:
+        raise ValueError("weld tolerance must be finite and nonnegative")
+    pos, height = _planar_positions(G, pos_attr)
     G = copy.deepcopy(G)
-    pos = nx.get_node_attributes(G, pos_attr)
     edges = list(G.edges(data=True))
-    
-    new_nodes = {}
+
+    # IDs are generated independently of coordinate decimal precision and
+    # existing user-defined node names. Tolerance is a physical distance.
     intersections = {}
-    
-    # Step 1: Find all edge-edge intersections
+    new_nodes = []
     for (u1, v1, d1), (u2, v2, d2) in itertools.combinations(edges, 2):
         if u1 == u2 or u1 == v2 or v1 == u2 or v1 == v2:
             continue
-        
-        p1 = np.array(pos[u1])
-        p2 = np.array(pos[v1])
-        p3 = np.array(pos[u2])
-        p4 = np.array(pos[v2])
-        
-        ix = _line_segment_intersection(p1, p2, p3, p4, eps=tolerance)
-        if ix is not None:
-            ipt = tuple(ix)
-            node_name = f"IX_{ipt[0]:.8f}_{ipt[1]:.8f}"
-            if node_name not in G.nodes:
-                if len(p1) == 3:
-                    new_nodes[node_name] = {pos_attr: (ipt[0], ipt[1], 0.0)}
-                else:
-                    new_nodes[node_name] = {pos_attr: ipt}
-            intersections.setdefault((u1, v1), []).append(ipt)
-            intersections.setdefault((u2, v2), []).append(ipt)
-    
-    # Step 2: Add intersection nodes
-    for node_name, attrs in new_nodes.items():
-        G.add_node(node_name, **attrs)
-    
-    # Step 3: Split edges at intersection points
-    new_edges = []
-    for u, v, data in edges:
-        points = intersections.get((u, v), [])
-        if not points:
-            new_edges.append((u, v, data))
+        ix = _line_segment_intersection(pos[u1], pos[v1], pos[u2], pos[v2])
+        if ix is None:
             continue
-        
-        p_u = np.array(pos[u])[:2]
-        p_v = np.array(pos[v])[:2]
-        direction = p_v - p_u
-        
-        # Sort by projection along edge
-        def proj_dist(pt):
-            pt = np.array(pt)
-            return np.dot(pt - p_u, direction) / np.dot(direction, direction)
-        
-        sorted_points = sorted(points, key=proj_dist)
-        
-        prev_node = u
-        for pt in sorted_points:
-            ix_name = f"IX_{pt[0]:.8f}_{pt[1]:.8f}"
-            new_edges.append((prev_node, ix_name, {}))
-            prev_node = ix_name
-        new_edges.append((prev_node, v, {}))
-    
-    # Step 4: Rebuild graph
+        # Splitting changes geometric/path-integrated quantities and edge IDs.
+        # Only uniform section/material properties have defined inheritance.
+        supported = {"radius", "material", "youngs_modulus", "poissons_ratio",
+                     "density", "cross_section", "cross_section_params"}
+        if (set(d1) | set(d2)) - supported:
+            raise ValueError("cannot split edges with attributes lacking defined "
+                             "weld inheritance; project section/material attributes explicitly")
+        node_name = None
+        for name, point in new_nodes:
+            if np.linalg.norm(ix - point) <= tolerance:
+                node_name = name
+                break
+        if node_name is None:
+            serial = len(new_nodes)
+            node_name = f"IX_{serial}"
+            while node_name in G:
+                serial += 1
+                node_name = f"IX_{serial}"
+            new_nodes.append((node_name, ix))
+            point = tuple(ix) if height is None else (*ix, height)
+            G.add_node(node_name, **{pos_attr: point})
+        for key in ((u1, v1), (u2, v2)):
+            intersections.setdefault(key, set()).add(node_name)
+
+    positions = nx.get_node_attributes(G, pos_attr)
+    # Keep parent uniform section/material records on both child segments.
     G.remove_edges_from(list(G.edges()))
-    for u, v, data in new_edges:
-        G.add_edge(u, v, **data)
-    
-    # Step 5: Remove self-loops
-    if remove_self_loops:
-        pos_updated = nx.get_node_attributes(G, pos_attr)
-        edges_to_remove = []
-        for u, v in G.edges():
-            pu = np.array(pos_updated[u])
-            pv = np.array(pos_updated[v])
-            if np.linalg.norm(pu - pv) < tolerance:
-                edges_to_remove.append((u, v))
-        G.remove_edges_from(edges_to_remove)
-    
+    for u, v, data in edges:
+        direction = pos[v][:2] - pos[u][:2]
+        def project(node):
+            k = int(np.argmax(np.abs(direction)))
+            return (positions[node][k] - pos[u][k]) / direction[k]
+        mids = sorted(intersections.get((u, v), ()), key=project)
+        for first, second in zip([u] + mids, mids + [v]):
+            if remove_self_loops and np.linalg.norm(
+                    np.asarray(positions[first]) - np.asarray(positions[second])) < tolerance:
+                continue
+            if G.has_edge(first, second):
+                raise ValueError("welding would collapse distinct physical segments "
+                                 "in a simple graph")
+            G.add_edge(first, second)
+            G.edges[first, second].update(copy.deepcopy(data))
     return G
 
 

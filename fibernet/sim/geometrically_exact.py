@@ -22,11 +22,17 @@ class GeometricallyExactEdgeGeometry:
 
 @dataclass(frozen=True)
 class GeometricallyExactStrainEnergy:
-    """Elastic section energy components in joules."""
+    """Elastic section energy components in joules.
+
+    shear_kind records the definition of the shear slot. Historical
+    records without that information are unknown, not physical shear
+    energy by default. The total is the unchanged sum of the four terms.
+    """
     axial_J: float
     shear_J: float
     torsion_J: float
     bending_J: float
+    shear_kind: str = "unknown"
 
     @property
     def total_J(self):
@@ -100,6 +106,9 @@ class GeometricallyExactFrameResult:
     globalization: Optional[str] = None
     trust_region_trial_negative_curvature_count: int = 0
     trust_region_rejected_trials: int = 0
+    edge_physical_strain_energy: dict[int, GeometricallyExactStrainEnergy] = field(default_factory=dict)
+    physical_energy_definition: Optional[str] = None
+    physical_energy_unavailable_reason: Optional[str] = None
 
 
 def solve_geometrically_exact_frame_3d(
@@ -167,6 +176,16 @@ def solve_geometrically_exact_frame_3d(
     Section fields expose local strain, curvature change, force and moment
     by native segment for custom failure criteria or mechanism analysis.
     They are element-average beam resultants, not resolved junction stresses.
+    The original shear_J is an elastic discrete-mode energy. For the
+    compatible consistent-shear formulation it includes span-bending
+    flexibility and is labelled effective_including_span_bending.
+    For all-straight circular sections in that finite formulation, a
+    separate edge_physical_strain_energy mapping partitions the two
+    compliances using the actual solved section properties and segment
+    resultants. It preserves total energy; it is not a continuous stress
+    integration or supported for rectangular sections. The original
+    fields are never overwritten. Missing physical partitions have an
+    explicit reason.
 
     The default Exudyn backend admits 1–160 edges and at most 1024 native beam
     segments. These are resource guards, not a convergence or memory guarantee. It rejects unsupported inputs, unresolved equilibrium and
@@ -260,8 +279,14 @@ def solve_geometrically_exact_frame_3d(
     for eid,(points,initial,current,error,arc_error) in result['edge_geometry'].items():
         geometry[eid]=GeometricallyExactEdgeGeometry(frozen_array(points),frozen_array(initial),frozen_array(current),error,arc_error)
     origin=frozen_array(result["geometry_origin_m"])
-    energy={eid:GeometricallyExactStrainEnergy(*map(float,values))
+    shear_kind = ("effective_including_span_bending" if shear_formulation == "timoshenko_consistent"
+                  else "native_section_shear_mode")
+    energy={eid:GeometricallyExactStrainEnergy(*map(float,values),shear_kind=shear_kind)
             for eid,values in result["edge_strain_energy"].items()}
+    physical_definition = result.get("physical_energy_definition")
+    physical={eid:GeometricallyExactStrainEnergy(*map(float,values),
+                                                shear_kind="physical_circular_flexibility_partition_v1")
+              for eid,values in result.get("edge_physical_strain_energy", {}).items()}
     fields={eid:GeometricallyExactSectionFields(*map(frozen_array,values))
             for eid,values in result["edge_section_fields"].items()}
     diagnostic=result.get("tangent_diagnostic")
@@ -277,6 +302,10 @@ def solve_geometrically_exact_frame_3d(
         globalization=globalization if backend=="compatible" else None,
         trust_region_trial_negative_curvature_count=result.get("trust_negative_trials",0),
         trust_region_rejected_trials=result.get("trust_rejected_trials",0),
+        edge_physical_strain_energy=physical,
+        physical_energy_definition=physical_definition,
+        physical_energy_unavailable_reason=(None if physical_definition is not None else
+            result.get("physical_energy_unavailable_reason", "unsupported formulation or backend")),
     )
 
 
@@ -528,7 +557,10 @@ def solve_periodic_geometrically_exact_frame_3d(
         shear_formulation=shear_formulation, globalization=(globalization if backend=="compatible" else None),
         trust_region_trial_negative_curvature_count=result.get("trust_region_trial_negative_curvature_count",0),
         trust_region_rejected_trials=result.get("trust_region_rejected_trials",0),
-        edge_strain_energy={eid:GeometricallyExactStrainEnergy(*map(float,values))
+        edge_strain_energy={eid:GeometricallyExactStrainEnergy(
+                                *map(float,values),
+                                shear_kind=("effective_including_span_bending" if shear_formulation=="timoshenko_consistent"
+                                            else "native_section_shear_mode"))
                             for eid,values in result["edge_strain_energy"].items()},
         accepted_load_fractions=tuple(result.get("accepted_load_fractions",())),
     )

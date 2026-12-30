@@ -34,7 +34,7 @@ def tube_mesh(points, edges, radius, progress=None, stop_cb=None, sides=16):
             adjacency[a].add(b); adjacency[b].add(a); neighbors.clear()
     edges=[(a,b) for a,neighbors in enumerate(adjacency) for b in neighbors if a<b]
     used=sorted({n for edge in edges for n in edge})
-    sphere=m.Manifold.sphere(radius,circular_segments=sides)
+    sphere=m.Manifold.sphere(radius,sides)
     if (len(edges)*4*sides+len(used)*sphere.num_tri())>12000000:
         raise MemoryError('tube mesh exceeds available geometry budget; reduce fibers or surface patches')
     # Spatial ordering keeps early Boolean batches local.
@@ -59,7 +59,7 @@ def tube_mesh(points, edges, radius, progress=None, stop_cb=None, sides=16):
         phase=(i*.61803398875 % 1.)*2*np.pi/sides
         x,y=x*np.cos(phase)+y*np.sin(phase),-x*np.sin(phase)+y*np.cos(phase)
         transform=np.column_stack([x,y,axis,unique[a]])
-        add(m.Manifold.cylinder(length,radius,circular_segments=sides).transform(transform),i)
+        add(m.Manifold.cylinder(length,radius,radius,sides).transform(transform),i)
     for i,node in enumerate(used):
         add(sphere.translate(unique[node]),len(edges)+i)
     if progress: progress(85)

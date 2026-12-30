@@ -56,10 +56,8 @@ class UnifiedDefaultMaterialTests(unittest.TestCase):
         record = network.to_dict()
         original = deepcopy(record)
         expected = deepcopy(original)
-        # Existing reader behavior assigns each loaded Fiber its list index.
-        # No other field is normalized, and stable legacy IDs are not claimed.
-        for index, fiber_record in enumerate(expected["fibers"]):
-            fiber_record["fiber_id"] = index
+        # Native reading preserves stored labels, even repeated labels; row
+        # indices remain the crosslink references.
         def assert_roundtrip(restored):
             self.assertEqual(restored.to_dict(), expected)
             self.assertEqual(record, original)

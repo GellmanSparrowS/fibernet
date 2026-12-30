@@ -1,3 +1,4 @@
+# Historical braced-cubic motif retained for numerical replay; not standard BCC/Octet.
 """Generate and run a small 3D BCC spring lattice on an isolated Taichi CPU."""
 import argparse
 import json
@@ -16,7 +17,7 @@ def prepare():
     from fibernet import pattern_3d
     from fibernet.sim.isolated_taichi import prepare_request
 
-    graph = pattern_3d(unit="bcc", box=(.002,) * 3, grid=GRID, radius=.0001)
+    graph = pattern_3d(unit="bcc", legacy_geometry=True, box=(.002,) * 3, grid=GRID, radius=.0001)
     node_ids = list(graph.nodes)
     row_by_id = {node_id: row for row, node_id in enumerate(node_ids)}
     reference = np.array([graph.nodes[node_id].position for node_id in node_ids])
@@ -25,7 +26,7 @@ def prepare():
     load_ids = [node_id for node_id, p in zip(node_ids, reference)
                 if np.allclose(p, TIP_M, atol=1e-12, rtol=0)]
     if (graph.num_nodes, graph.num_edges, len(fixed_ids), len(load_ids)) != (546, 2542, 42, 1):
-        raise ValueError("Unexpected BCC mesh or support/load region")
+        raise ValueError("Unexpected historical braced-cubic mesh or support/load region")
     load_id, = load_ids
     forces = [[0., 0., 0.] for _ in node_ids]
     forces[row_by_id[load_id]] = list(FORCE_N)

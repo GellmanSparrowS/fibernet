@@ -49,6 +49,7 @@ def run_example(output_dir="fibernet_demo"):
 
     result = fn.simulate(
         graph, backend="fem", mode="stretch", stretch_ratio=1.01,
+        grip_node_ids={"left": [0], "right": [16]},
         nonlinear=False, E=1e9, nu=0.3,
     )
     result.save(str(result_path), detailed=True)
