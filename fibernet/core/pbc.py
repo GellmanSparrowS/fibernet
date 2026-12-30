@@ -33,7 +33,7 @@ class PeriodicBox:
         rel = np.asarray(point, dtype=float) - self.origin
         wrapped = np.copy(rel)
         for d in range(len(self.box_size)):
-            if self.box_size[d] > 1e-15:
+            if self.box_size[d] > 0.0:
                 wrapped[d] = rel[d] % self.box_size[d]
         return wrapped + self.origin
     
@@ -42,7 +42,7 @@ class PeriodicBox:
         rel = np.asarray(points, dtype=float) - self.origin
         wrapped = np.copy(rel)
         for d in range(len(self.box_size)):
-            if self.box_size[d] > 1e-15:
+            if self.box_size[d] > 0.0:
                 wrapped[:, d] = rel[:, d] % self.box_size[d]
         return wrapped + self.origin
     
@@ -51,14 +51,17 @@ class PeriodicBox:
         r = np.asarray(r, dtype=float)
         result = np.copy(r)
         for d in range(len(self.box_size)):
-            if self.box_size[d] > 1e-15:
+            if self.box_size[d] > 0.0:
                 result[d] -= self.box_size[d] * np.round(r[d] / self.box_size[d])
         return result
     
     def distance(self, p1: np.ndarray, p2: np.ndarray) -> float:
         """Compute minimum-image distance between two points."""
-        dr = self.minimum_image(np.asarray(p2) - np.asarray(p1))
-        return float(np.linalg.norm(dr))
+        dr = self.minimum_image(np.asarray(p2, dtype=float) - np.asarray(p1, dtype=float))
+        distance = float(np.hypot.reduce(dr))
+        if not np.isfinite(distance):
+            raise ValueError("periodic distance is not representable")
+        return distance
     
     def distance_matrix(self, points: np.ndarray) -> np.ndarray:
         """Compute pairwise minimum-image distance matrix."""
@@ -79,11 +82,17 @@ class PeriodicBox:
     
     def volume(self) -> float:
         """Box volume. For 2D networks, returns area instead."""
-        # Filter out zero or very small dimensions
-        valid_dims = [d for d in self.box_size if d > 1e-15]
+        # Only a genuinely zero dimension denotes an inactive axis.
+        if not np.isfinite(self.box_size).all() or np.any(self.box_size < 0):
+            raise ValueError("periodic box dimensions must be finite and nonnegative")
+        valid_dims = self.box_size[self.box_size > 0.0]
         if len(valid_dims) == 0:
-            return 1.0
-        return float(np.prod(valid_dims))
+            raise ValueError("periodic box requires a positive active dimension")
+        with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+            volume = float(np.prod(valid_dims))
+        if not np.isfinite(volume) or volume <= 0:
+            raise ValueError("periodic box measure is not representable")
+        return volume
     
     def wrap_network(self, network: FiberNetwork) -> FiberNetwork:
         """Wrap only fibers and their recorded junctions by whole translations.
@@ -98,7 +107,7 @@ class PeriodicBox:
                 or not np.isfinite(self.box_size).all() or not np.isfinite(self.origin).all()
                 or np.any(self.box_size < 0)):
             raise ValueError("periodic box and origin require finite three-dimensional coordinates")
-        active = self.box_size > 1e-15
+        active = self.box_size > 0.0
         if not np.any(active):
             raise ValueError("periodic box requires a positive active dimension")
         translations = []

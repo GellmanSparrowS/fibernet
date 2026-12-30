@@ -279,11 +279,35 @@ class Fiber:
         return kappa
 
     def tortuosity(self) -> float:
-        """Ratio of arc length to end-to-end distance."""
-        end_dist = np.linalg.norm(self.end_point - self.start_point)
-        if end_dist < 1e-12:
-            return float('inf')
-        return self.length / end_dist
+        """Dimensionless ratio of polyline length to end-to-end distance.
+
+        A nonzero closed path has infinite tortuosity. A zero-length path
+        has no defined ratio. Normalize by the represented chord scale
+        before evaluating norms so a unit change does not create a loop.
+        """
+        if _centerline_has_mask(self.centerline):
+            raise ValueError("tortuosity requires unmasked coordinates")
+        points = np.asarray(self.centerline, dtype=float)
+        if (points.ndim != 2 or points.shape[1] != 3 or len(points) < 2
+                or not np.isfinite(points).all()):
+            raise ValueError("tortuosity requires at least two finite 3D samples")
+        with np.errstate(over="ignore", invalid="ignore"):
+            chords = np.diff(points, axis=0)
+            end = points[-1] - points[0]
+        if not np.isfinite(chords).all() or not np.isfinite(end).all():
+            raise ValueError("tortuosity chord is not representable")
+        scale = np.max(np.abs(chords))
+        if scale == 0:
+            raise ValueError("tortuosity is undefined for a zero-length path")
+        if not np.any(end):
+            return float("inf")
+        with np.errstate(over="ignore", under="ignore", invalid="ignore", divide="ignore"):
+            length = np.sum(np.hypot.reduce(chords / scale, axis=1))
+            end_distance = np.hypot.reduce(end / scale)
+            ratio = length / end_distance
+        if not np.isfinite(ratio) or ratio <= 0:
+            raise ValueError("finite tortuosity is not representable")
+        return float(ratio)
 
     def bounding_box(self) -> Tuple[np.ndarray, np.ndarray]:
         """Return (min_corner, max_corner) of the bounding box."""

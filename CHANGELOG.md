@@ -1,3 +1,10 @@
+## [4.92.16]
+
+### Fixed
+- Preserve dimensionless fiber tortuosity across unit scales; distinguish closed and degenerate paths.
+- Respect all positive periodic cell dimensions, including submicrometre and nanoscale cells, in wrapping and minimum-image distances.
+- Refresh the deterministic core source registry and add geometry regression checks.
+
 ## [4.92.15]
 
 ### Fixed
