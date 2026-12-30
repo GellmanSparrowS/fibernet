@@ -36,7 +36,7 @@
   "core/fiber_network_profile.py": "4af4d7e5e4d1563bb993f9b0bf91c0dcda0d170dcd131946c47f315524f8519a",
   "core/material.py": "3e1d9e8aaf40bf1eeccb45afb45f50d9d3230ae6ac5cf9b073db22546c81b7ae",
   "core/network.py": "4989c023a49ad22db5f7d2ad0611e284f969cdb644b85839f7104ec616b034ca",
-  "core/pbc.py": "c21d6e550862d7afb357366e08b91969e5fd82fdc904f46c49b4adf7badc7f98",
+  "core/pbc.py": "67ce96c948b3e426796cea7b35c4c05f6db9214882c16e65f51543aaf7a67f6a",
   "core/sampled_weld_import.py": "88b35512624aa8fb8a2eae59ea8d1b6368aaad12d7265b697c05ed6401645f7b",
   "core/single_junction_import.py": "7119a58e30281ec3dc03671200beec3b3c7539a0a0a0cfd824ebd13faba62b68",
   "core/structure_graph.py": "33e83fdb2a7718513c36c1daf5815c1c2a4ebb3b9016bb78dc30f0f654d8d01b",

@@ -40,3 +40,30 @@ def test_distinct_image_contact_refuses_instead_of_disconnect():
                    crosslinks=[Crosslink(0,1,.5,.5,np.array([.5,.2,0]))])
     with pytest.raises(NotImplementedError,match='junction spans'):
         PeriodicBox([1,1,1]).wrap_network(g)
+
+@pytest.mark.parametrize("direction", [1,-1])
+def test_wrap_aliased_fibers_and_junctions_once(direction):
+    # Both repeated objects and different objects sharing an ndarray are legal
+    # in this legacy list model. Keep list slots, crosslink indices and aliases.
+    offset=np.array([10.*direction,-20.*direction,0.])
+    points=np.array([[1.,2.,0.],[2.,2.,0.]])+offset
+    fiber=Fiber(points,radius=.2)
+    other=Fiber(np.array([[1.5,1.,0.],[1.5,3.,0.]])+offset,radius=.3)
+    distinct=Fiber(points,radius=.4)
+    link=Crosslink(0,1,.5,.5,np.array([1.5,2.,0.])+offset)
+    g=FiberNetwork(fibers=[fiber,other,fiber,distinct], crosslinks=[link,link])
+    before=g.to_dict()
+    wrapped=PeriodicBox([10,10,10]).wrap_network(g)
+    assert wrapped.fibers[0] is wrapped.fibers[2]
+    assert wrapped.fibers[0] is not wrapped.fibers[3]
+    assert wrapped.crosslinks[0] is wrapped.crosslinks[1]
+    assert wrapped.fibers[0] is not g.fibers[0]
+    for original,actual in zip(g.fibers,wrapped.fibers):
+        np.testing.assert_array_equal(actual.centerline, original.centerline-offset)
+    for actual in wrapped.crosslinks:
+        np.testing.assert_array_equal(actual.position,[1.5,2.,0.])
+        assert (actual.fiber_i,actual.fiber_j)==(0,1)
+    assert wrapped.total_length==g.total_length
+    assert g.to_dict()==before
+    # A second application within the same box must be idempotent.
+    assert PeriodicBox([10,10,10]).wrap_network(wrapped).to_dict()==wrapped.to_dict()

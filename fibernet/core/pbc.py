@@ -138,10 +138,12 @@ class PeriodicBox:
                 raise NotImplementedError("junction position lies in another periodic image")
 
         result = deepcopy(network)
-        for fiber, shift in zip(result.fibers, translations):
-            fiber.centerline = fiber.centerline + shift
-        for link in result.crosslinks:
-            link.position = link.position + translations[link.fiber_i]
+        # deepcopy preserves aliases in the legacy record lists. Read from
+        # the untouched source for every slot, not a previously shifted copy.
+        for original, fiber, shift in zip(network.fibers, result.fibers, translations):
+            fiber.centerline = np.asarray(original.centerline, dtype=float) + shift
+        for original, link in zip(network.crosslinks, result.crosslinks):
+            link.position = np.asarray(original.position, dtype=float) + translations[original.fiber_i]
         result.metadata['periodic'] = True
         result.metadata['box'] = self.box_size.tolist()
         result.metadata['origin'] = self.origin.tolist()
