@@ -20,7 +20,7 @@ def _same_graph(a,b):
 
 @pytest.mark.parametrize("unit,expected",[
     ("square",4),("triangle",5),("hexagon",6),("honeycomb",6),
-    ("kagome",12),("reentrant",8),("chiral",16),("star",8),
+    ("reentrant",8),("chiral",16),("star",8),
     ("cross",12),("missing_rib",5),("diamond",4),
 ])
 def test_all_fixed_primitive_slots_actually_move_geometry(unit,expected):
@@ -41,6 +41,35 @@ def test_all_fixed_primitive_slots_actually_move_geometry(unit,expected):
         new=pattern_2d(**kw,point_displacements=displacement)
         assert old.shape!=new.node_positions().shape or not np.array_equal(old,new.node_positions()), (unit,slot)
 
+
+
+def test_historical_kagome_slots_require_explicit_geometry_opt_in():
+    _deps()
+    from fibernet.gen.pattern import pattern_2d, _unit_displacement_count
+    from fibernet.rl.env import FiberStructureEnv
+    from fibernet.rl.parametric import ParametricStructureEnv
+    kw=dict(unit="kagome",box=(4.,4.),grid=(1,1),n_pts_per_side=1,seed=0)
+    with pytest.raises(ValueError, match="unverified historical geometry"):
+        pattern_2d(**kw)
+    for cls in (FiberStructureEnv, ParametricStructureEnv):
+        env=cls(**_config("kagome"),action_layout="complete")
+        if hasattr(env,"reset"):
+            env.reset(seed=0)
+        with pytest.raises(ValueError, match="unverified historical geometry"):
+            env.step(np.zeros(env.n_actions))
+        assert env.engine is None
+    # Preserve all original geometric slot controls through the explicitly
+    # labelled historical route, not a standard Kagome physical claim.
+    expected=_unit_displacement_count("kagome",box=kw["box"],seed=0)
+    assert expected==12
+    zeros=[(0.,0.)]*expected
+    baseline=pattern_2d(**kw,point_displacements=zeros,legacy_geometry=True)
+    assert baseline.metadata["legacy_geometry"] is True
+    old=baseline.node_positions()
+    for slot in range(expected):
+        displacement=zeros.copy();displacement[slot]=(.017,.023)
+        new=pattern_2d(**kw,point_displacements=displacement,legacy_geometry=True)
+        assert old.shape!=new.node_positions().shape or not np.array_equal(old,new.node_positions())
 
 def test_honeycomb_complete_last_two_and_legacy_replay():
     _deps()
