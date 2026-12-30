@@ -1,3 +1,10 @@
+## [4.92.17]
+
+### Improved
+- Retain verified native solver states when a trial is outside the supported physical domain.
+- Reduce temporary roundoff-check memory for large edge reductions.
+- Add a reproducible adaptive refinement example and bulk vacancy regression coverage.
+
 ## [4.92.16]
 
 ### Fixed

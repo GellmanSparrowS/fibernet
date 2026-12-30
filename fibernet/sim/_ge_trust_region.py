@@ -138,6 +138,14 @@ def _reference_preconditioner(cell,tensor):
                                         symmetry="symmetric",max_coarse=120,**options)
     complexity=ml.operator_complexity()
     entries=sum(getattr(lev,name).nnz for lev in ml.levels for name in ("A","P","R") if hasattr(lev,name))
+    if (not np.isfinite(complexity) or not 1<=complexity<=5 or entries>limit) and cell._uses_periodic_block_coordinates() and not options:
+        # The default hierarchy exceeded its admission budget. Discard it
+        # before trying the existing physical-coordinate aggregation.
+        # No increase of complexity, entry, or convergence tolerances.
+        del ml
+        agg,_=_spatial_reference_aggregation(cell,A,limit)
+        ml=pyamg.smoothed_aggregation_solver(A,B=cell._amg_modes(D),symmetry="symmetric",max_coarse=120,aggregate=[('predefined',{'AggOp':agg}),'standard'],smooth=('jacobi',{'weighting':'local'}))
+        complexity=ml.operator_complexity();entries=sum(getattr(lev,name).nnz for lev in ml.levels for name in ("A","P","R") if hasattr(lev,name))
     if (not np.isfinite(complexity) or not 1<=complexity<=5 or entries>limit) and not cell._uses_periodic_block_coordinates() and cell._uses_compatible_block_coordinates():
         # An overfilled default hierarchy is discarded, not admitted.
         del ml
