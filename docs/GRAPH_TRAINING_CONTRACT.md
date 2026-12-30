@@ -397,3 +397,11 @@ boundary assignments may vary.
 The contract establishes input identity and preparation. Boundary-value
 solvability, adequate electrode coverage, scientific suitability and model
 performance belong to the downstream experiment's validation.
+
+## Supervised GNN training
+
+`PhysicsGNNTrainer.fit` supports supervised training with explicit
+`physics_loss_weight=0`. Supply finite unmasked labels of shape (N,) or
+(N, 1) for one output and (N, M) for M outputs. Model outputs must exactly
+match rows and columns; labels are not broadcast. This is not a physics-
+informed equilibrium solver.

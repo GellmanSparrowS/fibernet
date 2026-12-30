@@ -3,6 +3,7 @@
 ### Fixed
 - Preserve physical geometry, section moments, graph identity, explicit FEM fixtures and force/moment equilibrium; reject unsupported or unverified solver routes.
 - Distinguish physical rods from message-passing edges, enforce feasible design constraints and requested physical radius, and clarify nonstandard historical lattice names.
+- Preserve supervised label correspondence and binary64 reference geometry in differentiable graph imports.
 - Retain manufacturing route and pore geometry; improve native-provider compatibility and document energy definitions.
 
 ## [4.92.14]

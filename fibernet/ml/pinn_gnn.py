@@ -572,7 +572,9 @@ if HAS_TORCH:
             Parameters
             ----------
             graphs : list of graph dicts
-            labels : (n_samples,) target values
+            labels : (n_samples,) or (n_samples, n_outputs)
+                Finite unmasked supervised targets. Scalar labels are normalized
+                to one column; only exact row/output correspondence is accepted.
             external_forces_list : None
                 External loads are not consumed by this data-only trainer;
                 encode conditioning in supervised input features explicitly.
@@ -590,9 +592,50 @@ if HAS_TORCH:
                 raise ValueError("data-only training does not consume external_forces_list")
 
             from fibernet.ml.training import TrainingHistory
+            from fibernet.utils._data_validation import reject_masked
 
             n = len(graphs)
-            labels = np.asarray(labels, dtype=np.float32)
+            n_outputs = self.model.n_outputs
+            reject_masked(labels, "labels")
+            raw = np.asarray(labels)
+            if (not n or raw.dtype.kind not in "iuf" or
+                    not np.isfinite(raw).all()):
+                raise ValueError("labels must contain finite real observations for nonempty graphs")
+            if n_outputs == 1 and raw.shape == (n,):
+                raw = raw[:, None]
+            if raw.shape != (n, n_outputs):
+                raise ValueError("labels must match graph rows and model output columns exactly")
+            parameter = next(self.model.parameters())
+            if parameter.dtype not in (torch.float32, torch.float64):
+                raise ValueError("data-only training requires float32 or float64 model parameters")
+            with np.errstate(over="ignore", invalid="ignore", under="ignore"):
+                labels = raw.astype(np.float64 if parameter.dtype == torch.float64 else np.float32)
+            if not np.isfinite(labels).all() or np.any((raw != 0) & (labels == 0)):
+                raise ValueError("labels are not representable in the model precision")
+            if (not isinstance(batch_size, (int, np.integer)) or batch_size <= 0
+                    or not isinstance(epochs, (int, np.integer)) or epochs <= 0
+                    or not math.isfinite(val_split) or not 0 <= val_split < 1):
+                raise ValueError("invalid supervised training batch size, epochs or validation split")
+
+            def checked_prediction(batch):
+                pred = self.model(batch)
+                if (not isinstance(pred, torch.Tensor) or
+                        pred.shape != (len(batch), n_outputs) or
+                        not pred.is_floating_point() or not bool(torch.isfinite(pred).all())):
+                    raise ValueError("model prediction must have finite real values and exact graph/output shape")
+                return pred
+
+            # Preflight all graph batches in inference mode before any training
+            # step; a later malformed output cannot partially update the model.
+            was_training = self.model.training
+            try:
+                self.model.eval()
+                with torch.no_grad():
+                    for start in range(0, n, batch_size):
+                        checked_prediction(graphs[start:start + batch_size])
+            finally:
+                self.model.train(was_training)
+
             rng = np.random.RandomState(42)
             idx = rng.permutation(n)
             n_val = int(n * val_split)
@@ -616,12 +659,12 @@ if HAS_TORCH:
                 for start in range(0, len(train_graphs), batch_size):
                     end = min(start + batch_size, len(train_graphs))
                     batch_g = train_graphs[start:end]
-                    batch_y = torch.tensor(train_labels[start:end], dtype=torch.float32)
-
                     self.optimizer.zero_grad()
 
-                    # Data loss
-                    pred = self.model(batch_g).squeeze(-1)
+                    # Data loss: never squeeze or implicitly broadcast labels.
+                    pred = checked_prediction(batch_g)
+                    batch_y = torch.as_tensor(train_labels[start:end], dtype=pred.dtype,
+                                              device=pred.device)
                     data_loss = F.mse_loss(pred, batch_y)
 
                     data_loss.backward()
@@ -639,9 +682,9 @@ if HAS_TORCH:
                 if val_graphs:
                     self.model.eval()
                     with torch.no_grad():
-                        pred = self.model(val_graphs).squeeze(-1)
+                        pred = checked_prediction(val_graphs)
                         val_loss = F.mse_loss(
-                            pred, torch.tensor(val_labels)
+                            pred, torch.as_tensor(val_labels, dtype=pred.dtype, device=pred.device)
                         ).item()
 
                 history.update(epoch, train_loss, val_loss,

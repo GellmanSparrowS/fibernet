@@ -2806,7 +2806,7 @@
  },
  "fibernet/ml/differentiable_physics.py": {
   "purpose": "Differentiable Physics Simulation for FiberNet.",
-  "sha256": "4c1674fe5c379bc8b4920b2491e64f0745fbc593d320e5a76d30347cabe0ad18",
+  "sha256": "e2dca8dd2070809d9be003fb605223d95c1166a62cb92add930d0a6885e986f2",
   "status": "active",
   "symbols": [
    "_require_torch"
@@ -3007,7 +3007,7 @@
  },
  "fibernet/ml/pinn_gnn.py": {
   "purpose": "Physics-Informed Graph Neural Networks for FiberNet.",
-  "sha256": "4db36d1cf7e647c7295909dbf80b274ceea5dffbc22e3c3b454a380767292de5",
+  "sha256": "45daa698298065092521cc093a434c694b8de83c303515c961202856ffcfed70",
   "status": "active",
   "symbols": [
    "_require_torch"
@@ -10895,9 +10895,10 @@
    "_cantilever",
    "test_beam_double_preserves_precision_independent_of_default",
    "test_beam_low_precision_unresolved_mode_and_damping_refuse",
-   "test_invalid_geometry_and_loaded_free_mode_refuse"
+   "test_invalid_geometry_and_loaded_free_mode_refuse",
+   "test_graph_import_precision_translation_and_gradient"
   ],
-  "sha256": "aa2f1f8e102b14d29ee8cf62abebfb8b337f0f33118ce85b6cfdff86beb64e4b"
+  "sha256": "a9d6cdcede0e9bef41cdd197429705b87154a9acc26b74525535cb5ade2e0258"
  },
  "tests/test_audit_learning_118_119.py": {
   "purpose": "Public learning scope/physical-edge identity regressions.",
@@ -10907,9 +10908,12 @@
    "test_physical_edges_keep_old_messages_and_exact_identity",
    "test_parallel_rods_not_deduplicated",
    "test_unverified_physical_loss_refuses_without_mutation",
-   "test_data_only_training_never_calls_invalid_loss"
+   "test_data_only_training_never_calls_invalid_loss",
+   "test_supervised_invalid_labels_before_mutation",
+   "test_masked_hidden_values_reject_and_scalar_column_equivalence",
+   "test_multioutput_exact_shape_and_preflight_later_batch"
   ],
-  "sha256": "c469af8ee1fc367cf0b9e15a4c2e13980dc5a38c02db6cb5590526090886d021"
+  "sha256": "e0e689b076afdf69b746a280cd0aa31edd20bf63da1dfffb3bd542206404e9fd"
  },
  "tests/test_audit_multiscale_035.py": {
   "purpose": "Independent feature-column schema checks with actual generated networks.",

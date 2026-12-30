@@ -77,3 +77,69 @@ def test_data_only_training_never_calls_invalid_loss(monkeypatch):
     assert result["final_physics_loss"] is None
     assert model([d]).shape == (1,1)
     assert trainer.optimizer.state
+
+
+@pytest.mark.parametrize("bad", [
+    np.ma.array([1.,2.,3.,4.],mask=[False,True,False,False]),
+    np.array([1.,float("nan"),3.,4.]),
+    np.array([1.,float("inf"),3.,4.]),
+    np.array([1.,1e100,3.,4.]),
+    np.array([1.,1e-100,3.,4.]),
+    np.array([1.,2.,3.]),
+    np.ones((4,2)),
+    np.array(["1","2","3","4"]),
+])
+def test_supervised_invalid_labels_before_mutation(bad):
+    d=graph_from_structure(_rod()[0])
+    model=PhysicsInformedGNN(hidden=8,n_layers=1)
+    trainer=PhysicsGNNTrainer(model,physics_loss_weight=0.)
+    before={k:v.clone() for k,v in model.state_dict().items()}
+    with pytest.raises(ValueError,match="labels"):
+        trainer.fit([d]*4,bad,epochs=1,verbose=False)
+    assert all(t.equal(before[k],v) for k,v in model.state_dict().items())
+    assert not trainer.optimizer.state
+
+
+def test_masked_hidden_values_reject_and_scalar_column_equivalence():
+    d=graph_from_structure(_rod()[0])
+    outcomes=[]
+    for as_column in (False,True):
+        t.manual_seed(123)
+        model=PhysicsInformedGNN(hidden=8,n_layers=1)
+        trainer=PhysicsGNNTrainer(model,physics_loss_weight=0.)
+        for hidden in (6.,1000.):
+            values=np.ma.array(np.arange(10.),mask=np.arange(10)==3)
+            values.data[3]=hidden
+            with pytest.raises(ValueError,match="masked"):
+                trainer.fit([d]*10,values,epochs=1,verbose=False)
+        labels=np.arange(10.,dtype=np.float32)
+        if as_column:
+            labels=labels[:,None]
+        result=trainer.fit([d]*10,labels,epochs=2,verbose=False)
+        outcomes.append((result["history"].train_losses,model([d]).detach()))
+    assert outcomes[0][0] == outcomes[1][0]
+    assert t.equal(outcomes[0][1],outcomes[1][1])
+
+
+def test_multioutput_exact_shape_and_preflight_later_batch(monkeypatch):
+    d=graph_from_structure(_rod()[0])
+    g=StructureGraph.from_numpy(np.array([[0.,0,0],[2.,0,0]]),[[0,1]],.1,dimension=2)
+    d2=graph_from_structure(g)
+    model=PhysicsInformedGNN(hidden=8,n_layers=1,n_outputs=2)
+    trainer=PhysicsGNNTrainer(model,physics_loss_weight=0.)
+    labels=np.array([[1.,2.],[2.,4.],[1.,2.],[2.,4.]])
+    original=model.forward
+    before={k:v.clone() for k,v in model.state_dict().items()}
+    def malformed(batch):
+        pred=original(batch)
+        return pred[:,0] if batch[0] is d2 else pred
+    monkeypatch.setattr(model,"forward",malformed)
+    with pytest.raises(ValueError,match="exact graph/output shape"):
+        trainer.fit([d,d,d2,d2],labels,batch_size=2,epochs=1,verbose=False)
+    assert not trainer.optimizer.state
+    assert all(t.equal(before[k],v) for k,v in model.state_dict().items())
+    monkeypatch.setattr(model,"forward",original)
+    result=trainer.fit([d,d,d2,d2],labels,batch_size=2,epochs=2,verbose=False)
+    assert result["training_scope"]=="supervised_data_only"
+    assert model([d,d2]).shape==(2,2)
+    assert trainer.optimizer.state

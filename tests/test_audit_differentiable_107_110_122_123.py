@@ -110,3 +110,20 @@ def test_invalid_geometry_and_loaded_free_mode_refuse():
         m.solve(e,t.tensor([[0.,0],[1.,0]],dtype=t.float64),r,f,t.tensor([0]))
     with pytest.raises(ValueError,match="shape"):
         DifferentiableBeamNetwork().solve(e,t.zeros(2,3,dtype=t.float64),r,f,t.tensor([0]))
+
+
+@pytest.mark.parametrize("offset,length",[(0.,.07),(1e6,.07),(0.,1e-6),(1.,1e-6)])
+def test_graph_import_precision_translation_and_gradient(offset,length):
+    t=torch
+    points=np.array([[offset,0.,0.],[offset+length,0.,0.]],dtype=np.float64)
+    g=StructureGraph.from_numpy(points,[[0,1]],.01,dimension=2)
+    m,x,e=DifferentiableFEA.from_structure_graph(g,element_type="spring")
+    assert x.dtype == t.float64
+    np.testing.assert_array_equal(x.numpy(),points[:,:2])
+    r=t.tensor([.01],dtype=t.float64,requires_grad=True)
+    f=t.tensor([[0.,0.],[1.,0.]],dtype=t.float64)
+    C=m(e,x,r,f,t.tensor([0]))["compliance"]
+    exact=(points[1,0]-points[0,0])/(1e9*math.pi*.01**2)
+    assert C.item() == pytest.approx(exact,rel=1e-10)
+    grad=t.autograd.grad(C,r)[0]
+    assert (grad*r/C).item()==pytest.approx(-2.,rel=1e-10)

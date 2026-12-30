@@ -656,7 +656,9 @@ if HAS_TORCH:
 
             A 3D graph is supported by the spring solver, never silently
             projected to the planar beam solver. Node rows follow sorted IDs;
-            edge columns retain the input graph edge order.
+            edge columns retain the input graph edge order. Reference
+            coordinates use float64 to retain StructureGraph geometry
+            even when short rods are far from the coordinate origin.
             """
             node_ids = sorted(g.nodes.keys())
             node_map = {nid: i for i, nid in enumerate(node_ids)}
@@ -667,7 +669,7 @@ if HAS_TORCH:
             if dim == 2 and raw and any(pos[2] != raw[0][2] for pos in raw):
                 raise ValueError("2D graph contains nonplanar heights; explicit projection is required")
             positions = [pos[:dim].tolist() for pos in raw]
-            node_pos = torch.tensor(positions, dtype=torch.float32)
+            node_pos = torch.tensor(positions, dtype=torch.float64).reshape(len(node_ids), dim)
 
             src, dst = [], []
             for edge in g.edges.values():

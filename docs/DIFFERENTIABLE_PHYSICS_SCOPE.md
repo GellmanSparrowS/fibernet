@@ -7,6 +7,11 @@ problem. The beam has axial and Euler–Bernoulli bending stiffness in 2D,
 with infinitesimal nodal rotations. It does not update member directions or
 solve geometrically nonlinear equilibrium.
 
+`DifferentiableFEA.from_structure_graph` returns float64 reference coordinates
+so that short members retain their length away from the coordinate origin.
+Use the returned coordinate dtype for coupled radii and loads; explicit
+narrowing to float32 is a caller choice and may lose geometric precision.
+
 The signed `stresses` output is cross-section-average axial stress, N/A.
 `DifferentiableFEA` exposes `max_abs_axial_stress`, the largest absolute
 value of that stress across elements. Its historical `max_stress` key
