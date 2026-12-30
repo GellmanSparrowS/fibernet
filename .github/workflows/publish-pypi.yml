@@ -8,6 +8,7 @@ on:
     paths:
       - pyproject.toml
       - fibernet/version.py
+      - .github/workflows/ci.yml
       - .github/workflows/publish-pypi.yml
   workflow_dispatch:
     inputs:
