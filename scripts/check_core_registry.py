@@ -6,7 +6,7 @@ from pathlib import Path
 import argparse,ast,hashlib,json,collections
 
 def update(root):
- root=Path(root);old=json.loads((root/'code_registry.json').read_text());new={k:dict(v) for k,v in old.items()};added=[];changed=[];symbol_changes=[]
+ root=Path(root);old=json.loads((root/'code_registry.json').read_text(encoding="utf-8"));new={k:dict(v) for k,v in old.items()};added=[];changed=[];symbol_changes=[]
  files=sorted((root/'fibernet').rglob('*.py'))
  for p in files:
   k=p.relative_to(root).as_posix();data=p.read_bytes();tree=ast.parse(data,filename=k)
@@ -30,7 +30,7 @@ def update(root):
 
 def check(root, registry=None):
     new,receipt=update(root)
-    old=json.loads(Path(registry or Path(root)/'code_registry.json').read_text())
+    old=json.loads(Path(registry or Path(root)/'code_registry.json').read_text(encoding="utf-8"))
     differences=[k for k in sorted(old.keys()|new.keys()) if old.get(k)!=new.get(k)]
     return differences
 
@@ -45,10 +45,10 @@ if __name__=='__main__':
     if a.check:
         if a.output or a.receipt:ap.error('--check does not write output')
         differences=check(a.root,a.registry)
-        print(json.dumps({'different_records':differences,'current':not differences},ensure_ascii=False))
+        print(json.dumps({'different_records':differences,'current':not differences}))
         raise SystemExit(bool(differences))
     if a.registry or not a.output or not a.receipt:ap.error('refresh requires --output and --receipt')
     new,r=update(a.root)
-    Path(a.output).write_text(json.dumps(new,ensure_ascii=False,indent=2)+'\n')
-    Path(a.receipt).write_text(json.dumps(r,indent=2)+'\n')
+    Path(a.output).write_bytes((json.dumps(new,ensure_ascii=False,indent=2)+'\n').encode('utf-8'))
+    Path(a.receipt).write_bytes((json.dumps(r,indent=2)+'\n').encode('utf-8'))
     print({k:(len(v) if isinstance(v,list) else v) for k,v in r.items()})
