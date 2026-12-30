@@ -7739,7 +7739,7 @@
  },
  "tests/test_geometrically_exact_energy.py": {
   "purpose": "Analytical native section resultants, SI, synthetic crimped network and energy controls.",
-  "sha256": "a178850fb3e1d764453b5cce2434d1b59129b4a4821624262c66597b1aa1c203",
+  "sha256": "22cb3fad99adee43694aa2b874c4381105e054428dcb6b58b67489a9041ee977",
   "status": "active",
   "symbols": [
    "_cantilever",
