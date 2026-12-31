@@ -437,12 +437,15 @@ class StructureGraph:
                     if np.linalg.norm(self._nodes[nid].position - pos) < self._tolerance:
                         return nid
 
+        return self._append_prepared_node(pos, key, boundary, metadata)
+
+    def _append_prepared_node(self, pos, key, boundary, metadata):
+        """Insert an already normalized position and its checked hash key."""
         nid = self._next_node_id
         bnd = boundary if boundary is not None else (False,) * 6
         node = SNode(position=pos.copy(), node_id=nid, boundary=bnd, metadata=dict(metadata))
         self._nodes[nid] = node
         self._next_node_id += 1
-
         self._spatial_hash.setdefault(key, []).append(nid)
         return nid
 
@@ -1332,7 +1335,8 @@ class StructureGraph:
         discretization and metadata are not preserved. Straightness admits
         floating-point sampling roundoff (bounded by 1e-8 of the span) and
         checks total arc-length preservation to 1e-10 relative, not arbitrary
-        geometric simplification. Linked networks, curved
+        geometric simplification. Coincidence between separate fiber ends
+        numerically ambiguous at the merge tolerance is refused. Linked networks, curved
         or backtracking centerlines, collapsed fibers, noncircular sections,
         and periodic geometry require an explicit approximation opt-in. For
         supported explicit welded networks, use the exact or sampled welded
@@ -1345,7 +1349,20 @@ class StructureGraph:
         if type(allow_approximate) is not bool:
             raise TypeError("allow_approximate must be bool")
         if not allow_approximate:
+            from collections.abc import Sequence as FiberSequence
             from fibernet.core.fiber import CrossSection
+            if not isinstance(net.fibers, FiberSequence):
+                raise ValueError("endpoint projection requires a reusable sequence of fibers")
+            if net.box_size is not None:
+                _reject_masked_coordinates(net.box_size, "box_size")
+                box = np.asarray(net.box_size)
+                if (box.ndim != 1 or len(box) not in (2, 3)
+                        or box.dtype.kind not in "iuf" or not np.isfinite(box).all()
+                        or np.any(box < 0)):
+                    raise ValueError("box_size must contain finite nonnegative real lengths")
+                with np.errstate(over="ignore", invalid="ignore"):
+                    if not np.isfinite(box.astype(float)).all():
+                        raise ValueError("box_size must be representable as finite float64 lengths")
             if np.ma.isMaskedArray(tolerance):
                 raise ValueError("tolerance must be a finite nonnegative real scalar")
             tol = np.asarray(tolerance)
@@ -1409,7 +1426,7 @@ class StructureGraph:
                 d /= scale
                 line = d[-1]
                 norm = float(np.linalg.norm(line))
-                if norm == 0.0 or norm < tolerance / scale:
+                if norm == 0.0:
                     raise ValueError("endpoint projection would collapse a fiber; "
                                      "allow_approximate=True explicitly")
                 # The graph's existing length/merge operations use the direct
@@ -1421,6 +1438,9 @@ class StructureGraph:
                 if (not np.isfinite(safe_length) or not np.isfinite(graph_length)
                         or graph_length <= 0.0 or abs(graph_length/safe_length-1.0) > 1e-12):
                     raise ValueError("fiber length outside numerically resolved graph range; "
+                                     "allow_approximate=True explicitly")
+                if graph_length < tolerance:
+                    raise ValueError("endpoint projection would collapse a fiber; "
                                      "allow_approximate=True explicitly")
                 axis = line / norm
                 t = d @ axis
@@ -1441,15 +1461,55 @@ class StructureGraph:
                 transverse = d - t[:, None] * axis
                 arc = float(np.sum(np.linalg.norm(np.diff(d, axis=0), axis=1)))
                 if (np.any(np.abs(transverse) > transverse_tol)
+                        or np.any(np.linalg.norm(transverse, axis=1) > 1e-8 * norm)
                         or np.any(np.diff(t) < -parameter_tol)
                         or t.min() < -parameter_tol or t.max() > norm + parameter_tol
                         or abs(arc/norm - 1.0) > 1e-10):
                     raise ValueError("endpoint projection loses a curved or backtracking centerline, or sampling is numerically unresolved; "
                                      "use a supported sampled converter or allow_approximate=True")
         g = cls(dimension=net.dimension, tolerance=tolerance, box_size=net.box_size)
+        def endpoint_node(position, own_start=None):
+            if allow_approximate or tolerance == 0.0:
+                return g.add_node(position, merge=True)
+            from itertools import product
+            pos, key = g._prepare_node_position(position)
+            keys = g._nearby_keys(key)
+            normal_count = len(keys)
+            scaled = pos / max(tolerance, 1e-12)
+            # At round-to-even half-cell boundaries two nodes less than one
+            # cell apart can have keys two apart. Only this boundary needs
+            # the extra neighboring cells; ordinary insertion stays sparse.
+            near_half = np.abs(scaled - np.floor(scaled) - .5) <= 8*np.abs(np.spacing(scaled))
+            if np.any(near_half):
+                offsets = [(-2,-1,0,1,2) if hit else (-1,0,1) for hit in near_half]
+                keys.extend(tuple(k+d for k,d in zip(key,delta))
+                            for delta in product(*offsets) if 2 in delta or -2 in delta)
+            first = None
+            for index, candidate_key in enumerate(keys):
+                for nid in g._spatial_hash.get(candidate_key, ()):
+                    other = g.nodes[nid].position
+                    distance = float(np.linalg.norm(pos-other))
+                    if index < normal_count and first is None and distance < tolerance:
+                        first = nid
+                    if nid == own_start or distance == 0.0:
+                        continue
+                    uncertainty = max(8*np.finfo(float).eps*tolerance,
+                        2*float(np.linalg.norm(np.maximum(np.abs(np.spacing(pos)),
+                                                       np.abs(np.spacing(other))))))
+                    if abs(distance-tolerance) <= uncertainty:
+                        raise ValueError("endpoint coincidence is numerically unresolved at the merge tolerance")
+            if type(g) is not StructureGraph:
+                return g.add_node(pos, merge=True)
+            # Reuse the original first match and the already checked key;
+            # do not repeat all 27 lookups via add_node for the native graph.
+            return first if first is not None else g._append_prepared_node(pos,key,None,{})
+
         for fiber in net.fibers:
-            n_start = g.add_node(fiber.start_point, merge=True)
-            n_end = g.add_node(fiber.end_point, merge=True)
+            prior_count = g.num_nodes
+            n_start = endpoint_node(fiber.start_point)
+            # A new fiber's own exact-length equality follows the graph's
+            # strict merge predicate; other boundary coincidences fail closed.
+            n_end = endpoint_node(fiber.end_point, n_start if g.num_nodes > prior_count else None)
             if n_start == n_end:
                 if not allow_approximate:
                     raise ValueError("endpoint merging would collapse a fiber; "

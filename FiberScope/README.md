@@ -31,7 +31,10 @@ window, graphics-driver, or packaged-executable compatibility there.
    Build & simulate again, and inspect which recruited components span both grips. Colors indicate thresholded
    edge strain and connectivity, not complete force transfer
 5. Use Export to save results. The displayed reaction belongs to the reduced
-   spring/bending/contact model and is not an experimentally calibrated force
+   spring/bending/contact model and is not an experimentally calibrated force.
+   CSV exports name the stretch ratio `stretch_ratio` and engineering strain
+   `engineering_strain` explicitly. Historical `strain` retains its stretch-ratio
+   meaning and column position.
 
 The library's beam-FEM shortcut is a different model from this desktop reduced
 solver. See the [model guide](../docs/METHODS_REDUCED_SOLVER_UNIFIED.md) and

@@ -279,12 +279,16 @@ def section(data, l):
             if text(n.get('caveat'),l):s += ['> '+text(n['caveat'],l),'']
             links=[e for e in data['edges'] if e['type']=='dataflow' and n['id'] in (e['source'],e['target'])]
             if links:
-                s += ['<details>',f'<summary>{"文档中的数据传递" if zh else "Documented handoffs"} · {len(links)}</summary>','']
+                # The API entry is already collapsible. Only long link lists
+                # need another disclosure level; otherwise keep quick navigation visible.
+                long_list = len(links) > 5
+                s += (['<details>',f'<summary>{"数据传递" if zh else "Handoffs"} · {len(links)}</summary>','']
+                      if long_list else [f'**{"数据传递" if zh else "Handoffs"}:**',''])
                 for edge in links:
                     other=next(x for x in data['nodes'] if x['id']==(edge['target'] if edge['source']==n['id'] else edge['source']))
                     direction='→' if edge['source']==n['id'] else '←'
                     s += [f'- {direction} [`{other["label"]}`][{entry_keys[other["id"]]}]']
-                s += ['','</details>','']
+                s += ['','</details>',''] if long_list else ['']
             source_label = "源码" if zh else "Source"
             source_link = (f'[{source_label}][{source_keys[n["id"]]}]' if links else
                            f'[{source_label}]({n["sourceUrl"]})')

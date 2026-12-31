@@ -24,8 +24,8 @@ MAX_FRAMES = 240     # downsample cap for trajectory frames
 # carries an explicit engine version.  After changing the solver, the
 # downsampling, structure builder or shared graph run scripts/bump_engine_version.py;
 # tests/selftest.py fails loudly when the recorded source hash drifts.
-ENGINE_VERSION = "e2v16"
-ENGINE_SRC_HASH = "71a8317ca329"
+ENGINE_VERSION = "e2v18"
+ENGINE_SRC_HASH = "f8492242a47e"
 ENGINE_SRC_FILES = ("engine2.py", "simcache.py", "structure.py", "cell_rules.py", "manufacturing.py", "cell_cycles.py", "welding.py")
 
 

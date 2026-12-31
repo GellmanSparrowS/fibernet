@@ -1,0 +1,194 @@
+{
+  "mode": "fem_beam_frame",
+  "energy": 5.654866776461629,
+  "time_seconds": 0.0,
+  "n_nodes": 3,
+  "n_edges": 2,
+  "max_force": 37.699112035077526,
+  "max_stretch": 1.479999999388845,
+  "mean_stretch": 1.3,
+  "std_stretch": 0.17999999938884503,
+  "max_displacement": 0.30000000000000004,
+  "node_ids": [
+    0,
+    1,
+    2
+  ],
+  "edge_ids": [
+    0,
+    1
+  ],
+  "reference_graph_digest": "378fae756301f0c9a2fb4c922277bed8a3416bb9db0e00234b2506963743ad13",
+  "stretch_protocol": {
+    "grip_selection": "automatic",
+    "grip_node_ids": {
+      "left": [
+        0
+      ],
+      "right": [
+        2
+      ]
+    },
+    "partial_boundary_ties": []
+  },
+  "numerical_diagnostics": {
+    "schema_version": 1,
+    "model": "linear_beam_frame",
+    "regularization": {
+      "status": "available",
+      "method": "diagonal_identity",
+      "coefficient": 1e-06,
+      "interpretation": "numerical_not_physical_support"
+    },
+    "physical_free_residual": {
+      "status": "available",
+      "definition": "K_physical_u_minus_applied_load",
+      "index_kind": "stable_node_id",
+      "dof_components": [
+        "ux",
+        "uy",
+        "rz",
+        "rz"
+      ],
+      "values": [
+        -2.399999914359796e-07,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "node_ids": [
+        1,
+        1,
+        1,
+        2
+      ]
+    },
+    "physical_equilibrium": "not_evaluated",
+    "load_compatibility": "not_evaluated",
+    "solution_uniqueness": "not_evaluated"
+  },
+  "beam_energy": {
+    "schema_version": 1,
+    "model": "linear_beam_frame",
+    "dimension": 2,
+    "status": "available",
+    "strain_energy": 5.654866776461634,
+    "definition": "0.5 * u.T @ K_physical @ u",
+    "included_terms": [
+      "axial",
+      "bending"
+    ],
+    "excluded_terms": [
+      "numerical_regularization"
+    ],
+    "unit_system": "not_declared"
+  },
+  "beam_resultant_contract": {
+    "schema_version": 1,
+    "dimension": 2,
+    "components": [
+      {
+        "name": "axial_N",
+        "quantity_kind": "force",
+        "status": "available"
+      },
+      {
+        "name": "shear_V",
+        "quantity_kind": "force",
+        "status": "available"
+      },
+      {
+        "name": "mean_bending_moment",
+        "quantity_kind": "moment",
+        "status": "available",
+        "definition": "(M_i + M_j) / 2"
+      }
+    ],
+    "unit_system": "not_declared"
+  },
+  "sigma_axial": [
+    479999.99938884506,
+    120000.00061115502
+  ],
+  "sigma_bending": [
+    0.0,
+    0.0
+  ],
+  "sigma_total": [
+    479999.99938884506,
+    120000.00061115502
+  ],
+  "reactions": [
+    [
+      -37.69911179507752,
+      0.0,
+      0.0
+    ],
+    [
+      -2.399999914359796e-07,
+      0.0,
+      0.0
+    ],
+    [
+      37.69911203507755,
+      0.0,
+      0.0
+    ]
+  ],
+  "beam_resultants": [
+    [
+      37.69911179507752,
+      0.0,
+      -0.0
+    ],
+    [
+      37.699112035077526,
+      0.0,
+      -0.0
+    ]
+  ],
+  "energy_kind": "axial_stress_proxy",
+  "edge_forces": [
+    37.69911179507752,
+    37.699112035077526
+  ],
+  "edge_stretches": [
+    1.479999999388845,
+    1.120000000611155
+  ],
+  "displacements": [
+    [
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      0.23999999969442254,
+      0.0,
+      0.0
+    ],
+    [
+      0.30000000000000004,
+      0.0,
+      0.0
+    ]
+  ],
+  "deformed_positions": [
+    [
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      0.7399999996944225,
+      0.0,
+      0.0
+    ],
+    [
+      1.3,
+      0.0,
+      0.0
+    ]
+  ],
+  "history": []
+}

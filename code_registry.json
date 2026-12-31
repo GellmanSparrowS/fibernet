@@ -1,7 +1,23 @@
 {
+  "FiberScope/fslab/exporter.py": {
+    "purpose": "Export helpers: structure as JSON/SVG, results as CSV.",
+    "status": "active",
+    "sha256": "9a84bf5b096f39f234cc95a9c6d0067bd1daf13055883837617386227a58dc22",
+    "symbols": [
+      "_n",
+      "_write_csv",
+      "_arrays",
+      "export_json",
+      "export_svg",
+      "export_run_csv",
+      "export_features_csv",
+      "export_hist_csv",
+      "export_inverse_csv"
+    ]
+  },
   "FiberScope/fslab/simcache.py": {
     "purpose": "Stretch simulation runner on engine2 with per-frame extraction + disk cache.",
-    "sha256": "e355fcc76c89fcc9dd1d28139031c273f37a83c50f2d202a280cd19e3e41345f",
+    "sha256": "42458666451641d66faa00eded84e67ece43bbaadedb0ae9ba76bc000fbd6061",
     "status": "active",
     "symbols": [
       "engine_src_hash",
@@ -16,6 +32,14 @@
       "StretchRun",
       "_downsample",
       "run_stretch"
+    ]
+  },
+  "FiberScope/fslab/welding.py": {
+    "purpose": "Bounded initial-geometry crosslinks for intersecting planar fiber segments.",
+    "status": "active",
+    "sha256": "1a762e1b26916c3543ddc3801b23c9b781639f4e4132a6e26205fd4e9512ac2b",
+    "symbols": [
+      "IntersectionWelder"
     ]
   },
   "benchmarks/_archive_phase5_fem_rebuild_v1.py": {
@@ -1207,7 +1231,7 @@
   },
   "fibernet/analysis/graph_features_3d.py": {
     "purpose": "3D-aware graph feature extractor for fiber networks and metamaterials.",
-    "sha256": "389d3c4681f1fe5851bd801bd5459b2add3e34db1417e3caacafbdfea52801d2",
+    "sha256": "b872f3a67688b2460b4e6414d667e5e354b151c30a340dba4efcd334dffd1d09",
     "status": "active",
     "symbols": [
       "GraphFeatureExtractor3D"
@@ -1410,11 +1434,15 @@
   },
   "fibernet/core/fiber.py": {
     "purpose": "Fiber class - represents a single fiber with 3D geometry, cross-section, and material.",
-    "sha256": "223b37d5443f71d3a6aacf07bc17a8b827111df8699171e60b09478b05607062",
+    "sha256": "f7f1aeeab003e5f193c40e0d3caa85a42fcd1f2c71c1e57939ee324695d4fe88",
     "status": "active",
     "symbols": [
       "CrossSection",
       "_centerline_has_mask",
+      "_has_array_protocol",
+      "_check_centerline_precision",
+      "_materialize_centerline_precision",
+      "_as_centerline_float64",
       "Fiber"
     ]
   },
@@ -1476,7 +1504,7 @@
   },
   "fibernet/core/single_junction_import.py": {
     "purpose": "Strict opt-in exact single and multiple explicit weld geometry/topology bridges.",
-    "sha256": "be99980814e4061e109703427f4960ca0b5d25156ae605ceb40407ef312a1d0e",
+    "sha256": "ea93dd186e1d39ba3a07d5561e1139d2f4ea599e61e9fbb301f7232b3f745a43",
     "status": "active",
     "symbols": [
       "_real_coordinates",
@@ -1487,7 +1515,7 @@
   },
   "fibernet/core/structure_graph.py": {
     "purpose": "StructureGraph — The unified graph representation for FiberNet.",
-    "sha256": "b5c5d2463f54f654881f14059d7d801e0f9808e162ab70e615024cdb90401a96",
+    "sha256": "d34cc92fd9c504f5697648a948587f1d7f9c09084c19554cd352718a2650ddec",
     "status": "active",
     "symbols": [
       "_reject_masked_coordinates",
@@ -1675,7 +1703,7 @@
   },
   "fibernet/examples/fiber_junction_web.py": {
     "purpose": "Run a synthetic sphere impact on an orb web with separable crossings.",
-    "sha256": "3166fa921181ef22ea3097fbeba272f8376e635f3808080e0ee4844b5df2e0e6",
+    "sha256": "8d8a48f952736e7180666e8b3d2329b7191156637af54d1377066ca27f67f3d2",
     "status": "active",
     "symbols": [
       "build_separable_web",
@@ -1685,7 +1713,7 @@
   },
   "fibernet/examples/fiber_strand_web.py": {
     "purpose": "Simulate sphere impact with separable crossings and declared strand seams.",
-    "sha256": "166e33af2df68a1f28ab22734de3558e9c0210866132d89a2a1e471f6d883e70",
+    "sha256": "6d6cfd975327d5d8134e80d0841ba849b35eeb27904bf88f965dc76254f7993d",
     "status": "active",
     "symbols": [
       "build_strand_web",
@@ -2428,7 +2456,7 @@
   },
   "fibernet/graph/weld.py": {
     "purpose": "Weld graph operations for fiber networks.",
-    "sha256": "ef430dab74b6ec682b4e559908f064111e5392ec53c0764e1838feb221f5e79a",
+    "sha256": "c5150ddbbc3762f4281018b40aeaf4241365d8cce520ea85d50d62b4b617cb3b",
     "status": "active",
     "symbols": [
       "_planar_positions",
@@ -2985,7 +3013,7 @@
   },
   "fibernet/ml/active_learning.py": {
     "purpose": "Active Learning for FiberNet — Efficient Data Acquisition.",
-    "sha256": "74ca3f53da73f7e77f64fccef6a1f825531e1e528bd893d90445a2d85d146b39",
+    "sha256": "d7db66b9e30b5d9145f39cd80ba2b8f3e402fefc672642c037ee87280160e017",
     "status": "active",
     "symbols": [
       "UncertaintySampling",
@@ -3079,7 +3107,7 @@
   },
   "fibernet/ml/differentiable_physics.py": {
     "purpose": "Differentiable Physics Simulation for FiberNet.",
-    "sha256": "e2dca8dd2070809d9be003fb605223d95c1166a62cb92add930d0a6885e986f2",
+    "sha256": "340c6332fbd3a98ac4366247d59d6e50faae231b9aac7a213b8f24c98584281e",
     "status": "active",
     "symbols": [
       "_require_torch"
@@ -4486,6 +4514,27 @@
       "solve"
     ]
   },
+  "fibernet/sim/_periodic_connected_components.py": {
+    "purpose": "Bounded exact cyclic component partition for large packed periodic transport.",
+    "status": "active",
+    "symbols": [
+      "_bounded_lifts",
+      "potentially_winding",
+      "_large_winding",
+      "component_plans"
+    ],
+    "sha256": "ae82acf1a8af46c149621b605194ca1bec4e5cf4a0b3746ed8303175c912e083"
+  },
+  "fibernet/sim/_periodic_connected_tree.py": {
+    "purpose": "Exact stable-row spanning tree for connected packed periodic supports.",
+    "status": "active",
+    "symbols": [
+      "_connected_tree_arrays",
+      "connected_tree",
+      "connected_winding"
+    ],
+    "sha256": "3a69c823b21a4289fddf25d71a78a8e6c6ab9d2e1c1e60dc350c1b8d97341581"
+  },
   "fibernet/sim/_periodic_frame.py": {
     "purpose": "Sparse periodic welded beam stiffness, rank and microscopic thermoelastic strain response.",
     "sha256": "604cfe7c748b6b543c57b1942bf763132d2eefc04ce1abc1c3d43425f0cac0e6",
@@ -4532,6 +4581,15 @@
       "solve_amg"
     ]
   },
+  "fibernet/sim/_periodic_grid_tree.py": {
+    "purpose": "Exact internal spanning-tree shortcut for verified complete parent-grid axes.",
+    "status": "active",
+    "symbols": [
+      "_grid_plan",
+      "_regular_grid_tree_plan"
+    ],
+    "sha256": "6188a7f5fb4cff5b8971d5655a44448a2af4499fffffb8b12a31c5e8cfcf89d0"
+  },
   "fibernet/sim/_periodic_harmonic_iterative.py": {
     "purpose": "Bounded complex periodic frame linear solves with true residual checks.",
     "sha256": "ab809eda0b670b3fe5128c343b18c55929d5b8cf9e8d7cf784ba6ce5c5f2b5ad",
@@ -4540,12 +4598,37 @@
       "solve_harmonic_iterative"
     ]
   },
+  "fibernet/sim/_periodic_packed_incidence.py": {
+    "purpose": "Matrix-free incidence for verified connected packed periodic supports.",
+    "status": "active",
+    "symbols": [
+      "_PackedIncidence"
+    ],
+    "sha256": "7d08afeeee2b0a71d7d246528df13eb87fe48da089f8637b90e349b42690371c"
+  },
   "fibernet/sim/_periodic_physical_dual.py": {
     "purpose": "Shared real/complex physical dual routing for periodic frame solvers.",
     "sha256": "f0bfd68dbb34dcb6c14f8a41415f082860fb504301576ce6d11cb0989a838e5a",
     "status": "active",
     "symbols": [
       "dual_routes"
+    ]
+  },
+  "fibernet/sim/_periodic_reference_fft.py": {
+    "purpose": "Private reusable periodic-lattice reference preconditioner.",
+    "status": "active",
+    "symbols": [
+      "reference_fft"
+    ],
+    "sha256": "cfa92a3c89e6a001cd88164ba2dec9b0e695d5986556871655e79216003b4947"
+  },
+  "fibernet/sim/_periodic_small_component_batch.py": {
+    "purpose": "Bounded batched dense solves for exact small winding components.",
+    "status": "active",
+    "sha256": "ade51c8221632ed2b8b8b840325aa7dcaf814afde4fa1234f53c14c116ea1860",
+    "symbols": [
+      "_SmallPeriodicBatch",
+      "batch_small_plans"
     ]
   },
   "fibernet/sim/_periodic_storage.py": {
@@ -4566,6 +4649,16 @@
       "_exact_geometric_rank",
       "periodic_truss_stiffness"
     ]
+  },
+  "fibernet/sim/_prepared_periodic_transport.py": {
+    "purpose": "Caller-owned fixed candidate topology, active support can open/reclose.",
+    "status": "active",
+    "symbols": [
+      "_packed_integer",
+      "_PreparedActive",
+      "PreparedPeriodicLinearTransport"
+    ],
+    "sha256": "9805762b7946f8d5c37b070bb04b8caf5ba1f75d37830acf72ddff9ae2d88be9"
   },
   "fibernet/sim/_roundoff.py": {
     "purpose": "Conservative binary64 budgets; not estimates of physical/solver error.",
@@ -5040,7 +5133,7 @@
   },
   "fibernet/sim/fiber_adhesion.py": {
     "purpose": "Conservative sphere/fiber contact dynamics on a 3D fiber network.",
-    "sha256": "7ab3cd31aca32ca4e0ad523401ec4507ec7b37dc2fe50e6e44ffc9be87f8b332",
+    "sha256": "5aa69bbcb7fbeff3f1ea7fe041ff31901c8330f0f816224d000d5000c3d3a50b",
     "status": "active",
     "symbols": [
       "FiberSphereAdhesionResult",
@@ -5264,7 +5357,7 @@
   },
   "fibernet/sim/linear_transport.py": {
     "purpose": "Steady scalar electrical transport with explicit edge conductances.",
-    "sha256": "290a6b3ecb913eef5f1cb00304a9936504845997836963bc0f3a6fe1c31e9dba",
+    "sha256": "34f53a2e4c90dea9b756885e0fb25db3aabe8b9c063375e37e790a04d23eb775",
     "status": "active",
     "symbols": [
       "FloatingComponentError",
@@ -5281,7 +5374,11 @@
       "_periodic_freeze",
       "_periodic_winding_rank",
       "_periodic_sparse_component",
-      "solve_periodic_linear_transport"
+      "solve_periodic_linear_transport",
+      "_try_regular_grid_transport",
+      "_periodic_transport_result",
+      "prepare_periodic_linear_transport",
+      "prepare_periodic_linear_transport_arrays"
     ]
   },
   "fibernet/sim/nodal_controls.py": {
@@ -6377,7 +6474,7 @@
   },
   "scripts/update_api_navigation.py": {
     "purpose": "Maintain the selective API workflow map using the existing module registry.",
-    "sha256": "af2a62b7e7b76ddc668dfcab6a4b58dfbc1a4e28604943942d5d23fde8015a2f",
+    "sha256": "4099579a0fa6504279b2a0d050f77982223be0fed5dd5e4dd1fc0a7b1bdbd4bf",
     "status": "active",
     "symbols": [
       "declaration",
@@ -9998,6 +10095,34 @@
     ],
     "sha256": "fddc32ea5fef08ff037be768f747c019078a35bb62d4fa014b5cc99cf4574baf"
   },
+  "tests/test_packed_periodic_transport.py": {
+    "purpose": "Explicit stable-ID packed entrance, no graph object or implicit row alignment.",
+    "status": "active",
+    "symbols": [
+      "fixture",
+      "test_packed_actual_same_graph_physics_detached",
+      "test_packed_rejects_invalid_admission",
+      "test_self_edge_with_winding_is_rejected_like_graph_owner",
+      "test_packed_cap_rejected_before_other_arrays_are_inspected",
+      "test_extended_generic_support_excludes_only_isolated_stations",
+      "test_high_grid_physical_refusal_keeps_original_error",
+      "test_extended_connected_support_matches_native",
+      "test_packed_private_compact_shifts_keep_exact_winding",
+      "test_large_multicomponent_small_cyclic_batch_refreshes_cache",
+      "test_large_component_winding_rank_is_union_not_sum",
+      "test_large_positive_tree_fragments_have_exact_zero_periodic_current",
+      "test_many_zero_shift_cyclic_fragments_beyond_high_component_bound",
+      "test_nonzero_edge_shifts_with_zero_cycle_winding_are_not_assumed_zero",
+      "test_many_boundary_crossing_zero_winding_cycles_beyond_high_bound",
+      "test_bounded_integer_gauge_retains_real_winding_with_large_shifts",
+      "test_many_large_boundary_crossing_components_zero_winding",
+      "test_large_component_exact_filter_retains_real_winding_and_guard",
+      "test_large_gauge_random_topology_and_parallel_rows",
+      "test_small_winding_batch_matches_generic_mixed_sizes_and_support",
+      "test_small_winding_batch_rejects_unresolved_contrast"
+    ],
+    "sha256": "058139a85efe345394c94e39bc6a80412a54236241a08334b874bd04bf78ecf8"
+  },
   "tests/test_pattern_3d_box_contract.py": {
     "purpose": "Reject invalid native 3-D cell extents before factories or meshing run.",
     "sha256": "200a185636f03d4ff33b32a22b677a7b7a5d6b9f940351bb4802d89d484d927c",
@@ -10070,6 +10195,15 @@
       "test_truss_2d_mask_contract"
     ]
   },
+  "tests/test_periodic_connected_tree.py": {
+    "purpose": "Independent tree, orientation, and periodic transport checks for connected packed supports.",
+    "status": "active",
+    "symbols": [
+      "test_connected_actual_tree_parallel_reversed_and_relift",
+      "test_connected_declines_disconnected"
+    ],
+    "sha256": "67bb6612f15517181708da03349fe87b8918fe39b924908de882b3d58e4905de"
+  },
   "tests/test_periodic_creep_frame.py": {
     "purpose": "Generic periodic frame creep analytic, original-state, rank and covariance controls.",
     "sha256": "3b73c507d9dbd101c06a27b0d2ea7a5185cabd7e5403e50ae24369e6574ce5fa",
@@ -10130,6 +10264,18 @@
       "TestPeriodicGeometricallyExact"
     ]
   },
+  "tests/test_periodic_grid_tree.py": {
+    "purpose": "test_periodic_grid_tree",
+    "status": "active",
+    "symbols": [
+      "fixture",
+      "test_tree_plan_proves_exact_connectivity_and_windings",
+      "test_ineligible_grid_falls_back",
+      "test_native_grid_owner_and_fallback_identical",
+      "test_compact_shift_multiplication_cannot_alias_a_complete_grid"
+    ],
+    "sha256": "4a11fcbbbdc4c989e9a3881eced4cc2cf9846ffc93c97a53098eec6a531e2571"
+  },
   "tests/test_periodic_large_transport.py": {
     "purpose": "Synthetic complete Graph above the old periodic transport node cap.",
     "sha256": "8a119dbb0445d1e944356391bbe82337b7ba112c2a6aa18b6795137527d96188",
@@ -10155,6 +10301,14 @@
       "test_packed_order_parallel_orientation_and_huge_ids",
       "test_actual_packed_amg_preserves_parallel_welded_cell_and_stable_ids"
     ]
+  },
+  "tests/test_periodic_packed_incidence.py": {
+    "purpose": "test_periodic_packed_incidence",
+    "status": "active",
+    "symbols": [
+      "test_matrixfree_incidence_and_weighted_solver_match"
+    ],
+    "sha256": "96d7330569346e823b81dd5f4321971374ccc42e9b0e7921068fc24fec387511"
   },
   "tests/test_periodic_relaxation_frame.py": {
     "purpose": "Independent physical and analytic time-domain periodic controls.",
@@ -10315,6 +10469,20 @@
       "test_reject_hidden_tetrahedral_ghost_and_cap_triangulation_mismatch",
       "test_remeshed_bundle_periodic_stokes_and_explicit_id_exhaustion"
     ]
+  },
+  "tests/test_prepared_periodic_transport.py": {
+    "purpose": "Detached topology and exact branch alignment for repeated physical solves.",
+    "status": "active",
+    "symbols": [
+      "graph_fixture",
+      "assert_same",
+      "test_repeat_switch_support_cell_and_detachment",
+      "test_exact_ids_and_invalid_inputs",
+      "test_actual_native_large_grid_plan_reused",
+      "test_prepared_grid_numeric_refusal_retains_generic_plan",
+      "test_extreme_optional_coordinates_do_not_break_strict_numeric_owner"
+    ],
+    "sha256": "402b3ef1f8c129944a1934c5c3f7671a58594e40f12283d060321b7f19408360"
   },
   "tests/test_pruning_matching.py": {
     "purpose": "Check that the intervention comparison matches physical edge length.",

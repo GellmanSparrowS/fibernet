@@ -25,6 +25,9 @@ non-convergence and unresolved current, energy or lattice/physical response
 directions. Sparse current-balance and tree-routed energy checks are numerical
 diagnostics, not rigorous floating-point error certificates.
 The admission bounds are not a guarantee of convergence or memory use for every topology.
+Where the integer image shifts and full axis stencil identify a complete periodic
+parent grid, an internal exact spanning-tree construction avoids graph traversal.
+Other graphs retain the ordinary component discovery and the same physical checks.
 A synthetic irregular 125,000-node / 425,000-edge 3D cell completed in 9.7 s
 with about 1.1 GB peak process memory on a single CPU thread, including Graph
 storage. A 64³ periodic lattice with 1,048,576 fibers, spatially varying
@@ -35,6 +38,43 @@ conductance completed in about 23 s with independently checked current balance
 and Joule energy. Run `python examples/large_periodic_linear_transport.py --side 64` for that
 analytic scale benchmark, or omit the argument for a smaller case.
 See the function docstring and [analytical tests](../tests/test_periodic_linear_transport.py).
+
+## Repeated states
+
+Prepare the topology once when the same branches are used across multiple
+mechanical, thermal or design states:
+
+```python
+from fibernet.sim.linear_transport import prepare_periodic_linear_transport
+
+plan = prepare_periodic_linear_transport(graph, image_shift, length_unit="m")
+periodic = plan.solve(deformed_cell, conductance_S_by_edge_id)
+```
+
+For numeric arrays, pass the exact ordered integral IDs with
+`plan.solve(cell, conductance_array, edge_ids=edge_ids_array)`.
+Opening or reclosing a zero-conductance branch rebuilds the active topology.
+The plan owns its detached topology and does not infer material properties.
+The same physical consistency checks apply.
+
+For a packed topology, use `prepare_periodic_linear_transport_arrays` from the
+same module. Supply integer `node_ids`, `edge_ids`, two distinct stable IDs per row of `endpoints` and one
+explicit integer `image_shifts` triple per edge. Optional positions only identify
+a reference grid for exact topology traversal. This avoids constructing a
+`StructureGraph` when the topology is already in arrays. The packed entrance
+admits up to 288,000 nodes and 2,500,000 edges for generic topology. The
+matrix-free owner admits up to 1,000,000 nodes and 8,000,000 edges.
+Small winding components (up to 8 stations and 64 active branches) use bounded
+dense batches; at most 64 other winding components are solved separately.
+An exact integer-gauge filter removes zero-winding components,
+including those crossing periodic boundaries, using sparse spanning trees for
+larger components.
+Tree components, isolated stations and all-zero-shift components carry no current.
+The ordered candidate row inventory is retained
+(all-zero support is exactly zero). The ordinary graph entrance retains its
+bounds.
+Admission is not a guarantee of convergence or memory use, including when
+other large computations run concurrently.
 
 ## Transfer the electrical tensor to a solid
 

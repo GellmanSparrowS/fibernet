@@ -64,6 +64,7 @@ def run(output, *, time_step_s=2e-6, coating="dry"):
     total=r.energy_J[:,-1]+r.junction_energy_J.sum(axis=1)
     summary=dict(coating=coating,nodes=graph.num_nodes,edges=graph.num_edges,
                  junctions=len(pairs),failed_junctions=int(np.count_nonzero(r.junction_failure_steps>=0)),
+                 junction_fracture_status=r.junction_fracture_status,
                  time_step_s=time_step_s,duration_s=.009,final_gap_m=float(r.minimum_surface_gap_m[-1]),
                  peak_absolute_energy_residual_J=float(np.max(np.abs(total-total[0]))))
     output.parent.mkdir(parents=True,exist_ok=True)

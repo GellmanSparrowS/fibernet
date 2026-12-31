@@ -4,7 +4,11 @@
 - Reject lossy legacy endpoint conversion by default for linked, curved, backtracking, collapsed, periodic, or unsupported-section fiber networks. Use explicit `allow_approximate=True` for historical endpoint projection; prefer the supported exact welded converters where appropriate. Endpoint merging within the requested tolerance remains a geometric approximation, not a lossless migration.
 
 ### Fixed
-- Preserve detached explicit fiber material values and reject unresolved coordinate precision and accumulated arc-length loss during default conversion.
+- Preserve nonzero short welded segments and scale-invariant 3D cylinder feature ratios. Recompute cached 3D features using the new geometry definition identifier.
+- Keep historical weld controls as import provenance; reject unverified native learning labels and invalid differentiable solver row inputs.
+- Expose a two-grid point-junction fracture classification check; raw event timing is not certified.
+- Preserve parallel physical fibers and stable radius/edge associations in FiberScope welding; invalidate older engine caches.
+- Preserve explicit fiber material values, reject unresolved coordinate precision and near-threshold endpoint coincidence, and distinguish stretch ratio from engineering strain in FiberScope exports.
 - Preserve signed, state-aligned FiberScope grip reactions in plots, cached runs and exports, including nonmonotone responses.
 
 ## [4.92.18]

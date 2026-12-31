@@ -73,6 +73,28 @@ if HAS_TORCH:
         return length
 
 
+    def _validate_index_rows(edge_index, node_pos, radii, fixed_nodes=None):
+        """Bind connectivity, radius and fixed-node arrays to physical rows."""
+        if not isinstance(node_pos, torch.Tensor) or node_pos.ndim != 2:
+            raise ValueError("node_pos must be a two-dimensional tensor")
+        n = node_pos.shape[0]
+        if (not isinstance(edge_index, torch.Tensor) or edge_index.ndim != 2
+                or edge_index.shape[0] != 2 or edge_index.shape[1] == 0
+                or edge_index.dtype not in (torch.int32, torch.int64)):
+            raise ValueError("edge_index must be a nonempty (2, n_edges) integer row tensor")
+        if bool((edge_index < 0).any()) or bool((edge_index >= n).any()):
+            raise ValueError("edge_index endpoints must be node rows in [0, n_nodes)")
+        if (not isinstance(radii, torch.Tensor) or radii.ndim != 1
+                or radii.numel() != edge_index.shape[1]):
+            raise ValueError("radii must contain exactly one value per edge")
+        if fixed_nodes is not None:
+            if (not isinstance(fixed_nodes, torch.Tensor) or fixed_nodes.ndim != 1
+                    or fixed_nodes.dtype not in (torch.int32, torch.int64)):
+                raise ValueError("fixed_nodes must be a one-dimensional integer row tensor")
+            if bool((fixed_nodes < 0).any()) or bool((fixed_nodes >= n).any()):
+                raise ValueError("fixed_nodes must be node rows in [0, n_nodes), not graph IDs")
+
+
     def _mechanical_inputs(node_pos, radii, forces, dim, beam=False):
         if (node_pos.ndim != 2 or node_pos.shape[1] != dim or
                 node_pos.dtype not in (torch.float32, torch.float64)):
@@ -310,6 +332,7 @@ if HAS_TORCH:
             displacements : (n_nodes, dim) nodal displacements
             stresses : (n_edges,) signed cross-section-average axial stress (N/A)
             """
+            _validate_index_rows(edge_index, node_pos, radii, fixed_nodes)
             radii, forces = _mechanical_inputs(node_pos, radii, forces, self.dim)
             n_nodes = node_pos.shape[0]
             n_dof = n_nodes * self.dim
@@ -432,6 +455,7 @@ if HAS_TORCH:
             stresses : (n_edges,) signed cross-section-average axial stress (N/A),
                 excluding bending stress
             """
+            _validate_index_rows(edge_index, node_pos, radii, fixed_nodes)
             radii, forces = _mechanical_inputs(node_pos, radii, forces, 2, beam=True)
             if not self.include_bending:
                 raise ValueError("use DifferentiableSpringNetwork for an axial-only model")
@@ -656,8 +680,10 @@ if HAS_TORCH:
 
             A 3D graph is supported by the spring solver, never silently
             projected to the planar beam solver. Node rows follow sorted IDs;
-            edge columns retain the input graph edge order. Reference
-            coordinates use float64 to retain StructureGraph geometry
+            edge columns retain the input graph edge order.
+            For example, map a fixed graph ID with
+            {nid: row for row, nid in enumerate(sorted(g.nodes))}[fixed_id].
+            Reference coordinates use float64 to retain StructureGraph geometry
             even when short rods are far from the coordinate origin.
             """
             node_ids = sorted(g.nodes.keys())
@@ -744,6 +770,7 @@ if HAS_TORCH:
             -------
             dict with optimized radii, history, etc.
             """
+            _validate_index_rows(edge_index, node_pos, initial_radii, fixed_nodes)
             radii = initial_radii.clone().requires_grad_(True)
             budget = self.volume_constraint
             if budget is not None:
