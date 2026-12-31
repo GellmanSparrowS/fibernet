@@ -3,7 +3,7 @@
 `convert_exact_welded_crosslinks` is an opt-in topology/geometry conversion for
 legacy `FiberNetwork` objects. It does not replace the existing approximate
 `StructureGraph.from_fiber_network` endpoint projection or the separate
-`convert_single_welded_crosslink` contract.
+`convert_single_welded_crosslink` contract. The default endpoint projection rejects explicit crosslinks; historical projection requires `allow_approximate=True`.
 
 ```python
 import numpy as np

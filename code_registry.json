@@ -1,7 +1,7 @@
 {
   "FiberScope/fslab/simcache.py": {
     "purpose": "Stretch simulation runner on engine2 with per-frame extraction + disk cache.",
-    "sha256": "b5bad40d7bedaa07f6dabfcbc8342f22a6ec806aafc6610645be029ee45480ed",
+    "sha256": "e355fcc76c89fcc9dd1d28139031c273f37a83c50f2d202a280cd19e3e41345f",
     "status": "active",
     "symbols": [
       "engine_src_hash",
@@ -1476,7 +1476,7 @@
   },
   "fibernet/core/single_junction_import.py": {
     "purpose": "Strict opt-in exact single and multiple explicit weld geometry/topology bridges.",
-    "sha256": "7119a58e30281ec3dc03671200beec3b3c7539a0a0a0cfd824ebd13faba62b68",
+    "sha256": "be99980814e4061e109703427f4960ca0b5d25156ae605ceb40407ef312a1d0e",
     "status": "active",
     "symbols": [
       "_real_coordinates",
@@ -1487,7 +1487,7 @@
   },
   "fibernet/core/structure_graph.py": {
     "purpose": "StructureGraph — The unified graph representation for FiberNet.",
-    "sha256": "33e83fdb2a7718513c36c1daf5815c1c2a4ebb3b9016bb78dc30f0f654d8d01b",
+    "sha256": "b5c5d2463f54f654881f14059d7d801e0f9808e162ab70e615024cdb90401a96",
     "status": "active",
     "symbols": [
       "_reject_masked_coordinates",
@@ -5896,7 +5896,7 @@
   },
   "fibernet/version.py": {
     "purpose": "FiberNet Version Information",
-    "sha256": "73114f6b939a879aa732e7d4b49383fd091fe1c89f7f0d8e91aafc70fd28fbd6",
+    "sha256": "e99128a2a045a6728ea607adb09d3f1ad991e148571b3c668548b99132330676",
     "status": "active",
     "symbols": []
   },
@@ -7613,6 +7613,30 @@
     ],
     "sha256": "b6e0c7b02462e52d07bbab3e7922404c3cb78816b2dd019d0788b8ae85cd1542"
   },
+  "tests/test_audit_056_endpoint_projection.py": {
+    "purpose": "Regression tests for explicit legacy endpoint projection.",
+    "status": "active",
+    "sha256": "a4dc614cf96600445ceab233aee7035e942a78700415ad6a675db235a690c581",
+    "symbols": [
+      "network",
+      "test_straight_nonuniform_samples_do_not_require_optin",
+      "test_curves_refused_at_all_scales_and_exact_sampled_retained",
+      "test_backtracking_and_collapsed",
+      "test_explicit_interior_weld_default_refuses_and_exact_keeps_shared_node",
+      "test_other_unsupported_projection",
+      "test_other_fiber_endpoints_cannot_silently_collapse_a_valid_rod",
+      "test_extreme_norm_domain_refuses",
+      "test_float_extended_precision_not_silently_rounded",
+      "test_invalid_tolerance_refuses_default_only",
+      "test_exact_tolerance_boundary_uses_existing_strict_merge",
+      "test_translated_native_straight_samples",
+      "test_real_curvature_not_erased_by_offset_roundoff",
+      "test_falsey_material_retained_in_default_only",
+      "test_manually_replaced_mixed_list_checked_before_numpy_promotion",
+      "test_constant_high_coordinate_does_not_erase_precise_micro_curvature",
+      "test_componentwise_coordinate_ulp_does_not_mask_small_transverse_deflection"
+    ]
+  },
   "tests/test_audit_067_manufacturing_pore.py": {
     "purpose": "The default manufacturing boundary twins do not erase bounded pore area.",
     "status": "active",
@@ -8472,6 +8496,14 @@
       "ElectrothermalCubicExampleTest"
     ]
   },
+  "tests/test_endpoint_crosslink_parameters.py": {
+    "purpose": "Endpoint data contracts, without graph packages or physical solvers.",
+    "status": "active",
+    "sha256": "69d1fe67e073cfb11fcbe76b234e0b05836caa6dcf138bbf06b7209d46f93d92",
+    "symbols": [
+      "EndpointCrosslinkParameterTests"
+    ]
+  },
   "tests/test_export_input_validation.py": {
     "purpose": "Validate public export boundaries before replacing existing files.",
     "status": "active",
@@ -8742,7 +8774,7 @@
   },
   "tests/test_fiber_network_import_ownership.py": {
     "purpose": "Independent material parameter edits after legacy endpoint import stay local.",
-    "sha256": "b8b634684788d45adeb29fa61c88a3c8ee24b647515a3c17eebd21ffc65f19d2",
+    "sha256": "4f27f931c6dc11de8552b9a2525c585337a87017dfa6e1a8a34f7703b10a778a",
     "status": "active",
     "symbols": [
       "source_network",
@@ -10715,27 +10747,11 @@
   },
   "tests/test_single_junction_import.py": {
     "purpose": "Original exact single-weld compatibility and rejection contracts.",
-    "sha256": "0c646835b9608c7f8f7fe87cbc234b76da6aa7275d494a10ff673e0ebc307aba",
+    "sha256": "e5953e847a7370d64090ea5a15bb7c372463ae5f3dfa504826dede2a64a033bc",
     "status": "active",
     "symbols": [
       "fixture",
-      "SingleJunction",
-      "test_exact_crossing_has_one_shared_node_and_mapping",
-      "test_three_dimensional_reversed_indices_and_material_mapping",
-      "test_masked_complex_and_nonintegral_dimension_are_rejected",
-      "test_rejects_ambiguous_or_lossy_cases",
-      "nearby",
-      "curve",
-      "near_other_fiber",
-      "material",
-      "material_subclass",
-      "connection",
-      "finite",
-      "endpoint",
-      "extra",
-      "periodic",
-      "refs",
-      "CustomMaterial"
+      "SingleJunction"
     ]
   },
   "tests/test_snapshot_features_cross_end.py": {
@@ -11976,7 +11992,7 @@
   },
   "tests/test_topology_metrics.py": {
     "purpose": "Independent finite multigraph oracles and frozen legacy numerical limits.",
-    "sha256": "472d6416b2cf535d5ddecac4c583d22eb3b150b192bc12c9a57fc5507813c16d",
+    "sha256": "2bd888217276138ded6734b88e65488d03a47bf119f09c6535b4711a3e40aaad",
     "status": "active",
     "symbols": [
       "graph",

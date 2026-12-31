@@ -33,7 +33,7 @@ class SingleJunction(unittest.TestCase):
         graph.metadata['label'].append('changed')
         self.assertEqual(net.metadata['label'], ['source'])
         self.assertEqual(net.to_dict(), before)
-        self.assertEqual(StructureGraph.from_fiber_network(net).num_edges, 2)
+        self.assertEqual(StructureGraph.from_fiber_network(net, allow_approximate=True).num_edges, 2)
 
     def test_three_dimensional_reversed_indices_and_material_mapping(self):
         net = FiberNetwork(dimension=3)

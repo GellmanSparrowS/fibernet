@@ -1,3 +1,12 @@
+## [5.0.0]
+
+### Changed
+- Reject lossy legacy endpoint conversion by default for linked, curved, backtracking, collapsed, periodic, or unsupported-section fiber networks. Use explicit `allow_approximate=True` for historical endpoint projection; prefer the supported exact welded converters where appropriate. Endpoint merging within the requested tolerance remains a geometric approximation, not a lossless migration.
+
+### Fixed
+- Preserve detached explicit fiber material values and reject unresolved coordinate precision and accumulated arc-length loss during default conversion.
+- Preserve signed, state-aligned FiberScope grip reactions in plots, cached runs and exports, including nonmonotone responses.
+
 ## [4.92.18]
 
 ### Fixed

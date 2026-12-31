@@ -1324,16 +1324,150 @@ class StructureGraph:
         return net
 
     @classmethod
-    def from_fiber_network(cls, net, tolerance: float = 1e-6) -> "StructureGraph":
-        """Create an approximate endpoint graph with detached per-fiber materials."""
+    def from_fiber_network(cls, net, tolerance: float = 1e-6, *,
+                           allow_approximate: bool = False) -> "StructureGraph":
+        """Project straight, unlinked circular fibers onto endpoint nodes.
+
+        Endpoint coincidence is inferred within `tolerance`; original IDs,
+        discretization and metadata are not preserved. Straightness admits
+        floating-point sampling roundoff (bounded by 1e-8 of the span) and
+        checks total arc-length preservation to 1e-10 relative, not arbitrary
+        geometric simplification. Linked networks, curved
+        or backtracking centerlines, collapsed fibers, noncircular sections,
+        and periodic geometry require an explicit approximation opt-in. For
+        supported explicit welded networks, use the exact or sampled welded
+        converters in `fibernet.core` instead of dropping connectivity.
+
+        `allow_approximate=True` retains the historical endpoint projection;
+        it can omit internal welds, curves, sections and collapsed fibers.
+        Per-fiber material values are detached from the source in either mode.
+        """
+        if type(allow_approximate) is not bool:
+            raise TypeError("allow_approximate must be bool")
+        if not allow_approximate:
+            from fibernet.core.fiber import CrossSection
+            if np.ma.isMaskedArray(tolerance):
+                raise ValueError("tolerance must be a finite nonnegative real scalar")
+            tol = np.asarray(tolerance)
+            if tol.ndim != 0 or tol.dtype.kind not in "iuf":
+                raise ValueError("tolerance must be a finite nonnegative real scalar")
+            tolerance = float(tol)
+            if (not np.isfinite(tolerance) or tolerance < 0
+                    or (0 < tolerance < np.sqrt(np.finfo(float).tiny))
+                    or tolerance > np.sqrt(np.finfo(float).max)):
+                raise ValueError("tolerance outside numerically resolved endpoint-merge range")
+            if (tol.dtype.kind in "iu" and int(tol) != int(tolerance)
+                    or tol.dtype.kind == "f" and tol[()] != tolerance):
+                raise ValueError("tolerance is not exactly representable as float64")
+            if net.crosslinks or net.periodic:
+                raise ValueError("endpoint projection loses explicit crosslinks or periodic geometry; "
+                                 "use a supported exact converter or allow_approximate=True")
+            for fiber in net.fibers:
+                if fiber.cross_section != CrossSection.CIRCULAR or fiber.cross_section_params:
+                    raise ValueError("endpoint projection loses noncircular section data; "
+                                     "allow_approximate=True explicitly")
+                raw = fiber.centerline
+                if np.ma.isMaskedArray(raw):
+                    raise ValueError("masked centerlines are unsupported")
+                # Native Fiber stores ndarray. Validate manually replaced
+                # mixed scalar lists before NumPy promotes integers to float.
+                if not isinstance(raw, np.ndarray):
+                    values = np.asarray(raw, dtype=object)
+                    for value in values.flat:
+                        if (isinstance(value, (bool, np.bool_))
+                                or not isinstance(value, (int, float, np.integer, np.floating))):
+                            raise ValueError("expected finite real centerline coordinates")
+                        try:
+                            f = float(value)
+                            if (not np.isfinite(f)
+                                    or (int(f) != int(value) if isinstance(value, (int, np.integer)) else f != value)):
+                                raise ValueError("centerline coordinates are not exactly representable as float64")
+                        except (OverflowError, TypeError) as exc:
+                            raise ValueError("centerline coordinates are not exactly representable as float64") from exc
+                xyz = np.asarray(raw)
+                if (xyz.ndim != 2 or xyz.shape[1:] != (3,) or len(xyz) < 2
+                        or xyz.dtype.kind not in "iuf" or not np.isfinite(xyz).all()):
+                    raise ValueError("expected finite real 3D centerline samples")
+                # Relative checks are invariant to uniform length scaling.
+                # Do not use the user merging tolerance to erase a true kink.
+                with np.errstate(over="ignore", invalid="ignore"):
+                    converted = xyz.astype(float)
+                if not np.isfinite(converted).all():
+                    raise ValueError("centerline coordinates are not representable as float64")
+                if (xyz.dtype.kind in "iu" and np.any(xyz.astype(object) != converted.astype(object))
+                        or xyz.dtype.kind == "f" and np.any(xyz != converted.astype(xyz.dtype))):
+                    raise ValueError("centerline coordinates are not exactly representable as float64")
+                xyz = converted
+                if net.dimension == 2 and np.any(xyz[:, 2] != 0.0):
+                    raise ValueError("2D endpoint projection cannot preserve out-of-plane geometry")
+                with np.errstate(over="ignore", invalid="ignore"):
+                    d = xyz - xyz[0]
+                    scale = float(np.max(np.abs(d)))
+                if not np.isfinite(scale) or scale == 0.0:
+                    raise ValueError("endpoint projection would lose collapsed or unresolved geometry; "
+                                     "allow_approximate=True explicitly")
+                d /= scale
+                line = d[-1]
+                norm = float(np.linalg.norm(line))
+                if norm == 0.0 or norm < tolerance / scale:
+                    raise ValueError("endpoint projection would collapse a fiber; "
+                                     "allow_approximate=True explicitly")
+                # The graph's existing length/merge operations use the direct
+                # Euclidean norm. Refuse magnitudes at which that norm loses
+                # the physical length rather than approving a broken graph.
+                safe_length = scale * norm
+                with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+                    graph_length = float(np.linalg.norm(xyz[-1] - xyz[0]))
+                if (not np.isfinite(safe_length) or not np.isfinite(graph_length)
+                        or graph_length <= 0.0 or abs(graph_length/safe_length-1.0) > 1e-12):
+                    raise ValueError("fiber length outside numerically resolved graph range; "
+                                     "allow_approximate=True explicitly")
+                axis = line / norm
+                t = d @ axis
+                # Interpolation at a nonzero coordinate offset can have
+                # coordinate-sized ulps, rather than span-sized ulps. Admit
+                # that rounding without using the user merge tolerance to
+                # erase curves. The cap is a numerical geometry domain;
+                # ambiguous larger deviations still fail closed.
+                with np.errstate(over="ignore", invalid="ignore"):
+                    coordinate_ulp = np.minimum(np.max(np.abs(np.spacing(np.abs(xyz))), axis=0) / scale, 1e-8)
+                # Do not let a large constant coordinate relax a small
+                # perpendicular coordinate. Propagate only its axial
+                # component into the projected parameter error.
+                axial_ulp = float(np.abs(axis) @ coordinate_ulp)
+                base_tol = 64 * np.finfo(float).eps
+                transverse_tol = np.maximum(base_tol, np.minimum(1e-8, 8 * (coordinate_ulp + np.abs(axis)*axial_ulp)))
+                parameter_tol = max(base_tol, min(1e-8, 8 * axial_ulp))
+                transverse = d - t[:, None] * axis
+                arc = float(np.sum(np.linalg.norm(np.diff(d, axis=0), axis=1)))
+                if (np.any(np.abs(transverse) > transverse_tol)
+                        or np.any(np.diff(t) < -parameter_tol)
+                        or t.min() < -parameter_tol or t.max() > norm + parameter_tol
+                        or abs(arc/norm - 1.0) > 1e-10):
+                    raise ValueError("endpoint projection loses a curved or backtracking centerline, or sampling is numerically unresolved; "
+                                     "use a supported sampled converter or allow_approximate=True")
         g = cls(dimension=net.dimension, tolerance=tolerance, box_size=net.box_size)
         for fiber in net.fibers:
             n_start = g.add_node(fiber.start_point, merge=True)
             n_end = g.add_node(fiber.end_point, merge=True)
             if n_start == n_end:
+                if not allow_approximate:
+                    raise ValueError("endpoint merging would collapse a fiber; "
+                                     "allow_approximate=True explicitly")
                 continue
-            g.add_edge(n_start, n_end, radius=fiber.radius, material=copy.deepcopy(fiber.material),
-                       allow_parallel=True)
+            if not allow_approximate:
+                with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+                    length = float(np.linalg.norm(g.nodes[n_end].position - g.nodes[n_start].position))
+                if not np.isfinite(length) or length <= 0.0:
+                    raise ValueError("merged edge length outside numerically resolved graph range")
+            material = copy.deepcopy(fiber.material)
+            eid = g.add_edge(n_start, n_end, radius=fiber.radius, material=material,
+                             allow_parallel=True)
+            if not allow_approximate and material is not None:
+                # The legacy graph owner defaults via truthiness; a valid
+                # custom Material need not be truthy. Preserve the explicit
+                # detached object instead of silently replacing its modulus.
+                g.edges[eid].material = material
         return g
 
     # ------------------------------------------------------------------

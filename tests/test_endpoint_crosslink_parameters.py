@@ -97,16 +97,16 @@ class EndpointCrosslinkParameterTests(unittest.TestCase):
 
     def test_approximate_endpoint_import_ignores_crosslink_parameters(self):
         net, _ = self.make_fixture()
-        graph = StructureGraph.from_fiber_network(net)
+        graph = StructureGraph.from_fiber_network(net, allow_approximate=True)
         self.assertEqual(graph.num_nodes, 3)
         self.assertEqual(graph.num_edges, 4)
         expected = graph.to_dict()
         historical = copy.deepcopy(net)
         for cl in historical.crosslinks:
             cl.param_i = cl.param_j = .5
-        self.assertEqual(StructureGraph.from_fiber_network(historical).to_dict(), expected)
+        self.assertEqual(StructureGraph.from_fiber_network(historical, allow_approximate=True).to_dict(), expected)
         historical.crosslinks.clear()
-        self.assertEqual(StructureGraph.from_fiber_network(historical).to_dict(), expected)
+        self.assertEqual(StructureGraph.from_fiber_network(historical, allow_approximate=True).to_dict(), expected)
 
 
 if __name__ == "__main__":
