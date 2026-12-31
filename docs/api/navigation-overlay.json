@@ -2630,6 +2630,70 @@
       "exportPath": "fibernet/sim/linear_transport.py"
     },
     {
+      "id": "prepare_periodic_linear_transport",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/linear_transport.py",
+      "sourceSymbol": "prepare_periodic_linear_transport",
+      "publicNamespace": "fibernet.sim.linear_transport.prepare_periodic_linear_transport",
+      "kind": "function",
+      "label": "prepare_periodic_linear_transport",
+      "title": {
+        "en": "Prepared periodic electrical transport",
+        "zh": "预处理周期电传输"
+      },
+      "description": {
+        "en": "Reuse fixed candidate topology across explicitly supplied electrical states.",
+        "zh": "在明确给定的多组电导状态间复用固定候选拓扑。"
+      },
+      "input": {
+        "en": "3D graph, integer edge images, length unit.",
+        "zh": "三维图、整数边周期像、长度单位。"
+      },
+      "output": {
+        "en": "Owned topology plan; solve returns lattice / spatial conductivity, winding rank and edge currents.",
+        "zh": "独立拓扑计划；solve 返回晶格/空间电导、绕行秩和边电流。"
+      },
+      "caveat": {
+        "en": "Support changes rebuild the plan; conductances remain explicit.",
+        "zh": "导通支撑变化时重建计划，电导须显式给定。"
+      },
+      "docsPath": "docs/PERIODIC_LINEAR_TRANSPORT.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/linear_transport.py"
+    },
+    {
+      "id": "prepare_periodic_linear_transport_arrays",
+      "group": "simulation",
+      "registryKey": "fibernet/sim/linear_transport.py",
+      "sourceSymbol": "prepare_periodic_linear_transport_arrays",
+      "publicNamespace": "fibernet.sim.linear_transport.prepare_periodic_linear_transport_arrays",
+      "kind": "function",
+      "label": "prepare_periodic_linear_transport_arrays",
+      "title": {
+        "en": "Packed periodic electrical transport",
+        "zh": "数组式周期电传输"
+      },
+      "description": {
+        "en": "Prepare large periodic graphs directly from stable-ID arrays.",
+        "zh": "从稳定 ID 数组直接准备大型周期网络。"
+      },
+      "input": {
+        "en": "Ordered node/edge IDs, distinct stable endpoint IDs, explicit integer image shifts, length unit; optional positions.",
+        "zh": "有序节点与边 ID、不同的稳定端点 ID、显式整数周期像、长度单位，可选坐标。"
+      },
+      "output": {
+        "en": "Owned topology plan; solve returns lattice / spatial conductivity, winding rank and edge currents.",
+        "zh": "独立拓扑计划；solve 返回晶格/空间电导、绕行秩和边电流。"
+      },
+      "caveat": {
+        "en": "Above generic bounds, small winding components (up to 8 stations and 64 active branches) use bounded dense batches; at most 64 other winding components.",
+        "zh": "超过通用范围时，最多8节点、64支路的小绕行分量采用有界批量求解；其他绕行分量最多64个。"
+      },
+      "docsPath": "docs/PERIODIC_LINEAR_TRANSPORT.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/sim/linear_transport.py"
+    },
+    {
       "id": "periodic_frame_viscoelastic",
       "group": "simulation",
       "registryKey": "fibernet/sim/_periodic_frame.py",
@@ -5103,7 +5167,35 @@
         "zh": "计算更新几何的载荷并传入力学"
       },
       "automatic": false
+    },
+    {
+      "source": "simulation",
+      "target": "prepare_periodic_linear_transport",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "simulation",
+      "target": "prepare_periodic_linear_transport_arrays",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "prepare_periodic_linear_transport",
+      "type": "dataflow",
+      "label": {
+        "en": "Stable graph topology for repeated states",
+        "zh": "重复状态使用稳定图拓扑"
+      },
+      "automatic": false
     }
   ],
-  "sourceCommit": "cb00a5ec4b1d04dd4d0ca700de6a50e7061cc4a2"
+  "sourceCommit": "ae05b536e6d90093bd3eaa76677fd12c09666fa5"
 }
