@@ -57,6 +57,16 @@ is needed. Reuse saved data without another solve with
 `python -m examples.linear_fem_quickstart --output-dir EXISTINGDIR --plot-only`.
 The PNG/SVG layout is A4 portrait. This does not validate the historical scripts below.
 
+## Budgeted nonlinear periodic frames
+
+```bash
+python -m pip install "fibernet[solid-iterative]" "torch==2.7.1"
+python -m examples.periodic_frame_budgeted_refinement
+```
+
+Compare uniform and selective beam subdivisions on a synthetic 3D periodic cell.
+The linear bending score guides the mesh; it is not an error bound.
+
 ## Short Python API example
 
 Use an explicit linear beam model for 1% grip extension. FiberNet does not

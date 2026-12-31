@@ -27,7 +27,7 @@ python -m fibernet.examples.basic_usage --output-dir fibernet_demo
 <details>
 <summary>从源码运行仓库算例</summary>
 
-**开发版源码：4.92.16**
+**开发版源码：4.92.17**
 
 ```bash
 git clone https://github.com/GellmanSparrowS/fibernet.git

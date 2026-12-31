@@ -1446,7 +1446,7 @@
   },
   "fibernet/core/network.py": {
     "purpose": "FiberNetwork - core data structure for a collection of fibers with connectivity.",
-    "sha256": "4989c023a49ad22db5f7d2ad0611e284f969cdb644b85839f7104ec616b034ca",
+    "sha256": "162638607ee8eff26e36f66da537da882427a93564a5f931742d5f3a9f32cabe",
     "status": "active",
     "symbols": [
       "_hdf5_section_params_json",
@@ -1894,7 +1894,7 @@
   },
   "fibernet/gen/advanced.py": {
     "purpose": "Advanced fiber network generators.",
-    "sha256": "281aee8f6fbe7634551aa3b9537aa096a2dfa8f383fdb7b8160ba22bb8098032",
+    "sha256": "5a7453e86b015ea57f99c3c672bf3a79947d6c4b2f63bd5d997ed6086e6d1d52",
     "status": "active",
     "symbols": [
       "voronoi_network_2d",
@@ -4355,7 +4355,7 @@
   },
   "fibernet/sim/_ge_trust_region.py": {
     "purpose": "Scaled Steihaug trust-region globalization for the compatible periodic cell.",
-    "sha256": "1449996735f971dca3af3c91d007be3d9c9d224ee32bcb7eeea693e3c45541ac",
+    "sha256": "c3b9e03f9d81af811acef066918cf2097a1c21079ff2ba2353715f2bfb035661",
     "status": "active",
     "symbols": [
       "_boundary",
@@ -4807,15 +4807,18 @@
   },
   "fibernet/sim/_transport_roundoff.py": {
     "purpose": "Bounded vector acceleration of finite-transport binary64 budget checks.",
-    "sha256": "26c27cf81a5fce35204529ddd56501ccef9726a776edd88babbfa638a849499a",
+    "sha256": "9d58193027d699a6afb8cfe45b7b0e0329e8055ee4cb4bafb7379ec72211036b",
     "status": "active",
     "symbols": [
       "_ordinary",
       "_up",
       "_product",
       "_sum2",
+      "_fsum_groups",
       "_grouped_fsum",
-      "finite_roundoff_budgets"
+      "_ulp",
+      "finite_roundoff_budgets",
+      "_node_block_budgets"
     ]
   },
   "fibernet/sim/_viscoelastic_fem.py": {
@@ -5893,7 +5896,7 @@
   },
   "fibernet/version.py": {
     "purpose": "FiberNet Version Information",
-    "sha256": "06e54fec70200a394bd46496929e3538ca1786c308282b23ab32e943b35bebd5",
+    "sha256": "a2abaa5de4dd30a0c18fa26cfcfbcbdbbb205e397750150ce6f0bef15c3cdca7",
     "status": "active",
     "symbols": []
   },
@@ -8818,13 +8821,14 @@
   },
   "tests/test_finite_transport_roundoff_vector.py": {
     "purpose": "Same binary64 roundoff budgets, including the scalar fallback contract.",
-    "sha256": "f7bf0b14b99c51c2bfbb8f30ea6113b00085fbbe66779db6e2c8af9944ba4404",
+    "sha256": "217633c6c35f62433dcc9ad932304dc8be4b2a37a12b2922f74d6fd4bcfe8cc4",
     "status": "active",
     "symbols": [
       "scalar",
       "test_random_multigraph_bitwise",
       "test_domain_and_empty_edges",
-      "test_owner_fast_path_and_scalar_fallback"
+      "test_owner_fast_path_and_scalar_fallback",
+      "test_node_blocks_preserve_vector_scalar_and_domain"
     ]
   },
   "tests/test_fixed_sample_history.py": {

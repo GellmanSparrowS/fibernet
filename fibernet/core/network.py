@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import Optional, List, Dict, Tuple, Any, Union, TYPE_CHECKING
 import json
 import operator
+from numbers import Integral
 from fibernet._json import unique_object_pairs as _unique_json_object_pairs
 import warnings
 
@@ -198,6 +199,47 @@ class FiberNetwork:
                 cl.fiber_j = fiber_j - 1 if fiber_j > index else fiber_j
             for i, f in enumerate(self.fibers):
                 f.fiber_id = i
+
+    def _remove_fibers_bulk(self, indices: np.ndarray) -> None:
+        """Remove distinct existing fibers in one validated pass.
+
+        Preserve surviving objects and crosslink identity, including repeated
+        or parallel junction records. This is the native vacancy-generator
+        operation, not a second public deletion API.
+        """
+        n = len(self.fibers)
+        raw = np.asarray(indices)
+        if raw.ndim != 1 or np.ma.isMaskedArray(indices) or raw.dtype.kind not in "iu":
+            raise ValueError("require unmasked integer indices")
+        if len(raw) == 0:
+            return
+        if np.any(raw >= n) or np.any(raw < 0) or len(np.unique(raw)) != len(raw):
+            raise ValueError("vacancy indices out of range or repeated")
+        drop = np.zeros(n, dtype=bool)
+        drop[raw] = True
+        keep = np.flatnonzero(~drop)
+        new_id = np.full(n, -1, dtype=np.int64)
+        new_id[keep] = np.arange(len(keep), dtype=np.int64)
+        new_fibers = [self.fibers[i] for i in keep]
+        # Snapshot each unique surviving object's endpoints before mutation.
+        links = []
+        endpoints = {}
+        for link in self.crosslinks:
+            a, b = link.fiber_i, link.fiber_j
+            if (isinstance(a, (bool, np.bool_)) or isinstance(b, (bool, np.bool_))
+                    or not isinstance(a, Integral) or not isinstance(b, Integral)
+                    or not (0 <= a < n and 0 <= b < n)):
+                raise ValueError("invalid original crosslink incidence")
+            if not (drop[a] or drop[b]):
+                links.append(link)
+                endpoints[id(link)] = (link, int(new_id[a]), int(new_id[b]))
+        # Commit only after preflight and all required allocation.
+        self.fibers[:] = new_fibers
+        self.crosslinks = links
+        for link, a, b in endpoints.values():
+            link.fiber_i, link.fiber_j = a, b
+        for i, fiber in enumerate(self.fibers):
+            fiber.fiber_id = i
 
     def get_fiber(self, index: int) -> Fiber:
         return self.fibers[index]

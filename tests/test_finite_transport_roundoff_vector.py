@@ -99,3 +99,30 @@ def test_owner_fast_path_and_scalar_fallback(monkeypatch):
         raise ArithmeticError("test vector failure")
     monkeypatch.setattr(fast,"finite_roundoff_budgets",fail)
     assert el.solve_linear_transport(graph,g,fixed,length_unit='m').to_dict()==scalar_result.to_dict()
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_node_blocks_preserve_vector_scalar_and_domain(seed, monkeypatch):
+    rng = np.random.default_rng(seed)
+    n, e = 51, 800
+    a = rng.integers(0, n - 1, e)
+    b = (a + rng.integers(1, n - 1, e)) % (n - 1)
+    conn = np.c_[a, b].astype(np.int64)
+    v = rng.normal(size=n)
+    v[0], v[-1] = -0., 0.
+    g = np.exp(rng.uniform(-8, 8, e))
+    g[::7] = 0.
+    dv = v[a] - v[b]
+    q = g * dv
+    expect = fast.finite_roundoff_budgets(conn, g, v, dv, q, 1e-10, 0.)
+    monkeypatch.setattr(fast, "_VECTOR_EDGE_LIMIT", 100)
+    monkeypatch.setattr(fast, "_NODE_BLOCK_SIZE", 3)
+    got = fast.finite_roundoff_budgets(conn, g, v, dv, q, 1e-10, 0.)
+    np.testing.assert_array_equal(got.view(np.uint64), expect.view(np.uint64))
+    np.testing.assert_array_equal(got.view(np.uint64),
+                                  scalar(conn, g, v, dv, q, 1e-10, 0.).view(np.uint64))
+    bad = v.copy()
+    bad[0] = 1e-81
+    assert fast.finite_roundoff_budgets(conn, g, bad, dv, q, 1e-10, 0.) is None
+    monkeypatch.setattr(fast, "_NODE_BLOCK_EDGE_LIMIT", 500)
+    assert fast.finite_roundoff_budgets(conn, g, v, dv, q, 1e-10, 0.) is None

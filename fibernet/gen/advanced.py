@@ -617,8 +617,14 @@ def defected_lattice(
     if defect_type == "vacancy":
         num_remove = int(defect_fraction * net.num_fibers)
         remove_idx = rng.choice(net.num_fibers, num_remove, replace=False)
-        for idx in sorted(remove_idx, reverse=True):
-            net.remove_fiber(idx)
+        if (type(net) is FiberNetwork
+                and getattr(net.remove_fiber, "__func__", None) is FiberNetwork.remove_fiber):
+            net._remove_fibers_bulk(remove_idx)
+        else:
+            # Preserve subclass/custom owner hooks; only the native owner has
+            # the verified in-place bulk-removal contract.
+            for idx in sorted(remove_idx, reverse=True):
+                net.remove_fiber(idx)
         # Removing members cannot create new contact in unchanged geometry.
         return net
 
