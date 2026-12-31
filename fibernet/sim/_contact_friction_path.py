@@ -118,10 +118,10 @@ def _variable_radius(s,delta,a,b,k,compute_loss):
     m=~collinear
     if np.any(m):
         if np.any(R[m]<=0):raise ValueError('noncollinear zero-radius event')
-        r=R[m];growth=dr[m];span=duration[m];velo=L[m];z0=np.arcsinh(c[m]/sn[m]);p=pdir[m]
+        r=R[m];bm=b[m];growth=dr[m];span=duration[m];velo=L[m];z0=np.arcsinh(c[m]/sn[m]);p=pdir[m]
         def radius_at(t):
             f=t/span[:,None]
-            return r[:,None]*(1-f)+b[m,None]*f
+            return r[:,None]*(1-f)+bm[:,None]*f
         def alpha(t):
             x=growth[:,None]*t/r[:,None]
             radius=radius_at(t)
@@ -133,18 +133,19 @@ def _variable_radius(s,delta,a,b,k,compute_loss):
                 near=velo[:,None]*t/r[:,None]*ratio
                 far=(velo/growth)[:,None]*(np.log(radius)-np.log(r[:,None]))
             return np.where(abs(x)<.5,near,far)
-        end_angle=z0+alpha(span[:,None])[:,0];end_angle[b[m]==0]=np.inf;cf=np.tanh(end_angle);ef=2*np.exp(-abs(end_angle))/(1+np.exp(-2*abs(end_angle)))
-        S[ii[m]]=b[m,None]*(cf[:,None]*u[m]+ef[:,None]*p)
+        end_angle=z0+alpha(span[:,None])[:,0];end_angle[bm==0]=np.inf;cf=np.tanh(end_angle);ef=2*np.exp(-abs(end_angle))/(1+np.exp(-2*abs(end_angle)))
+        S[ii[m]]=bm[:,None]*(cf[:,None]*u[m]+ef[:,None]*p)
         def integral(order):
             x,w=_quadrature(order);t=span[:,None]*x;radius=radius_at(t)
             cc=np.tanh(z0[:,None]+alpha(t));speed=velo[:,None]*cc-growth[:,None]
             if np.any(speed<-1e-9*(velo[:,None]+abs(growth[:,None]))):raise ValueError('invalid friction sliding event')
             return k*span*((radius*np.maximum(speed,0.))@w)
         if not compute_loss:return S,loss
-        old=integral(8);scale=k*np.maximum(r,b[m])*(velo+abs(growth))*span
+        resolved=(~np.isfinite(end_angle))|(end_angle-z0>16.)
+        old=integral(8);scale=k*np.maximum(r,bm)*(velo+abs(growth))*span
         for order in (16,32,64,128,256):
             val=integral(order)
-            unresolved=abs(val-old)>1e-9*scale+1e-30
+            unresolved=(abs(val-old)>1e-9*scale+1e-30)&(~resolved)
             if not np.any(unresolved):break
             old=val
         else:
@@ -155,7 +156,7 @@ def _variable_radius(s,delta,a,b,k,compute_loss):
             from scipy.integrate import IntegrationWarning
             for j in np.flatnonzero(unresolved):
                 def scalar(f):
-                    radius=r[j]*(1-f)+b[m][j]*f;t=span[j]*f
+                    radius=r[j]*(1-f)+bm[j]*f;t=span[j]*f
                     x=growth[j]*t/r[j]
                     aa=velo[j]*t/r[j]*(np.log1p(x)/x if x else 1.) if abs(x)<.5 else (velo[j]/growth[j])*(np.log(radius)-np.log(r[j]))
                     return k*span[j]*radius*max(0.,velo[j]*np.tanh(z0[j]+aa)-growth[j])
@@ -164,6 +165,42 @@ def _variable_radius(s,delta,a,b,k,compute_loss):
                     v,err=quad(scalar,0.,1.,epsabs=1e-10*scale[j]+1e-30,epsrel=1e-9,limit=100)
                 if not np.isfinite(v) or err>1e-9*scale[j]+1e-30:raise ValueError('variable-radius dissipation quadrature unresolved')
                 val[j]=v
+        # Comparing global quadrature orders alone can miss an angular
+        # boundary layer that lies before the first abscissa of both rules.
+        # For large angular evolution, independently integrate subintervals
+        # defined by the analytically invertible orientation solution.
+        for j in np.flatnonzero(resolved):
+            rj,bj,gj,sj,vj,eta=map(float,(r[j],bm[j],growth[j],span[j],velo[j],z0[j]))
+            if not sj>0.:raise ValueError('invalid sliding duration')
+            points=[0.,1.]
+            for angle in (-36.,-18.,-9.,-4.,-2.,-1.,0.,1.,2.,4.,9.,18.,36.):
+                evolve=(angle-eta)/vj
+                if evolve<=0.:continue
+                exponent=gj*evolve
+                if exponent>700.:continue
+                tau=rj*evolve if gj==0. else rj*np.expm1(exponent)/gj
+                f=tau/sj
+                if 0.<f<1.:points.append(float(f))
+            points=np.unique(points)
+            def composite(order,refine):
+                gx,gw=_quadrature(order)
+                u=(np.arange(refine)[:,None]+gx[None,:])/refine
+                widths=np.diff(points);f=(points[:-1,None,None]+widths[:,None,None]*u[None,:,:]).reshape(-1)
+                radius=rj*(1-f)+bj*f
+                x=gj*(sj*f)/rj
+                with np.errstate(divide='ignore',invalid='ignore'):
+                    near=vj*(sj*f)/rj*np.divide(np.log1p(np.maximum(x,-1.)),x,out=np.ones_like(x),where=x!=0)
+                    far=(vj/gj)*(np.log(radius)-np.log(rj)) if gj!=0. else near
+                a=np.where(abs(x)<.5,near,far)
+                speed=vj*np.tanh(eta+a)-gj
+                if np.any(speed<-1e-9*(vj+abs(gj))):raise ValueError('invalid friction sliding event')
+                terms=(k*sj*radius*np.maximum(speed,0.)).reshape(len(widths),refine,len(gx))
+                return float(np.sum(widths*np.sum(terms*gw[None,None,:],axis=(1,2))/refine))
+            for refine in (1,2,4,8,16):
+                low=composite(16,refine);high=composite(32,refine)
+                if np.isfinite(high) and abs(high-low)<=1e-10*scale[j]+1e-30:break
+            else:raise ValueError('orientation-resolved friction quadrature unresolved')
+            val[j]=high
         loss[ii[m]]=val
     return S,loss
 

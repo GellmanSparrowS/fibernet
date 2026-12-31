@@ -1,3 +1,8 @@
+## [4.92.18]
+
+### Fixed
+- Resolve narrow orientation transitions in variable-capacity contact friction path integration; preserve the physical law and public API.
+
 ## [4.92.17]
 
 ### Improved

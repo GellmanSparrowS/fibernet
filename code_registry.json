@@ -4012,7 +4012,7 @@
   },
   "fibernet/sim/_contact_friction_path.py": {
     "purpose": "Private rate-independent isotropic tangent-spring path integration.",
-    "sha256": "10bf2ecb638a175b7b0d5bbd5cb4d86a59204c20f763dc4d064e329fd1c0553c",
+    "sha256": "c63cb7db17b72750e192094778c1e65abacd110ec599598c2e1f5bc1ade902fe",
     "status": "active",
     "symbols": [
       "_shrink",
@@ -5896,7 +5896,7 @@
   },
   "fibernet/version.py": {
     "purpose": "FiberNet Version Information",
-    "sha256": "a2abaa5de4dd30a0c18fa26cfcfbcbdbbb205e397750150ce6f0bef15c3cdca7",
+    "sha256": "73114f6b939a879aa732e7d4b49383fd091fe1c89f7f0d8e91aafc70fd28fbd6",
     "status": "active",
     "symbols": []
   },
@@ -8185,14 +8185,16 @@
   },
   "tests/test_contact_friction_path.py": {
     "purpose": "Synthetic analytic and independent numerical path oracles.",
-    "sha256": "33ee75e1a94f1835e281cad4f2e5a2d3d4eb23c0facf6b0b4aa7738ae44b0be0",
+    "sha256": "2b50ab930a9395ec5c08e55637e19642e698fb096e071fbc213749cd4159d0ce",
     "status": "active",
     "symbols": [
       "run",
       "test_analytic_slip_and_reverse",
       "test_analytic_transverse_rotation_and_near_cone",
       "test_variable_pressure_independent_fine_step_and_rotation",
-      "test_closed_domains_and_trial_state"
+      "test_closed_domains_and_trial_state",
+      "test_rapid_orientation_sliding_energy",
+      "test_resolved_orientation_many_substeps"
     ]
   },
   "tests/test_contact_owner_fresh_process.py": {
