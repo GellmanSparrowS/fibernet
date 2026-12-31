@@ -3,7 +3,7 @@
 The single-junction entry point retains its original narrow contract. The
 separate multi-junction entry point accepts bounded explicit welded networks.
 Both map topology and geometry without claiming mechanical equivalence; neither
-snaps nearby points. The legacy endpoint-only converter remains unchanged.
+snaps nearby points. Historical endpoint-only projection requires explicit opt-in.
 """
 import copy
 import math

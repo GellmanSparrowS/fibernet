@@ -75,7 +75,7 @@ def test_omitted_collapsed_fiber_does_not_copy_material(separation):
     collapsed = Fiber(centerline=np.array([[3., 0., 0.], [3. + separation, 0., 0.]]),
                       radius=.3, material=UncopyableMaterial())
     net.add_fiber(collapsed)
-    graph = StructureGraph.from_fiber_network(net, tolerance=1e-6)
+    graph = StructureGraph.from_fiber_network(net, tolerance=1e-6, allow_approximate=True)
     # The endpoint node established by the omitted fiber remains, as before.
     np.testing.assert_array_equal(graph.node_positions(),
                                   [[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [3., 0., 0.]])
