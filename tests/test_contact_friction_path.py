@@ -45,3 +45,50 @@ def test_closed_domains_and_trial_state():
     s=np.array([[.7,0,0]]);d=np.array([[-2.4,1.3,0]]);a=np.array([1.]);b=np.array([.1]);S,D=integrate(s,d,a,b,1.);trial,_=integrate(s,d,a,b,1.,compute_loss=False)
     np.testing.assert_array_equal(trial,S);assert D[0]>0
     np.testing.assert_array_equal(s,[[.7,0,0]])
+
+from scipy.integrate import quad
+
+@pytest.mark.parametrize("end_cap",[0.,.01,.5,2.])
+@pytest.mark.parametrize("scale",[1.,1e-6])
+def test_rapid_orientation_sliding_energy(end_cap,scale):
+    # Closed-form elastic/yield intersection for s=(0,0.9), du=(2000,0)
+    # and affine radius R(t)=1+g*t; independent angular quadrature.
+    g=end_cap-1.;D=2000.;q=D*D-g*g
+    h=(g+np.sqrt(g*g+q*.19))/q
+    R=1+g*h;eta=np.arcsinh(D*h/.9);gamma=g/D
+    k=.075
+    vmax=np.inf if end_cap==0. else np.log(end_cap/R)/gamma
+    stop=min(40.,vmax)
+    def integrand(v):
+        return R*R*np.exp(2*gamma*v)*(np.tanh(eta+v)-gamma)
+    I=quad(integrand,0,stop,epsabs=2e-12,epsrel=2e-13)[0]
+    if vmax>stop:
+        # At eta+v>=40, 1-tanh is less than 2 exp(-80).
+        # The remaining integral is an elementary exponential.
+        I+=(1-gamma)*(end_cap**2-R**2*np.exp(2*gamma*stop))/(2*gamma)
+    expected=I*k*scale**2
+    s=np.array([[0.,.9,0.]])*scale;du=np.array([[D,0.,0.]])*scale
+    a=np.array([scale]);b=np.array([end_cap*scale])
+    state,loss=integrate(s,du,a,b,k)
+    trial,_=integrate(s,du,a,b,k,compute_loss=False)
+    np.testing.assert_array_equal(state,trial)
+    np.testing.assert_allclose(loss,[expected],rtol=2e-11,atol=1e-30)
+    # Nonuniform two-step path avoids an unresolvable exponentially tiny
+    # transverse state in the middle of the severe sliding interval.
+    pos=s.copy();sum_loss=np.zeros(1)
+    for left,right in ((0.,1/64),(1/64,1.)):
+        R0=a+(b-a)*left;R1=a+(b-a)*right
+        pos,inc=integrate(pos,du*(right-left),R0,R1,k);sum_loss+=inc
+    np.testing.assert_allclose(state,pos,rtol=1e-10,atol=3e-14*scale)
+    np.testing.assert_allclose(loss,sum_loss,rtol=2e-11,atol=1e-30)
+
+def test_resolved_orientation_many_substeps():
+    z=np.array([[0.,.9,0.]]);du=np.array([[100.,0.,0.]])
+    a=np.array([1.]);b=np.array([.5]);k=.075
+    state,loss=integrate(z,du,a,b,k)
+    pos=z.copy();sum_loss=np.zeros(1)
+    for j in range(64):
+        R0=a+(b-a)*(j/64);R1=a+(b-a)*((j+1)/64)
+        pos,inc=integrate(pos,du/64,R0,R1,k);sum_loss+=inc
+    np.testing.assert_allclose(state,pos,rtol=1e-10,atol=3e-14)
+    np.testing.assert_allclose(loss,sum_loss,rtol=2e-11,atol=1e-30)
