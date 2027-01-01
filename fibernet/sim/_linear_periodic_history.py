@@ -293,7 +293,7 @@ def _integrate_history(B,G,keep,volume,edge_ids,ids,h,beam_model,A,norms,solve_r
             c=_ramp_coefficients(law,dt);e,x,a,phi,*_,tangent=c
             coeff[law]=c
             ratio[idx]=tangent
-            bias[idx]=np.einsum("b,bm->m",e*a,state[law])+float(e@(phi-a))*old[idx]
+            bias[idx]=float(e@phi)*old[idx]-np.einsum("b,bm->m",e*a,state[law])
         if not np.isfinite(ratio).all() or np.any(ratio<=0) or not np.isfinite(bias).all():
             raise ValueError("unresolved linear history tangent or bias")
         if dt!=last_dt:
@@ -308,18 +308,22 @@ def _integrate_history(B,G,keep,volume,edge_ids,ids,h,beam_model,A,norms,solve_r
             last_dt=dt
         affine=G@hist[i+1];rhs=-(A.T@(ratio*affine-bias))
         q,iteration=solve_rhs(K,rhs)
-        s=affine+A@q;f=np.empty_like(s);trial_state={};U=W=D=0.
+        s=affine+A@q;f=np.empty_like(s);trial_state={};U=W=D=DU=0.
         for law,idx in groups.items():
             v=_ramp_trial(law,s[idx],old[idx],state[law],dt,coeff[law])
-            f[idx]=v['stress'];trial_state[law]=v['viscous_strain']
-            u=v['stored_energy_density'];u0=v['previous_stored_energy_density']
+            f[idx]=v['stress'];trial_state[law]=v['elastic_branch_strain']
+            u=v['stored_energy_density'];u0=v['previous_stored_energy_density'];du=v['stored_energy_increment_density']
             w=v['endpoint_work_density'];d=v['physical_dissipation_density']
-            scale=np.maximum(np.abs(w),np.abs(u-u0)+d)
-            if (np.any(d<0) or np.any(u<0) or not np.isfinite([u,u0,w,d]).all()
-                    or np.any(np.abs(w-(u-u0)-d)>1e-9*np.maximum(scale,1e-30))):
+            scale=np.maximum(np.abs(w),np.abs(du)+d)
+            # Independent roundoff-scale consistency of complete stored
+            # energies and stable increment; physical identity tolerance unchanged.
+            roundoff=(64*np.finfo(float).eps)*np.abs(u)+(64*np.finfo(float).eps)*np.abs(u0)+(64*np.finfo(float).eps)*np.abs(du)
+            if (np.any(d<0) or np.any(u<0) or not np.isfinite([u,u0,du,w,d,roundoff]).all()
+                    or np.any(np.abs((u-u0)-du)>roundoff)
+                    or np.any(np.abs(w-du-d)>1e-9*np.maximum(scale,1e-30))):
                 raise ValueError("unresolved local linear history material identity")
-            U+=float(np.sum(u));W+=float(np.sum(w));D+=float(np.sum(d))
-        if not np.isfinite(f).all() or not all(np.isfinite(x).all() for x in trial_state.values()) or not np.isfinite([U,W,D]).all() or min(U,D)<0:
+            U+=float(np.sum(u));W+=float(np.sum(w));D+=float(np.sum(d));DU+=float(np.sum(du))
+        if not np.isfinite(f).all() or not all(np.isfinite(x).all() for x in trial_state.values()) or not np.isfinite([U,W,D,DU]).all() or min(U,D)<0:
             raise ValueError("nonfinite or negative linear history energy")
         fn=float(np.linalg.norm(f))
         if not np.isfinite(fn):raise ValueError("unresolved linear history force norm")
@@ -329,7 +333,10 @@ def _integrate_history(B,G,keep,volume,edge_ids,ids,h,beam_model,A,norms,solve_r
             em=float(np.linalg.norm(g[~is_force])/mden/fn)
             er=float(np.linalg.norm((A.T@f)[free] if padded else A.T@f)/fn)
         else:ef=em=er=0.
-        ident=abs(W-(U-stored[-1])-D)/max(abs(W),abs(U-stored[-1])+D,1e-30)
+        energy_roundoff=(64*np.finfo(float).eps)*abs(U)+(64*np.finfo(float).eps)*abs(stored[-1])+(64*np.finfo(float).eps)*abs(DU)
+        if not np.isfinite(energy_roundoff) or abs((U-stored[-1])-DU)>energy_roundoff:
+            raise ValueError("unresolved complete energy and stable increment consistency")
+        ident=abs(W-DU-D)/max(abs(W),abs(DU)+D,1e-30)
         new_stress=(G.T@f)/volume
         work=float(.5*(new_stress+previous_stress)@(hist[i+1]-hist[i])*volume)
         if max(ef,em,er)>1e-8 or ident>1e-9 or not np.isfinite([ef,em,er,ident,work]).all() or not np.isfinite(new_stress).all():
