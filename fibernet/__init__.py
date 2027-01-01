@@ -52,7 +52,7 @@ from fibernet.core.transforms import (
 )
 
 # --- Tiling ---
-from fibernet.core.tiling import tile_2d, tile_3d, fit_unit_to_box
+from fibernet.core.tiling import tile_2d, tile_3d, fit_unit_to_box, tile_periodic_3d
 
 # --- Pattern Engine (Structure Generation) ---
 from fibernet.gen.pattern import (
@@ -148,7 +148,7 @@ __all__ = [
     "translate", "rotate", "mirror", "mirror_x", "mirror_y", "mirror_z",
     "scale", "compose",
     # Tiling
-    "tile_2d", "tile_3d", "fit_unit_to_box",
+    "tile_2d", "tile_3d", "fit_unit_to_box", "tile_periodic_3d",
     # Generation
     "pattern_2d", "pattern_3d", "list_units", "register_unit",
     "list_units_3d", "register_unit_3d",
