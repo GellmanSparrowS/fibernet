@@ -43,7 +43,23 @@ class PeriodicFrameHistoryCase:
 
 @dataclass(frozen=True)
 class PeriodicFrameHistory:
-    """Small-strain, work-conjugate periodic stress history in SI."""
+    """Work-conjugate periodic stress history in SI.
+
+    Linear by default; geometrically exact results use the prescribed
+    symmetric displacement-gradient components. Iterations counts linear
+    solver iterations or nonlinear Hessian evaluations per increment.
+    For geometrically exact histories, tangent_stability has one entry
+    per accepted increment (excluding the initial zero state):
+    "positive_numerical" is a full scaled numerical check of the current
+    discrete algorithmic tangent at fixed macro deformation, for at most
+    4000 free coordinates. "positive_stored_tangent" is a conditional
+    binary64 Schur/shifted-Cholesky certificate with explicit stored-factor
+    residual bounds for the stored discrete
+    tangent, when rod interiors can be eliminated to at most 4000 junction
+    coordinates. "unresolved" means only a bounded 24-step
+    negative-curvature screen on a larger tangent, not a positive stability
+    certificate. Neither guarantees dynamic, finite-wavevector, global
+    or postbuckling stability. Linear histories have an empty tuple."""
 
     times_s: np.ndarray
     macro_strain: np.ndarray
@@ -65,6 +81,9 @@ class PeriodicFrameHistory:
     fluctuation_node_ids: tuple
     final_translation_fluctuation_m: np.ndarray
     final_rotation_fluctuation_rad: np.ndarray
+    kinematics: str = "linear"
+    subdivisions: int = 1
+    tangent_stability: tuple = ()
 
 
 def _freeze(a):
@@ -74,23 +93,39 @@ def _freeze(a):
 
 def homogenize_periodic_frame_history(graph,cell,image_shift,*,length_unit,
         times_s,macro_strain_history,viscoelastic_material,poissons_ratio=.3,
-        beam_model="euler_bernoulli"):
-    """Prescribed small-strain history of a full-winding welded circular cell.
+        beam_model="euler_bernoulli",kinematics="linear",subdivisions=None,checkpoint_dir=None):
+    """Prescribed deformation history of a full-winding welded circular cell.
 
     A complete stable edge-ID map (or a single LinearViscoelasticMaterial)
     assigns passive Maxwell spectra with a positive equilibrium spring,
     a common real Poisson ratio and no parallel dashpot. The local strain
     ramps are integrated analytically between equilibrated endpoints.
     External work is trapezoidal; refine time for path accuracy. There is
-    no inertia, finite rotation, contact or temperature feedback.
+    no inertia, contact or temperature feedback. The default is linear.
+    Choose kinematics="geometrically_exact", beam_model="timoshenko" and
+    explicit subdivisions=1..8 for the bounded nonlinear compatible backend.
+    Refine both time and spatial subdivisions for the intended observables.
+    The nonlinear backend rejects detected nonpositive tangents. Inspect
+    result.tangent_stability: larger cells remain "unresolved" after a bounded
+    negative-curvature screen unless a bounded stored-tangent certificate succeeds.
 
-    Uses sparse AMG-CG with the optional solid-iterative extra; at most
+    The linear backend uses sparse AMG-CG with the optional solid-iterative extra; at most
     282,000 original edges, 48,000 nodes, 3,400,000 active branch scalars,
     6,800,000 edge-increments and 256 time increments; AMG hierarchy
     limited to 46 million sparse entries in the extended graph domain.
     Through 165,000 edges and 28,000 nodes the previous 2,000,000 branch,
     4,000,000 edge-increment and 26 million hierarchy limits remain.
     """
+    if type(kinematics) is not str or kinematics not in ("linear","geometrically_exact"):
+        raise ValueError("expected linear or geometrically_exact kinematics")
+    if kinematics=="geometrically_exact":
+        if beam_model!="timoshenko": raise ValueError("geometrically_exact history requires beam_model='timoshenko'")
+        if type(subdivisions) is not int or not 1<=subdivisions<=8: raise ValueError("geometrically_exact history requires explicit subdivisions from 1 to 8")
+        from ._nonlinear_periodic_history import solve
+        return solve(graph,cell,image_shift,length_unit=length_unit,times_s=times_s,macro_strain_history=macro_strain_history,
+                     viscoelastic_material=viscoelastic_material,poissons_ratio=poissons_ratio,beam_model=beam_model,subdivisions=subdivisions,checkpoint_dir=checkpoint_dir)
+    if subdivisions is not None or checkpoint_dir is not None:
+        raise ValueError("subdivisions and checkpoint_dir require geometrically_exact kinematics")
     from ._periodic_frame import _homogenize_periodic_frame_impl
     reference,history=_normalize_history(graph,times_s,macro_strain_history,viscoelastic_material,poissons_ratio)
     return _homogenize_periodic_frame_impl(
