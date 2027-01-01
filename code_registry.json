@@ -4452,7 +4452,7 @@
  },
  "fibernet/sim/_linear_periodic_history.py": {
   "purpose": "Sparse small-strain periodic frame history with shared local Maxwell ramps.",
-  "sha256": "e8b723f4859b8f480a3bf89144f4a173e7c037461de3e5bfb7fe48caf7c09165",
+  "sha256": "df4ab01899320931ffccefb604e246f3d5b0ebee627a5f84a5fe362e33e27bd7",
   "status": "active",
   "symbols": [
    "_history_resource_limits",
@@ -4484,6 +4484,30 @@
   "status": "active",
   "symbols": [
    "solve"
+  ]
+ },
+ "fibernet/sim/_nonlinear_periodic_history.py": {
+  "purpose": "Compatible periodic section-Maxwell history on the existing native GE owner.",
+  "sha256": "2632713c0a82ea6cccd51e155e3b18bfd8e4339d4944acfa85fb72c9d4479efa",
+  "status": "active",
+  "symbols": [
+   "_macro",
+   "_potential",
+   "_relative_potential",
+   "_relative_grad_value",
+   "_fused",
+   "_hash",
+   "_json_hash",
+   "_file_hash",
+   "_source_binding",
+   "_checkpoint_identity",
+   "_tangent_stability",
+   "_material_balance_ok",
+   "_verify_prefix_rows",
+   "_verify_saved_endpoint",
+   "_write_checkpoint",
+   "solve",
+   "_solve"
   ]
  },
  "fibernet/sim/_periodic_frame.py": {
@@ -5896,7 +5920,7 @@
  },
  "fibernet/version.py": {
   "purpose": "FiberNet Version Information",
-  "sha256": "1aab886d4e20a53fecc07506f67a1c6d5f28ad529bf006ebf1b41b54dbd83241",
+  "sha256": "e363962addcdbb903e18d82b5e7949f5273300c1c9ff86e5810ea5ddedbb042e",
   "status": "active",
   "symbols": []
  },
@@ -9031,6 +9055,24 @@
    "TestGeometricallyExact"
   ]
  },
+ "tests/test_geometrically_exact_periodic_history.py": {
+  "purpose": "Public facade and independent limits for the compatible section history.",
+  "sha256": "754fb942436b43c66917939357ed6615fca335c0de701414a541942fc3e4751a",
+  "status": "active",
+  "symbols": [
+   "inputs",
+   "run",
+   "test_general_material_linear_limit_and_physical_balance",
+   "test_elastic_limit_and_two_segments",
+   "test_checkpoint_prefix_replay_and_tamper_rejected",
+   "test_explicit_spatial_resolution_required",
+   "test_checkpoint_writer_collision_and_duplicate_manifest",
+   "test_reversible_nonproportional_cycle_and_prefix_balance",
+   "test_unstable_symmetric_compression_rejected",
+   "test_condensed_stored_matrix_certificate_and_negative_schur",
+   "test_condensed_certificate_floating_enclosures"
+  ]
+ },
  "tests/test_geometrically_exact_rectangular.py": {
   "purpose": "Oriented rectangular geometry, independent beam controls and invariants.",
   "sha256": "fb7ec2d1c89041e7e3e7e0d7ccd4a11cd46fe4cc688d410b9111f5a0c206490b",
@@ -9612,6 +9654,15 @@
    "test_batch_matches_two_independent_histories_and_starts_fresh",
    "test_batch_validates_all_cases_before_assembly"
   ]
+ },
+ "tests/test_linear_periodic_frame_history_stability.py": {
+  "purpose": "Long-hold and tiny-step periodic Maxwell energy balance regressions.",
+  "status": "active",
+  "symbols": [
+   "test_tiny_hold_increment_matches_analytic_relaxation",
+   "test_periodic_long_hold_tiny_steps_and_scale_invariance"
+  ],
+  "sha256": "8937ef7c6d265415811aa02654ed096b41484d99f330118409d54b58587fe4be"
  },
  "tests/test_linear_transport.py": {
   "purpose": "Analytical/software checks; explicit conductance is not inferred physics.",
@@ -12297,13 +12348,21 @@
    "test_trim_near_zigzag_peak_keeps_shared_endpoint_weld"
   ]
  },
- "tests/test_linear_periodic_frame_history_stability.py": {
-  "purpose": "Long-hold and tiny-step periodic Maxwell energy balance regressions.",
+ "fibernet/sim/_ge_history_tangent_certificate.py": {
+  "purpose": "Bounded conditional SPD certificate for a compatible stored section tangent.",
   "status": "active",
+  "sha256": "072c3d7d3646b691980ac23c4268ad5597ae280ca60966d43a0eb8413eb3e498",
   "symbols": [
-   "test_tiny_hold_increment_matches_analytic_relaxation",
-   "test_periodic_long_hold_tiny_steps_and_scale_invariance"
-  ],
-  "sha256": "8937ef7c6d265415811aa02654ed096b41484d99f330118409d54b58587fe4be"
+   "_up",
+   "_down",
+   "_gamma",
+   "_sum_upper",
+   "_product_upper",
+   "_shifted_bound",
+   "_trial_shift",
+   "_scatter_upper",
+   "_spectral_upper",
+   "_certify_condensed"
+  ]
  }
 }

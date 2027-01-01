@@ -1,3 +1,10 @@
+## [4.92.20]
+
+### Added
+- Opt-in geometrically exact periodic Maxwell frame histories, with mixed passive spectra and explicit subdivisions.
+- Local checkpoint recovery, work/energy balance and per-increment tangent stability reporting.
+- Retain the linear default; unresolved stability remains explicit.
+
 ## [4.92.19]
 
 ### Fixed

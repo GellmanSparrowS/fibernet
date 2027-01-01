@@ -285,8 +285,8 @@ Groups are workflows, not inheritance.
 [es3]: https://github.com/GellmanSparrowS/fibernet/blob/7bb6976c48406d0370b7cc0e218e547b01563baa/fibernet/gen/pattern.py#L2431
 [es22]: https://github.com/GellmanSparrowS/fibernet/blob/7bb6976c48406d0370b7cc0e218e547b01563baa/fibernet/sim/_periodic_frame.py#L791
 [es83]: https://github.com/GellmanSparrowS/fibernet/blob/7bb6976c48406d0370b7cc0e218e547b01563baa/fibernet/sim/_periodic_frame.py#L322
-[es91]: https://github.com/GellmanSparrowS/fibernet/blob/7bb6976c48406d0370b7cc0e218e547b01563baa/fibernet/sim/_linear_periodic_history.py#L75
-[es92]: https://github.com/GellmanSparrowS/fibernet/blob/7bb6976c48406d0370b7cc0e218e547b01563baa/fibernet/sim/_linear_periodic_history.py#L151
+[es91]: https://github.com/GellmanSparrowS/fibernet/blob/7bb6976c48406d0370b7cc0e218e547b01563baa/fibernet/sim/_linear_periodic_history.py#L94
+[es92]: https://github.com/GellmanSparrowS/fibernet/blob/7bb6976c48406d0370b7cc0e218e547b01563baa/fibernet/sim/_linear_periodic_history.py#L186
 [es82]: https://github.com/GellmanSparrowS/fibernet/blob/7bb6976c48406d0370b7cc0e218e547b01563baa/fibernet/sim/_periodic_frame.py#L358
 [es81]: https://github.com/GellmanSparrowS/fibernet/blob/7bb6976c48406d0370b7cc0e218e547b01563baa/fibernet/sim/_periodic_frame.py#L134
 [es21]: https://github.com/GellmanSparrowS/fibernet/blob/7bb6976c48406d0370b7cc0e218e547b01563baa/fibernet/sim/geometrically_exact.py#L359
@@ -1958,13 +1958,13 @@ Solve stationary signed pressure-driven flow and transfer traction to stable sol
 <details>
 <summary><code>homogenize_periodic_frame_history</code> — Periodic fiber strain history</summary>
 
-Periodic Maxwell strain history.
+Linear or compatible geometrically exact periodic Maxwell history.
 
 - **Namespace:** `fibernet.sim.homogenization.homogenize_periodic_frame_history`
 - **Input:** 3D periodic graph, time (s), six strain components, edge material law.
-- **Output:** Stress, energy, dissipation, work, balance, ID-aligned fluctuations.
+- **Output:** Stress, energy, dissipation, work, balance, ID-aligned fluctuations; nonlinear tangent stability status.
 
-> Small strain; full-winding welded circular beams; solid-iterative.
+> Circular welded full-winding cell; nonlinear requires explicit subdivisions and time/space refinement. Unresolved tangent status is not a stability certificate.
 
 <details>
 <summary>Documented handoffs · 2</summary>
@@ -1989,7 +1989,7 @@ Reuse elastic reference across independent histories.
 - **Input:** Periodic graph, units, 2–4 history cases; fixed instantaneous moduli.
 - **Output:** Ordered histories, reset material states.
 
-> Same limits as periodic frame history.
+> Small strain only; identical instantaneous moduli.
 
 <details>
 <summary>Documented handoffs · 2</summary>
@@ -3087,8 +3087,8 @@ dataflow 由调用方衔接，非自动转换或运行时调用；源码列链�
 [zs3]: https://github.com/GellmanSparrowS/fibernet/blob/7bb6976c48406d0370b7cc0e218e547b01563baa/fibernet/gen/pattern.py#L2431
 [zs22]: https://github.com/GellmanSparrowS/fibernet/blob/7bb6976c48406d0370b7cc0e218e547b01563baa/fibernet/sim/_periodic_frame.py#L791
 [zs83]: https://github.com/GellmanSparrowS/fibernet/blob/7bb6976c48406d0370b7cc0e218e547b01563baa/fibernet/sim/_periodic_frame.py#L322
-[zs91]: https://github.com/GellmanSparrowS/fibernet/blob/7bb6976c48406d0370b7cc0e218e547b01563baa/fibernet/sim/_linear_periodic_history.py#L75
-[zs92]: https://github.com/GellmanSparrowS/fibernet/blob/7bb6976c48406d0370b7cc0e218e547b01563baa/fibernet/sim/_linear_periodic_history.py#L151
+[zs91]: https://github.com/GellmanSparrowS/fibernet/blob/7bb6976c48406d0370b7cc0e218e547b01563baa/fibernet/sim/_linear_periodic_history.py#L94
+[zs92]: https://github.com/GellmanSparrowS/fibernet/blob/7bb6976c48406d0370b7cc0e218e547b01563baa/fibernet/sim/_linear_periodic_history.py#L186
 [zs82]: https://github.com/GellmanSparrowS/fibernet/blob/7bb6976c48406d0370b7cc0e218e547b01563baa/fibernet/sim/_periodic_frame.py#L358
 [zs81]: https://github.com/GellmanSparrowS/fibernet/blob/7bb6976c48406d0370b7cc0e218e547b01563baa/fibernet/sim/_periodic_frame.py#L134
 [zs21]: https://github.com/GellmanSparrowS/fibernet/blob/7bb6976c48406d0370b7cc0e218e547b01563baa/fibernet/sim/geometrically_exact.py#L359
@@ -4760,13 +4760,13 @@ graph = fn.pattern_2d(
 <details>
 <summary><code>homogenize_periodic_frame_history</code> — 周期纤维应变历程</summary>
 
-周期Maxwell应变历程。
+线性或兼容几何精确周期Maxwell历程。
 
 - **命名空间:** `fibernet.sim.homogenization.homogenize_periodic_frame_history`
 - **输入:** 三维周期图、时间（s）、六分量应变、边材料。
-- **输出:** 应力、能量、耗散、功、平衡、ID涨落。
+- **输出:** 应力、能量、耗散、功、平衡、ID涨落；非线性切线稳定性状态。
 
-> 小应变全贯通焊接圆梁；solid-iterative。
+> 全贯通焊接圆梁；非线性须显式分段并检查时空收敛。未确定的切线状态不是稳定性证明。
 
 <details>
 <summary>文档中的数据传递 · 2</summary>
@@ -4791,7 +4791,7 @@ graph = fn.pattern_2d(
 - **输入:** 周期图、单位、2–4个工况；瞬时模量不变。
 - **输出:** 按序输出独立历程，材料状态重置。
 
-> 同周期纤维应变历程限制。
+> 仅小应变，瞬时模量不变。
 
 <details>
 <summary>文档中的数据传递 · 2</summary>

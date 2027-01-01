@@ -226,6 +226,39 @@ no inertia, finite rotation or contact. The local ramp is analytic; refine
 the time grid for global path accuracy. Owned graph limits: 282,000 edges,
 48,000 nodes, plus branch-state and edge-step budgets.
 
+### Geometrically exact section histories
+
+The same history entry point accepts the explicit compatible nonlinear
+choice:
+
+```python
+result = homogenize_periodic_frame_history(
+    graph, cell, image_shift, length_unit="m",
+    times_s=times, macro_strain_history=strains,
+    viscoelastic_material=materials,
+    kinematics="geometrically_exact", beam_model="timoshenko",
+    subdivisions=4,
+)
+```
+
+The section Maxwell law remains passive; the nodal rotations and strain
+kinematics are nonlinear. Stress is conjugate to the prescribed symmetric
+displacement gradient, not Cauchy stress. Refine both spatial subdivisions
+and time steps for the observable of interest. An explicit subdivision
+count (1–8), the compatible PyTorch/solid-iterative providers and circular
+welded full-winding graph are required. Optional `checkpoint_dir` resumes
+checked endpoints. Checkpoints are local recovery records, not authenticated
+archives; prefix balance and latest physical endpoint are checked without
+re-running the entire constitutive history. The multi-case helper remains
+small-strain only. A resolved nonpositive tangent is rejected. Smaller
+compatible tangents receive a numerical full-spectrum check; eligible
+rod interiors can be eliminated by a bounded conditional stored-tangent
+Schur/shifted-Cholesky certificate with explicit factor residual bounds.
+This is conditional on standard binary64 matrix arithmetic and is not
+a certificate of the exact continuum tangent. Other large cells are screened for
+negative curvature only and report unresolved stability per increment. An equilibrium result with unresolved stability is not a
+certificate of a stable quasi-static branch.
+
 The harmonic API retains its direct small-cell route. Larger connected
 full-winding circular cells (≤48,000 edges, ≤8,000 nodes) select bounded
 GMRES with the optional `solid-iterative` provider. The complex inverse
