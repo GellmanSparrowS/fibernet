@@ -78,22 +78,34 @@ def _ramp_coefficients(law,dt):
 
 
 
-def _ramp_trial(law,s,old,v,dt,coeff):
+def _ramp_trial(law,s,old,d0,dt,coeff):
     e,x,a,phi,psi,A,B,rem,tangent=coeff
     shape=(len(e),)+(1,)*s.ndim
     e,x,a,phi,psi,A,B,rem=(t.reshape(shape) for t in (e,x,a,phi,psi,A,B,rem))
-    ds=s-old;d0=old-v;d1=a*d0+phi*ds
-    nv=s-d1
-    # The stored viscous strain is the committed representation.
-    d1_stored=s-nv
+    # Store elastic Maxwell strains directly: subtracting viscous strain
+    # from total strain loses the late-time branch signal during a hold.
+    ds=s-old;d1=a*d0+phi*ds
     eq=law.equilibrium_modulus
-    stress=eq*s+(e*d1_stored).sum(axis=0)
-    stored=.5*(eq*s*s+(e*d1_stored*d1_stored).sum(axis=0))
+    stress=eq*s+(e*d1).sum(axis=0)
+    stored=.5*(eq*s*s+(e*d1*d1).sum(axis=0))
     previous=.5*(eq*old*old+(e*d0*d0).sum(axis=0))
+    # Factor the change using the committed elastic strain representation.
+    # Compute the real-arithmetic increment without loss at tiny dt/tau.
+    # Keep the decaying endpoint formula for the actual represented state;
+    # d0+dd would cancel at large dt/tau.
+    dd=np.expm1(-x)*d0+phi*ds
+    # The stable real increment must agree with the represented state change
+    # to within a conservative floating-point roundoff scale, independently
+    # of the local physical identity tolerance.
+    dd_roundoff=(16*np.finfo(float).eps)*np.abs(d0)+(16*np.finfo(float).eps)*np.abs(a*d0)+(16*np.finfo(float).eps)*np.abs(phi*ds)+(16*np.finfo(float).eps)*np.abs(d1)
+    if (not np.isfinite(dd).all() or not np.isfinite(dd_roundoff).all()
+            or np.any(np.abs((d1-d0)-dd)>dd_roundoff)):
+        raise ValueError("unresolved represented Maxwell strain increment")
+    increment=.5*eq*(s+old)*ds+.5*(e*(d1+d0)*dd).sum(axis=0)
     physical=(e*x*(A*(d0+B/A*ds)**2+rem*ds**2)).sum(axis=0)
     work=.5*eq*(s+old)*ds+(e*ds*(phi*d0+psi*ds)).sum(axis=0)
-    return dict(stress=stress,viscous_strain=nv,stored_energy_density=stored,
-                previous_stored_energy_density=previous,physical_dissipation_density=physical,
+    return dict(stress=stress,elastic_branch_strain=d1,stored_energy_density=stored,
+                previous_stored_energy_density=previous,stored_energy_increment_density=increment,physical_dissipation_density=physical,
                 numerical_dissipation_density=np.zeros_like(s),endpoint_work_density=work,
                 tangent=tangent)
 

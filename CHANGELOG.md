@@ -1,3 +1,9 @@
+## [4.92.19]
+
+### Fixed
+- Preserve Maxwell elastic branch states and evaluate stored-energy increments without cancellation in periodic material histories.
+- Retain physical balance checks and add long-hold, scale-invariance and tiny-step regression coverage.
+
 ## [4.92.18]
 
 ### Fixed
