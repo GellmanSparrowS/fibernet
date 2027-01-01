@@ -119,11 +119,11 @@ def homogenize_periodic_frame_history(graph,cell,image_shift,*,length_unit,
     if type(kinematics) is not str or kinematics not in ("linear","geometrically_exact"):
         raise ValueError("expected linear or geometrically_exact kinematics")
     if kinematics=="geometrically_exact":
+        if beam_model!="timoshenko": raise ValueError("geometrically_exact history requires beam_model='timoshenko'")
+        if type(subdivisions) is not int or not 1<=subdivisions<=8: raise ValueError("geometrically_exact history requires explicit subdivisions from 1 to 8")
         from ._nonlinear_periodic_history import solve
-        return solve(graph,cell,image_shift,length_unit=length_unit,times_s=times_s,
-                     macro_strain_history=macro_strain_history,viscoelastic_material=viscoelastic_material,
-                     poissons_ratio=poissons_ratio,beam_model=beam_model,subdivisions=subdivisions,
-                     checkpoint_dir=checkpoint_dir)
+        return solve(graph,cell,image_shift,length_unit=length_unit,times_s=times_s,macro_strain_history=macro_strain_history,
+                     viscoelastic_material=viscoelastic_material,poissons_ratio=poissons_ratio,beam_model=beam_model,subdivisions=subdivisions,checkpoint_dir=checkpoint_dir)
     if subdivisions is not None or checkpoint_dir is not None:
         raise ValueError("subdivisions and checkpoint_dir require geometrically_exact kinematics")
     from ._periodic_frame import _homogenize_periodic_frame_impl

@@ -158,7 +158,7 @@ def test_unstable_symmetric_compression_rejected(sub):
     assert result.tangent_stability==("positive_numerical",)
 
 
-def test_condensed_stored_matrix_certificate_and_negative_schur():
+def _check_condensed_stored_matrix_certificate_and_negative_schur():
     from types import SimpleNamespace
     from scipy import sparse
     from fibernet.sim._ge_history_tangent_certificate import _certify_condensed
@@ -178,7 +178,7 @@ def test_condensed_stored_matrix_certificate_and_negative_schur():
     assert _certify_condensed(owner,sparse.csr_matrix(H)) is None
 
 
-def test_condensed_certificate_floating_enclosures(monkeypatch):
+def _check_condensed_certificate_floating_enclosures(monkeypatch):
     from fractions import Fraction
     from scipy import sparse
     from types import SimpleNamespace
@@ -200,3 +200,61 @@ def test_condensed_certificate_floating_enclosures(monkeypatch):
     assert cert._shifted_bound(np.array([[1.,2.],[2.,1.]]),.1)<0
     owner=SimpleNamespace(ids=(1,2),sub=2,edge_ids=(3,),e=np.array([[1,1]]))
     assert _certify_condensed(owner,sparse.csr_matrix(np.eye(15))) is None
+
+
+def _certificate_arithmetic_available():
+    from fibernet.sim._ge_tangent_interval import check_binary64
+    try:
+        check_binary64()
+    except ValueError:
+        return False
+    return True
+
+
+def _fresh_certificate_check(which):
+    # Some imported native runtimes can change the host floating-point
+    # environment. Preserve the actual certificate guard and run the same
+    # positive/negative assertions in a clean process rather than skipping.
+    import subprocess, sys
+    import fibernet
+    from fibernet.sim import _ge_history_tangent_certificate as certificate
+    expected_sha = hashlib.sha256(Path(certificate.__file__).read_bytes()).hexdigest()
+    code = """
+import hashlib, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import fibernet, pytest
+from fibernet.sim import _ge_history_tangent_certificate as certificate
+from fibernet.sim._ge_tangent_interval import check_binary64
+assert fibernet.__version__ == sys.argv[3]
+assert hashlib.sha256(Path(certificate.__file__).read_bytes()).hexdigest() == sys.argv[4]
+check_binary64()
+import test_compatible_periodic_history as checks
+with pytest.MonkeyPatch.context() as mp:
+    if sys.argv[2] == 'stored':
+        checks._check_condensed_stored_matrix_certificate_and_negative_schur()
+    else:
+        checks._check_condensed_certificate_floating_enclosures(mp)
+"""
+    subprocess.run([sys.executable, "-I", "-c", code,
+                    str(Path(__file__).resolve().parent), which,
+                    fibernet.__version__, expected_sha], check=True, timeout=120)
+
+
+def test_condensed_stored_matrix_certificate_and_negative_schur():
+    if _certificate_arithmetic_available():
+        _check_condensed_stored_matrix_certificate_and_negative_schur()
+    else:
+        from types import SimpleNamespace
+        from scipy import sparse
+        from fibernet.sim._ge_history_tangent_certificate import _certify_condensed
+        owner = SimpleNamespace(ids=(1,2), sub=2, edge_ids=(3,), e=np.array([[0,1]]))
+        assert _certify_condensed(owner, sparse.csr_matrix(np.eye(15))) is None
+        _fresh_certificate_check("stored")
+
+
+def test_condensed_certificate_floating_enclosures(monkeypatch):
+    if _certificate_arithmetic_available():
+        _check_condensed_certificate_floating_enclosures(monkeypatch)
+    else:
+        _fresh_certificate_check("floating")
