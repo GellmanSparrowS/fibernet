@@ -149,8 +149,8 @@ class APINavigationTests(unittest.TestCase):
         for language in ('en', 'zh'):
             section = NAV.section(self.data, language)
             for kind, attr, label in (
-                ('doc', 'docsUrl', '文档' if language == 'zh' else 'Documentation'),
-                ('export', 'publicExportUrl', '公共导出' if language == 'zh' else 'Public export'),
+                ('doc', 'docsUrl', '文档' if language == 'zh' else 'Docs'),
+                ('export', 'publicExportUrl', '导出' if language == 'zh' else 'Export'),
             ):
                 prefix = f'{language[0]}{kind[0]}'
                 definitions = re.findall(r'^\[(' + prefix + r'\d+)\]: (\S+)$',

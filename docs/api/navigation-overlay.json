@@ -266,7 +266,7 @@
       "group": "geometry",
       "registryKey": "fibernet/core/tiling.py",
       "sourceSymbol": "tile_periodic_3d",
-      "publicNamespace": "fibernet.tile_periodic_3d",
+      "publicNamespace": "fibernet.core.tiling.tile_periodic_3d",
       "kind": "function",
       "label": "tile_periodic_3d",
       "title": {
@@ -291,7 +291,7 @@
       },
       "docsPath": "docs/PERIODIC_SUPERCELLS.md",
       "availability": "source_documented_not_runtime_certified",
-      "exportPath": "fibernet/__init__.py"
+      "exportPath": "fibernet/core/tiling.py"
     },
     {
       "id": "custom_cells",

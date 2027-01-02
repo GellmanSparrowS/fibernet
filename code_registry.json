@@ -1021,7 +1021,7 @@
   },
   "fibernet/__init__.py": {
     "purpose": "FiberNet — Unified framework for fiber networks, lattices, and metamaterials.",
-    "sha256": "45b9b4171c9da1f1ef943e931dbe23e74e12eb7d84f300855c0653596b339480",
+    "sha256": "2ea40895a7008bd4c52760488eeb74c05aab43d7373ae99d05919d971db2bc86",
     "status": "active",
     "symbols": [
       "__getattr__",

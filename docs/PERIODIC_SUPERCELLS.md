@@ -3,7 +3,7 @@
 Use `tile_periodic_3d` when the source graph has explicit periodic edge image shifts, rather than welding a geometric tiling.
 
 ```python
-from fibernet import tile_periodic_3d
+from fibernet.core.tiling import tile_periodic_3d
 
 supercell = tile_periodic_3d(graph, cell, image_shift, repeats=(4, 4, 4))
 expanded_graph = supercell.graph
