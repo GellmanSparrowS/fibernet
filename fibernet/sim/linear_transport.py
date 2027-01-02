@@ -559,10 +559,19 @@ _PERIODIC_DENSE_EDGES = 512
 _PERIODIC_MAX_NODES = 288000
 _PERIODIC_MAX_EDGES = 1050000
 _PERIODIC_CG_MAXITER = 2000
-_PERIODIC_SPARSE_MAX_CONTRAST = 1e4
+_PERIODIC_SPARSE_STANDARD_CONTRAST = 1e4
+_PERIODIC_SPARSE_MAX_CONTRAST = 1e5
 
 
-def _periodic_sparse_component(B, D, g, tree, rank):
+class _PeriodicCGUnresolved(ValueError):
+    """A sparse iteration did not satisfy its original CG tolerance."""
+
+
+class _PeriodicDirectionalUnresolved(ValueError):
+    """A high-contrast normalized current did not balance."""
+
+
+def _periodic_sparse_component(B, D, g, tree, rank, *, extended=False):
     # Solve on the mean-zero subspace. Projecting both the matrix and the
     # Jacobi preconditioner preserves symmetry. Normalize g before entry.
     H = (B.T @ diags(g) @ B).tocsr()
@@ -589,13 +598,18 @@ def _periodic_sparse_component(B, D, g, tree, rank):
         x, info = cg(system, b, M=pre, maxiter=_PERIODIC_CG_MAXITER,
                      atol=0., **{relative_keyword: 1e-12})
         if info != 0 or not np.isfinite(x).all():
-            raise ValueError("unresolved sparse periodic CG")
+            raise _PeriodicCGUnresolved("unresolved sparse periodic CG")
         phi.append(x - x.mean())
     E = D - B @ np.asarray(phi).T
     Z = np.sqrt(g)[:, None] * E
     I = g[:, None] * E
-    res = B.T @ I
+    _periodic_sparse_diagnostics(B, D, g, tree, rank, Z, I, extended=extended)
+    return Z, I
+
+
+def _periodic_sparse_diagnostics(B, D, g, tree, rank, Z, I, *, extended=False):
     # Independently route the residual along the exact discovery tree.
+    res = B.T @ I
     # In finite precision this is an engineering consistency check, not a
     # certified lower bound. Parallel edge identity is retained.
     dual = I.copy()
@@ -621,7 +635,80 @@ def _periodic_sparse_component(B, D, g, tree, rank):
             np.linalg.norm(directions.T @ gap @ directions) > 2e-9 or
             np.linalg.norm(directions.T @ (C - lower - gap) @ directions) > 2e-9):
         raise ValueError("unresolved sparse periodic energy balance")
-    return Z, I
+    if extended:
+        # Check each normalized winding direction separately: a strong
+        # current cannot mask an unresolved weak current in a global norm.
+        directional_I = I @ directions
+        norms = np.linalg.norm(directional_I, axis=0)
+        residual = np.linalg.norm(B.T @ directional_I, axis=0)
+        if (np.any(norms <= 0) or not np.isfinite(norms).all() or
+                not np.isfinite(residual).all() or
+                np.any(residual > 2e-9 * norms)):
+            raise _PeriodicDirectionalUnresolved("unresolved high-contrast directional current")
+        # Energy-normalized winding columns can be almost parallel in the
+        # Euclidean current metric. Certify every linear combination, not
+        # only the individual columns, in an orthonormal current basis.
+        basis, _ = np.linalg.qr(directional_I, mode="reduced")
+        worst = np.linalg.norm(B.T @ basis, ord=2)
+        if not np.isfinite(worst) or worst > 2e-9:
+            raise _PeriodicDirectionalUnresolved("unresolved high-contrast directional current subspace")
+
+
+def _periodic_sparse_amg_component(B, D, g, tree, rank):
+    """Optional graph-only anchored AMG fallback for unresolved high contrast.
+
+    The gauge change affects potentials, not currents or response. Reuse the
+    exact original dual/energy/directional checks and stricter high-contrast
+    directional current check. No geometry dependency or relaxed tolerance.
+    """
+    try:
+        import pyamg
+    except ImportError as exc:
+        raise ValueError("unresolved sparse periodic CG; optional pyamg fallback is unavailable") from exc
+    Bf = B[:, 1:]
+    H = (Bf.T @ diags(g) @ Bf).tocsr()
+    diagonal = H.diagonal()
+    if np.any(diagonal <= 0.) or not np.isfinite(diagonal).all():
+        raise ValueError("unresolved sparse conducting component")
+    mg = pyamg.ruge_stuben_solver(H, max_coarse=80)
+    pre = mg.aspreconditioner(cycle="V")
+    rhs = Bf.T @ (g[:, None] * D)
+    relative_keyword = "rtol" if "rtol" in signature(cg).parameters else "tol"
+    phi = []
+    for b in rhs.T:
+        x, info = cg(H, b, M=pre, maxiter=_PERIODIC_CG_MAXITER,
+                     atol=0., **{relative_keyword: 1e-12})
+        if (info != 0 or not np.isfinite(x).all() or
+                np.linalg.norm(H @ x - b) > 1e-10 * np.linalg.norm(b)):
+            raise ValueError("unresolved high-contrast sparse periodic AMG")
+        phi.append(x)
+    # Reconstruct the residual from the physical current rather than
+    # subtracting two large normal-equation terms. Retain corrections in a
+    # separate potential array so weak-direction voltage corrections are not
+    # rounded away when added to the original large gauge potential.
+    base_drop = D - Bf @ np.asarray(phi).T
+    correction = np.zeros((H.shape[0], D.shape[1]))
+    for refinement in range(4):
+        E = base_drop - Bf @ correction
+        Z = np.sqrt(g)[:, None] * E
+        I = g[:, None] * E
+        try:
+            _periodic_sparse_diagnostics(B, D, g, tree, rank, Z, I, extended=True)
+            return Z, I
+        except _PeriodicDirectionalUnresolved:
+            if refinement == 3:
+                raise
+        residual = Bf.T @ I
+        for k, b in enumerate(residual.T):
+            if not np.any(b):
+                continue
+            delta, info = cg(H, b, M=pre, maxiter=_PERIODIC_CG_MAXITER,
+                             atol=0., **{relative_keyword: 1e-12})
+            if (info != 0 or not np.isfinite(delta).all() or
+                    np.linalg.norm(H @ delta-b) > 1e-10*np.linalg.norm(b)):
+                raise ValueError("unresolved high-contrast sparse periodic AMG refinement")
+            correction[:, k] += delta
+    raise ValueError("unresolved high-contrast sparse periodic AMG refinement")
 
 
 def solve_periodic_linear_transport(graph, cell, image_shift, conductance_S, *, length_unit):
@@ -638,7 +725,10 @@ def solve_periodic_linear_transport(graph, cell, image_shift, conductance_S, *, 
     preconditioned sparse CG and current/energy diagnostics; unresolved
     iterations and directions reject. The graph is bounded to 288000 nodes and
     1050000 edges. The winding-component conductance contrast limits are
-    1e12 (dense) and 1e4 (sparse); beyond these limits the solver rejects
+    1e12 (dense) and 1e5 (sparse); sparse contrast above 1e4 requires
+    additional directional-current checks and may use optional graph-only AMG
+    if ordinary CG or directional current acceptance fails. These cases may still reject. Beyond
+    these limits the solver rejects
     rather than silently dropping small conducting paths. Positive conductance
     must be in 1e-100..1e100 S and the largest cell entry in 1e-12..1e6 m.
     In both lattice and spatial coordinates the smallest nonzero response
@@ -764,7 +854,17 @@ def solve_periodic_linear_transport(graph, cell, image_shift, conductance_S, *, 
                 local_tree=[(lookup[v],lookup[p],edge_lookup[e],d) for v,p,e,d in tree]
             values=np.tile((-1.,1.), len(ee))
             B=coo_matrix((values,(rows,cols)),shape=(len(ee),len(component))).tocsr()
-            Z,I=_periodic_sparse_component(B,D,g/scale,local_tree,len(basis))
+            extended = g.min()/scale < 1/_PERIODIC_SPARSE_STANDARD_CONTRAST
+            if extended:
+                try:
+                    Z,I=_periodic_sparse_component(B,D,g/scale,local_tree,len(basis),
+                                                   extended=True)
+                except (_PeriodicCGUnresolved, _PeriodicDirectionalUnresolved):
+                    Z,I=_periodic_sparse_amg_component(B,D,g/scale,local_tree,len(basis))
+            else:
+                # Preserve the original numerical path and output bytes for
+                # all previously admitted conductance contrasts.
+                Z,I=_periodic_sparse_component(B,D,g/scale,local_tree,len(basis))
         cs=Z.T@Z
         tolerance=2e-9*np.linalg.norm(cs)
         if (not np.isfinite(cs).all() or np.linalg.norm(D.T@I-cs)>tolerance or
