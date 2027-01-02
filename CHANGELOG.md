@@ -1,3 +1,10 @@
+## [4.92.24]
+
+### Improved
+- Assemble the stress-free compatible periodic frame reference tangent analytically without assuming exact numerical frame orthogonality.
+- Retain the original automatic differentiation path for any nonzero deformation or macro gradient, with unchanged convergence and work checks.
+- Reuse the original rotation-chart Jacobian at each welded station for finite and periodic physical force and moment diagnostics.
+
 ## [4.92.23]
 
 ### Fixed

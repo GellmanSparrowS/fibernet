@@ -3984,7 +3984,7 @@
   },
   "fibernet/sim/_compatible_finite_geometrically_exact.py": {
     "purpose": "Bounded straight finite welded-frame equilibrium in shared compatible coordinates.",
-    "sha256": "afe102a6a2df5d2266e48cfdb18052b9db62db2c65b0a172abf3184992b0b068",
+    "sha256": "956ed1d430d84c1b57d24447031790573ddab50b423b40310a622b7f92cc49f9",
     "status": "active",
     "symbols": [
       "_prepare",
@@ -3995,7 +3995,7 @@
   },
   "fibernet/sim/_compatible_periodic_geometrically_exact.py": {
     "purpose": "Experimental compatible-coordinate solver of the shared periodic beam energy.",
-    "sha256": "26599f9bdc040375b8a257ba81a35d07d04a76e0c2cd40d91202b5ff03351403",
+    "sha256": "a60e75e797a9a095b2e62d2a3d16aade600cfeb31e12543acf403196eb9b2393",
     "status": "active",
     "symbols": [
       "_tensor",
@@ -4007,6 +4007,7 @@
       "_relative_translation_energy",
       "_relative_gradient_with_value",
       "_ELASTIC_EGH",
+      "_ELASTIC_REFERENCE_EGH",
       "_PeriodicBlockWorkspace",
       "_Cell",
       "_prepare_compatible_data",
@@ -5945,7 +5946,7 @@
   },
   "fibernet/version.py": {
     "purpose": "FiberNet Version Information",
-    "sha256": "07115b2a5aa3cbb0a063381b4c6a0fb8db291bae2f87b216d414ad374418e108",
+    "sha256": "047681f080976d74839403fee10c5a0372b762d21683a83706414625a6305d44",
     "status": "active",
     "symbols": []
   },

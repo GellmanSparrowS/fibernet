@@ -231,7 +231,9 @@ class _FiniteCell(_Cell):
     def _balance(self,q):
         full = self.q_full(q)
         gl = self._local_gradient(self.local(q),self.zero).reshape(-1,2,6).copy()
-        jac = np.array([left_jacobian(w).T for w in full[self.owner[self.pairs],3:].reshape(-1,3)])
+        # Reuse the identical spatial-chart Jacobian of each welded station.
+        station_jac = np.array([left_jacobian(w).T for w in full[:,3:]])
+        jac = station_jac[self.owner[self.pairs]].reshape(-1,3,3)
         gl[:,:,3:] = np.linalg.solve(jac,gl[:,:,3:].reshape(-1,3,1)).reshape(-1,2,3)
         internal = np.zeros_like(full)
         np.add.at(internal,self.owner[self.pairs].ravel(),gl.reshape(-1,6))
