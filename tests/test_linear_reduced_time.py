@@ -10,6 +10,7 @@ def same(a,b,rtol=1e-9):
   p=getattr(a,key);q=getattr(b,key);assert np.linalg.norm(p-q)<=rtol*max(np.linalg.norm(q),1e-30),key
 
 def test_linear_clock_variable_interval_cache_and_same_grid():
+ pytest.importorskip('pyamg')
  g,c,sh,_,h,laws=inputs();h*=.005
  t=np.linspace(0,.1,len(h));xi=np.array([0.,.001,.003,.0035,.01,.08])
  direct=run(g,c,sh,t,h,laws,reduced_times_s=xi)
@@ -22,6 +23,7 @@ def test_linear_clock_variable_interval_cache_and_same_grid():
  same(run(g,c,sh,t*1e7,h,laws,reduced_times_s=xi),direct)
 
 def test_linear_spatial_clock_against_relaxation_spectrum():
+ pytest.importorskip('pyamg')
  g,c,sh,t,h,laws=inputs();h*=.005
  fac={k:.25 if i%2 else 2. for i,k in enumerate(laws)}
  clocks={k:t*fac[k] for k in laws}
@@ -47,6 +49,7 @@ def test_invalid_reduced_time_linear_before_solver():
   with pytest.raises(ValueError):run(g,c,sh,t,h,laws,reduced_times_s=bad)
 
 def test_batch_cases_share_reference_not_clock_state():
+ pytest.importorskip('pyamg')
  from fibernet.sim.homogenization import PeriodicFrameHistoryCase,homogenize_periodic_frame_history_cases
  g,c,sh,t,h,laws=inputs();h*=.005
  clocks={k:t*(.4 if i%2 else 1.7) for i,k in enumerate(laws)}

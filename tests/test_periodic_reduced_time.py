@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 from fibernet.core.viscoelastic import LinearViscoelasticMaterial
 from fibernet.sim.homogenization import homogenize_periodic_frame_history
-from fibernet.sim._nonlinear_periodic_history import _normalize_reduced_times
+from fibernet.sim._section_history_ramp import _normalize_reduced_times
 from test_compatible_periodic_history import inputs,run
 
 def _eq(a,b):
@@ -28,6 +28,7 @@ def test_identity_and_global_reduced_clock():
     np.testing.assert_array_equal(physical_long.times_s,t*1e7)
 
 def test_edge_field_against_rescaled_relaxation_spectrum():
+    pytest.importorskip("torch");pytest.importorskip("pyamg")
     g,c,sh,t,h,laws=inputs();h*=.005
     kw=dict(kinematics='geometrically_exact',subdivisions=1)
     factors={k:0.5 if i%2 else 2. for i,k in enumerate(laws)}
@@ -44,6 +45,7 @@ def test_edge_field_against_rescaled_relaxation_spectrum():
     assert by_time.macro_work_balance_relative <min(.005,coarse.macro_work_balance_relative) and max(by_time.equilibrium_relative)<1e-7
 
 def test_invalid_reduced_clock_and_checkpoint_identity(tmp_path):
+    pytest.importorskip("torch");pytest.importorskip("pyamg")
     g,c,sh,t,h,laws=inputs();h*=.005
     for bad in [t+1,t[::-1],t[:-1],np.zeros_like(t),np.ma.array(t,mask=[True]+[False]*(len(t)-1)),{next(iter(laws)):t}]:
         with pytest.raises(ValueError):
