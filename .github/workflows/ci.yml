@@ -63,7 +63,8 @@ jobs:
         # The forked runner otherwise inherits imports from the entire test tree.
         if [ "${{ runner.os }}" = "macOS" ]; then
           pytest tests/test_fracture.py -v --tb=short &&
-          pytest tests/ -v --tb=short --ignore=tests/test_fracture.py
+          pytest tests/test_fracture_transport_example.py -v --tb=short &&
+          pytest tests/ -v --tb=short --ignore=tests/test_fracture.py --ignore=tests/test_fracture_transport_example.py
         else
           pytest tests/ -v --tb=short
         fi
