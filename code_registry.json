@@ -5373,7 +5373,7 @@
   },
   "fibernet/sim/linear_transport.py": {
     "purpose": "Steady scalar electrical transport with explicit edge conductances.",
-    "sha256": "cf75740aff8ae640047252066d3af1c3189ba8d6872b342966e3d3fab526a172",
+    "sha256": "474e9815409933bdd1d778060069ece25cbe8b50510fa1ab74b27983261a682d",
     "status": "active",
     "symbols": [
       "FloatingComponentError",
@@ -6011,7 +6011,7 @@
   },
   "fibernet/version.py": {
     "purpose": "FiberNet Version Information",
-    "sha256": "ea08e5a826d65a9a59c15eca7ea0aecba4e84461ab91b277a7c1b9fef5734cfb",
+    "sha256": "2b3cb18659afd3ee07411c63b9eef659e40cab8ac2308241fa530341de323592",
     "status": "active",
     "symbols": []
   },
@@ -10283,7 +10283,7 @@
   },
   "tests/test_periodic_linear_transport.py": {
     "purpose": "Analytical tests for periodic resistor-graph work and gauge.",
-    "sha256": "b62c3836d054b226cddf1d392209e5543421b6fdd28de02d3b98501b91bfdeb9",
+    "sha256": "e9b94bb6359fc61c24a870830f5be26f3f21ead74fb988e0878ccaef15b3629e",
     "status": "active",
     "symbols": [
       "PeriodicTransport"

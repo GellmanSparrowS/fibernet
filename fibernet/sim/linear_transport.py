@@ -756,15 +756,23 @@ def solve_periodic_linear_transport(graph, cell, image_shift, conductance_S, *, 
     An=A/span; volume=np.linalg.det(An)
     if volume<=0 or np.linalg.cond(An)>1e4:
         raise ValueError("unresolved right-handed cell")
-    ids, edge_ids, _, ends=transport_graph_snapshot(graph)
+    ids, edge_ids, positions, ends=transport_graph_snapshot(graph)
+    del positions  # admission checks coordinates, but the periodic owner is graph-only
     edges=set(edge_ids)
     def admit(mapping):
         return isinstance(mapping,Mapping) and all(isinstance(k,numbers.Integral) and not isinstance(k,(bool,np.bool_,np.datetime64,np.timedelta64)) and k in edges for k in mapping)
     if not admit(image_shift) or not admit(conductance_S) or set(conductance_S)!=edges:
         raise ValueError("use known edge IDs with complete conductances")
+    del admit, edges
     row={k:i for i,k in enumerate(ids)}
     large_graph = len(ids)>8000 or len(ends)>32768
-    s=[]; gs=[]; adj=None if large_graph else [[] for _ in ids]
+    adj=None if large_graph else [[] for _ in ids]
+    s=[]
+    if large_graph:
+        gs=np.empty(len(ends),dtype=float)
+        ends_rows=np.empty((len(ends),2),dtype=np.int64)
+    else:
+        gs=[]
     for k,(eid,(a,b)) in enumerate(zip(edge_ids,ends)):
         v=image_shift.get(eid,(0,0,0))
         if np.ma.isMaskedArray(v) or not isinstance(v,(list,tuple,np.ndarray)) or np.ndim(v)!=1 or len(v)!=3 or any(
@@ -780,9 +788,13 @@ def solve_periodic_linear_transport(graph, cell, image_shift, conductance_S, *, 
             raise ValueError("conductance outside supported range") from exc
         if c!=0 and not 1e-100<=c<=1e100:
             raise ValueError("conductance outside supported range")
-        gs.append(c)
-        if c and adj is not None:
-            i,j=row[a],row[b]; adj[i].append((j,k,1));adj[j].append((i,k,-1))
+        if large_graph:
+            gs[k]=c
+            ends_rows[k]=(row[a],row[b])
+        else:
+            gs.append(c)
+            if c:
+                i,j=row[a],row[b]; adj[i].append((j,k,1));adj[j].append((i,k,-1))
     def small_components():
         seen={}
         for i in range(len(ids)):
@@ -801,9 +813,10 @@ def solve_periodic_linear_transport(graph, cell, image_shift, conductance_S, *, 
             yield i,sorted(component),ee,tree,cyc
     currents=np.zeros((len(ends),3)); C=np.zeros((3,3)); winding=[]; responses=[]
     if large_graph:
-        ends_rows=np.asarray([(row[a],row[b]) for a,b in ends],dtype=np.int64).reshape(-1,2)
+        # Compact endpoint rows replace the Python endpoint snapshot and ID
+        # lookup for both the dense and sparse component paths.
+        del ends, row
         s=np.asarray(s,dtype=np.int64).reshape(-1,3)
-        gs=np.asarray(gs,dtype=float)
         components=_periodic_compact_components(len(ids),ends_rows,s,gs>0)
         local_rows=np.empty(len(ids),dtype=np.int64)
     else:
@@ -826,8 +839,8 @@ def solve_periodic_linear_transport(graph, cell, image_shift, conductance_S, *, 
         if len(component)<=_PERIODIC_DENSE_NODES and len(ee)<=_PERIODIC_DENSE_EDGES:
             B=np.zeros((len(ee),len(lookup)))
             for k,e in enumerate(ee):
-                for sign,n in zip((-1,1),ends[e]):
-                    j=lookup.get(row[n])
+                for sign,n in zip((-1,1),ends_rows[e] if large_graph else ends[e]):
+                    j=lookup.get(n if large_graph else row[n])
                     if j is not None:
                         B[k,j]=sign
             sqrtg=np.sqrt(g/scale)
