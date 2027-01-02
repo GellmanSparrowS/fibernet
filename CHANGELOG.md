@@ -1,3 +1,8 @@
+## [4.92.29]
+
+### Improved
+- Reduce temporary memory in large periodic electrical transport inputs using compact conductance and endpoint arrays. Existing solver limits, physical checks and input validation are unchanged.
+
 ## [4.92.28]
 
 ### Improved

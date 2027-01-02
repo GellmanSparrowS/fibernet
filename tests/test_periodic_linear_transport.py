@@ -62,6 +62,62 @@ class PeriodicTransport(unittest.TestCase):
             with self.subTest(args=args),self.assertRaises(ValueError):
                 self.run_case(**args)
 
+    def test_mutated_dict_key_hash_does_not_pass_complete_conductance_check(self):
+        class MutableHash(int):
+            def __hash__(self):
+                return self.h
+
+        graph = StructureGraph.from_numpy(np.zeros((3, 3)), [[0, 1], [1, 2]],
+                                          [.001, .001], dimension=3, edge_ids=[10, 11])
+        key = MutableHash(10)
+        key.h = 999
+        conductance = {key: 1., 11: 2.}
+        key.h = 10
+        # A key can pass the ID check yet have the wrong stored dict hash.
+        # Cardinality alone cannot replace the complete-key set check.
+        with self.assertRaisesRegex(ValueError, "use known edge IDs with complete conductances"):
+            solve_periodic_linear_transport(graph, np.eye(3), {}, conductance, length_unit="m")
+
+    def test_changing_ndarray_shift_does_not_broadcast_after_validation(self):
+        class DynamicShift(np.ndarray):
+            def __new__(cls):
+                obj = np.array([1, 0, 0], dtype=np.int64).view(cls)
+                obj.iterations = 0
+                return obj
+
+            def __iter__(self):
+                self.iterations += 1
+                return iter((1, 0, 0) if self.iterations == 1 else (1,))
+
+        # Just above the large-graph node threshold, with only one edge.
+        # The second iteration yields one item; broadcasting it to a 3-vector
+        # would silently admit an input the original conversion rejects.
+        graph = StructureGraph.from_numpy(np.zeros((8001, 3)), [[0, 1]], [.001],
+                                          dimension=3, edge_ids=[10])
+        with self.assertRaises(ValueError):
+            solve_periodic_linear_transport(graph, np.eye(3), {10: DynamicShift()},
+                                            {10: 1.}, length_unit="m")
+
+    def test_large_graph_small_winding_component_keeps_parallel_ids(self):
+        # A large snapshot may still contain a tiny winding component.
+        # Its compact incidence rows must preserve edge order and identity.
+        edges = [2**55 + 11, 2**55 + 3, 2**55 + 7]
+        graph = StructureGraph.from_numpy(np.zeros((8001, 3)),
+                                          [[0, 1], [1, 0], [2, 3]], [.001] * 3,
+                                          dimension=3, edge_ids=edges)
+        result = solve_periodic_linear_transport(graph, np.eye(3),
+                                                 {edges[1]: (1, 0, 0)},
+                                                 dict(zip(edges, [2., 3., 0.])), length_unit="m")
+        self.assertEqual(result.edge_ids, tuple(edges))
+        self.assertEqual(result.winding_rank, 1)
+        np.testing.assert_allclose(result.lattice_conductance_S, np.diag([1.2, 0., 0.]),
+                                   rtol=1e-14, atol=0.)
+        np.testing.assert_allclose(result.conductivity_S_per_m, np.diag([1.2, 0., 0.]),
+                                   rtol=1e-14, atol=0.)
+        np.testing.assert_allclose(result.edge_current_A_per_lattice_V,
+                                   [[1.2, 0., 0.], [1.2, 0., 0.], [0., 0., 0.]],
+                                   rtol=1e-14, atol=0.)
+
     def test_ill_resolved_lattice_winding_refuses_false_directional_power(self):
         a,b=self.ids[:2]
         self.ids=self.ids[:2]; self.points=self.points[:2]
