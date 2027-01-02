@@ -17,7 +17,7 @@ def _identifier(value, label):
     if type(value) is int and 0 <= value <= _MAX_ID:
         return value
     if (
-        isinstance(value, (bool, np.bool_))
+        isinstance(value, (bool, np.bool_, np.datetime64, np.timedelta64))
         or not isinstance(value, (int, np.integer))
         or not 0 <= value <= _MAX_ID
     ):
@@ -36,7 +36,7 @@ def _position(value, label):
         elif isinstance(item, (list, tuple)):
             for child in item:
                 inspect(child)
-        elif isinstance(item, (bool, np.bool_)) or not isinstance(
+        elif isinstance(item, (bool, np.bool_, np.datetime64, np.timedelta64)) or not isinstance(
             item, (int, float, np.integer, np.floating)
         ):
             raise ValueError(f"{label} must contain real numeric coordinates")

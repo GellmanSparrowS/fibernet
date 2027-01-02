@@ -3,7 +3,7 @@
 import numpy as np
 from numbers import Real
 from dataclasses import dataclass
-from fibernet.core.structure_graph import StructureGraph
+from fibernet.core.structure_graph import StructureGraph, _reject_temporal_values
 from ._periodic_frame import _prepare_periodic_frame_cell,_prepare_periodic_frame_members,_winding_basis,_VOIGT
 from ._ge_frame_common import _MAX_FRAME_EDGES,_MAX_NATIVE_SEGMENTS
 from .sections import _resolve_rectangular_sections
@@ -46,8 +46,9 @@ def prepare(graph,cell,image_shift,*,length_unit,macro_strain,material_override=
     if type(sub) is not int or not 1<=sub<=8 or type(steps) is not int or not 4<=steps<=120 or not 1<=len(graph.edges)<=max_edges or len(graph.edges)*sub>max_segments or len(graph.nodes)>2*len(graph.edges):raise ValueError("bounded periodic frame size")
     if np.ma.isMaskedArray(macro_strain) and np.any(np.ma.getmaskarray(macro_strain)):
         raise ValueError("macro_strain may not contain masked components")
+    _reject_temporal_values(macro_strain, "macro strain")
     raw_eps=np.asarray(macro_strain,dtype=object)
-    if raw_eps.shape!=(6,) or not all(isinstance(v,Real) and not isinstance(v,(bool,np.bool_)) for v in raw_eps):raise ValueError("expected six real engineering gradient coordinates")
+    if raw_eps.shape!=(6,) or not all(isinstance(v,Real) and not isinstance(v,(bool,np.bool_,np.datetime64,np.timedelta64)) for v in raw_eps):raise ValueError("expected six real engineering gradient coordinates")
     eps=np.asarray(raw_eps,float)
     norm=float(np.linalg.norm(eps))
     if eps.shape!=(6,) or not np.isfinite(eps).all() or not norm<=.02 or (norm==0 and np.any(eps)):
@@ -100,7 +101,7 @@ def prepare_compatible_data(graph,cell,image_shift,*,length_unit,macro_strain,ma
 def _sensitivity_number(value,label,*,positive=False):
     """Strict binary64 macro/conductivity admission before optional providers."""
     from numbers import Integral
-    if np.ma.is_masked(value) or not isinstance(value,Real) or isinstance(value,(bool,np.bool_)):
+    if np.ma.is_masked(value) or not isinstance(value,Real) or isinstance(value,(bool,np.bool_,np.datetime64,np.timedelta64)):
         raise ValueError(label+" must be a finite real scalar")
     try:x=float(value)
     except (ValueError,OverflowError,TypeError) as exc:raise ValueError(label+" outside binary64") from exc
@@ -135,6 +136,8 @@ def sensitivity_inputs(graph,cell,macro_strain,conductivity,length_unit,load_ste
         raise ValueError("load_steps must be an integer from 4 to 120")
     _sensitivity_unmasked(cell,"cell")
     _sensitivity_unmasked(macro_strain,"macro_strain")
+    _reject_temporal_values(cell, "sensitivity cell")
+    _reject_temporal_values(macro_strain, "sensitivity macro strain")
     raw_cell=np.asarray(cell,dtype=object)
     if raw_cell.shape not in ((3,),(3,3)):
         raise ValueError("cell must contain three periods or a 3-by-3 matrix")
@@ -145,7 +148,7 @@ def sensitivity_inputs(graph,cell,macro_strain,conductivity,length_unit,load_ste
     eps=np.array([_sensitivity_number(v,"macro_strain") for v in raw])
     if not np.isfinite(np.linalg.norm(eps)) or np.linalg.norm(eps)>.02-1e-5:
         raise ValueError("macro_strain outside sensitivity perturbation domain")
-    if (not isinstance(conductivity,Mapping) or any(not isinstance(k,Integral) or isinstance(k,(bool,np.bool_)) for k in conductivity)
+    if (not isinstance(conductivity,Mapping) or any(not isinstance(k,Integral) or isinstance(k,(bool,np.bool_,np.datetime64,np.timedelta64)) for k in conductivity)
         or set(conductivity)!=set(graph.edges)):
         raise ValueError("conductivity requires one value for every stable edge ID")
     sigma={k:_sensitivity_number(conductivity[k],"conductivity",positive=True) for k in graph.edges}

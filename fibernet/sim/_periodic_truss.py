@@ -5,7 +5,7 @@ from fractions import Fraction
 
 import numpy as np
 
-from fibernet.core.structure_graph import StructureGraph
+from fibernet.core.structure_graph import StructureGraph, _reject_temporal_values
 from fibernet.units import LENGTH_FACTORS
 
 
@@ -56,8 +56,9 @@ def periodic_truss_stiffness(graph, box, axial_rigidity_N, image_shift, *, lengt
     if np.ma.isMaskedArray(box) or (isinstance(box, (list, tuple))
             and any(np.ma.isMaskedArray(row) for row in box)):
         raise ValueError("unmasked box periods required")
+    _reject_temporal_values(box, "periodic truss box")
     raw_box = np.asarray(box, dtype=object)
-    if raw_box.shape != (d,) or any(not isinstance(v,Real) or isinstance(v,(bool,np.bool_)) for v in raw_box):
+    if raw_box.shape != (d,) or any(not isinstance(v,Real) or isinstance(v,(bool,np.bool_,np.datetime64,np.timedelta64)) for v in raw_box):
         raise ValueError("box must contain real periods")
     box_input = raw_box.astype(float)
     box = box_input * scale
@@ -69,7 +70,7 @@ def periodic_truss_stiffness(graph, box, axial_rigidity_N, image_shift, *, lengt
     if not isinstance(axial_rigidity_N, Mapping) or not isinstance(image_shift, Mapping):
         raise TypeError("expected stable edge-ID mappings")
     edges, nodes = sorted(graph.edges), sorted(graph.nodes)
-    if any(not isinstance(k, Integral) or isinstance(k, (bool, np.bool_))
+    if any(not isinstance(k, Integral) or isinstance(k, (bool, np.bool_, np.datetime64, np.timedelta64))
            for m in (axial_rigidity_N, image_shift) for k in m):
         raise ValueError("edge IDs must be exact integers")
     if not edges or set(axial_rigidity_N) != set(edges) or set(image_shift) - set(edges):
@@ -95,8 +96,10 @@ def periodic_truss_stiffness(graph, box, axial_rigidity_N, image_shift, *, lengt
         except TypeError as exc:
             raise ValueError("expected integer image shift") from exc
         if len(shift) != d or any(not isinstance(i, Integral) or
-                isinstance(i, (bool, np.bool_)) or abs(i)>2**30 for i in shift):
+                isinstance(i, (bool, np.bool_, np.datetime64, np.timedelta64)) or abs(i)>2**30 for i in shift):
             raise ValueError("expected bounded integer image shift")
+        _reject_temporal_values(graph.nodes[e.node_i].position, "periodic truss node position")
+        _reject_temporal_values(graph.nodes[e.node_j].position, "periodic truss node position")
         pi = np.asarray(graph.nodes[e.node_i].position, float)
         pj = np.asarray(graph.nodes[e.node_j].position, float)
         if (pi.shape != (3,) or pj.shape != (3,) or not np.isfinite(pi).all()
@@ -108,7 +111,7 @@ def periodic_truss_stiffness(graph, box, axial_rigidity_N, image_shift, *, lengt
                       + Fraction(float(box_input[k]))*int(shift[k]))*scale for k in range(d)])
         L = float(np.linalg.norm(delta))
         raw = axial_rigidity_N[k]
-        if not isinstance(raw, Real) or isinstance(raw, (bool, np.bool_)):
+        if not isinstance(raw, Real) or isinstance(raw, (bool, np.bool_, np.datetime64, np.timedelta64)):
             raise ValueError("EA must be positive and finite")
         EA = float(raw)
         if not 1e-12 <= L <= 1e6 or not 1e-24 <= EA <= 1e24:

@@ -63,7 +63,9 @@ from fibernet.core.material import Material
 
 
 def _reject_masked_coordinates(value, name):
-    """Reject missing coordinates before NumPy can discard their masks."""
+    """Reject masks and temporal quantities before numeric coercion."""
+    if isinstance(value, (np.datetime64, np.timedelta64)) or (isinstance(value, np.ndarray) and value.dtype.kind in "mM"):
+        raise ValueError(f"{name} cannot contain date or duration values")
     if np.ma.isMaskedArray(value) and np.ma.is_masked(value):
         raise ValueError(f"{name} must not contain masked values")
     if isinstance(value, (list, tuple)):
@@ -74,9 +76,24 @@ def _reject_masked_coordinates(value, name):
             _reject_masked_coordinates(item, name)
 
 
+def _reject_temporal_values(value, name):
+    """Reject temporal dtypes before object/float conversion discards units."""
+    if isinstance(value, (np.datetime64, np.timedelta64)):
+        raise ValueError(f"{name} cannot contain date or duration values")
+    if isinstance(value, np.ndarray):
+        if value.dtype.kind in "mM":
+            raise ValueError(f"{name} cannot contain date or duration values")
+        if value.dtype.kind == "O":
+            for item in value.flat:
+                _reject_temporal_values(item, name)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            _reject_temporal_values(item, name)
+
+
 def _graph_identifier(value, name):
     """Normalize a signed integer stable ID before graph lookup or mutation."""
-    if (isinstance(value, (bool, np.bool_))
+    if (isinstance(value, (bool, np.bool_, np.datetime64, np.timedelta64))
             or not isinstance(value, (int, np.integer))):
         raise ValueError(f"{name} must be an integer node ID" if name in ("node_i", "node_j")
                          else f"{name} must be an integer")
@@ -273,6 +290,8 @@ class StructureGraph:
         tolerance: float = 1e-6,
         box_size: Optional[Sequence[float]] = None,
     ):
+        _reject_temporal_values(dimension, "dimension")
+        _reject_temporal_values(tolerance, "tolerance")
         if dimension not in (2, 3):
             raise ValueError("dimension must be 2 or 3")
         # Inspect scalar arrays without coercing or replacing the stored value.
@@ -287,6 +306,7 @@ class StructureGraph:
         self._tolerance = tolerance
 
         if box_size is not None:
+            _reject_temporal_values(box_size, "box size")
             bs = np.array(box_size, dtype=np.float64, copy=True)
             if len(bs) == 2:
                 bs = np.append(bs, 0.0)
@@ -334,6 +354,7 @@ class StructureGraph:
     @box_size.setter
     def box_size(self, value):
         if value is not None:
+            _reject_temporal_values(value, "box size")
             bs = np.array(value, dtype=np.float64, copy=True)
             if len(bs) == 2:
                 bs = np.append(bs, 0.0)
@@ -634,6 +655,10 @@ class StructureGraph:
         if edge_key in self._edge_set and not allow_parallel:
             return self._edge_set[edge_key]
 
+        _reject_temporal_values(radius, "radius")
+        _reject_temporal_values(segments, "segments")
+        _reject_temporal_values(n_internal, "n_internal")
+        _reject_temporal_values(internal_points, "internal points")
         if isinstance(radius, (float, np.floating)) and not np.isfinite(radius):
             raise ValueError("radius must be finite")
 
@@ -1143,6 +1168,7 @@ class StructureGraph:
 
         def numeric(values, label):
             reject_masks(values, label)
+            _reject_temporal_values(values, label)
             raw = np.asarray(values if isinstance(values, np.ndarray)
                              else np.asarray(values, dtype=object))
             if raw.dtype.kind == 'O':
@@ -1174,6 +1200,7 @@ class StructureGraph:
 
         def integer(values, label):
             reject_masks(values, label)
+            _reject_temporal_values(values, label)
             a = np.array(values if isinstance(values, np.ndarray)
                          else np.asarray(values, dtype=object), copy=True)
             if a.dtype.kind == 'O':
@@ -1453,7 +1480,7 @@ class StructureGraph:
             box_size=data.get("box_size"),
         )
         def identifier(value, name):
-            if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value < 0:
+            if isinstance(value, (bool,np.bool_,np.datetime64,np.timedelta64)) or not isinstance(value, (int, np.integer)) or value < 0:
                 raise ValueError(f'{name} must be a nonnegative integer')
             return int(value)
 

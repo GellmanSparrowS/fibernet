@@ -23,7 +23,7 @@ from scipy.sparse import coo_matrix, diags
 from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import LinearOperator, MatrixRankWarning, cg, spsolve
 
-from fibernet.core.structure_graph import StructureGraph
+from fibernet.core.structure_graph import StructureGraph, _reject_temporal_values
 from fibernet.units import LENGTH_FACTORS
 from ._transport_graph import transport_graph_snapshot
 from ._roundoff import upper_sum, upper_product, evaluation_ulp
@@ -38,7 +38,7 @@ class TransportSolveError(RuntimeError):
 
 
 def _identifier(value, label):
-    if (isinstance(value, (bool, np.bool_)) or
+    if (isinstance(value, (bool, np.bool_, np.datetime64, np.timedelta64)) or
             not isinstance(value, (int, np.integer)) or
             value < 0 or value > np.iinfo(np.int64).max):
         raise ValueError(f'{label} must be a nonnegative integer ID fitting int64')
@@ -46,8 +46,8 @@ def _identifier(value, label):
 
 
 def _number(value, label, nonnegative=False):
-    if isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real):
-        raise ValueError(f'{label} must be a real number, not bool')
+    if isinstance(value, (bool, np.bool_, np.datetime64, np.timedelta64)) or not isinstance(value, numbers.Real):
+        raise ValueError(f'{label} must be a real number, not bool or a temporal value')
     value = float(value)
     if not np.isfinite(value):
         raise ValueError(f'{label} must be finite' + (' and nonnegative' if nonnegative else ''))
@@ -581,8 +581,9 @@ def solve_periodic_linear_transport(graph, cell, image_shift, conductance_S, *, 
         raise ValueError("explicit length unit required")
     if np.ma.isMaskedArray(cell) or (isinstance(cell,(list,tuple)) and any(np.ma.isMaskedArray(r) for r in cell)):
         raise ValueError("unmasked 3x3 cell required")
+    _reject_temporal_values(cell, "periodic transport cell")
     raw=np.asarray(cell,dtype=object)
-    if raw.shape!=(3,3) or any(not isinstance(v,numbers.Real) or isinstance(v,(bool,np.bool_)) for v in raw.flat):
+    if raw.shape!=(3,3) or any(not isinstance(v,numbers.Real) or isinstance(v,(bool,np.bool_,np.datetime64,np.timedelta64)) for v in raw.flat):
         raise ValueError("real 3x3 cell required")
     try:
         A=np.asarray(raw,float)*LENGTH_FACTORS[length_unit]
@@ -597,7 +598,7 @@ def solve_periodic_linear_transport(graph, cell, image_shift, conductance_S, *, 
     ids, edge_ids, _, ends=transport_graph_snapshot(graph)
     edges=set(edge_ids)
     def admit(mapping):
-        return isinstance(mapping,Mapping) and all(isinstance(k,numbers.Integral) and not isinstance(k,(bool,np.bool_)) and k in edges for k in mapping)
+        return isinstance(mapping,Mapping) and all(isinstance(k,numbers.Integral) and not isinstance(k,(bool,np.bool_,np.datetime64,np.timedelta64)) and k in edges for k in mapping)
     if not admit(image_shift) or not admit(conductance_S) or set(conductance_S)!=edges:
         raise ValueError("use known edge IDs with complete conductances")
     row={k:i for i,k in enumerate(ids)}
@@ -605,11 +606,11 @@ def solve_periodic_linear_transport(graph, cell, image_shift, conductance_S, *, 
     for k,(eid,(a,b)) in enumerate(zip(edge_ids,ends)):
         v=image_shift.get(eid,(0,0,0))
         if np.ma.isMaskedArray(v) or not isinstance(v,(list,tuple,np.ndarray)) or np.ndim(v)!=1 or len(v)!=3 or any(
-            not isinstance(q,numbers.Integral) or isinstance(q,(bool,np.bool_)) or abs(int(q))>2**31-1 for q in v):
+            not isinstance(q,numbers.Integral) or isinstance(q,(bool,np.bool_,np.datetime64,np.timedelta64)) or abs(int(q))>2**31-1 for q in v):
             raise ValueError("bounded integer shift triples required")
         s.append(tuple(map(int,v)))
         c=conductance_S[eid]
-        if not isinstance(c,numbers.Real) or isinstance(c,(bool,np.bool_)):
+        if not isinstance(c,numbers.Real) or isinstance(c,(bool,np.bool_,np.datetime64,np.timedelta64)):
             raise ValueError("real conductance required")
         try:
             c=float(c)

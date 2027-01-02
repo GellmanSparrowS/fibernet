@@ -11,7 +11,7 @@ from scipy.sparse import coo_matrix, diags
 from scipy.sparse.linalg import LinearOperator, onenormest, splu
 from fibernet.core.material import Material
 from fibernet.core.viscoelastic import LinearViscoelasticMaterial
-from fibernet.core.structure_graph import StructureGraph
+from fibernet.core.structure_graph import StructureGraph, _reject_temporal_values
 from fibernet.sim.fracture._beam import circular_properties, element_stiffness
 from fibernet.units import LENGTH_FACTORS
 
@@ -744,12 +744,12 @@ def _internal_thermal_component(items, alpha):
 
 
 def _id(x):
-    if not isinstance(x, Integral) or isinstance(x, (bool,np.bool_)):
+    if not isinstance(x, Integral) or isinstance(x, (bool,np.bool_,np.datetime64,np.timedelta64)):
         raise TypeError("exact integer edge IDs required")
     return int(x)
 
 def _finite_real(x):
-    if not isinstance(x,Real) or isinstance(x,(bool,np.bool_)):return False
+    if not isinstance(x,Real) or isinstance(x,(bool,np.bool_,np.datetime64,np.timedelta64)):return False
     try:return math.isfinite(float(x))
     except (ValueError,OverflowError,TypeError):return False
 
@@ -877,6 +877,7 @@ def _homogenize_periodic_frame_impl(graph, cell, image_shift, *, length_unit,
     rectangles=_resolve_rectangular_sections(graph,section_override)
     if rectangles and (solver!="direct" or harmonic is not None or relaxation is not None or history is not None):
         raise ValueError("rectangular section requires direct elastic/thermoelastic homogenization")
+    _reject_temporal_values(cell, "periodic frame cell")
     raw=np.asarray(cell, dtype=object)
     if raw.shape not in ((3,), (3,3)) or not all(_finite_real(x) for x in raw.flat):
         raise ValueError("expected three periods or a real 3-by-3 cell")
@@ -1286,6 +1287,7 @@ def _prepare_periodic_frame_cell(graph, cell, length_unit, *, max_entries=2500):
         raise ValueError("periodic frame size exceeds supported range")
     if np.ma.isMaskedArray(cell) or (isinstance(cell,(list,tuple)) and any(np.ma.isMaskedArray(row) for row in cell)):
         raise ValueError("unmasked periods or 3-by-3 cell required")
+    _reject_temporal_values(cell, "periodic frame cell")
     raw=np.asarray(cell, dtype=object)
     if raw.shape not in ((3,), (3,3)) or not all(_finite_real(x) for x in raw.flat):
         raise ValueError("expected three periods or a real 3-by-3 cell")
