@@ -121,14 +121,17 @@ def test_composed_transform_and_json_roundtrip(tmp_path):
 
 
 @pytest.mark.parametrize("unit", ["D", "ns"])
-def test_timedelta_is_not_reclassified_as_a_numeric_scalar(unit):
-    # NumPy considers timedelta64 an integer subclass; retain the legacy
-    # coordinate-only coercion rather than treating a duration as real scaling.
+@pytest.mark.parametrize("wrap", [lambda value: value, np.array, lambda value: [value],
+                                 lambda value: np.array([value], dtype=object)])
+def test_timedelta_is_not_reclassified_as_a_numeric_scalar(unit, wrap):
+    # NumPy considers timedelta64 an integer subclass, but scale is dimensionless.
     original = graph()
-    assert (
-        scale(original, np.timedelta64(2, unit)).to_dict()
-        == scale(original, [2]).to_dict()
-    )
+    before = original.to_dict()
+    with pytest.raises(ValueError, match="date or duration"):
+        scale(original, wrap(np.timedelta64(2, unit)))
+    assert original.to_dict() == before
+    assert scale(original, np.int64(2)).to_dict() == scale(original, 2.).to_dict()
+    assert scale(original, [2]).edges[99].radius == original.edges[99].radius
 
 
 @pytest.mark.parametrize("factor", [np.int64(-(2**63)), np.uint64(2**64 - 1)])

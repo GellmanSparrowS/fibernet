@@ -2,7 +2,7 @@
 FiberNet Version Information
 """
 
-__version__ = "4.92.22"
+__version__ = "4.92.23"
 __author__ = "Yunhao Yang"
 __email__ = ""
 __license__ = "MIT"

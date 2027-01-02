@@ -1,3 +1,9 @@
+## [4.92.23]
+
+### Fixed
+- Prevent date/time and duration values from being silently interpreted as graph coordinates, stable IDs, periodic lattice or strain inputs, conductances or image shifts.
+- Share the temporal-value admission rule across the existing native graph and periodic simulation interfaces.
+
 ## [4.92.22]
 
 ### Added
