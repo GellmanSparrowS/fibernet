@@ -114,7 +114,18 @@ class FrameAlignment(unittest.TestCase):
         sc.Engine2=Engine
         sc._engine_input_digest=lambda graph:'fixed synthetic input'
         with tempfile.TemporaryDirectory() as directory:
+            # Pre-admission cache has the same e2v15 version but old shared
+            # graph hash. It must not be hit by the new source.
+            digest=sc.ENGINE_SRC_HASH
+            try:
+                sc.ENGINE_SRC_HASH='f2d1064c07bc'
+                prior=sc.run_stretch(Factory(),cfg,cache_dir=directory)
+                self.assertFalse(prior.cache_hit)
+                self.assertTrue(sc.run_stretch(Factory(),cfg,cache_dir=directory).cache_hit)
+            finally:
+                sc.ENGINE_SRC_HASH=digest
             run=sc.run_stretch(Factory(),cfg,cache_dir=directory)
+            self.assertFalse(run.cache_hit)
             self.assertEqual(len(run.contact_history),240)
             cached=sc.run_stretch(Factory(),cfg,cache_dir=directory)
             self.assertTrue(cached.cache_hit)
@@ -128,6 +139,8 @@ class FrameAlignment(unittest.TestCase):
             sc.ENGINE_VERSION,sc.ENGINE_SRC_HASH=version,digest
         self.assertNotEqual(new_key,old_key)
         self.assertEqual(sc.engine_src_hash(),sc.ENGINE_SRC_HASH)
+        # Shared StructureGraph admission changed; old caches must not be reused.
+        self.assertNotEqual(sc.ENGINE_SRC_HASH,'f2d1064c07bc')
 
     def test_actual_canvas_contact_history_block(self):
         path=ROOT/'FiberScope/studio/network_canvas.py'
