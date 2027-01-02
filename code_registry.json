@@ -5723,7 +5723,7 @@
   },
   "fibernet/sim/tet4_pore.py": {
     "purpose": "Bounded steady incompressible Stokes flow in an x-periodic Tet4 pore.",
-    "sha256": "ba0587a6814376697f6434a28c9902570bd3433474746b605c0dd4d5b6882b9d",
+    "sha256": "51a864ba3e9a9aec8c16b8abe193bf6d81c51f980d515c5f2b989bb742ff1fab",
     "status": "active",
     "symbols": [
       "PeriodicStokesResult",
@@ -6011,7 +6011,7 @@
   },
   "fibernet/version.py": {
     "purpose": "FiberNet Version Information",
-    "sha256": "f73359dc49e2a4243bb7ce6d77f55a0e56c1a0fe5e9ea385ff56aa67702919ff",
+    "sha256": "ea08e5a826d65a9a59c15eca7ea0aecba4e84461ab91b277a7c1b9fef5734cfb",
     "status": "active",
     "symbols": []
   },
@@ -10330,6 +10330,15 @@
       "test_amg_rejection_does_not_fall_back_to_lu",
       "test_admission_fail_closed",
       "test_missing_amg_provider_rejected_before_mesh_validation"
+    ]
+  },
+  "tests/test_periodic_stokes_compact_assembly.py": {
+    "purpose": "Verify compact periodic AMG assembly and unchanged direct and wall-load paths.",
+    "sha256": "64cf0d42a11a30278e860efa0c851824ffe40b5a6f01f14c0fa8792d39f8ba19",
+    "status": "active",
+    "symbols": [
+      "test_amg_reduces_before_triplication_and_matches_direct",
+      "test_amg_wall_callback_retains_full_unreduced_matrix"
     ]
   },
   "tests/test_periodic_truss_homogenization.py": {

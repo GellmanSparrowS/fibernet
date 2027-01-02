@@ -72,6 +72,8 @@ period. Axial permeability is not a flow rate or a permeability tensor.
 The underlying Stokes result remains available as ``result.stokes``.
 
 The reference scope is P2 velocity and P1 pressure on straight-sided
-tetrahedra, small meshes, a periodically driven connected pore, and a
-bounded sparse direct solve. The workload estimate is a pre-assembly
-screening check, not a guaranteed ceiling on total process memory.
+tetrahedra and a periodically driven connected pore. The default is a
+bounded sparse direct solve. With ``fibernet[solid-iterative,pore-flow]``,
+``solver="amg-minres"`` uses compact periodic block assembly (up to
+160,000 tetrahedra, subject to point, operator and workspace limits).
+The workspace estimate is a screening check, not a process-memory guarantee.

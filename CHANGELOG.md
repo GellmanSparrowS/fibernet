@@ -1,3 +1,8 @@
+## [4.92.28]
+
+### Improved
+- Reduce periodic Stokes AMG assembly memory by reducing the scalar velocity block before triplicating it. Direct solves, wall-load recovery, workspace admission and physical acceptance checks are unchanged.
+
 ## [4.92.27]
 
 ### Improved

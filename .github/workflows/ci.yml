@@ -137,6 +137,7 @@ jobs:
         timeout --kill-after=10s 90s python -m pytest -q --tb=short -o addopts= tests/test_tet4_static_iterative.py tests/test_tet4_homogeneous_tensor.py tests/test_tet4_tagged_grips_example.py tests/test_tet4_load_cases.py tests/test_tet4_mechanoelectric_patch_screen.py tests/test_tet4_electrode_axis_example.py tests/test_periodic_frame_amg.py
         timeout --kill-after=10s 90s python -m pytest -q --tb=short -o addopts= tests/test_tet4_hyperelastic.py
         timeout --kill-after=10s 180s python -m pytest -q --tb=short -o addopts= tests/test_harmonic_iterative_owner.py tests/test_history_packed_matrixfree.py tests/test_linear_periodic_frame_history.py tests/test_periodic_high_contrast_transport.py
+        timeout --kill-after=10s 90s python -m pytest -q --tb=short -o addopts= tests/test_periodic_stokes_amg.py tests/test_periodic_stokes_compact_assembly.py
 
     - name: Verify installed four-terminal example with PyAMG
       if: runner.os != 'Linux' && matrix.python-version == '3.12'
@@ -149,6 +150,7 @@ jobs:
         python -c "import importlib.metadata; import pyamg; assert importlib.metadata.version('pyamg') == '5.3.0'"
         python -m pytest -q --tb=short -o addopts="" tests/test_tet4_hyperelastic.py
         python -m pytest -q --tb=short -o addopts="" tests/test_harmonic_iterative_owner.py tests/test_history_packed_matrixfree.py tests/test_linear_periodic_frame_history.py tests/test_periodic_high_contrast_transport.py
+        python -m pytest -q --tb=short -o addopts="" tests/test_periodic_stokes_amg.py tests/test_periodic_stokes_compact_assembly.py
         python -I - <<'PYCODE'
         import importlib.metadata
         import importlib.util

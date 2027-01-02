@@ -295,7 +295,12 @@ def _solve_x_periodic_stokes(bundle, *, viscosity_Pa_s, pressure_gradient_Pa_per
     nv=3*sv.N
     if nv+bp.N>(_MAX_AMG_DOF if solver=="amg-minres" else _MAX_DOF):
         raise ValueError('periodic Stokes reduced-operator size exceeds pilot')
-    A=kron(asm(laplace,sv),eye(3,format='csr'),format='csr')
+    compact_amg = solver == "amg-minres" and _wall_load_callback is None
+    if compact_amg:
+        As = asm(laplace,sv).tocsr()
+        A = None
+    else:
+        A = kron(asm(laplace,sv),eye(3,format='csr'),format='csr')
     def derivative(axis):
         @BilinearForm
         def form(u,q,_w):
@@ -305,7 +310,7 @@ def _solve_x_periodic_stokes(bundle, *, viscosity_Pa_s, pressure_gradient_Pa_per
     index=np.arange(nv).reshape(3,sv.N).T.ravel()
     B=hstack([derivative(i) for i in range(3)],format='csr')[:,index]
     B.sort_indices()
-    M=bmat([[A,-B.T],[-B,None]],format='csr')
+    M = None if compact_amg else bmat([[A,-B.T],[-B,None]],format='csr')
     @LinearForm
     def body(v,_w):
         return v
@@ -326,7 +331,23 @@ def _solve_x_periodic_stokes(bundle, *, viscosity_Pa_s, pressure_gradient_Pa_per
             forward[stride*hi+j+offset]=stride*lo[nearest]+j+offset
     _,inverse=np.unique(forward,return_inverse=True)
     P=coo_matrix((np.ones(len(rhs)),(rho,inverse)),shape=(len(rhs),int(inverse.max())+1)).tocsr()
-    matrix=(P.T@M@P).tocsr()
+    if compact_amg:
+        # Same periodic map; reduce scalar velocity before triplication and
+        # build the single reduced saddle operator instead of full M and A.
+        vr=int(inverse[:nv].max()+1)
+        if vr % 3 or np.any(inverse[nv:]<vr):
+            raise ValueError('unresolved compact periodic block layout')
+        Pv=P[:nv,:vr].tocsr();Pp=P[nv:,vr:].tocsr()
+        Ps=Pv[::3,::3].tocsr()
+        if (Pv.nnz!=3*Ps.nnz or (Pv[1::3,1::3]-Ps).nnz
+                or (Pv[2::3,2::3]-Ps).nnz):
+            raise ValueError('unresolved compact velocity component map')
+        Ar=kron((Ps.T@As@Ps).tocsr(),eye(3,format='csr'),format='csr')
+        Br=(Pp.T@B@Pv).tocsr()
+        matrix=bmat([[Ar,-Br.T],[-Br,None]],format='csr')
+        del Pv,Pp,Ps,Ar,Br
+    else:
+        matrix=(P.T@M@P).tocsr()
     reduced=P.T@rhs
     held=np.unique(np.r_[inverse[(3*sv.get_dofs(facets=walls).all()[:,None]+np.arange(3)).ravel()],inverse[nv]])
     free=np.setdiff1d(np.arange(matrix.shape[0]),held)
@@ -369,7 +390,7 @@ def _solve_x_periodic_stokes(bundle, *, viscosity_Pa_s, pressure_gradient_Pa_per
         vel=reconstructed[:nv]
         res=np.max(np.abs((matrix@u-reduced)[free]))/np.max(np.abs(reduced))
         flux=float(f0@vel)
-        E=float(vel@(A@vel))
+        E=float(sum(float(vel[i::3]@(As@vel[i::3])) for i in range(3))) if compact_amg else float(vel@(A@vel))
         cont=float(np.max(np.abs((P.T@np.r_[np.zeros(nv),B@vel]))))/np.max(np.abs(reduced))
         caps=np.array([float(asm(body,FacetBasis(mesh,ElementTetP2(),
                                                   facets=cap,intorder=4))@vel[::3]) for cap in (left,right)])
