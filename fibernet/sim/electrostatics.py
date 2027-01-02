@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Fixed-charge electrostatic loads for straight 3D fiber segments."""
+"""Electrostatic load snapshots and passive charge evolution."""
 
 from dataclasses import dataclass
 from typing import Mapping, Optional, Union, Protocol
@@ -14,6 +14,7 @@ __all__ = [
     "GroundedPlanarCollector",
     "PrescribedChargeSheet",
     "evaluate_electrostatic_loads",
+    "advance_passive_charge",
     "prepare_electrostatic_loads",
     "PreparedElectrostaticLoads",
 ]
@@ -86,6 +87,39 @@ class GroundedPlanarCollector:
 
     dielectric_thickness_m: float = 0.0
     dielectric_relative_permittivity: float = 1.0
+
+
+def advance_passive_charge(
+    charge_C, inverse_capacitance_V_per_C, branches_S, ground_S, duration_s,
+) -> tuple[np.ndarray, float]:
+    """Advance passive charge over a fixed electrical interval in SI units.
+
+    Charge is total coulombs per electrical entity, in caller-defined order.
+    A dense symmetric positive-definite inverse capacitance has units V/C;
+    dense conductance adjacency is symmetric, nonnegative and loop-free.
+    This coupled-capacitance route accepts at most 128 rows. For a diagonal
+    capacitance on a larger network, pass the positive inverse-capacitance
+    vector and an explicit canonical scipy.sparse.csr_matrix adjacency.
+    Ground conductance is an ordered vector in S; duration is seconds.
+    All supplied values must be finite, non-boolean and exactly representable
+    in float64. Supply plain NumPy arrays, memmaps, real scalars, lists or
+    tuples; arbitrary array providers are not supported. Already-coerced
+    arrays are interpreted as supplied.
+
+    Returns a new charge vector in the same row order and nonnegative Joule
+    heat in J. The sparse route is bounded to 2,000,000 rows, 6,000,000
+    undirected branches, normalized interval row rate 50, relative rates
+    1e12 and component voltage-jump range 1e8. Higher-range components
+    may use a separately checked high-precision route, bounded to 32 rows
+    each, 32 such components and a sum of squared row counts of 4096.
+    Unresolved cancellation or numerical range is rejected; near-zero
+    local charge need not have relative accuracy. Split intervals at electrical and contact events.
+    This function does not estimate capacitance, discover contacts, update
+    the graph, evaluate electrostatic force or infer a material leakage law.
+    """
+    from fibernet.sim._charge_relaxation import advance_passive_charge as _advance
+
+    return _advance(charge_C, inverse_capacitance_V_per_C, branches_S, ground_S, duration_s)
 
 
 def evaluate_electrostatic_loads(

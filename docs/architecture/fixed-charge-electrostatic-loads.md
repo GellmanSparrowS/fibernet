@@ -45,3 +45,23 @@ loads = plan.evaluate(graph)
 ```
 
 The prepared plan freezes far/near decisions for energy-consistent iterations, validates stable edge identity, and rejects geometry outside its separation/work window. Explicitly reprepare when needed. Free space, prescribed charge sheet or bare ground, at most 8,192 charged edges.
+
+## Passive charge evolution
+
+Pass an explicit electrical network and capacitance model to the separate interval function. Rows are caller ordered; keep the stable edge IDs when converting back to an electrostatic load snapshot.
+
+```python
+import numpy as np
+from scipy.sparse import csr_matrix
+from fibernet.sim.electrostatics import advance_passive_charge
+
+edge_ids = (2**55 + 1, 2**55 + 3)
+q, heat_J = advance_passive_charge(
+    [2e-15, -2e-15], np.full(2, 1e15),
+    csr_matrix([[0., 1e-9], [1e-9, 0.]]),
+    [0., 0.], 1e-6,
+)
+edge_charge_C = dict(zip(edge_ids, q))
+```
+
+This bounded sparse route accepts diagonal capacitance and up to two million rows / six million physical branches. A dense coupled capacitance is supported up to 128 rows. The interval requires fixed conductances; split at changing contacts. Capacitance, geometry, leakage and adhesion laws remain explicit inputs, not inferred from a force snapshot. Numerical bounds and unresolved near-zero values are documented in the function. Small high-dynamic-range components can use bounded decimal uniformization with independently integrated heat; large difficult components still fail explicitly.
