@@ -5314,7 +5314,7 @@
   },
   "fibernet/sim/linear_transport.py": {
     "purpose": "Steady scalar electrical transport with explicit edge conductances.",
-    "sha256": "08cd7dca376e8a10139fecef97152a95c579e37faa6c4e513da3d699855686be",
+    "sha256": "35469c9e966f84465066826abf866ae5b944ee365697c377eaa6d3b7433463e2",
     "status": "active",
     "symbols": [
       "FloatingComponentError",
@@ -5329,7 +5329,9 @@
       "solve_linear_transport",
       "PeriodicLinearTransport",
       "_periodic_freeze",
+      "_periodic_winding_basis",
       "_periodic_winding_rank",
+      "_periodic_compact_components",
       "_periodic_sparse_component",
       "solve_periodic_linear_transport"
     ]
@@ -5946,7 +5948,7 @@
   },
   "fibernet/version.py": {
     "purpose": "FiberNet Version Information",
-    "sha256": "047681f080976d74839403fee10c5a0372b762d21683a83706414625a6305d44",
+    "sha256": "41a5b69c7e5c75968a8d70e6d0ffdc2a7afa04ab61e4ca0c2c1da7c1dd3e73f1",
     "status": "active",
     "symbols": []
   },

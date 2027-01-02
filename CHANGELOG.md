@@ -1,3 +1,9 @@
+## [4.92.25]
+
+### Improved
+- Use compact integer graph discovery for large periodic transport networks, retaining exact winding and physical edge identity.
+- Preserve original transport solvers, current and dissipation checks, directional admission, and all existing API and size limits.
+
 ## [4.92.24]
 
 ### Improved
