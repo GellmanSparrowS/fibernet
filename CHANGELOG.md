@@ -1,3 +1,9 @@
+## [4.92.21]
+
+### Added
+- Explicit 3D periodic supercell replication with stable node/edge copy maps and lifted image shifts.
+- Validate source identifiers, cell geometry, and physical lifted edge vectors before copying.
+
 ## [4.92.20]
 
 ### Added

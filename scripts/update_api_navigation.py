@@ -279,7 +279,7 @@ def section(data, l):
             if text(n.get('caveat'),l):s += ['> '+text(n['caveat'],l),'']
             links=[e for e in data['edges'] if e['type']=='dataflow' and n['id'] in (e['source'],e['target'])]
             if links:
-                s += ['<details>',f'<summary>{"文档中的数据传递" if zh else "Documented handoffs"} · {len(links)}</summary>','']
+                s += ['<details>',f'<summary>{"数据传递" if zh else "Handoffs"} · {len(links)}</summary>','']
                 for edge in links:
                     other=next(x for x in data['nodes'] if x['id']==(edge['target'] if edge['source']==n['id'] else edge['source']))
                     direction='→' if edge['source']==n['id'] else '←'
@@ -289,11 +289,11 @@ def section(data, l):
             source_link = (f'[{source_label}][{source_keys[n["id"]]}]' if links else
                            f'[{source_label}]({n["sourceUrl"]})')
             export_link = link('export', n["publicExportUrl"],
-                               "公共导出" if zh else "Public export")
+                               "导出" if zh else "Export")
             docs = n.get('docsUrl')
             refs_line = source_link + ' · ' + export_link
             if docs:
-                refs_line += ' · ' + link('doc', docs, "文档" if zh else "Documentation")
+                refs_line += ' · ' + link('doc', docs, "文档" if zh else "Docs")
             s += [refs_line, '', '</details>', '']
         s += ['</details>','']
     s += [('关系链接指向本语言条目。完整表列出每条传递契约；数据衔接由调用方完成。' if zh else 'Links target entries in this language. The full table gives each handoff contract; callers manage the handoffs.'),'']

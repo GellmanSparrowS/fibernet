@@ -262,6 +262,38 @@
       "exportPath": "fibernet/__init__.py"
     },
     {
+      "id": "tile_periodic",
+      "group": "geometry",
+      "registryKey": "fibernet/core/tiling.py",
+      "sourceSymbol": "tile_periodic_3d",
+      "publicNamespace": "fibernet.core.tiling.tile_periodic_3d",
+      "kind": "function",
+      "label": "tile_periodic_3d",
+      "title": {
+        "en": "Periodic supercell",
+        "zh": "周期超胞"
+      },
+      "description": {
+        "en": "Replicate explicit lifted periodic graphs without welding.",
+        "zh": "按显式周期移位复制图，不做容差焊接。"
+      },
+      "input": {
+        "en": "3D StructureGraph, lattice, edge image shifts, repeat counts.",
+        "zh": "三维图、晶胞、边周期移位、重复次数。"
+      },
+      "output": {
+        "en": "Expanded graph, lattice, image shifts and stable ID maps.",
+        "zh": "超胞图、晶胞、移位与稳定 ID 映射。"
+      },
+      "caveat": {
+        "en": "Straight edges; 250,000 output records; source metadata is copied, not remapped.",
+        "zh": "直边，最多25万条输出记录；元数据原样复制。"
+      },
+      "docsPath": "docs/PERIODIC_SUPERCELLS.md",
+      "availability": "source_documented_not_runtime_certified",
+      "exportPath": "fibernet/core/tiling.py"
+    },
+    {
       "id": "custom_cells",
       "group": "geometry",
       "registryKey": "fibernet/gen/custom_cells.py",
@@ -5103,7 +5135,36 @@
         "zh": "计算更新几何的载荷并传入力学"
       },
       "automatic": false
+    },
+    {
+      "source": "geometry",
+      "target": "tile_periodic",
+      "type": "containment",
+      "label": {
+        "en": "Workflow group",
+        "zh": "流程分组"
+      }
+    },
+    {
+      "source": "graph",
+      "target": "tile_periodic",
+      "type": "dataflow",
+      "label": {
+        "en": "Periodic graph and image shifts",
+        "zh": "周期图及移位输入"
+      },
+      "automatic": false
+    },
+    {
+      "source": "tile_periodic",
+      "target": "graph",
+      "type": "dataflow",
+      "label": {
+        "en": "Lifted supercell with stable ID maps",
+        "zh": "带稳定 ID 映射的超胞"
+      },
+      "automatic": false
     }
   ],
-  "sourceCommit": "7bb6976c48406d0370b7cc0e218e547b01563baa"
+  "sourceCommit": "4f1d8304c142402444b6b7dab805eec76fb78830"
 }
