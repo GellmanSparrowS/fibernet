@@ -613,6 +613,21 @@ class PeriodicSupercell:
     edge_id_by_copy: Mapping[Tuple[Tuple[int, int, int], int], int]
 
 
+def _reject_periodic_temporal_geometry(value):
+    """Refuse date/time arrays before object conversion erases their dtype."""
+    if isinstance(value, (np.datetime64, np.timedelta64)):
+        raise ValueError("periodic geometry cannot use date or duration values")
+    if isinstance(value, np.ndarray):
+        if value.dtype.kind in "mM":
+            raise ValueError("periodic geometry cannot use date or duration values")
+        if value.dtype.kind == "O":
+            for item in value.flat:
+                _reject_periodic_temporal_geometry(item)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            _reject_periodic_temporal_geometry(item)
+
+
 def tile_periodic_3d(graph, cell, image_shift, repeats) -> PeriodicSupercell:
     """Replicate a straight-edge 3D periodic graph without geometric welding.
 
@@ -645,6 +660,7 @@ def tile_periodic_3d(graph, cell, image_shift, repeats) -> PeriodicSupercell:
     ):
         raise ValueError("unmasked real 3×3 lattice or positive orthogonal lengths required")
     _reject_masked_coordinates(cell, "periodic lattice")
+    _reject_periodic_temporal_geometry(cell)
     try:
         raw = np.asarray(cell, dtype=object)
         if raw.shape not in ((3,), (3, 3)) or any(
@@ -691,6 +707,7 @@ def tile_periodic_3d(graph, cell, image_shift, repeats) -> PeriodicSupercell:
         if not stable(key) or not stable(node.node_id) or int(key)!=int(node.node_id):
             raise ValueError("inconsistent periodic source node ID")
         _reject_masked_coordinates(node.position,"periodic source node position")
+        _reject_periodic_temporal_geometry(node.position)
         raw=np.asarray(node.position,dtype=object)
         if raw.shape!=(3,) or any(not isinstance(v,Real) or isinstance(v,(bool,np.bool_,np.timedelta64)) for v in raw):
             raise ValueError("periodic source nodes require three real coordinates")

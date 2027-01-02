@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: MIT
-"""Compatible periodic section-Maxwell history on the existing native GE owner."""
+"""Compatible periodic section-Maxwell history on the existing native GE owner.
+Local generalized strain is linear in each edge clock per increment, not
+necessarily physical time; independently refine mechanical history steps."""
 import hashlib
 import math
 import json
@@ -13,7 +15,8 @@ import torch
 
 from . import _compatible_periodic_geometrically_exact as cp
 from ._linear_periodic_history import PeriodicFrameHistory, _freeze, _normalize_history
-from ._section_history_ramp import _ramp_coefficients, _ramp_trial
+from ._section_history_ramp import (_ramp_coefficients, _ramp_trial, _ClockLaw,
+                                    _normalize_reduced_times, _reduced_time_preflight)
 from ._ge_checkpoint_journal import (_exclusive, _regular, _unique_json,
     _reject_constant, _atomic_write, _MAX_STATE_BYTES, _MAX_MANIFEST_BYTES, _DIGEST)
 
@@ -99,7 +102,7 @@ def _checkpoint_identity(cell,data,t,hist,groups,sub):
                 geometry=_hash(data.positions)+_hash(data.edge_rows)+_hash(data.shifts)+_hash(data.cell)
                 +_json_hash([int(k) for k in data.node_ids])+_json_hash([int(k) for k in data.edge_ids]),
                 stiffness=_hash(cell.K),
-                groups=[dict(eq=law.equilibrium_modulus,branches=[list(pair) for pair in law.branches],
+                groups=[dict(clock_id=law.clock_id,eq=law.equilibrium_modulus,branches=[list(pair) for pair in law.branches],
                              segment_rows=_hash(ix)) for law,ix in groups.items()])
 
 
@@ -206,7 +209,7 @@ def _verify_prefix_rows(rows,t,hist,volume,allowed_stability):
     return work_scale
 
 
-def _verify_saved_endpoint(owner,q,z,stress,ledger,states,groups,macro,rest,work_scale,step,dt,expected_stability):
+def _verify_saved_endpoint(owner,q,z,stress,ledger,states,groups,macro,rest,work_scale,step,dt_by_count,expected_stability):
     """Reconstruct the accepted endpoint from saved branch states and geometry."""
     K=owner.K
     pos,rot=owner.geometry(q,macro.numpy())
@@ -222,7 +225,7 @@ def _verify_saved_endpoint(owner,q,z,stress,ledger,states,groups,macro,rest,work
         section_stress[ix]=law.equilibrium_modulus*actual[ix]+np.sum(mods*d,axis=0)
         stored_terms.append(float(.5*np.sum(K[ix]*(law.equilibrium_modulus*actual[ix]**2+
                                      np.sum(mods*d*d,axis=0))))*owner.energy_ref)
-        tangent=_ramp_coefficients(law,dt)[-1]
+        tangent=_ramp_coefficients(law,dt_by_count[law.clock_id])[-1]
         Keff[ix]=K[ix]*tangent
         shift_array[ix]=actual[ix]-section_stress[ix]/tangent
     stored=math.fsum(stored_terms)
@@ -280,10 +283,11 @@ def _write_checkpoint(root,source_identity,step,rows,q,z,last,ledger,states):
 
 
 def solve(graph,cell,image_shift,*,length_unit,times_s,macro_strain_history,
-          viscoelastic_material,poissons_ratio,beam_model,subdivisions,checkpoint_dir):
+          viscoelastic_material,poissons_ratio,beam_model,subdivisions,checkpoint_dir,reduced_times_s=None):
     args=dict(length_unit=length_unit,times_s=times_s,macro_strain_history=macro_strain_history,
               viscoelastic_material=viscoelastic_material,poissons_ratio=poissons_ratio,
-              beam_model=beam_model,subdivisions=subdivisions,checkpoint_dir=checkpoint_dir)
+              beam_model=beam_model,subdivisions=subdivisions,checkpoint_dir=checkpoint_dir,
+              reduced_times_s=reduced_times_s)
     if checkpoint_dir is None:
         return _solve(graph,cell,image_shift,**args)
     root=Path(checkpoint_dir)
@@ -297,18 +301,25 @@ def solve(graph,cell,image_shift,*,length_unit,times_s,macro_strain_history,
 
 
 def _solve(graph,cell,image_shift,*,length_unit,times_s,macro_strain_history,
-           viscoelastic_material,poissons_ratio,beam_model,subdivisions,checkpoint_dir):
+           viscoelastic_material,poissons_ratio,beam_model,subdivisions,checkpoint_dir,reduced_times_s=None):
     if beam_model!="timoshenko":
         raise ValueError("geometrically_exact history requires beam_model='timoshenko'")
     if type(subdivisions) is not int or not 1<=subdivisions<=8:
         raise ValueError("geometrically_exact history requires explicit subdivisions from 1 to 8")
     ref,(t,hist,norm_laws,active)=_normalize_history(
-        graph,times_s,macro_strain_history,viscoelastic_material,poissons_ratio)
+        graph,times_s,macro_strain_history,viscoelastic_material,poissons_ratio,
+        check_physical_time_tangents=reduced_times_s is None)
+    # Physical time controls macro work. Local material clocks control the
+    # analytic ramp coefficients only; both grids share endpoints.
     segments=len(graph.edges)*subdivisions
     active*=subdivisions
     if (segments>_MAX_SEGMENTS or active>_MAX_STATE_SCALARS or
             segments*(len(t)-1)>_MAX_SEGMENT_STEPS):
         raise ValueError("geometrically_exact history resource budget")
+    edge_clocks,clocks=_normalize_reduced_times(norm_laws,t,reduced_times_s)
+    # Preflight all actual clock increments before building the native cell.
+    if reduced_times_s is not None:
+        _reduced_time_preflight(ref,norm_laws,edge_clocks,clocks,t)
     data,large=cp._prepare_compatible_data(graph,cell,image_shift,length_unit=length_unit,
         macro_strain=hist[np.argmax(np.linalg.norm(hist,axis=1))],material_override=ref,
         section_override=None,subdivisions=subdivisions,load_steps=8,tangent_diagnostic=False,
@@ -321,8 +332,13 @@ def _solve(graph,cell,image_shift,*,length_unit,times_s,macro_strain_history,
     K=owner.K.copy()
     groups={}
     for i,key in enumerate(k for edge in owner.edge_ids for k in [int(edge)]*subdivisions):
-        groups.setdefault(norm_laws[key],[]).append(i)
+        groups.setdefault(_ClockLaw(norm_laws[key],edge_clocks[key]),[]).append(i)
     groups={law:np.asarray(ix,np.int64) for law,ix in groups.items()}
+    if reduced_times_s is not None and len(groups)>4096:
+        raise ValueError("thermal material-clock family budget")
+    def intervals(h):
+        return {k:float(a[h]-a[h-1]) for k,a in clocks.items()}
+
     states={law:np.zeros((len(law.branches),len(ix),6)) for law,ix in groups.items()}
     if sum(x.size for x in states.values())!=active or sum(map(len,groups.values()))!=segments:
         raise ValueError("unresolved history state budget")
@@ -357,6 +373,7 @@ def _solve(graph,cell,image_shift,*,length_unit,times_s,macro_strain_history,
             raise ValueError("history checkpoint must be a regular directory")
         manifest=root/"manifest.json"
         source_identity=_checkpoint_identity(owner,data,t,hist,groups,subdivisions)
+        source_identity["thermal_clocks"]={str(k):_hash(a) for k,a in sorted(clocks.items())}
         if manifest.is_symlink() or (manifest.exists() and not manifest.is_file()):
             raise ValueError("invalid history checkpoint manifest")
         if not manifest.exists() and any(p.name!="writer.lock" for p in root.iterdir()):
@@ -411,14 +428,14 @@ def _solve(graph,cell,image_shift,*,length_unit,times_s,macro_strain_history,
                     or not np.array_equal([stored,diss,work,external],rows[-1]["ledger"])):
                 raise ValueError("invalid history checkpoint state")
             _verify_saved_endpoint(owner,q,z0,last,[stored,diss,work,external],
-                                   states,groups,_macro(hist[start]),rest,work_scale,start,t[start]-t[start-1],rows[-1]["tangent_stability"])
+                                   states,groups,_macro(hist[start]),rest,work_scale,start,intervals(start),rows[-1]["tangent_stability"])
     for h in range(start+1,len(t)):
-        dt=t[h]-t[h-1]
+        dt_by_count=intervals(h)
         Keff=np.empty_like(K)
         shift=np.empty_like(K)
         coefficients={}
         for law,ix in groups.items():
-            c=_ramp_coefficients(law,dt)
+            c=_ramp_coefficients(law,dt_by_count[law.clock_id])
             coefficients[law]=c
             mods,_,decay,phi,*_=c
             tangent=c[-1]
@@ -463,7 +480,7 @@ def _solve(graph,cell,image_shift,*,length_unit,times_s,macro_strain_history,
         work_terms=[];diss_terms=[];energy_terms=[];local=0.
         trial={}
         for law,ix in groups.items():
-            result=_ramp_trial(law,z[ix],z0[ix],states[law],dt,coefficients[law])
+            result=_ramp_trial(law,z[ix],z0[ix],states[law],dt_by_count[law.clock_id],coefficients[law])
             w=result["endpoint_work_density"]
             de=result["stored_energy_increment_density"]
             di=result["physical_dissipation_density"]
@@ -512,4 +529,5 @@ def _solve(graph,cell,image_shift,*,length_unit,times_s,macro_strain_history,
         float(gap),owner.volume,_ORDER,"timoshenko",tuple(row["iterations"] for row in rows),
         active,tuple(owner.ids),_freeze(fluct[:,:3]*owner.ls),_freeze(fluct[:,3:]),
         kinematics="geometrically_exact",subdivisions=subdivisions,
-        tangent_stability=tuple(row["tangent_stability"] for row in rows))
+        tangent_stability=tuple(row["tangent_stability"] for row in rows),
+        reduced_time_family_count=len(clocks) if reduced_times_s is not None else None)

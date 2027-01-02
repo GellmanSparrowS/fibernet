@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MIT
 """Pure shared endpoint-ramp constitutive arithmetic, without a solver backend."""
 from numbers import Integral, Real
+from dataclasses import dataclass
+from collections.abc import Mapping
 import numpy as np
 
 _MAX_TIME_STEPS=256
@@ -11,6 +13,10 @@ def _reject_masks(value):
         if np.any(np.ma.getmaskarray(value)):
             raise ValueError("history may not contain masked coordinates")
         value=value.data
+    # NumPy converts ns-resolution datetime/timedelta arrays into ordinary
+    # Python integers for dtype=object, silently losing their units.
+    if isinstance(value,np.ndarray) and value.dtype.kind in ("m","M"):
+        raise ValueError("history requires explicit real seconds and strains")
     if isinstance(value,(list,tuple)):
         for item in value:_reject_masks(item)
     elif isinstance(value,np.ndarray) and value.dtype==object:
@@ -19,7 +25,7 @@ def _reject_masks(value):
 
 
 def _binary64(value):
-    if not isinstance(value,Real) or isinstance(value,(bool,np.bool_)):
+    if not isinstance(value,Real) or isinstance(value,(bool,np.bool_,np.timedelta64,np.datetime64)):
         raise ValueError("history requires real times and strains")
     try:
         x=float(value)
@@ -109,3 +115,90 @@ def _ramp_trial(law,s,old,d0,dt,coeff):
                 numerical_dissipation_density=np.zeros_like(s),endpoint_work_density=work,
                 tangent=tangent)
 
+
+
+@dataclass(frozen=True)
+class _ClockLaw:
+    law: object
+    clock_id: int
+    @property
+    def branches(self): return self.law.branches
+    @property
+    def equilibrium_modulus(self): return self.law.equilibrium_modulus
+    @property
+    def parallel_viscosity(self): return self.law.parallel_viscosity
+
+
+def _clock_key(v):
+    if isinstance(v, (bool, np.bool_, np.timedelta64, np.datetime64)) or not isinstance(v, Integral) or int(v) < 0:
+        raise ValueError("thermal clock IDs must be nonnegative integers")
+    return int(v)
+
+
+def _normalize_reduced_times(norm_laws,t,reduced_times_s):
+    """Resolve one optional common vector or stable physical edge-ID map.
+    Exact equivalent clocks are interned; no numerical approximation or
+    caller-owned array is retained. Explicit reduced time is in seconds.
+    """
+    if reduced_times_s is None:
+        return dict.fromkeys(norm_laws,0),{0:t}
+    def clock(raw):
+        _reject_masks(raw)
+        a=np.asarray(raw,dtype=object)
+        if a.shape!=t.shape:
+            raise ValueError("reduced time must follow physical history time grid")
+        v=np.array([_binary64(x) for x in a])
+        if v[0]!=0 or np.any(np.diff(v)<np.finfo(float).tiny):
+            raise ValueError("positive finite reduced time intervals required")
+        # Copy before use. Canonicalize the zero so +0 and -0 share one family.
+        v[0]=0.
+        return np.frombuffer(v.tobytes(),dtype=np.float64).reshape(v.shape)
+    if not isinstance(reduced_times_s,Mapping):
+        return dict.fromkeys(norm_laws,0),{0:clock(reduced_times_s)}
+    # Validate exact physical edge keys before any large per-edge clock copy.
+    if len(reduced_times_s)!=len(norm_laws):
+        raise ValueError("reduced time must cover exactly the physical edge IDs")
+    snapshot={}
+    for k,v in reduced_times_s.items():
+        i=_clock_key(k)
+        if i in snapshot:raise ValueError("duplicate physical edge clock")
+        snapshot[i]=v
+    if set(snapshot)!=set(norm_laws):
+        raise ValueError("reduced time must cover exactly the physical edge IDs")
+    by_value={};by_identity={};edge_clocks={};clocks={}
+    for k in sorted(snapshot):
+        raw=snapshot[k];ident=id(raw)
+        # Snapshot values keep their identity alive throughout admission. This
+        # avoids repeatedly checking shared clock objects in large networks.
+        cid=by_identity.get(ident)
+        if cid is None:
+            v=clock(raw);key=v.tobytes()
+            cid=by_value.get(key)
+            if cid is None:
+                if len(clocks)>=4096:raise ValueError("reduced time family budget")
+                cid=len(clocks);by_value[key]=cid;clocks[cid]=v
+            by_identity[ident]=cid
+        edge_clocks[k]=cid
+    return edge_clocks,clocks
+
+
+def _reduced_time_preflight(reference,norm_laws,edge_clocks,clocks,t):
+    """Retain the native absolute E contrast bound on actual reduced increments.
+    Group by normalized spectrum AND clock; absolute E extrema are not lost
+    when identical normalized laws represent different physical moduli."""
+    extrema={}
+    for key,law in norm_laws.items():
+        pair=(law,edge_clocks[key]);E=reference[key].youngs_modulus
+        lo,hi=extrema.get(pair,(E,E));extrema[pair]=(min(lo,E),max(hi,E))
+        if len(extrema)>4096:raise ValueError("thermal material-clock family budget")
+    maximum=1.
+    for h in range(1,len(t)):
+        lo=float("inf");hi=0.;cached={}
+        for (law,clock_id),(Emin,Emax) in extrema.items():
+            a=clocks[clock_id];dt=float(a[h]-a[h-1]);key=(law,dt)
+            if key not in cached:cached[key]=_ramp_coefficients(law,dt)[-1]
+            tangent=cached[key];lo=min(lo,Emin*tangent);hi=max(hi,Emax*tangent)
+        if not 0<lo<=hi or hi/lo>1000:
+            raise ValueError("actual reduced-time endpoint tangent contrast exceeds supported range")
+        maximum=max(maximum,hi/lo)
+    return maximum

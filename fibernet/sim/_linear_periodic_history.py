@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 from inspect import signature
-from typing import Union
+from typing import Optional, Union
 import math
 import numpy as np
 from numpy.typing import ArrayLike
@@ -13,7 +13,8 @@ from scipy.sparse.linalg import cg, LinearOperator
 from fibernet.core.material import Material
 from fibernet.core.structure_graph import StructureGraph
 from fibernet.core.viscoelastic import LinearViscoelasticMaterial
-from ._section_history_ramp import _history_inputs,_ramp_coefficients,_ramp_trial
+from ._section_history_ramp import (_history_inputs,_ramp_coefficients,_ramp_trial,
+                                   _ClockLaw,_normalize_reduced_times,_reduced_time_preflight)
 
 _MAX_NODES=48000
 _MAX_HIERARCHY_ENTRIES=46_000_000
@@ -34,11 +35,12 @@ def _history_resource_limits(nodes,edges):
 
 @dataclass(frozen=True)
 class PeriodicFrameHistoryCase:
-    """One prescribed path and material assignment on a common cell."""
+    """One prescribed linear path, material assignment and optional reduced-time field."""
 
     times_s: ArrayLike
     macro_strain_history: ArrayLike
     viscoelastic_material: Union[LinearViscoelasticMaterial, Mapping[int, LinearViscoelasticMaterial]]
+    reduced_times_s: Optional[Union[ArrayLike, Mapping[int, ArrayLike]]] = None
 
 
 @dataclass(frozen=True)
@@ -84,6 +86,7 @@ class PeriodicFrameHistory:
     kinematics: str = "linear"
     subdivisions: int = 1
     tangent_stability: tuple = ()
+    reduced_time_family_count: Optional[int] = None
 
 
 def _freeze(a):
@@ -93,7 +96,7 @@ def _freeze(a):
 
 def homogenize_periodic_frame_history(graph,cell,image_shift,*,length_unit,
         times_s,macro_strain_history,viscoelastic_material,poissons_ratio=.3,
-        beam_model="euler_bernoulli",kinematics="linear",subdivisions=None,checkpoint_dir=None):
+        beam_model="euler_bernoulli",kinematics="linear",subdivisions=None,checkpoint_dir=None,reduced_times_s=None):
     """Prescribed deformation history of a full-winding welded circular cell.
 
     A complete stable edge-ID map (or a single LinearViscoelasticMaterial)
@@ -102,6 +105,14 @@ def homogenize_periodic_frame_history(graph,cell,image_shift,*,length_unit,
     ramps are integrated analytically between equilibrated endpoints.
     External work is trapezoidal; refine time for path accuracy. There is
     no inertia, contact or temperature feedback. The default is linear.
+    For either kinematics, reduced_times_s may be a common vector or
+    a complete stable edge-ID map of reduced-time vectors (seconds), each
+    beginning at zero and strictly increasing on the physical time grid.
+    At most 4096 exact clock families and 4096 material-clock families
+    are accepted; shared vectors need no per-fiber copies.
+    The local generalized strain ramp is linear in reduced time per interval;
+    external work uses physical-time endpoints. No temperature law or feedback
+    is inferred. Refine both time and space; inspect tangent stability.
     Choose kinematics="geometrically_exact", beam_model="timoshenko" and
     explicit subdivisions=1..8 for the bounded nonlinear compatible backend.
     Refine both time and spatial subdivisions for the intended observables.
@@ -123,17 +134,29 @@ def homogenize_periodic_frame_history(graph,cell,image_shift,*,length_unit,
         if type(subdivisions) is not int or not 1<=subdivisions<=8: raise ValueError("geometrically_exact history requires explicit subdivisions from 1 to 8")
         from ._nonlinear_periodic_history import solve
         return solve(graph,cell,image_shift,length_unit=length_unit,times_s=times_s,macro_strain_history=macro_strain_history,
-                     viscoelastic_material=viscoelastic_material,poissons_ratio=poissons_ratio,beam_model=beam_model,subdivisions=subdivisions,checkpoint_dir=checkpoint_dir)
+                     viscoelastic_material=viscoelastic_material,poissons_ratio=poissons_ratio,beam_model=beam_model,subdivisions=subdivisions,checkpoint_dir=checkpoint_dir,reduced_times_s=reduced_times_s)
     if subdivisions is not None or checkpoint_dir is not None:
         raise ValueError("subdivisions and checkpoint_dir require geometrically_exact kinematics")
     from ._periodic_frame import _homogenize_periodic_frame_impl
-    reference,history=_normalize_history(graph,times_s,macro_strain_history,viscoelastic_material,poissons_ratio)
+    reference,history=_normalize_history(graph,times_s,macro_strain_history,viscoelastic_material,poissons_ratio,
+                                         check_physical_time_tangents=reduced_times_s is None)
+    history=_with_reduced_times(reference,history,reduced_times_s)
     return _homogenize_periodic_frame_impl(
         graph,cell,image_shift,length_unit=length_unit,material_override=reference,
         beam_model=beam_model,thermal_expansion_per_K_by_edge_id=None,solver="amg-cg",history=history)
 
 
-def _normalize_history(graph,times_s,macro_strain_history,viscoelastic_material,poissons_ratio):
+def _with_reduced_times(reference,history,reduced_times_s):
+    """Bind the optional exact clock field to a normalized linear case."""
+    if reduced_times_s is None:
+        return history
+    t,_,norm_laws,_=history
+    edge_clocks,clocks=_normalize_reduced_times(norm_laws,t,reduced_times_s)
+    _reduced_time_preflight(reference,norm_laws,edge_clocks,clocks,t)
+    return (*history,edge_clocks,clocks)
+
+
+def _normalize_history(graph,times_s,macro_strain_history,viscoelastic_material,poissons_ratio,*,check_physical_time_tangents=True):
     from ._periodic_frame import _finite_real,_viscoelastic_laws
     if not isinstance(graph,StructureGraph) or graph.dimension!=3:
         raise ValueError("expected a three-dimensional StructureGraph")
@@ -175,11 +198,15 @@ def _normalize_history(graph,times_s,macro_strain_history,viscoelastic_material,
         normalized[key]=normalized_by_law[law]
     # Retain the iterative owner's physical modulus-contrast admission at
     # every endpoint tangent, not merely the instantaneous material.
-    for dt in np.unique(np.diff(t)):
-        tangents=[law.instantaneous_spring_modulus*_ramp_coefficients(r,float(dt))[-1]
-                  for law,r in normalized_by_law.items()]
-        if not np.isfinite(tangents).all() or min(tangents)<=0 or max(tangents)/min(tangents)>1000.:
-            raise ValueError("linear history endpoint tangent contrast exceeds supported range")
+    # Explicit GE reduced-time inputs use their actual per-family intervals
+    # for the equivalent preflight in the nonlinear owner. All material,
+    # absolute modulus, and physical-grid resource gates above remain active.
+    if check_physical_time_tangents:
+        for dt in np.unique(np.diff(t)):
+            tangents=[law.instantaneous_spring_modulus*_ramp_coefficients(r,float(dt))[-1]
+                      for law,r in normalized_by_law.items()]
+            if not np.isfinite(tangents).all() or min(tangents)<=0 or max(tangents)/min(tangents)>1000.:
+                raise ValueError("linear history endpoint tangent contrast exceeds supported range")
     return reference,(t,hist,normalized,active)
 
 
@@ -187,11 +214,11 @@ def homogenize_periodic_frame_history_cases(graph,cell,image_shift,*,length_unit
         poissons_ratio=.3,beam_model="euler_bernoulli") -> tuple[PeriodicFrameHistory, ...]:
     """Solve 2–4 independent small-strain histories on the same periodic cell.
 
-    Each PeriodicFrameHistoryCase can prescribe its own times, strains and
-    Maxwell spectrum, but every edge must retain its instantaneous spring
+    Each PeriodicFrameHistoryCase can prescribe its own times, strains,
+    Maxwell spectrum and optional reduced-time field, but every edge must retain its instantaneous spring
     modulus and the common Poisson ratio. The checked elastic reference
-    operator and AMG hierarchy are reused; material states start at zero
-    for every case. Results follow input order. The total edge-increment
+    operator and AMG hierarchy are reused; clock assignments and material
+    states remain independent and start from zero for every case. Results follow input order. The total edge-increment
     budget is shared across cases; the single-history physical checks apply
     to each case. Refine time for accuracy of the prescribed path.
     """
@@ -203,14 +230,15 @@ def homogenize_periodic_frame_history_cases(graph,cell,image_shift,*,length_unit
         if not isinstance(case,PeriodicFrameHistoryCase):
             raise TypeError("each history case must be a PeriodicFrameHistoryCase")
         r,hist=_normalize_history(graph,case.times_s,case.macro_strain_history,
-                                 case.viscoelastic_material,poissons_ratio)
+                                 case.viscoelastic_material,poissons_ratio,
+                                 check_physical_time_tangents=case.reduced_times_s is None)
         if reference is None:reference=r
         elif any(r[k].youngs_modulus!=reference[k].youngs_modulus for k in reference):
             raise ValueError("history cases require identical per-member instantaneous modulus")
         work+=len(graph.edges)*(len(hist[0])-1)
         if work>_history_resource_limits(len(graph.nodes),len(graph.edges))[1]:
             raise ValueError("history cases total edge-step budget")
-        histories.append(hist)
+        histories.append(_with_reduced_times(r,hist,case.reduced_times_s))
         del r
     return _homogenize_periodic_frame_impl(graph,cell,image_shift,length_unit=length_unit,
         material_override=reference,beam_model=beam_model,thermal_expansion_per_K_by_edge_id=None,
@@ -308,10 +336,17 @@ def _solve_linear_history(B,G,keep,volume,prepared,ids,rows,shifts,h,beam_model,
 
 
 def _integrate_history(B,G,keep,volume,edge_ids,ids,h,beam_model,A,norms,solve_rhs,is_force,fden,mden,case,padded,free):
-    t,hist,laws,active=case
+    t,hist,laws,active=case[:4]
+    explicit_clock=len(case)==6
+    if explicit_clock:
+        edge_clocks,clocks=case[4:]
+        clock_order=tuple(sorted(clocks))
     groups={}
     for k,eid in enumerate(edge_ids):
-        groups.setdefault(laws[eid],[]).append(k)
+        law=_ClockLaw(laws[eid],edge_clocks[eid]) if explicit_clock else laws[eid]
+        groups.setdefault(law,[]).append(k)
+    if explicit_clock and len(groups)>4096:
+        raise ValueError("reduced-time material-clock family budget")
     groups={law:(6*np.asarray(idx,dtype=np.int64)[:,None]+np.arange(6)).ravel()
             for law,idx in groups.items()}
     if sum(len(law.branches)*len(idx) for law,idx in groups.items())!=active:
@@ -324,14 +359,20 @@ def _integrate_history(B,G,keep,volume,edge_ids,ids,h,beam_model,A,norms,solve_r
     last_dt=None;K=None
     for i,dt in enumerate(np.diff(t)):
         dt=float(dt);ratio=np.empty_like(old);bias=np.empty_like(old);coeff={}
+        if explicit_clock:
+            dts={k:float(clocks[k][i+1]-clocks[k][i]) for k in clock_order}
+            key_dt=tuple(dts[k] for k in clock_order)
+        else:
+            key_dt=dt
         for law,idx in groups.items():
-            c=_ramp_coefficients(law,dt);e,x,a,phi,*_,tangent=c
+            interval=dts[law.clock_id] if explicit_clock else dt
+            c=_ramp_coefficients(law,interval);e,x,a,phi,*_,tangent=c
             coeff[law]=c
             ratio[idx]=tangent
             bias[idx]=float(e@phi)*old[idx]-np.einsum("b,bm->m",e*a,state[law])
         if not np.isfinite(ratio).all() or np.any(ratio<=0) or not np.isfinite(bias).all():
             raise ValueError("unresolved linear history tangent or bias")
-        if dt!=last_dt:
+        if key_dt!=last_dt:
             if padded:
                 def pinned_action(v,weights=ratio):
                     x=v.copy();x[~free]=0.
@@ -340,12 +381,13 @@ def _integrate_history(B,G,keep,volume,edge_ids,ids,h,beam_model,A,norms,solve_r
                 K=LinearOperator((A.shape[1],A.shape[1]),matvec=pinned_action,dtype=np.float64)
             else:
                 K=(A.T@A.multiply(ratio[:,None])).tocsr()
-            last_dt=dt
+            last_dt=key_dt
         affine=G@hist[i+1];rhs=-(A.T@(ratio*affine-bias))
         q,iteration=solve_rhs(K,rhs)
         s=affine+A@q;f=np.empty_like(s);trial_state={};U=W=D=DU=0.
         for law,idx in groups.items():
-            v=_ramp_trial(law,s[idx],old[idx],state[law],dt,coeff[law])
+            interval=dts[law.clock_id] if explicit_clock else dt
+            v=_ramp_trial(law,s[idx],old[idx],state[law],interval,coeff[law])
             f[idx]=v['stress'];trial_state[law]=v['elastic_branch_strain']
             u=v['stored_energy_density'];u0=v['previous_stored_energy_density'];du=v['stored_energy_increment_density']
             w=v['endpoint_work_density'];d=v['physical_dissipation_density']
@@ -393,4 +435,5 @@ def _integrate_history(B,G,keep,volume,edge_ids,ids,h,beam_model,A,norms,solve_r
     return PeriodicFrameHistory(_freeze(t),_freeze(hist),_freeze(stress),_freeze(stored),_freeze(physical),
                     _freeze(material_work),_freeze(external),_freeze(eqf),_freeze(eqm),_freeze(eq),_freeze(identity),
                     float(gap),volume,_ORDER,beam_model,tuple(iterations),active,tuple(ids),
-                    _freeze(fluctuation[:,:3]),_freeze(rotation))
+                    _freeze(fluctuation[:,:3]),_freeze(rotation),
+                    reduced_time_family_count=len(clocks) if explicit_clock else None)
