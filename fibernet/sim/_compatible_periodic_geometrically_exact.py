@@ -116,6 +116,32 @@ def _ELASTIC_EGH(q,d,R,diag,macro):
 
 
 
+def _ELASTIC_REFERENCE_EGH(d,R,diag):
+    """Exact stress-free tangent for the native relative screw potential.
+
+    At zero relative translation, rotations and macro gradient, the strain
+    vanishes and the Hessian is J.T @ diag @ J. The linear strain differential
+    follows the stored reference frame without assuming numerical
+    orthogonality. If C maps ax(R.T @ skew(w) @ R)=C @ w,
+    C is the transpose of the cofactor matrix of R. With
+    B=0.5*skew(R.T@d)@C and D=R.T@skew(d), the translational
+    differential is R.T@du+(D-B)@wa+B@wb; rotation is C@(wb-wa).
+    Nonzero states continue through the original AD evaluation.
+    """
+    Rt=R.transpose(1,2);a,b,c=R.unbind(dim=2)
+    C=torch.stack((torch.linalg.cross(b,c),torch.linalg.cross(c,a),
+                   torch.linalg.cross(a,b)),dim=1)
+    D=Rt@_skew(d);y0=(Rt@d[...,None])[...,0];B=.5*(_skew(y0)@C)
+    J=torch.zeros((len(d),6,9),dtype=d.dtype,device=d.device)
+    J[:,:3,:3]=Rt;J[:,:3,3:6]=D-B;J[:,:3,6:]=B
+    J[:,3:,3:6]=-C;J[:,3:,6:]=C
+    H=J.transpose(1,2)@(diag[:,:,None]*J)
+    i=_RELATIVE_INDEX;s=_RELATIVE_SIGN
+    g=torch.zeros((len(d),12),dtype=d.dtype,device=d.device)
+    e=torch.zeros(len(d),dtype=d.dtype,device=d.device)
+    return H[:,i[:,None],i[None,:]]*(s[:,None]*s[None,:]),(g,e)
+
+
 # Select the fixed 6-DOF block workspace only at sizes where repeated scalar
 # COO triplets are a meaningful memory cost. Small and specialized cells
 # retain the existing scalar assembly.
@@ -232,6 +258,12 @@ class _Cell(_ReferenceCell):
 
     def _evaluate_batched(self,q,macro,hessian):
         l=self.local(q);energy=0.;local_norm2=0.;g=np.zeros(self.n)
+        # Only the identically stress-free reference is eligible. Preserve
+        # AD for finite rotations, displacement or macro strain of any size.
+        reference=(hessian and type(self) is _Cell and not np.any(q)
+                   and isinstance(macro,torch.Tensor) and macro.shape==(3,3)
+                   and macro.dtype==torch.float64 and macro.device.type=="cpu"
+                   and not bool(torch.any(macro)))
         blocks=None
         if hessian:
             if self._uses_compatible_block_coordinates() and len(self.pairs)>=_PERIODIC_BLOCK_MIN_SEGMENTS:
@@ -248,7 +280,8 @@ class _Cell(_ReferenceCell):
             energy_op,grad_op,hess_op,_=self._batch_operators(b)
             fused=hessian and energy_op is _ENERGY and grad_op is _GRAD and hess_op is _HESS
             if fused:
-                H,(gradient,value)=_ELASTIC_EGH(qloc,D,R,K,macro)
+                H,(gradient,value)=(_ELASTIC_REFERENCE_EGH(D,R,K) if reference
+                                   else _ELASTIC_EGH(qloc,D,R,K,macro))
                 energy+=float(value.sum())
                 gl=gradient.detach().numpy();H=H.detach().numpy()
             else:
@@ -389,8 +422,12 @@ class _Cell(_ReferenceCell):
         # The optimizer rotates in an absolute rotation-vector chart.
         # Convert chart derivatives to spatial moments before reporting
         # force/moment balance, using g_w = J_left(w).T @ moment.
-        local_rot=self.q_full(q)[self.owner[self.pairs],3:].reshape(-1,3)
-        jac=np.array([left_jacobian(w).T for w in local_rot])
+        # All incidences of a compatible welded station have the same
+        # absolute rotation chart. Evaluate the original scalar Jacobian
+        # once per station, then gather in the original endpoint order.
+        station_rot=self.q_full(q)[:,3:]
+        station_jac=np.array([left_jacobian(w).T for w in station_rot])
+        jac=station_jac[self.owner[self.pairs]].reshape(-1,3,3)
         gl=gl.copy()
         gl[:,:,3:]=np.linalg.solve(jac,gl[:,:,3:].reshape(-1,3,1)).reshape(-1,2,3)
         gfull=np.zeros((self.groups,6))
