@@ -105,6 +105,8 @@ class GraphFeatureExtractor3D:
         "eig_6", "eig_7", "eig_8", "eig_9",
     ]
     
+    GEOMETRY_DEFINITION_ID = "cylinder-normalized-v2"
+
     def __init__(self, max_eigenvalues=9):
         self.max_eigenvalues = max_eigenvalues
         if not HAS_NX:
@@ -361,39 +363,50 @@ class GraphFeatureExtractor3D:
         bb_min = positions.min(axis=0)
         bb_max = positions.max(axis=0)
         bb_size = bb_max - bb_min
-        bb_volume = max(float(np.prod(bb_size)), 1e-12)
-        
-        # Sort dimensions
-        dims = np.sort(bb_size)[::-1]
-        feat['bbox_aspect_1'] = float(dims[0] / max(dims[1], 1e-12)) if len(dims) > 1 else 1.0
-        feat['bbox_aspect_2'] = float(dims[1] / max(dims[2], 1e-12)) if len(dims) > 2 else 1.0
-        
         # Pair each radius with its own chord length in NetworkX edge order.
-        # Averaging radii first loses both radius variance and its association
-        # with length. Keep the legacy no-edge zero-length placeholder.
         edge_data = list(G.edges(data=True))
         radii = np.array([d.get('radius', 0.05) for _, _, d in edge_data], dtype=float) \
             if edge_data else np.array([0.05])
+        if (not np.all(np.isfinite(bb_size)) or not np.all(np.isfinite(radii))
+                or not np.all(np.isfinite(edge_lengths))
+                or np.any(radii < 0) or np.any(edge_lengths < 0)):
+            raise ValueError("3D cylinder features require finite nonnegative geometry")
+        # A common characteristic length makes every ratio dimensionless
+        # before restoring the dimensional surface/specific surface. Never
+        # floor quantities with different dimensions at the same number.
+        scale = float(max(np.max(bb_size, initial=0.), np.max(radii, initial=0.),
+                          np.max(edge_lengths, initial=0.)))
+        if scale == 0.:
+            scale = 1.
+        dims = np.sort(bb_size / scale)[::-1]
+        # Degenerate aspect ratios retain a finite dimensionless convention:
+        # the positive span over a zero span is capped at inverse epsilon.
+        def aspect(x, y):
+            if y > 0.:
+                return float(x / y)
+            return 1. if x == 0. else float(1. / np.finfo(float).eps)
+        feat['bbox_aspect_1'] = aspect(dims[0], dims[1]) if len(dims) > 1 else 1.
+        feat['bbox_aspect_2'] = aspect(dims[1], dims[2]) if len(dims) > 2 else 1.
+        bb_volume = float(np.prod(dims)) if len(dims) == 3 else 0.
+        rr, ll = radii / scale, edge_lengths / scale
+        volume = float(np.sum(np.pi * rr**2 * ll))
+        area = float(np.sum(2 * np.pi * rr * ll))
+        # A degenerate centerline box has no finite enclosing volume. Keep
+        # the bounded fraction convention (saturate for positive cylinders).
+        feat['volume_fraction'] = (min(volume / bb_volume, 1.)
+                                   if bb_volume > 0. else float(volume > 0.))
+        if np.any((radii > 0) & (edge_lengths > 0)) and (volume <= 0. or area <= 0.):
+            raise ValueError("3D cylinder geometry is below the representable normalized range")
+        feat['surface_area_approx'] = area * scale * scale
+        if area > 0. and feat['surface_area_approx'] == 0.:
+            raise ValueError("3D cylinder surface area is below the representable range")
+        feat['specific_surface'] = (area / volume) / scale if volume > 0. else 0.
+        feat['sphericity'] = (4 * np.pi * (3 * volume / (4 * np.pi))**(2./3.) / area
+                              if area > 0. and volume > 0. else 0.)
+        feat['compactness'] = (volume / area) / np.sqrt(area) if area > 0. else 0.
+        if not all(np.isfinite(v) for v in feat.values()):
+            raise ValueError("3D cylinder feature magnitude is outside float64 range")
 
-        # Volume fraction (approximate edges as independent cylinders)
-        total_vol = float(np.sum(np.pi * radii ** 2 * edge_lengths))
-        feat['volume_fraction'] = min(total_vol / bb_volume, 1.0)
-        
-        # Surface area approximation
-        feat['surface_area_approx'] = float(np.sum(2 * np.pi * radii * edge_lengths))
-        feat['specific_surface'] = feat['surface_area_approx'] / max(total_vol, 1e-12)
-        
-        # Sphericity
-        if total_vol > 0:
-            r_equiv = (3 * total_vol / (4 * np.pi)) ** (1.0 / 3)
-            sphere_sa = 4 * np.pi * r_equiv ** 2
-            feat['sphericity'] = float(sphere_sa / max(feat['surface_area_approx'], 1e-12))
-        else:
-            feat['sphericity'] = 0.0
-        
-        # Compactness
-        feat['compactness'] = float(total_vol / max(feat['surface_area_approx'] ** 1.5, 1e-12))
-        
         # Sample physically connected node pairs. Each path is weighted with
         # the same endpoint chord length used elsewhere in this feature schema,
         # not NetworkX's absent-attribute default of one hop per edge.

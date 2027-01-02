@@ -73,7 +73,7 @@
    "export_hist_csv",
    "export_inverse_csv"
   ],
-  "sha256": "a75469f3a3752977713deeafa1c1cc24d9fe19dfca42eb648330700eedf7d35c"
+  "sha256": "9a84bf5b096f39f234cc95a9c6d0067bd1daf13055883837617386227a58dc22"
  },
  "fslab/features.py": {
   "purpose": "Structure feature extraction for fiber networks (pure numpy).",
@@ -187,7 +187,7 @@
    "_downsample",
    "run_stretch"
   ],
-  "sha256": "0a11c432032a634991b973b73ab123e4cd32bdd834a470514c93c8a96210b8ec"
+  "sha256": "42458666451641d66faa00eded84e67ece43bbaadedb0ae9ba76bc000fbd6061"
  },
  "fslab/solid_process.py": {
   "purpose": "Isolated solid construction with atomic output and interruptible parent polling.",
@@ -277,7 +277,7 @@
   "symbols": [
    "IntersectionWelder"
   ],
-  "sha256": "a32443ac1de960a4193dad21c7295ed5a3db8d95cff87e6bdb813fbe774b7c5b"
+  "sha256": "1a762e1b26916c3543ddc3801b23c9b781639f4e4132a6e26205fd4e9512ac2b"
  },
  "studio/__init__.py": {
   "purpose": "",

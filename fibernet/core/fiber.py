@@ -51,6 +51,72 @@ def _centerline_has_mask(value):
     return False
 
 
+def _has_array_protocol(value):
+    cls = type(value)
+    return (any(getattr_static(value, name, None) is not None for name in
+                ('__array__', '__array_interface__', '__array_struct__', '__buffer__'))
+            or getattr_static(cls, '__getattr__', None) is not None
+            or getattr_static(cls, '__getattribute__') is not object.__getattribute__)
+
+
+def _check_centerline_precision(value):
+    """Check integer/extended precision before mixed-array promotion."""
+    if isinstance(value, np.ndarray):
+        if value.dtype.kind in 'iu' and value.size:
+            if np.min(value) < -2**53 or np.max(value) > 2**53:
+                if any(int(x) != int(float(x)) for x in value.flat):
+                    raise ValueError("integer centerline coordinates must be exactly representable as float64")
+        elif value.dtype.kind == 'f' and value.dtype.itemsize > 8:
+            with np.errstate(over='ignore', invalid='ignore'):
+                if np.any(value != value.astype(float).astype(value.dtype)):
+                    raise ValueError("centerline coordinates must be exactly representable as float64")
+        elif value.dtype.kind == 'O':
+            for item in value.flat:
+                _check_centerline_precision(item)
+    elif isinstance(value, (int, np.integer)) and not isinstance(value, (bool, np.bool_)):
+        try:
+            exact = int(float(value)) == int(value)
+        except (OverflowError, ValueError):
+            exact = False
+        if not exact:
+            raise ValueError("integer centerline coordinates must be exactly representable as float64")
+    elif isinstance(value, np.floating) and value.dtype.itemsize > 8:
+        _check_centerline_precision(np.asarray(value))
+    elif isinstance(value, (memoryview, typed_array, range)):
+        _check_centerline_precision(np.asarray(value))
+    elif isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
+        if type(value) in (list, tuple) or not _has_array_protocol(value):
+            for item in value:
+                _check_centerline_precision(item)
+
+
+def _materialize_centerline_precision(value):
+    # An ordinary mixed sequence can itself contain an array provider. Resolve
+    # providers once and check native dtypes before assembling the outer array.
+    if isinstance(value, np.ndarray):
+        _check_centerline_precision(value)
+        return value
+    if isinstance(value, (int, float, complex, np.generic, str, bytes, bytearray)):
+        _check_centerline_precision(value)
+        return value
+    if (isinstance(value, Sequence) and not isinstance(value,(memoryview,typed_array,range))
+            and (type(value) in (list,tuple) or not _has_array_protocol(value))):
+        return [_materialize_centerline_precision(item) for item in value]
+    raw = np.asanyarray(value)
+    if _centerline_has_mask(raw):
+        raise ValueError("centerline must not contain masked coordinates")
+    _check_centerline_precision(raw)
+    return raw
+
+
+def _as_centerline_float64(value):
+    if _centerline_has_mask(value):
+        raise ValueError("centerline must not contain masked coordinates")
+    raw = np.asarray(_materialize_centerline_precision(value))
+    _check_centerline_precision(raw)
+    return raw.astype(np.float64, copy=False)
+
+
 @dataclass
 class Fiber:
     """Represents a single fiber in a fiber network.
@@ -82,9 +148,7 @@ class Fiber:
     segments: int = 20
 
     def __post_init__(self):
-        if _centerline_has_mask(self.centerline):
-            raise ValueError("centerline must not contain masked coordinates")
-        self.centerline = np.asarray(self.centerline, dtype=np.float64)
+        self.centerline = _as_centerline_float64(self.centerline)
         if self.centerline.ndim == 1:
             if len(self.centerline) == 6:
                 start, end = self.centerline[:3], self.centerline[3:]
@@ -358,7 +422,7 @@ class Fiber:
         """Create Fiber from dictionary."""
         return cls(
             fiber_id=data["fiber_id"],
-            centerline=np.array(data["centerline"]),
+            centerline=data["centerline"],
             radius=data["radius"],
             material=Material.from_dict(data["material"]),
             cross_section=CrossSection(data["cross_section"]),
@@ -377,8 +441,8 @@ class Fiber:
                  material: Optional[Material] = None, segments: int = 20,
                  fiber_id: int = 0) -> "Fiber":
         """Create a straight fiber between two points."""
-        start = np.asarray(start, dtype=np.float64)
-        end = np.asarray(end, dtype=np.float64)
+        start = _as_centerline_float64(start)
+        end = _as_centerline_float64(end)
         centerline = np.linspace(start, end, segments + 1)
         return cls(
             centerline=centerline, radius=radius,

@@ -3,7 +3,7 @@
 The single-junction entry point retains its original narrow contract. The
 separate multi-junction entry point accepts bounded explicit welded networks.
 Both map topology and geometry without claiming mechanical equivalence; neither
-snaps nearby points. The legacy endpoint-only converter remains unchanged.
+snaps nearby points. Historical endpoint-only projection requires explicit opt-in.
 """
 import copy
 import math
@@ -149,7 +149,12 @@ def convert_single_welded_crosslink(network):
     if box is not None and box.shape not in ((2,), (3,)):
         raise ValueError('box size must have two or three coordinates')
     graph = StructureGraph(dimension=int(network.dimension), box_size=box)
-    graph.metadata.update(copy.deepcopy(network.metadata))
+    # Old weld triplets refer to source graph rows/IDs, not newly
+    # allocated node IDs. Preserve them in the detached import report but
+    # never activate them without an explicit verified remap.
+    source_metadata = copy.deepcopy(network.metadata)
+    graph.metadata.update({key: copy.deepcopy(value) for key, value in source_metadata.items()
+                           if key != 'weld_triplets'})
     junction = graph.add_node(pos, merge=False)
     mapping = {}
     for index, fiber in enumerate(network.fibers):
@@ -158,7 +163,8 @@ def convert_single_welded_crosslink(network):
         edges = [graph.add_edge(start, junction, radius=fiber.radius, material=copy.deepcopy(fiber.material), segments=4, allow_parallel=True),
                  graph.add_edge(junction, end, radius=fiber.radius, material=copy.deepcopy(fiber.material), segments=4, allow_parallel=True)]
         mapping[index] = {'source_fiber_id': int(fiber.fiber_id), 'edge_ids': edges}
-    return graph, {'crosslink_index': 0, 'junction_node_id': junction, 'fibers': mapping}
+    return graph, {'crosslink_index': 0, 'junction_node_id': junction, 'fibers': mapping,
+                   'source_metadata': source_metadata}
 
 
 _MAX_FIBERS = 1024
@@ -339,7 +345,12 @@ def convert_exact_welded_crosslinks(network):
 
     box = None if network.box_size is None else _bounded_vector(network.box_size, 'box size', (2, 3))
     graph = StructureGraph(dimension=int(network.dimension), box_size=box)
-    graph.metadata.update(copy.deepcopy(network.metadata))
+    # Old weld triplets refer to source graph rows/IDs, not newly
+    # allocated node IDs. Preserve them in the detached import report but
+    # never activate them without an explicit verified remap.
+    source_metadata = copy.deepcopy(network.metadata)
+    graph.metadata.update({key: copy.deepcopy(value) for key, value in source_metadata.items()
+                           if key != 'weld_triplets'})
     node_for = {}
     link_nodes = [None] * len(network.crosslinks)
     for _, position, component in groups:
@@ -361,4 +372,5 @@ def convert_exact_welded_crosslinks(network):
                           'parameters': [param for param, _ in splits],
                           'junction_node_ids': [node for _, node in splits],
                           'edge_ids': edges}
-    return graph, {'fibers': mapping, 'crosslink_junction_node_ids': link_nodes}
+    return graph, {'fibers': mapping, 'crosslink_junction_node_ids': link_nodes,
+                   'source_metadata': source_metadata}

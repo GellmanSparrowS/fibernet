@@ -2,7 +2,7 @@
 """Sphere/fiber contact dynamics on a 3D fiber network."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 from numbers import Integral
 from typing import Optional
@@ -56,6 +56,20 @@ class FiberSphereAdhesionResult:
     body_seam_energy_J: Optional[np.ndarray] = None
     minimum_coated_surface_gap_m: Optional[np.ndarray] = None
     sphere_cohesive_force_N: Optional[np.ndarray] = None
+    junction_fracture_status: str = "not_applicable"
+    junction_fracture_detail: Optional[str] = None
+
+    @property
+    def verified_junction_failure_mask(self) -> np.ndarray:
+        """Two-grid checked failure/nonfailure labels, not event timing.
+
+        Raw junction_failure_steps remain available as numerical diagnostics.
+        Unverified or disagreeing classifications are refused here.
+        """
+        if self.junction_fracture_status != "two_grid_agreement":
+            raise ValueError("point-junction fracture classification is not verified; "
+                             "use verify_junction_fracture=True and refine if unresolved")
+        return _sealed(self.junction_failure_steps >= 0)
 
     @property
     def energy_ledger_J(self) -> np.ndarray:
@@ -112,6 +126,7 @@ def simulate_fiber_sphere_adhesion(
     junction_pairs=None, junction_material=None,
     body_seam_stencils=None, body_seam_material=None, body_seam_shear_weight=.38,
     body_seam_compression_ratio=1., record_cohesive_force=False,
+    verify_junction_fracture=False,
 ):
     """Advance axial fibers and a free sphere under soft contact.
 
@@ -142,8 +157,13 @@ def simulate_fiber_sphere_adhesion(
     initial center-of-mass velocity frame; output energies stay in the lab
     frame. Each point junction also has a separate cumulative absolute
     trapezoidal work defect bound of 0.1% of its fracture work.
-    These numerical guards do not certify fracture timing; refine the time
-    step to establish trajectory accuracy.
+    These numerical guards do not certify fracture timing or classification.
+    Raw junction_failure_steps are numerical events, not verified labels.
+    For point junctions without strand seams, set verify_junction_fracture=True
+    to repeat the same duration at half the step size. If failure masks differ,
+    or the refined integration is refused, junction_fracture_status is
+    "unresolved"; the checked label property refuses access. Agreement on two
+    grids is not proof of full time convergence or event timing accuracy.
     Relative sphere/fiber movement per drift is bounded by 20% of the
     smallest contact scale (the effective radius, or the shorter cohesive
     range when active). This is not continuous collision detection; refine
@@ -162,6 +182,11 @@ def simulate_fiber_sphere_adhesion(
     to the cohesive potential alone. The combined force stays available
     in sphere_contact_force_N. This is not a capture metric.
     """
+    if not isinstance(verify_junction_fracture, bool):
+        raise TypeError("verify_junction_fracture must be a boolean")
+    if verify_junction_fracture and (junction_pairs is None or junction_material is None
+                                    or body_seam_stencils is not None or body_seam_material is not None):
+        raise ValueError("point-junction fracture verification requires junctions without strand seams")
     if not isinstance(record_cohesive_force,bool):
         raise TypeError("record_cohesive_force must be a boolean")
     if not isinstance(contact_integration,str) or contact_integration not in ("reference","checked_gauss"):
@@ -486,10 +511,43 @@ def simulate_fiber_sphere_adhesion(
     if junctions is not None:
         extras.update(junction_pairs=junctions.ids,
                       junction_failure_steps=_sealed(junctions.failure_step),
-                      junction_energy_J=_sealed(joint_energy))
+                      junction_energy_J=_sealed(joint_energy),
+                      junction_fracture_status="unverified")
     if body_seams is not None:
         extras.update(body_seam_stencils=body_seams.stencils,
                       body_seam_failure_steps=_sealed(body_seams.steps),
                       body_seam_energy_J=_sealed(body_energy))
-    return FiberSphereAdhesionResult(ids, edge_ids, *arrays, sealed_gap, _sealed(energies),
-                                    h, _sealed(losses), counts, **extras)
+    result = FiberSphereAdhesionResult(ids, edge_ids, *arrays, sealed_gap, _sealed(energies),
+                                      h, _sealed(losses), counts, **extras)
+    if not verify_junction_fracture:
+        return result
+    # The refined run has the same duration, geometry, loads and material.
+    # Existing per-run size, stability, contact and energy guards still apply.
+    try:
+        fine = simulate_fiber_sphere_adhesion(
+            graph, nodal_masses_kg=nodal_masses_kg, fixed_node_ids=fixed,
+            axial_EA_N=axial_EA_N, sphere_center_m=sphere_center_m,
+            sphere_velocity_m_per_s=sphere_velocity_m_per_s,
+            sphere_mass_kg=sphere_mass_kg, sphere_radius_m=sphere_radius_m,
+            contact_kappa_N_per_m2=contact_kappa_N_per_m2,
+            work_per_length_J_per_m=work_per_length_J_per_m,
+            interaction_range_m=interaction_range_m, time_step_s=h/2,
+            steps=2*steps, save_every=min(2*save_every, MAX_STEPS),
+            nodal_velocities_m_per_s=nodal_velocities_m_per_s,
+            fiber_drag_rate_per_s=fiber_drag_rate_per_s,
+            fiber_axial_eta_A_N_s=fiber_axial_eta_A_N_s,
+            contact_integration=contact_integration,
+            edge_work_overrides_J_per_m=edge_work_overrides_J_per_m,
+            junction_pairs=junctions.ids, junction_material=junction_material,
+            record_cohesive_force=record_cohesive_force,
+            verify_junction_fracture=False)
+    except (ValueError, ContactRefusal) as exc:
+        return replace(result, junction_fracture_status="unresolved",
+                       junction_fracture_detail=f"half-step integration refused: {exc}")
+    if (fine.junction_pairs != result.junction_pairs or
+            not np.array_equal(fine.junction_failure_steps >= 0,
+                               result.junction_failure_steps >= 0)):
+        return replace(result, junction_fracture_status="unresolved",
+                       junction_fracture_detail="failure masks disagree at half the step size")
+    return replace(result, junction_fracture_status="two_grid_agreement",
+                   junction_fracture_detail="failure/nonfailure masks agree on two time grids; timing not certified")

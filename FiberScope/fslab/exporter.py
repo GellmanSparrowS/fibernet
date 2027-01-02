@@ -101,14 +101,17 @@ def export_svg(factory, path, width=720, height=720, dark=True):
 
 # ---------------------------------------------------------------- results
 def export_run_csv(run, path, perc=None):
-    """Per-frame simulation log: strain, grip force, the five energy
-    channels and the contact count.  Pass a PercolationResult to append the
-    spanning/backbone fractions and the per-frame strain threshold."""
+    """Per-frame results; legacy ``strain`` is the stretch ratio L/L0.
+
+    Explicit stretch_ratio and engineering_strain (= L/L0 - 1) are appended
+    without moving the historical force, energy or optional percolation fields.
+    """
     e = run.energies
     header = ["frame", "strain", "force", "e_axial", "e_bend", "e_contact",
               "e_kinetic", "e_work", "contacts"]
     if perc is not None:
         header += ["spanning_frac", "backbone_frac", "strain_threshold"]
+    header += ["stretch_ratio", "engineering_strain"]
     rows = []
     for f in range(run.n_frames):
         r = [f, _n(run.strain_levels[f]), _n(run.force_curve[f]),
@@ -118,6 +121,8 @@ def export_run_csv(run, path, perc=None):
         if perc is not None:
             r += [_n(perc.spanning_frac[f]), _n(perc.backbone_frac[f]),
                   _n(perc.threshold_curve[f])]
+        ratio = float(run.strain_levels[f])
+        r += [_n(ratio), _n(ratio - 1.0)]
         rows.append(r)
     return _write_csv(path, header, rows)
 

@@ -338,6 +338,20 @@ class ActiveLearningLoop:
             try:
                 label = self.simulator(self.X_pool[idx])
                 if isinstance(label, dict):
+                    # SimResult exports have a distinctive complete summary,
+                    # including both counts and the standard metric fields.
+                    # Only inspect recognized native records; a plain callback
+                    # dict or scalar has no native provenance to validate.
+                    native = {'mode', 'energy', 'time_seconds', 'n_nodes', 'n_edges',
+                              'max_stretch', 'mean_stretch', 'std_stretch',
+                              'max_displacement'}.issubset(label)
+                    if native:
+                        status = label.get('solver_status')
+                        if isinstance(status, dict) and status.get('equilibrium') == 'unverified':
+                            raise ValueError('unverified native equilibrium cannot be a physical learning label; recompute with a verified solver')
+                        protocol = label.get('stretch_protocol')
+                        if isinstance(protocol, dict) and protocol.get('partial_boundary_ties'):
+                            raise ValueError('ambiguous native automatic grips cannot be a physical learning label; explicitly specify the physical grip IDs')
                     if self.target_key is None:
                         raise ValueError("dict labels require explicit target_key")
                     label = label[self.target_key]

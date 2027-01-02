@@ -24,8 +24,8 @@ MAX_FRAMES = 240     # downsample cap for trajectory frames
 # carries an explicit engine version.  After changing the solver, the
 # downsampling, structure builder or shared graph run scripts/bump_engine_version.py;
 # tests/selftest.py fails loudly when the recorded source hash drifts.
-ENGINE_VERSION = "e2v15"
-ENGINE_SRC_HASH = "f2d1064c07bc"
+ENGINE_VERSION = "e2v18"
+ENGINE_SRC_HASH = "f8492242a47e"
 ENGINE_SRC_FILES = ("engine2.py", "simcache.py", "structure.py", "cell_rules.py", "manufacturing.py", "cell_cycles.py", "welding.py")
 
 
@@ -378,9 +378,9 @@ def run_stretch(factory, cfg: RunConfig = None, cache_dir: str = None,
 
     res = Engine2(graph, engine_cfg).run(progress_cb=progress_cb)
     res.metadata['weld_intersections'] = cfg.weld_intersections
-    # no fracture in this model -> grip force must not soften; clip the
-    # tiny numerical transients so the curve is monotone non-decreasing
-    res.force_curve = np.maximum.accumulate(res.force_curve)
+    # Preserve the solver's signed, state-aligned grip reaction. Elastic
+    # geometric changes and dynamic relaxation can reduce force without
+    # fracture, and compression must retain its sign.
     res = _downsample(res)
     run = StretchRun(res.frames_xy, res.edges, res.edge_rest, res.edge_strain,
                      res.strain_levels, res.force_curve, res.left_nodes,

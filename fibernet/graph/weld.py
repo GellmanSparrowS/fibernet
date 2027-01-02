@@ -129,9 +129,12 @@ def weld_graph(G: "nx.Graph",
     pos_attr : str
         Name of position attribute.
     tolerance : float
-        Minimum distance to consider two points as distinct.
+        Distance used to coalesce inserted intersection coordinates, not a
+        threshold for deleting nonzero physical segments.
     remove_self_loops : bool
-        If True, remove edges where both endpoints have same position.
+        If True, remove only edges whose endpoints are the same node.
+        Distinct coincident nodes require an explicit merge; nonzero short
+        segments are never removed merely because they are below tolerance.
     
     Returns
     -------
@@ -205,9 +208,11 @@ def weld_graph(G: "nx.Graph",
             return (positions[node][k] - pos[u][k]) / direction[k]
         mids = sorted(intersections.get((u, v), ()), key=project)
         for first, second in zip([u] + mids, mids + [v]):
-            if remove_self_loops and np.linalg.norm(
-                    np.asarray(positions[first]) - np.asarray(positions[second])) < tolerance:
+            if remove_self_loops and first == second:
                 continue
+            if first != second and np.array_equal(positions[first], positions[second]):
+                raise ValueError("welding produced coincident distinct nodes; "
+                                 "explicitly merge or resolve the geometry")
             if G.has_edge(first, second):
                 raise ValueError("welding would collapse distinct physical segments "
                                  "in a simple graph")

@@ -1,0 +1,302 @@
+{
+  "mode": "fem_beam_frame",
+  "energy": 5.671282256474605,
+  "time_seconds": 0.0,
+  "n_nodes": 3,
+  "n_edges": 2,
+  "max_force": 38.71469789471386,
+  "max_stretch": 1.4929308432202484,
+  "mean_stretch": 1.3,
+  "std_stretch": 0.19293084322024834,
+  "max_displacement": 0.30000000000000004,
+  "node_ids": [
+    0,
+    1,
+    2
+  ],
+  "edge_ids": [
+    0,
+    1
+  ],
+  "reference_graph_digest": "378fae756301f0c9a2fb4c922277bed8a3416bb9db0e00234b2506963743ad13",
+  "field_status": {
+    "K": {
+      "status": "not_supported",
+      "reason": "final_nonlinear_stiffness_not_recovered",
+      "model": "incremental_updated_geometry_linear_solves"
+    },
+    "reactions": {
+      "status": "not_supported",
+      "reason": "final_nonlinear_equilibrium_reactions_not_recovered",
+      "model": "incremental_updated_geometry_linear_solves"
+    },
+    "node_moment": {
+      "status": "not_supported",
+      "reason": "final_total_nodal_moments_not_recovered",
+      "model": "incremental_updated_geometry_linear_solves"
+    },
+    "sigma_axial": {
+      "status": "approximate",
+      "approximation": "original_geometry_total_displacement_linear_reference",
+      "model": "incremental_updated_geometry_linear_solves"
+    },
+    "sigma_bending": {
+      "status": "approximate",
+      "approximation": "original_geometry_total_displacement_linear_reference",
+      "model": "incremental_updated_geometry_linear_solves"
+    },
+    "sigma_total": {
+      "status": "approximate",
+      "approximation": "original_geometry_total_displacement_linear_reference",
+      "model": "incremental_updated_geometry_linear_solves"
+    },
+    "moments": {
+      "status": "approximate",
+      "approximation": "original_geometry_total_displacement_linear_reference",
+      "model": "incremental_updated_geometry_linear_solves"
+    },
+    "edge_forces": {
+      "status": "approximate",
+      "approximation": "original_geometry_total_displacement_linear_reference",
+      "model": "incremental_updated_geometry_linear_solves"
+    },
+    "node_stress": {
+      "status": "approximate",
+      "approximation": "original_geometry_total_displacement_linear_reference",
+      "model": "incremental_updated_geometry_linear_solves"
+    },
+    "beam_resultants": {
+      "status": "approximate",
+      "approximation": "original_geometry_total_displacement_linear_reference",
+      "model": "incremental_updated_geometry_linear_solves"
+    }
+  },
+  "solver_status": {
+    "model": "incremental_updated_geometry_linear_solves",
+    "equilibrium": "unverified",
+    "history_field_scope": {
+      "max_disp": "accumulated_total_translation",
+      "max_stress": "last_inner_linear_increment"
+    },
+    "update_criterion": "translation_increment_norm",
+    "update_criterion_is_equilibrium_check": false,
+    "max_iter": 20,
+    "steps": [
+      {
+        "step": 0,
+        "iterations": 2,
+        "update_norm": 0.0,
+        "update_threshold": 1.0384187454055077e-06,
+        "update_criterion_met": true,
+        "iteration_limit_reached": false
+      },
+      {
+        "step": 1,
+        "iterations": 2,
+        "update_norm": 0.0,
+        "update_threshold": 1.076941315738026e-06,
+        "update_criterion_met": true,
+        "iteration_limit_reached": false
+      },
+      {
+        "step": 2,
+        "iterations": 2,
+        "update_norm": 0.0,
+        "update_threshold": 1.1155619920391932e-06,
+        "update_criterion_met": true,
+        "iteration_limit_reached": false
+      },
+      {
+        "step": 3,
+        "iterations": 2,
+        "update_norm": 0.0,
+        "update_threshold": 1.1542755158313e-06,
+        "update_criterion_met": true,
+        "iteration_limit_reached": false
+      },
+      {
+        "step": 4,
+        "iterations": 2,
+        "update_norm": 0.0,
+        "update_threshold": 1.1930770417875612e-06,
+        "update_criterion_met": true,
+        "iteration_limit_reached": false
+      },
+      {
+        "step": 5,
+        "iterations": 2,
+        "update_norm": 0.0,
+        "update_threshold": 1.2319620961780721e-06,
+        "update_criterion_met": true,
+        "iteration_limit_reached": false
+      },
+      {
+        "step": 6,
+        "iterations": 2,
+        "update_norm": 0.0,
+        "update_threshold": 1.2709265402936904e-06,
+        "update_criterion_met": true,
+        "iteration_limit_reached": false
+      },
+      {
+        "step": 7,
+        "iterations": 2,
+        "update_norm": 0.0,
+        "update_threshold": 1.3099665381701784e-06,
+        "update_criterion_met": true,
+        "iteration_limit_reached": false
+      },
+      {
+        "step": 8,
+        "iterations": 2,
+        "update_norm": 0.0,
+        "update_threshold": 1.349078528036058e-06,
+        "update_criterion_met": true,
+        "iteration_limit_reached": false
+      },
+      {
+        "step": 9,
+        "iterations": 2,
+        "update_norm": 0.0,
+        "update_threshold": 1.3882591969927515e-06,
+        "update_criterion_met": true,
+        "iteration_limit_reached": false
+      }
+    ]
+  },
+  "stretch_protocol": {
+    "grip_selection": "automatic",
+    "grip_node_ids": {
+      "left": [
+        0
+      ],
+      "right": [
+        2
+      ]
+    },
+    "partial_boundary_ties": []
+  },
+  "K": null,
+  "node_moment": null,
+  "numerical_diagnostics": {
+    "schema_version": 1,
+    "model": "incremental_updated_geometry_linear_solves",
+    "regularization": {
+      "status": "available",
+      "method": "diagonal_identity",
+      "coefficient": 1e-06,
+      "interpretation": "numerical_not_physical_support",
+      "scope": "inner_linear_solves"
+    },
+    "physical_free_residual": {
+      "status": "unavailable",
+      "definition": "K_physical_u_minus_applied_load",
+      "reason": "final_nonlinear_equilibrium_residual_not_recovered",
+      "values": null
+    },
+    "physical_equilibrium": "not_evaluated",
+    "load_compatibility": "not_evaluated",
+    "solution_uniqueness": "not_evaluated"
+  },
+  "beam_energy": {
+    "schema_version": 1,
+    "model": "incremental_updated_geometry_linear_solves",
+    "dimension": 2,
+    "status": "unavailable",
+    "strain_energy": null,
+    "reason": "final_nonlinear_energy_not_recovered",
+    "unit_system": "not_declared"
+  },
+  "beam_resultant_contract": {
+    "schema_version": 1,
+    "dimension": 2,
+    "components": [
+      {
+        "name": "axial_N",
+        "quantity_kind": "force",
+        "status": "approximate"
+      },
+      {
+        "name": "shear_V",
+        "quantity_kind": "force",
+        "status": "approximate"
+      },
+      {
+        "name": "mean_bending_moment",
+        "quantity_kind": "moment",
+        "status": "approximate",
+        "definition": "(M_i + M_j) / 2"
+      }
+    ],
+    "unit_system": "not_declared"
+  },
+  "sigma_axial": [
+    492930.84322024835,
+    107069.15677975176
+  ],
+  "sigma_bending": [
+    0.0,
+    0.0
+  ],
+  "sigma_total": [
+    492930.84322024835,
+    107069.15677975176
+  ],
+  "reactions": null,
+  "beam_resultants": [
+    [
+      38.71469789471386,
+      0.0,
+      -0.0
+    ],
+    [
+      33.63676763653219,
+      0.0,
+      -0.0
+    ]
+  ],
+  "energy_kind": "axial_stress_proxy",
+  "edge_forces": [
+    38.71469789471386,
+    33.63676763653219
+  ],
+  "edge_stretches": [
+    1.4929308432202484,
+    1.1070691567797517
+  ],
+  "displacements": [
+    [
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      0.24646542161012416,
+      0.0,
+      0.0
+    ],
+    [
+      0.30000000000000004,
+      0.0,
+      0.0
+    ]
+  ],
+  "deformed_positions": [
+    [
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      0.7464654216101242,
+      0.0,
+      0.0
+    ],
+    [
+      1.3,
+      0.0,
+      0.0
+    ]
+  ],
+  "history": []
+}

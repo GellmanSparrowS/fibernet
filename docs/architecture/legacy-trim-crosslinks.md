@@ -50,8 +50,14 @@ Keep `StructureGraph` as the authoritative graph. Its existing
 junctions. Those junctions now survive a legacy trim when their attachments
 survive. The bridge is still approximate; trimming does not restore native IDs,
 curves, boundary labels, isolated nodes or all metadata. The separate
-`StructureGraph.from_fiber_network()` endpoint projection is also approximate
-and does not import arbitrary interior crosslinks.
+`StructureGraph.from_fiber_network()` endpoint projection infers coincident
+endpoints. In 5.x, the default refuses explicit links, periodic geometry,
+curves, backtracking, collapsed fibers, or unsupported section data rather
+than discarding them. Use `fibernet.core.single_junction_import.convert_exact_welded_crosslinks` or
+`fibernet.core.sampled_weld_import.convert_sampled_welded_fibers` for their
+supported explicit conversions.
+A caller intentionally retaining the historical, lossy endpoint projection
+must set `allow_approximate=True`.
 
 This correction intentionally changes crosslink counts, degree/connectivity
 results, serialization and any downstream calculation that consumes those

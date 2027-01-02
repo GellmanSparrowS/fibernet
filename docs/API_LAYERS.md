@@ -150,7 +150,7 @@ leave `mean_length` and `total_length` as NaN.
 
 `fibernet.core.single_junction_import.convert_exact_welded_crosslinks` is an
 opt-in legacy-to-native geometry/topology bridge, not a root-level export or a
-replacement for `StructureGraph.from_fiber_network`. It admits bounded exact
+replacement for `StructureGraph.from_fiber_network`. That endpoint projection rejects explicit links by default; historical approximation requires `allow_approximate=True`. It admits bounded exact
 interior welded records on index-uniform straight circular fibers. Explicit
 connected weld records share a node; unrecorded crossings are not inferred.
 Mapping uses fiber list indices, with stored `fiber_id` retained only as a source

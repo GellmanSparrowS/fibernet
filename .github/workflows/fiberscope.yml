@@ -68,6 +68,12 @@ jobs:
           assert not any(r.skipped or hasattr(r, "wasxfail") for r in contract.reports), "skips/xfails forbidden"
           assert sum(r.when == "call" and r.passed for r in contract.reports) == 34, "all 34 focused cases must pass"
           assert not forbidden.intersection(name.split(".")[0] for name in sys.modules), "native provider imported"
+      - name: Verify signed grip reactions and cache roundtrip
+        timeout-minutes: 2
+        env:
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: python -m pytest -q --noconftest -o addopts= -p no:cacheprovider FiberScope/tests/test_signed_force_curve.py
       - run: python FiberScope/scripts/run_tests.py
   web:
     runs-on: ubuntu-latest

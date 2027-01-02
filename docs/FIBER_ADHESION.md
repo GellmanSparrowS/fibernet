@@ -93,6 +93,11 @@ It is separate from sphere adhesion and does not break the strands.
 `junction_failure_steps` (-1 means not fully failed). The two
 `junction_energy_J` columns are stored energy and cumulative rupture work.
 The ledger includes both terms. These traces are absent without point bonds.
+Point-junction dynamics is experimental. Failure steps, event counts and event times in the examples are raw numerical diagnostics, not quantitative fracture labels. For a point-junction-only run, set
+`verify_junction_fracture=True` to compare the same physical duration at half
+the time step. Use `verified_junction_failure_mask` for classification:
+it refuses unverified or disagreeing results. Two-grid agreement
+does not certify failure timing.
 
 ```sh
 python -m fibernet.examples.fiber_junction_web --output crossing-dry

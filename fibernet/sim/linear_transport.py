@@ -494,21 +494,26 @@ _PERIODIC_SPARSE_MAX_CONTRAST = 1e4
 def _periodic_sparse_component(B, D, g, tree, rank):
     # Solve on the mean-zero subspace. Projecting both the matrix and the
     # Jacobi preconditioner preserves symmetry. Normalize g before entry.
-    H = (B.T @ diags(g) @ B).tocsr()
-    diagonal = H.diagonal()
+    from ._periodic_packed_incidence import _PackedIncidence
+    packed=isinstance(B,_PackedIncidence)
+    H = None if packed else (B.T @ diags(g) @ B).tocsr()
+    diagonal = B.weighted_diagonal(g) if packed else H.diagonal()
     if np.any(diagonal <= 0.) or not np.isfinite(diagonal).all():
         raise ValueError("unresolved sparse conducting component")
 
     def matvec(x):
-        y = H @ (x - x.mean())
-        return y - y.mean()
+        q=x-x.mean()
+        y=B.T@(g*(B@q)) if packed else H@q
+        return y-y.mean()
 
     def precondition(x):
-        y = (x - x.mean()) / diagonal
-        return y - y.mean()
+        y=(x-x.mean())/diagonal
+        return y-y.mean()
 
-    system = LinearOperator(H.shape, matvec=matvec, dtype=float)
-    pre = LinearOperator(H.shape, matvec=precondition, dtype=float)
+    shape=(B.shape[1],B.shape[1])
+    system = LinearOperator(shape, matvec=matvec, dtype=float)
+    pre=B.reference_inverse(g) if packed else None
+    if pre is None:pre=LinearOperator(shape, matvec=precondition, dtype=float)
     rhs = B.T @ (g[:, None] * D)
     rhs -= rhs.mean(axis=0)
     # SciPy 1.7–1.11 uses tol; recent SciPy uses rtol. Both accept atol.
@@ -594,14 +599,17 @@ def solve_periodic_linear_transport(graph, cell, image_shift, conductance_S, *, 
     An=A/span; volume=np.linalg.det(An)
     if volume<=0 or np.linalg.cond(An)>1e4:
         raise ValueError("unresolved right-handed cell")
-    ids, edge_ids, _, ends=transport_graph_snapshot(graph)
+    ids, edge_ids, positions, ends=transport_graph_snapshot(graph)
     edges=set(edge_ids)
     def admit(mapping):
         return isinstance(mapping,Mapping) and all(isinstance(k,numbers.Integral) and not isinstance(k,(bool,np.bool_)) and k in edges for k in mapping)
     if not admit(image_shift) or not admit(conductance_S) or set(conductance_S)!=edges:
         raise ValueError("use known edge IDs with complete conductances")
     row={k:i for i,k in enumerate(ids)}
-    s=[]; gs=[]; adj=[[] for _ in ids]
+    s=[]; gs=[]
+    N=len(ids);n=round(N**(1/3))
+    possible_grid=N>=4096 and n**3==N and 3*N<=len(ends)<=9*N
+    adj=None if possible_grid else [[] for _ in ids]
     for k,(eid,(a,b)) in enumerate(zip(edge_ids,ends)):
         v=image_shift.get(eid,(0,0,0))
         if np.ma.isMaskedArray(v) or not isinstance(v,(list,tuple,np.ndarray)) or np.ndim(v)!=1 or len(v)!=3 or any(
@@ -618,8 +626,17 @@ def solve_periodic_linear_transport(graph, cell, image_shift, conductance_S, *, 
         if c!=0 and not 1e-100<=c<=1e100:
             raise ValueError("conductance outside supported range")
         gs.append(c)
-        if c:
+        if c and adj is not None:
             i,j=row[a],row[b]; adj[i].append((j,k,1));adj[j].append((i,k,-1))
+    if possible_grid:
+        ij=np.searchsorted(np.asarray(ids,dtype=np.int64),np.asarray(ends,dtype=np.int64).reshape(-1,2))
+        weights=np.asarray(gs,dtype=float)
+        result=_try_regular_grid_transport(edge_ids,positions,np.asarray(raw,float),ij,np.asarray(s,dtype=np.int64),weights,An,span,volume)
+        if result is not None:return result
+        adj=[[] for _ in ids]
+        for k,(i,j) in enumerate(ij):
+            if gs[k]:adj[i].append((j,k,1));adj[j].append((i,k,-1))
+        del ij,weights
     from collections import deque
     large_graph = len(ids)>8000 or len(ends)>32768
     seen={}; currents=np.zeros((len(ends),3)); C=np.zeros((3,3)); winding=[]; responses=[]
@@ -679,7 +696,35 @@ def solve_periodic_linear_transport(graph, cell, image_shift, conductance_S, *, 
             raise ValueError("unresolved current/energy balance")
         currents[ee]=scale*I
         responses.append(np.sqrt(scale)*Z)
-    winding_rank=_periodic_winding_rank(winding)
+    return _periodic_transport_result(edge_ids,_periodic_winding_rank(winding),responses,An,span,volume,currents)
+
+
+def _try_regular_grid_transport(edge_ids,positions,cell,ij,s,weights,An,span,volume):
+    """Optional exact topology plan for verified fully connected axis grid."""
+    from ._periodic_grid_tree import _regular_grid_tree_plan
+    if not np.all(weights>0):return None
+    plan=_regular_grid_tree_plan(positions,cell,ij,s,weights)
+    if plan is None:return None
+    D,tree,grid=plan
+    winding=np.unique(D[np.any(D!=0,axis=1)],axis=0)
+    rank=_periodic_winding_rank([tuple(map(int,z)) for z in winding])
+    scale=float(weights.max())
+    if rank!=3 or weights.min()/scale<1/_PERIODIC_SPARSE_MAX_CONTRAST:return None
+    N=len(positions)
+    B=coo_matrix((np.tile([-1.,1.],len(ij)),(np.repeat(np.arange(len(ij)),2),ij.ravel())),shape=(len(ij),N)).tocsr()
+    g=weights/scale
+    try:
+        Z,I=_periodic_sparse_component(B,D.astype(float),g,tree,rank)
+        cs=Z.T@Z;tolerance=2e-9*np.linalg.norm(cs)
+        if (not np.isfinite(cs).all() or np.linalg.norm(D.T@I-cs)>tolerance or np.linalg.norm(B.T@I)>2e-9*np.linalg.norm(I)):
+            raise ValueError("unresolved reference grid current/energy balance")
+        return _periodic_transport_result(edge_ids,rank,[np.sqrt(scale)*Z],An,span,volume,scale*I)
+    except ValueError:
+        # Specialized topology is optional; retain exact ordinary graph owner.
+        return None
+
+
+def _periodic_transport_result(edge_ids,winding_rank,responses,An,span,volume,currents):
     if winding_rank:
         response=np.concatenate(responses,axis=0)
         physical_response=response@An.T
@@ -692,7 +737,33 @@ def solve_periodic_linear_transport(graph, cell, image_shift, conductance_S, *, 
         C=response.T@response
         K=(physical_response.T@physical_response)/(span*volume)
     else:
-        K=np.zeros((3,3))
+        C=K=np.zeros((3,3))
     if not np.isfinite(K).all() or not np.isfinite(currents).all():
         raise ValueError("unrepresentable SI response")
     return PeriodicLinearTransport(tuple(edge_ids),winding_rank,*map(_periodic_freeze,(C,K,currents)))
+
+
+def prepare_periodic_linear_transport(graph, image_shift, *, length_unit):
+    """Prepare immutable candidate topology for repeated periodic transport.
+
+    Subsequent solves take explicit conductances and cell vectors. Active
+    support changes rebuild the exact topology; no conductance or physical
+    material law is inferred. The ordinary one-shot API is unchanged.
+    """
+    from ._prepared_periodic_transport import PreparedPeriodicLinearTransport
+    return PreparedPeriodicLinearTransport(graph,image_shift,length_unit=length_unit)
+
+
+def prepare_periodic_linear_transport_arrays(node_ids,edge_ids,endpoints,image_shifts,*,length_unit,positions=None):
+    """Prepare ordered stable-ID topology directly from real integer arrays.
+
+    Endpoints contain two distinct stable node IDs, not row indices. Image shifts contain
+    one explicit integer triple per edge. Optional coordinates only select
+    an exact reference-grid traversal; conductance is never inferred.
+    Above generic bounds, winding components with up to 8 stations and 64
+    active branches use bounded dense batches; up to 64 other winding
+    components are solved separately. Exact zero-winding components, trees
+    and isolated stations carry no periodic current.
+    """
+    from ._prepared_periodic_transport import PreparedPeriodicLinearTransport
+    return PreparedPeriodicLinearTransport.from_arrays(node_ids,edge_ids,endpoints,image_shifts,length_unit=length_unit,positions=positions)

@@ -3,7 +3,7 @@
 `convert_exact_welded_crosslinks` is an opt-in topology/geometry conversion for
 legacy `FiberNetwork` objects. It does not replace the existing approximate
 `StructureGraph.from_fiber_network` endpoint projection or the separate
-`convert_single_welded_crosslink` contract.
+`convert_single_welded_crosslink` contract. The default endpoint projection rejects explicit crosslinks; historical projection requires `allow_approximate=True`.
 
 ```python
 import numpy as np
@@ -63,6 +63,8 @@ each original crosslink list index to the corresponding node. The same node
 may appear for multiple explicitly connected records. New node and edge IDs
 are allocated deterministically for the same input order; they are not source
 IDs. Radius, detached material copies, network metadata and box are copied.
+Source weld-triplet controls are kept in the detached report
+(`source_metadata`), not activated on the new node IDs.
 As in `StructureGraph`, a two-coordinate box is stored as `[x, y, 0]`.
 Each output edge has four segments. Source discretization and weld strength or
 stiffness are not represented.
@@ -75,11 +77,9 @@ be recovered.
 
 ## Serialization boundary
 
-The report describes the objects passed to this function. Legacy
-`FiberNetwork.load_json` already renumbers fiber IDs to their list indices;
-this converter cannot restore labels lost during that earlier load. For direct
-in-memory conversion, repeated or sparse source IDs remain report labels, not
-mapping keys. Default legacy weld properties serialize as Python JSON's
+The report describes the objects passed to this function. `FiberNetwork.load_json` preserves recorded fiber IDs, including repeated or sparse labels.
+Crosslink references and report mapping keys use fiber list positions, not
+those labels. Default legacy weld properties serialize as Python JSON's
 `Infinity`, whereas native JSON compatibility depends on the copied fields.
 Use the native graph for editing after an admitted conversion; do not claim
 arbitrary legacy or metadata serialization is lossless.
@@ -102,5 +102,5 @@ python -m unittest discover -s tests -p 'test_multi_junction_import.py' -v
 python -m unittest discover -s tests -p 'test_multi_junction_saved_workflow.py' -v
 ```
 
-The saved workflow explicitly expects legacy loading to renumber fiber labels.
+The saved workflow verifies that legacy loading preserves recorded fiber labels.
 It does not claim arbitrary legacy JSON or material metadata is lossless.
