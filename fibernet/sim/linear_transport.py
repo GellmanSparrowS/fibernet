@@ -472,15 +472,86 @@ def _periodic_freeze(x):
     return np.frombuffer(x.tobytes(), dtype=x.dtype).reshape(x.shape)
 
 
+def _periodic_winding_basis(rows):
+    # Python integers keep cross-products/determinants exact even for large
+    # admitted image shifts; the compact storage itself is signed int64.
+    basis = []
+    cross = None
+    for row in rows:
+        r = tuple(map(int, row))
+        if not any(r):
+            continue
+        if not basis:
+            basis.append(r)
+        elif len(basis) == 1:
+            a = basis[0]
+            c = (a[1]*r[2]-a[2]*r[1], a[2]*r[0]-a[0]*r[2], a[0]*r[1]-a[1]*r[0])
+            if any(c):
+                basis.append(r)
+                cross = c
+        elif sum(x*y for x,y in zip(cross,r)):
+            basis.append(r)
+            break
+    return basis
+
+
 def _periodic_winding_rank(rows):
-    a = next((r for r in rows if any(r)), None)
-    if a is None:
-        return 0
-    for b in rows:
-        cross = (a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0])
-        if any(cross):
-            return 3 if any(sum(x*y for x,y in zip(cross,c)) for c in rows) else 2
-    return 1
+    return len(_periodic_winding_basis(rows))
+
+
+def _periodic_compact_components(node_count, ends, shifts, positive):
+    """Exact original insertion-order BFS using compact integer incidence.
+    
+    Zero-conductance links do not connect components. Each physical edge
+    retains its original row and orientation, including repeated endpoints.
+    The admitted shift and node bounds make int64 lift/cycle sums exact.
+    """
+    edges = np.asarray(ends, dtype=np.int64)
+    a,b = edges.T
+    ids = np.flatnonzero(positive)
+    src = np.empty(2*len(ids),dtype=np.int64)
+    dst = np.empty_like(src)
+    src[::2],src[1::2] = a[ids],b[ids]
+    dst[::2],dst[1::2] = b[ids],a[ids]
+    p = np.argsort(src, kind="stable")
+    indptr = np.r_[0,np.cumsum(np.bincount(src,minlength=node_count),dtype=np.int64)]
+    dest = dst[p]
+    arc_edge = ids[p//2]
+    arc_sign = np.where(p%2==0,1,-1).astype(np.int8)
+    del src,dst,p,ids
+    lifts = np.zeros((node_count,3),dtype=np.int64)
+    labels = np.full(node_count,-1,dtype=np.int32)
+    order = np.empty(node_count,dtype=np.int64)
+    tree = np.empty((max(node_count-1,0),4),dtype=np.int64)
+    bounds=[]; tail=nt=0
+    for root in range(node_count):
+        if labels[root]>=0:
+            continue
+        label=len(bounds);start=tail;ts=nt;head=tail
+        labels[root]=label;order[tail]=root;tail+=1
+        while head<tail:
+            v=int(order[head]);head+=1
+            for idx in range(int(indptr[v]),int(indptr[v+1])):
+                w=int(dest[idx])
+                if labels[w]>=0:
+                    continue
+                k=int(arc_edge[idx]);d=int(arc_sign[idx])
+                labels[w]=label;order[tail]=w;tail+=1
+                tree[nt]=(w,v,k,d);nt+=1;lifts[w]=lifts[v]+d*shifts[k]
+        bounds.append((root,start,tail,ts,nt))
+    ids=np.flatnonzero(positive)
+    edge_labels=labels[a[ids]]
+    if not np.array_equal(edge_labels,labels[b[ids]]):
+        raise ValueError("unresolved compact conducting components")
+    p=np.argsort(edge_labels,kind="stable");ids=ids[p]
+    edge_ptr=np.r_[0,np.cumsum(np.bincount(edge_labels,minlength=len(bounds)),dtype=np.int64)]
+    del p,edge_labels,arc_edge,arc_sign,dest,indptr
+    for label,(root,start,end,ts,te) in enumerate(bounds):
+        ee=ids[edge_ptr[label]:edge_ptr[label+1]]
+        if not len(ee):
+            continue
+        cycle=shifts[ee]+lifts[a[ee]]-lifts[b[ee]]
+        yield root,np.sort(order[start:end]),ee,tree[ts:te],cycle
 
 
 _PERIODIC_DENSE_NODES = 128
@@ -602,7 +673,8 @@ def solve_periodic_linear_transport(graph, cell, image_shift, conductance_S, *, 
     if not admit(image_shift) or not admit(conductance_S) or set(conductance_S)!=edges:
         raise ValueError("use known edge IDs with complete conductances")
     row={k:i for i,k in enumerate(ids)}
-    s=[]; gs=[]; adj=[[] for _ in ids]
+    large_graph = len(ids)>8000 or len(ends)>32768
+    s=[]; gs=[]; adj=None if large_graph else [[] for _ in ids]
     for k,(eid,(a,b)) in enumerate(zip(edge_ids,ends)):
         v=image_shift.get(eid,(0,0,0))
         if np.ma.isMaskedArray(v) or not isinstance(v,(list,tuple,np.ndarray)) or np.ndim(v)!=1 or len(v)!=3 or any(
@@ -619,29 +691,45 @@ def solve_periodic_linear_transport(graph, cell, image_shift, conductance_S, *, 
         if c!=0 and not 1e-100<=c<=1e100:
             raise ValueError("conductance outside supported range")
         gs.append(c)
-        if c:
+        if c and adj is not None:
             i,j=row[a],row[b]; adj[i].append((j,k,1));adj[j].append((i,k,-1))
-    from collections import deque
-    large_graph = len(ids)>8000 or len(ends)>32768
-    seen={}; currents=np.zeros((len(ends),3)); C=np.zeros((3,3)); winding=[]; responses=[]
-    for i in range(len(ids)):
-        if i in seen:
+    def small_components():
+        seen={}
+        for i in range(len(ids)):
+            if i in seen:
+                continue
+            seen[i]=(0,0,0); stack=[i]; component={i}; ee=set(); tree=[]
+            while stack:
+                a=stack.pop()
+                for b,k,d in adj[a]:
+                    ee.add(k)
+                    if b not in seen:
+                        seen[b]=tuple(x+d*y for x,y in zip(seen[a],s[k]))
+                        component.add(b);stack.append(b);tree.append((b,a,k,d))
+            ee=sorted(ee)
+            cyc=[tuple(q+x-y for q,x,y in zip(s[e],seen[row[ends[e][0]]],seen[row[ends[e][1]]])) for e in ee]
+            yield i,sorted(component),ee,tree,cyc
+    currents=np.zeros((len(ends),3)); C=np.zeros((3,3)); winding=[]; responses=[]
+    if large_graph:
+        ends_rows=np.asarray([(row[a],row[b]) for a,b in ends],dtype=np.int64).reshape(-1,2)
+        s=np.asarray(s,dtype=np.int64).reshape(-1,3)
+        gs=np.asarray(gs,dtype=float)
+        components=_periodic_compact_components(len(ids),ends_rows,s,gs>0)
+        local_rows=np.empty(len(ids),dtype=np.int64)
+    else:
+        components=small_components()
+    for i,component,ee,tree,cyc in components:
+        basis=_periodic_winding_basis(cyc)
+        if not basis:
             continue
-        seen[i]=(0,0,0); stack=deque([i]) if large_graph else [i]; component={i}; ee=set(); tree=[]
-        while stack:
-            a=stack.popleft() if large_graph else stack.pop()
-            for b,k,d in adj[a]:
-                ee.add(k)
-                if b not in seen:
-                    seen[b]=tuple(x+d*y for x,y in zip(seen[a],s[k]))
-                    component.add(b);stack.append(b);tree.append((b,a,k,d))
-        ee=sorted(ee)
-        cyc=[tuple(q+x-y for q,x,y in zip(s[e],seen[row[ends[e][0]]],seen[row[ends[e][1]]])) for e in ee]
-        if not any(any(v) for v in cyc):
-            continue
-        winding.extend(cyc)
-        lookup={v:k for k,v in enumerate(sorted(component-{i}))}
-        g=np.array([gs[e] for e in ee]); scale=float(g.max())
+        winding=_periodic_winding_basis(winding+basis)
+        if large_graph:
+            others=component[component!=i]
+            local_rows[others]=np.arange(len(others),dtype=np.int64);local_rows[i]=len(others)
+            lookup={v:k for k,v in enumerate(others)} if len(component)<=_PERIODIC_DENSE_NODES and len(ee)<=_PERIODIC_DENSE_EDGES else None
+        else:
+            lookup={v:k for k,v in enumerate(v for v in component if v!=i)}
+        g=gs[ee] if large_graph else np.array([gs[e] for e in ee]); scale=float(g.max())
         if g.min()/scale < 1e-12:
             raise ValueError("conductance contrast outside supported winding component range")
         D=np.array(cyc,dtype=float)
@@ -665,14 +753,18 @@ def solve_periodic_linear_transport(graph, cell, image_shift, conductance_S, *, 
                 raise ValueError("conductance contrast outside supported sparse winding component range")
             # Exact discovery tree and integer cycle rows are shared with
             # the dense owner. Use full incidence for mean-zero CG.
-            lookup[i]=len(lookup)
             rows=np.repeat(np.arange(len(ee)),2)
-            cols=[lookup[row[n]] for e in ee for n in ends[e]]
+            if large_graph:
+                cols=local_rows[ends_rows[ee]].ravel()
+                local_tree=np.c_[local_rows[tree[:,0]],local_rows[tree[:,1]],np.searchsorted(ee,tree[:,2]),tree[:,3]]
+            else:
+                lookup[i]=len(lookup)
+                cols=[lookup[row[n]] for e in ee for n in ends[e]]
+                edge_lookup={e:k for k,e in enumerate(ee)}
+                local_tree=[(lookup[v],lookup[p],edge_lookup[e],d) for v,p,e,d in tree]
             values=np.tile((-1.,1.), len(ee))
-            B=coo_matrix((values,(rows,cols)),shape=(len(ee),len(lookup))).tocsr()
-            edge_lookup={e:k for k,e in enumerate(ee)}
-            local_tree=[(lookup[v],lookup[p],edge_lookup[e],d) for v,p,e,d in tree]
-            Z,I=_periodic_sparse_component(B,D,g/scale,local_tree,_periodic_winding_rank(cyc))
+            B=coo_matrix((values,(rows,cols)),shape=(len(ee),len(component))).tocsr()
+            Z,I=_periodic_sparse_component(B,D,g/scale,local_tree,len(basis))
         cs=Z.T@Z
         tolerance=2e-9*np.linalg.norm(cs)
         if (not np.isfinite(cs).all() or np.linalg.norm(D.T@I-cs)>tolerance or
