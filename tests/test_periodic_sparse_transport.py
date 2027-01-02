@@ -158,7 +158,17 @@ class SparsePeriodicTransport(unittest.TestCase):
         with patch.object(owner,"_PERIODIC_DENSE_NODES",0):
             got=solve(case)
         compare(got,ref)
-        for contrast in (10001.,1e8,1e13):
+        # New bounded extension: the same irregular graph is compared with
+        # the existing independent dense owner, not merely admitted by a cap.
+        for contrast in (10001.,99000.):
+            ext=dict(g)
+            ext[min(ext,key=ext.get)]=max(ext.values())/contrast
+            extended_case=(large[0],large[1],large[2],ext)+large[4:]
+            ref=solve(extended_case)
+            with patch.object(owner,"_PERIODIC_DENSE_NODES",0):
+                got=solve(extended_case)
+            compare(got,ref)
+        for contrast in (100001.,1e8,1e13):
             g=dict(g)
             g[min(g,key=g.get)]=max(g.values())/contrast
             with patch.object(owner,"_PERIODIC_DENSE_NODES",0):

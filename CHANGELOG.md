@@ -1,3 +1,9 @@
+## [4.92.27]
+
+### Improved
+- Extend bounded sparse periodic resistor-network transport to conductance contrast up to 1e5, with a graph-only optional AMG fallback when CG or directional current checks fail.
+- Verify current balance over the resolved winding response subspace at high contrast, retaining existing energy and direction checks and fail-closed behavior.
+
 ## [4.92.26]
 
 ### Added

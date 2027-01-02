@@ -5373,7 +5373,7 @@
   },
   "fibernet/sim/linear_transport.py": {
     "purpose": "Steady scalar electrical transport with explicit edge conductances.",
-    "sha256": "35469c9e966f84465066826abf866ae5b944ee365697c377eaa6d3b7433463e2",
+    "sha256": "cf75740aff8ae640047252066d3af1c3189ba8d6872b342966e3d3fab526a172",
     "status": "active",
     "symbols": [
       "FloatingComponentError",
@@ -5391,7 +5391,11 @@
       "_periodic_winding_basis",
       "_periodic_winding_rank",
       "_periodic_compact_components",
+      "_PeriodicCGUnresolved",
+      "_PeriodicDirectionalUnresolved",
       "_periodic_sparse_component",
+      "_periodic_sparse_diagnostics",
+      "_periodic_sparse_amg_component",
       "solve_periodic_linear_transport"
     ]
   },
@@ -6007,7 +6011,7 @@
   },
   "fibernet/version.py": {
     "purpose": "FiberNet Version Information",
-    "sha256": "74b39372dc64a523408dd730050258d91116cc7e3bb08f2ec657eb96ed165ce7",
+    "sha256": "f73359dc49e2a4243bb7ce6d77f55a0e56c1a0fe5e9ea385ff56aa67702919ff",
     "status": "active",
     "symbols": []
   },
@@ -10252,6 +10256,23 @@
       "TestPeriodicGeometricallyExact"
     ]
   },
+  "tests/test_periodic_high_contrast_transport.py": {
+    "purpose": "High-contrast winding components retain physical and directional checks.",
+    "sha256": "cfb162833a9728a9e74454eeb454cf1f2bcf69372b3e9174c508d96ccec1b2e8",
+    "status": "active",
+    "symbols": [
+      "grid",
+      "solve",
+      "test_sparse_high_contrast_analytic_and_coordinate_independence",
+      "test_sparse_high_contrast_direct_without_optional_dependency",
+      "test_extended_cap_still_refuses_larger_range",
+      "test_high_contrast_optional_amg_native_guarded_fallback",
+      "test_old_range_cg_failure_is_not_changed_to_fallback",
+      "test_high_contrast_optional_dependency_missing_still_fails_closed",
+      "test_high_contrast_rank_deficient_nonaxis_against_dense",
+      "test_high_contrast_current_subspace_under_mixed_winding_basis"
+    ]
+  },
   "tests/test_periodic_large_transport.py": {
     "purpose": "Synthetic complete Graph above the old periodic transport node cap.",
     "sha256": "8a119dbb0445d1e944356391bbe82337b7ba112c2a6aa18b6795137527d96188",
@@ -10290,7 +10311,7 @@
   },
   "tests/test_periodic_sparse_transport.py": {
     "purpose": "Compare the sparse periodic electrical owner with independent controls.",
-    "sha256": "93cada26d851013687e6b3778e152ee2e90565e703eb90fa7b7bc8a5c8736ba4",
+    "sha256": "5cf5ddeb53169a9301b9b5bfeac4a4a252bff91ad342b3fe55644ea6b6e7b519",
     "status": "active",
     "symbols": [
       "irregular",

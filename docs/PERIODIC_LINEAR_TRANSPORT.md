@@ -15,15 +15,24 @@ conductances. For a mechanical response, calculate new conductances separately
 from current fiber arc lengths, explicit section and resistivity assumptions,
 then pass the deformed cell and unchanged topological image shifts.
 The solver does not infer material conductivity, contact or piezoresistivity.
+For a geometry-only comparison, evaluate `A1 @ C0 @ A1.T / det(A1)` with the
+original lattice response `C0` and the new cell `A1`. This separates the change
+in spatial scaling/direction from a change in the resistor network response.
+A lattice conductance component is not the resistance of an arbitrary finite
+electrode configuration.
 
 Positive-conductance components are independently gauged. Components with zero
 winding contribute exact zero. Parallel edges and stable IDs are retained.
 Components through 128 nodes and 512 edges use the dense reference; larger
 components use preconditioned sparse CG. Graph bounds: 288,000 nodes and 1,050,000 edges. Larger graphs use a breadth-first integer gauge to limit unnecessary
-cycle-lift cancellation; physical edge currents and tensors are gauge invariant. Conductance contrast above 1e12 (dense) or 1e4 (sparse) rejects, as do
-non-convergence and unresolved current, energy or lattice/physical response
-directions. Sparse current-balance and tree-routed energy checks are numerical
-diagnostics, not rigorous floating-point error certificates.
+cycle-lift cancellation; physical edge currents and tensors are gauge invariant.
+Conductance contrast above 1e12 (dense) or 1e5 (sparse) rejects. Sparse components
+above contrast 1e4 additionally check current balance over the resolved winding
+response subspace, with optional graph-only AMG (`fibernet[solid-iterative]`)
+when ordinary CG or directional current acceptance fails. Non-convergence and
+unresolved current, energy or lattice/spatial response directions still reject.
+Sparse current-balance and tree-routed energy checks are numerical diagnostics,
+not rigorous floating-point error certificates.
 The admission bounds are not a guarantee of convergence or memory use for every topology.
 A synthetic irregular 125,000-node / 425,000-edge 3D cell completed in 9.7 s
 with about 1.1 GB peak process memory on a single CPU thread, including Graph
