@@ -71,10 +71,11 @@ def compare_supports(time_step_s):
             raise ValueError("Expected at least one compressive contact")
         opened = np.any(gap_m[near[0] + 1 :] > 1e-7)
         cases[name] = dict(
-            junction_count=int(np.count_nonzero(junctions >= 0)),
-            strand_count=int(np.count_nonzero(strands >= 0)),
-            first_junction_failure_s=_earliest_failure(junctions, time_step_s),
-            first_strand_failure_s=_earliest_failure(strands, time_step_s),
+            numerical_junction_failure_count=int(np.count_nonzero(junctions >= 0)),
+            junction_fracture_status=result.junction_fracture_status,
+            numerical_strand_failure_count=int(np.count_nonzero(strands >= 0)),
+            numerical_first_junction_failure_s=_earliest_failure(junctions, time_step_s),
+            numerical_first_strand_failure_s=_earliest_failure(strands, time_step_s),
             junction_rupture_work_J=float(result.junction_energy_J[-1, 1]),
             strand_rupture_work_J=float(result.body_seam_energy_J[-1, 1]),
             final_sphere_vertical_velocity_m_s=float(

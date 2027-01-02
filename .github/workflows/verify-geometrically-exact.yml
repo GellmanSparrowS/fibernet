@@ -2,10 +2,10 @@ name: Geometrically exact frame
 
 on:
   pull_request:
-    paths: ['.github/workflows/verify-geometrically-exact.yml', 'pyproject.toml', 'fibernet/sim/geometrically_exact.py', 'fibernet/sim/_native_geometrically_exact.py', 'fibernet/sim/_geometric_reference.py', 'fibernet/sim/_ge_compatible_tangent.py', 'fibernet/sim/_ge_tangent_interval.py', 'fibernet/sim/_compatible*', 'fibernet/sim/_ge_*', 'fibernet/sim/sections.py', 'tests/test_compatible*', 'tests/test_ge_successor_admission.py', 'fibernet/examples/curved_frame_transport.py', 'fibernet/sim/nodal_controls.py', 'fibernet/units.py', 'docs/GEOMETRICALLY_EXACT_FRAME.md', 'fibernet/core/**', 'tests/test_geometrically_exact_*.py']
+    paths: ['.github/workflows/verify-geometrically-exact.yml', 'pyproject.toml', 'fibernet/sim/geometrically_exact.py', 'fibernet/sim/_native_geometrically_exact.py', 'fibernet/sim/_geometric_reference.py', 'fibernet/sim/_ge_compatible_tangent.py', 'fibernet/sim/_ge_tangent_interval.py', 'fibernet/sim/_compatible*', 'fibernet/sim/_ge_*', 'fibernet/sim/_nonlinear_periodic_history.py', 'fibernet/sim/_linear_periodic_history.py', 'fibernet/sim/_section_history_ramp.py', 'fibernet/sim/sections.py', 'tests/test_compatible*', 'tests/test_ge_successor_admission.py', 'fibernet/examples/curved_frame_transport.py', 'fibernet/sim/nodal_controls.py', 'fibernet/units.py', 'docs/GEOMETRICALLY_EXACT_FRAME.md', 'fibernet/core/**', 'tests/test_geometrically_exact_*.py']
   push:
     branches: [main]
-    paths: ['.github/workflows/verify-geometrically-exact.yml', 'pyproject.toml', 'fibernet/sim/geometrically_exact.py', 'fibernet/sim/_native_geometrically_exact.py', 'fibernet/sim/_geometric_reference.py', 'fibernet/sim/_ge_compatible_tangent.py', 'fibernet/sim/_ge_tangent_interval.py', 'fibernet/sim/_compatible*', 'fibernet/sim/_ge_*', 'fibernet/sim/sections.py', 'tests/test_compatible*', 'tests/test_ge_successor_admission.py', 'fibernet/examples/curved_frame_transport.py', 'fibernet/sim/nodal_controls.py', 'fibernet/units.py', 'docs/GEOMETRICALLY_EXACT_FRAME.md', 'fibernet/core/**', 'tests/test_geometrically_exact_*.py']
+    paths: ['.github/workflows/verify-geometrically-exact.yml', 'pyproject.toml', 'fibernet/sim/geometrically_exact.py', 'fibernet/sim/_native_geometrically_exact.py', 'fibernet/sim/_geometric_reference.py', 'fibernet/sim/_ge_compatible_tangent.py', 'fibernet/sim/_ge_tangent_interval.py', 'fibernet/sim/_compatible*', 'fibernet/sim/_ge_*', 'fibernet/sim/_nonlinear_periodic_history.py', 'fibernet/sim/_linear_periodic_history.py', 'fibernet/sim/_section_history_ramp.py', 'fibernet/sim/sections.py', 'tests/test_compatible*', 'tests/test_ge_successor_admission.py', 'fibernet/examples/curved_frame_transport.py', 'fibernet/sim/nodal_controls.py', 'fibernet/units.py', 'docs/GEOMETRICALLY_EXACT_FRAME.md', 'fibernet/core/**', 'tests/test_geometrically_exact_*.py']
 
 permissions:
   contents: read
@@ -93,6 +93,7 @@ jobs:
           with tempfile.TemporaryDirectory() as root:
               names = ("test_compatible_finite_geometrically_exact.py",
                        "test_compatible_periodic_geometrically_exact.py",
+                       "test_compatible_periodic_history.py",
                        "test_compatible_periodic_iterative.py",
                        "test_compatible_periodic_trust_region.py",
                        "test_ge_successor_admission.py")

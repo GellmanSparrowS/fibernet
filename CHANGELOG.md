@@ -10,6 +10,20 @@
 - Preserve parallel physical fibers and stable radius/edge associations in FiberScope welding; invalidate older engine caches.
 - Preserve explicit fiber material values, reject unresolved coordinate precision and near-threshold endpoint coincidence, and distinguish stretch ratio from engineering strain in FiberScope exports.
 - Preserve signed, state-aligned FiberScope grip reactions in plots, cached runs and exports, including nonmonotone responses.
+- Mark example fracture counts and times as numerical diagnostics, distinct from certified classification.
+
+## [4.92.20]
+
+### Added
+- Opt-in geometrically exact periodic Maxwell frame histories, with mixed passive spectra and explicit subdivisions.
+- Local checkpoint recovery, work/energy balance and per-increment tangent stability reporting.
+- Retain the linear default; unresolved stability remains explicit.
+
+## [4.92.19]
+
+### Fixed
+- Preserve Maxwell elastic branch states and evaluate stored-energy increments without cancellation in periodic material histories.
+- Retain physical balance checks and add long-hold, scale-invariance and tiny-step regression coverage.
 
 ## [4.92.18]
 

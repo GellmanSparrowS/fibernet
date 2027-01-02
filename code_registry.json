@@ -1703,7 +1703,7 @@
   },
   "fibernet/examples/fiber_junction_web.py": {
     "purpose": "Run a synthetic sphere impact on an orb web with separable crossings.",
-    "sha256": "8d8a48f952736e7180666e8b3d2329b7191156637af54d1377066ca27f67f3d2",
+    "sha256": "0819aa79f4c726b591e05c9b6c742af978fdaf71449458060c61085bcf67b5d9",
     "status": "active",
     "symbols": [
       "build_separable_web",
@@ -1713,7 +1713,7 @@
   },
   "fibernet/examples/fiber_strand_web.py": {
     "purpose": "Simulate sphere impact with separable crossings and declared strand seams.",
-    "sha256": "6d6cfd975327d5d8134e80d0841ba849b35eeb27904bf88f965dc76254f7993d",
+    "sha256": "fe6d9177999f71982b38f79df7f5aae42e58355b216c97c52ea0084e894f6b74",
     "status": "active",
     "symbols": [
       "build_strand_web",
@@ -4337,6 +4337,23 @@
       "frame"
     ]
   },
+  "fibernet/sim/_ge_history_tangent_certificate.py": {
+    "purpose": "Bounded conditional SPD certificate for a compatible stored section tangent.",
+    "sha256": "072c3d7d3646b691980ac23c4268ad5597ae280ca60966d43a0eb8413eb3e498",
+    "status": "active",
+    "symbols": [
+      "_up",
+      "_down",
+      "_gamma",
+      "_sum_upper",
+      "_product_upper",
+      "_shifted_bound",
+      "_trial_shift",
+      "_scatter_upper",
+      "_spectral_upper",
+      "_certify_condensed"
+    ]
+  },
   "fibernet/sim/_ge_periodic_input.py": {
     "purpose": "Shared exact SI periodic input for native and compatible frame research.",
     "sha256": "b10a2ee148615e562b476bd6c4ec9fa133eb52eb0278852dcb69bea4e8565dc6",
@@ -4480,7 +4497,7 @@
   },
   "fibernet/sim/_linear_periodic_history.py": {
     "purpose": "Sparse small-strain periodic frame history with shared local Maxwell ramps.",
-    "sha256": "7835eb790b9e66c789a28623fd29dd48c4f15ae0d0ede70b5fb299b0d34b9faf",
+    "sha256": "5b631c6106486b29d318ad8a6bb95ce44cbe66b7e10c2d49fc527ea3edef1fea",
     "status": "active",
     "symbols": [
       "_history_resource_limits",
@@ -4512,6 +4529,30 @@
     "status": "active",
     "symbols": [
       "solve"
+    ]
+  },
+  "fibernet/sim/_nonlinear_periodic_history.py": {
+    "purpose": "Compatible periodic section-Maxwell history on the existing native GE owner.",
+    "sha256": "2632713c0a82ea6cccd51e155e3b18bfd8e4339d4944acfa85fb72c9d4479efa",
+    "status": "active",
+    "symbols": [
+      "_macro",
+      "_potential",
+      "_relative_potential",
+      "_relative_grad_value",
+      "_fused",
+      "_hash",
+      "_json_hash",
+      "_file_hash",
+      "_source_binding",
+      "_checkpoint_identity",
+      "_tangent_stability",
+      "_material_balance_ok",
+      "_verify_prefix_rows",
+      "_verify_saved_endpoint",
+      "_write_checkpoint",
+      "solve",
+      "_solve"
     ]
   },
   "fibernet/sim/_periodic_connected_components.py": {
@@ -4677,7 +4718,7 @@
   },
   "fibernet/sim/_section_history_ramp.py": {
     "purpose": "Pure shared endpoint-ramp constitutive arithmetic, without a solver backend.",
-    "sha256": "5213f14352e9318af2ae67407a508b1c33bee83cc5455d92668c47bb325cc4c7",
+    "sha256": "919237459a13a877984767f21527747f409f1f6cd06aca7f8e19f9093a70c1f5",
     "status": "active",
     "symbols": [
       "_reject_masks",

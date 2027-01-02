@@ -3026,20 +3026,20 @@
         "zh": "周期纤维应变历程"
       },
       "description": {
-        "en": "Periodic Maxwell strain history.",
-        "zh": "周期Maxwell应变历程。"
+        "en": "Linear or compatible geometrically exact periodic Maxwell history.",
+        "zh": "线性或兼容几何精确周期Maxwell历程。"
       },
       "input": {
         "en": "3D periodic graph, time (s), six strain components, edge material law.",
         "zh": "三维周期图、时间（s）、六分量应变、边材料。"
       },
       "output": {
-        "en": "Stress, energy, dissipation, work, balance, ID-aligned fluctuations.",
-        "zh": "应力、能量、耗散、功、平衡、ID涨落。"
+        "en": "Stress, energy, dissipation, work, balance, ID-aligned fluctuations; nonlinear tangent stability status.",
+        "zh": "应力、能量、耗散、功、平衡、ID涨落；非线性切线稳定性状态。"
       },
       "caveat": {
-        "en": "Small strain; full-winding welded circular beams; solid-iterative.",
-        "zh": "小应变全贯通焊接圆梁；solid-iterative。"
+        "en": "Circular welded full-winding cell; nonlinear requires explicit subdivisions and time/space refinement. Unresolved tangent status is not a stability certificate.",
+        "zh": "全贯通焊接圆梁；非线性须显式分段并检查时空收敛。未确定的切线状态不是稳定性证明。"
       },
       "docsPath": "docs/PERIODIC_FRAME_HOMOGENIZATION.md",
       "availability": "source_documented_not_runtime_certified",
@@ -3070,8 +3070,8 @@
         "zh": "按序输出独立历程，材料状态重置。"
       },
       "caveat": {
-        "en": "Same limits as periodic frame history.",
-        "zh": "同周期纤维应变历程限制。"
+        "en": "Small strain only; identical instantaneous moduli.",
+        "zh": "仅小应变，瞬时模量不变。"
       },
       "docsPath": "docs/PERIODIC_FRAME_HOMOGENIZATION.md",
       "availability": "source_documented_not_runtime_certified",

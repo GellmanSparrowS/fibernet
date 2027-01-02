@@ -43,7 +43,23 @@ class PeriodicFrameHistoryCase:
 
 @dataclass(frozen=True)
 class PeriodicFrameHistory:
-    """Small-strain, work-conjugate periodic stress history in SI."""
+    """Work-conjugate periodic stress history in SI.
+
+    Linear by default; geometrically exact results use the prescribed
+    symmetric displacement-gradient components. Iterations counts linear
+    solver iterations or nonlinear Hessian evaluations per increment.
+    For geometrically exact histories, tangent_stability has one entry
+    per accepted increment (excluding the initial zero state):
+    "positive_numerical" is a full scaled numerical check of the current
+    discrete algorithmic tangent at fixed macro deformation, for at most
+    4000 free coordinates. "positive_stored_tangent" is a conditional
+    binary64 Schur/shifted-Cholesky certificate with explicit stored-factor
+    residual bounds for the stored discrete
+    tangent, when rod interiors can be eliminated to at most 4000 junction
+    coordinates. "unresolved" means only a bounded 24-step
+    negative-curvature screen on a larger tangent, not a positive stability
+    certificate. Neither guarantees dynamic, finite-wavevector, global
+    or postbuckling stability. Linear histories have an empty tuple."""
 
     times_s: np.ndarray
     macro_strain: np.ndarray
@@ -65,6 +81,9 @@ class PeriodicFrameHistory:
     fluctuation_node_ids: tuple
     final_translation_fluctuation_m: np.ndarray
     final_rotation_fluctuation_rad: np.ndarray
+    kinematics: str = "linear"
+    subdivisions: int = 1
+    tangent_stability: tuple = ()
 
 
 def _freeze(a):
@@ -74,23 +93,39 @@ def _freeze(a):
 
 def homogenize_periodic_frame_history(graph,cell,image_shift,*,length_unit,
         times_s,macro_strain_history,viscoelastic_material,poissons_ratio=.3,
-        beam_model="euler_bernoulli"):
-    """Prescribed small-strain history of a full-winding welded circular cell.
+        beam_model="euler_bernoulli",kinematics="linear",subdivisions=None,checkpoint_dir=None):
+    """Prescribed deformation history of a full-winding welded circular cell.
 
     A complete stable edge-ID map (or a single LinearViscoelasticMaterial)
     assigns passive Maxwell spectra with a positive equilibrium spring,
     a common real Poisson ratio and no parallel dashpot. The local strain
     ramps are integrated analytically between equilibrated endpoints.
     External work is trapezoidal; refine time for path accuracy. There is
-    no inertia, finite rotation, contact or temperature feedback.
+    no inertia, contact or temperature feedback. The default is linear.
+    Choose kinematics="geometrically_exact", beam_model="timoshenko" and
+    explicit subdivisions=1..8 for the bounded nonlinear compatible backend.
+    Refine both time and spatial subdivisions for the intended observables.
+    The nonlinear backend rejects detected nonpositive tangents. Inspect
+    result.tangent_stability: larger cells remain "unresolved" after a bounded
+    negative-curvature screen unless a bounded stored-tangent certificate succeeds.
 
-    Uses sparse AMG-CG with the optional solid-iterative extra; at most
+    The linear backend uses sparse AMG-CG with the optional solid-iterative extra; at most
     282,000 original edges, 48,000 nodes, 3,400,000 active branch scalars,
     6,800,000 edge-increments and 256 time increments; AMG hierarchy
     limited to 46 million sparse entries in the extended graph domain.
     Through 165,000 edges and 28,000 nodes the previous 2,000,000 branch,
     4,000,000 edge-increment and 26 million hierarchy limits remain.
     """
+    if type(kinematics) is not str or kinematics not in ("linear","geometrically_exact"):
+        raise ValueError("expected linear or geometrically_exact kinematics")
+    if kinematics=="geometrically_exact":
+        if beam_model!="timoshenko": raise ValueError("geometrically_exact history requires beam_model='timoshenko'")
+        if type(subdivisions) is not int or not 1<=subdivisions<=8: raise ValueError("geometrically_exact history requires explicit subdivisions from 1 to 8")
+        from ._nonlinear_periodic_history import solve
+        return solve(graph,cell,image_shift,length_unit=length_unit,times_s=times_s,macro_strain_history=macro_strain_history,
+                     viscoelastic_material=viscoelastic_material,poissons_ratio=poissons_ratio,beam_model=beam_model,subdivisions=subdivisions,checkpoint_dir=checkpoint_dir)
+    if subdivisions is not None or checkpoint_dir is not None:
+        raise ValueError("subdivisions and checkpoint_dir require geometrically_exact kinematics")
     from ._periodic_frame import _homogenize_periodic_frame_impl
     reference,history=_normalize_history(graph,times_s,macro_strain_history,viscoelastic_material,poissons_ratio)
     return _homogenize_periodic_frame_impl(
@@ -293,7 +328,7 @@ def _integrate_history(B,G,keep,volume,edge_ids,ids,h,beam_model,A,norms,solve_r
             c=_ramp_coefficients(law,dt);e,x,a,phi,*_,tangent=c
             coeff[law]=c
             ratio[idx]=tangent
-            bias[idx]=np.einsum("b,bm->m",e*a,state[law])+float(e@(phi-a))*old[idx]
+            bias[idx]=float(e@phi)*old[idx]-np.einsum("b,bm->m",e*a,state[law])
         if not np.isfinite(ratio).all() or np.any(ratio<=0) or not np.isfinite(bias).all():
             raise ValueError("unresolved linear history tangent or bias")
         if dt!=last_dt:
@@ -308,18 +343,22 @@ def _integrate_history(B,G,keep,volume,edge_ids,ids,h,beam_model,A,norms,solve_r
             last_dt=dt
         affine=G@hist[i+1];rhs=-(A.T@(ratio*affine-bias))
         q,iteration=solve_rhs(K,rhs)
-        s=affine+A@q;f=np.empty_like(s);trial_state={};U=W=D=0.
+        s=affine+A@q;f=np.empty_like(s);trial_state={};U=W=D=DU=0.
         for law,idx in groups.items():
             v=_ramp_trial(law,s[idx],old[idx],state[law],dt,coeff[law])
-            f[idx]=v['stress'];trial_state[law]=v['viscous_strain']
-            u=v['stored_energy_density'];u0=v['previous_stored_energy_density']
+            f[idx]=v['stress'];trial_state[law]=v['elastic_branch_strain']
+            u=v['stored_energy_density'];u0=v['previous_stored_energy_density'];du=v['stored_energy_increment_density']
             w=v['endpoint_work_density'];d=v['physical_dissipation_density']
-            scale=np.maximum(np.abs(w),np.abs(u-u0)+d)
-            if (np.any(d<0) or np.any(u<0) or not np.isfinite([u,u0,w,d]).all()
-                    or np.any(np.abs(w-(u-u0)-d)>1e-9*np.maximum(scale,1e-30))):
+            scale=np.maximum(np.abs(w),np.abs(du)+d)
+            # Independent roundoff-scale consistency of complete stored
+            # energies and stable increment; physical identity tolerance unchanged.
+            roundoff=(64*np.finfo(float).eps)*np.abs(u)+(64*np.finfo(float).eps)*np.abs(u0)+(64*np.finfo(float).eps)*np.abs(du)
+            if (np.any(d<0) or np.any(u<0) or not np.isfinite([u,u0,du,w,d,roundoff]).all()
+                    or np.any(np.abs((u-u0)-du)>roundoff)
+                    or np.any(np.abs(w-du-d)>1e-9*np.maximum(scale,1e-30))):
                 raise ValueError("unresolved local linear history material identity")
-            U+=float(np.sum(u));W+=float(np.sum(w));D+=float(np.sum(d))
-        if not np.isfinite(f).all() or not all(np.isfinite(x).all() for x in trial_state.values()) or not np.isfinite([U,W,D]).all() or min(U,D)<0:
+            U+=float(np.sum(u));W+=float(np.sum(w));D+=float(np.sum(d));DU+=float(np.sum(du))
+        if not np.isfinite(f).all() or not all(np.isfinite(x).all() for x in trial_state.values()) or not np.isfinite([U,W,D,DU]).all() or min(U,D)<0:
             raise ValueError("nonfinite or negative linear history energy")
         fn=float(np.linalg.norm(f))
         if not np.isfinite(fn):raise ValueError("unresolved linear history force norm")
@@ -329,7 +368,10 @@ def _integrate_history(B,G,keep,volume,edge_ids,ids,h,beam_model,A,norms,solve_r
             em=float(np.linalg.norm(g[~is_force])/mden/fn)
             er=float(np.linalg.norm((A.T@f)[free] if padded else A.T@f)/fn)
         else:ef=em=er=0.
-        ident=abs(W-(U-stored[-1])-D)/max(abs(W),abs(U-stored[-1])+D,1e-30)
+        energy_roundoff=(64*np.finfo(float).eps)*abs(U)+(64*np.finfo(float).eps)*abs(stored[-1])+(64*np.finfo(float).eps)*abs(DU)
+        if not np.isfinite(energy_roundoff) or abs((U-stored[-1])-DU)>energy_roundoff:
+            raise ValueError("unresolved complete energy and stable increment consistency")
+        ident=abs(W-DU-D)/max(abs(W),abs(DU)+D,1e-30)
         new_stress=(G.T@f)/volume
         work=float(.5*(new_stress+previous_stress)@(hist[i+1]-hist[i])*volume)
         if max(ef,em,er)>1e-8 or ident>1e-9 or not np.isfinite([ef,em,er,ident,work]).all() or not np.isfinite(new_stress).all():
