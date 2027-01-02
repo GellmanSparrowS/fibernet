@@ -11,7 +11,7 @@ import json
 import numpy as np
 
 from fibernet.core.structure_graph import StructureGraph
-from fibernet.sim._charge_relaxation import advance_passive_charge
+from fibernet.sim.electrostatics import advance_passive_charge
 from fibernet.sim._electrostatic_loads import electrostatic_loads
 
 

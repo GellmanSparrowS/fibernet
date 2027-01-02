@@ -10,7 +10,7 @@ from math import log
 import numpy as np
 
 from fibernet.core.structure_graph import StructureGraph
-from fibernet.sim._charge_relaxation import advance_passive_charge
+from fibernet.sim.electrostatics import advance_passive_charge
 from fibernet.sim.electrostatics import GroundedPlanarCollector, evaluate_electrostatic_loads
 
 _RADIUS_M = 3e-6

@@ -624,6 +624,23 @@
       "main"
     ]
   },
+  "examples/charge_contact_order.py": {
+    "purpose": "Reference: imposed electrical contact order changes residual static loads.",
+    "sha256": "dd1201272026c482c05e27d6e5eff2a24c720b6da0ee89fea8f1a0f314c223eb",
+    "status": "active",
+    "symbols": [
+      "compare_contact_order"
+    ]
+  },
+  "examples/charge_contact_overlap.py": {
+    "purpose": "Replay simultaneous conducting contacts at prescribed fiber poses.",
+    "sha256": "44277b3bcbb72e16b5b8c65b5d79c8fa0136131ed8ea9645248aa64d1338ca99",
+    "status": "active",
+    "symbols": [
+      "_replay",
+      "compare_contact_overlap"
+    ]
+  },
   "examples/comprehensive_demo.py": {
     "purpose": "Comprehensive FiberNet Demo Script",
     "sha256": "fb6a58aedefca04f456a25f7200e27c36270711b0e7771ebb9d7bb0cdcbd0420",
@@ -631,6 +648,16 @@
     "symbols": [
       "section",
       "main"
+    ]
+  },
+  "examples/contact_gated_charge_relaxation.py": {
+    "purpose": "Compare charge integration at a stiff contact onset.",
+    "sha256": "eb1eed97009e5053886f28a40b6594bc4426c0ecb51c103463c3889d16530015",
+    "status": "active",
+    "symbols": [
+      "_model",
+      "_advance",
+      "run_example"
     ]
   },
   "examples/contact_temperature_reference.py": {
@@ -655,6 +682,15 @@
     "status": "active",
     "symbols": [
       "CustomCellWorkflow"
+    ]
+  },
+  "examples/electrostatic_charge_decay.py": {
+    "purpose": "Residual charge and normal reactions after a prescribed leak starts.",
+    "sha256": "587f69f7a82a5d767791b9556f94ea9c440ff9d86e34ec006a7382587608b7b0",
+    "status": "active",
+    "symbols": [
+      "_interaction_matrix",
+      "run_example"
     ]
   },
   "examples/electrothermal_3d_cubic.py": {
@@ -3957,9 +3993,10 @@
   },
   "fibernet/sim/_charge_relaxation.py": {
     "purpose": "Private fixed-geometry reference for passive charge redistribution.",
-    "sha256": "e5d29323baaf45d5452e899679d8bc79874d9cecd281dd46c1b415fb9e8ca4c5",
+    "sha256": "c047b30af1ae2f208438ecea249b02201a8ab671f19f69b01dbc07ead9ebf039",
     "status": "active",
     "symbols": [
+      "_require_exact_float64",
       "_real_array",
       "advance_passive_charge"
     ]
@@ -4655,6 +4692,27 @@
       "conductance_from_segment_arclengths"
     ]
   },
+  "fibernet/sim/_sparse_charge_relaxation.py": {
+    "purpose": "Bounded sparse diagonal-capacitance passive charge interval.",
+    "sha256": "f79276dde7eba3c07b71cf32a93aa426f403667b8646c9f0f3c9110f8e6792d0",
+    "status": "active",
+    "symbols": [
+      "_ComponentRangeError",
+      "_voltage_difference",
+      "advance",
+      "advance_with_small_component_fallback"
+    ]
+  },
+  "fibernet/sim/_sparse_charge_small_component.py": {
+    "purpose": "Bounded, decimal uniformization of small diagonal-capacitance RC components.",
+    "sha256": "6306ec97c0bc8d4bddb0326a29899ce6e55d9c71092a9c52a964a6dcd46991c9",
+    "status": "active",
+    "symbols": [
+      "_d",
+      "_advance_component",
+      "advance_component"
+    ]
+  },
   "fibernet/sim/_spring_runtime_contract.py": {
     "purpose": "Internal contracts for cached spring dynamics and sorted step waypoints.",
     "sha256": "bab6e15bcef23682a505ab675ba1ec2fce0b7e9ced4e87527dd4a9d043d56cd9",
@@ -5056,7 +5114,7 @@
   },
   "fibernet/sim/electrostatics.py": {
     "purpose": "Fixed-charge electrostatic loads for straight 3D fiber segments.",
-    "sha256": "83ad8563e6b1e42c51078aaa599dbd7560a986a926042f84ad37dbba34c69227",
+    "sha256": "0122218e76d129765f23aca54226e8454e17889c011a867930e0eaeee0ebacb7",
     "status": "active",
     "symbols": [
       "ElectrostaticApproximationDiagnostics",
@@ -5065,6 +5123,7 @@
       "PreparedElectrostaticLoads",
       "PrescribedChargeSheet",
       "GroundedPlanarCollector",
+      "advance_passive_charge",
       "evaluate_electrostatic_loads",
       "prepare_electrostatic_loads"
     ]
@@ -5948,7 +6007,7 @@
   },
   "fibernet/version.py": {
     "purpose": "FiberNet Version Information",
-    "sha256": "41a5b69c7e5c75968a8d70e6d0ffdc2a7afa04ab61e4ca0c2c1da7c1dd3e73f1",
+    "sha256": "74b39372dc64a523408dd730050258d91116cc7e3bb08f2ec657eb96ed165ce7",
     "status": "active",
     "symbols": []
   },
@@ -10045,6 +10104,22 @@
     ],
     "sha256": "fddc32ea5fef08ff037be768f747c019078a35bb62d4fa014b5cc99cf4574baf"
   },
+  "tests/test_passive_charge_public_api.py": {
+    "purpose": "Public electrostatic interval surface: exact existing owner, truthful row order.",
+    "sha256": "d0a54167e46f654e00cc587ac196606e749ebf84a8b573237dd7eb116456e38a",
+    "status": "active",
+    "symbols": [
+      "test_public_function_retains_existing_owner_and_stable_row_order",
+      "test_public_dense_coupled_route",
+      "test_public_rejects_invisible_masks_and_temporal_values",
+      "test_nonphysical_mixed_inputs_and_precision_loss",
+      "test_wide_floating_values_checked_before_promotion",
+      "test_mixed_booleans_in_capacitance_and_branches",
+      "test_exact_large_integers_remain_admitted",
+      "test_nonstandard_array_providers_fail_before_promotion",
+      "test_real_float64_memmap_remains_supported"
+    ]
+  },
   "tests/test_pattern_3d_box_contract.py": {
     "purpose": "Reject invalid native 3-D cell extents before factories or meshing run.",
     "sha256": "200a185636f03d4ff33b32a22b677a7b7a5d6b9f940351bb4802d89d484d927c",
@@ -10955,6 +11030,39 @@
       "test_sparse_cpu_torch_uint16_reversed",
       "test_valid_integer_radius_and_zero_load",
       "test_parallel_and_deduplicated_tuple_contract"
+    ]
+  },
+  "tests/test_sparse_charge_relaxation.py": {
+    "purpose": "test_sparse_charge_relaxation",
+    "sha256": "170bf4cb6fd85300cbb340a4d7f5d90d9060ae6a7fc4a19e41ca8235ef2dedb9",
+    "status": "active",
+    "symbols": [
+      "test_sparse_matches_dense",
+      "test_sparse_short_and_floating",
+      "test_sparse_rejects_unresolved",
+      "test_sparse_subnormal_and_mixed_components",
+      "test_sparse_rejects_mutated_csr_and_masks",
+      "test_sparse_rejects_lost_small_component",
+      "test_exact_near_equipotential_product_difference",
+      "test_masked_internal_CSR_indices_rejected",
+      "test_star_cancellation_all_permutations",
+      "test_compensated_product_difference_near_tie",
+      "test_large_normal_chain_fast_exact_cancel"
+    ]
+  },
+  "tests/test_sparse_charge_small_component.py": {
+    "purpose": "Bounded high-precision fallback for physically valid small RC components.",
+    "sha256": "1d033e81dcf149d3171b9822af0e6172d88a0c08d0c0c5cbf96c1233f39a1430",
+    "status": "active",
+    "symbols": [
+      "chain",
+      "exact",
+      "test_small_high_dynamic_range_component_uses_certified_fallback",
+      "test_mixed_components_and_order_are_preserved",
+      "test_large_difficult_component_remains_fail_closed",
+      "test_too_many_difficult_components_remain_fail_closed",
+      "test_caller_decimal_context_does_not_change_physics",
+      "test_small_component_total_work_budget_remains_bounded"
     ]
   },
   "tests/test_sparse_fiber_connectivity.py": {

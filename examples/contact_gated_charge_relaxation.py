@@ -15,7 +15,7 @@ import numpy as np
 from scipy.optimize import brentq, nnls
 
 from examples.charge_conditioned_pull_off import _fixture
-from fibernet.sim._charge_relaxation import advance_passive_charge
+from fibernet.sim.electrostatics import advance_passive_charge
 
 
 def _model(segments):

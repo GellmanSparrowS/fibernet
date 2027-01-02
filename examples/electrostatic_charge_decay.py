@@ -15,7 +15,7 @@ import numpy as np
 
 from examples.electrostatic_contact_feedback import _fixture, _normal_reactions
 from fibernet.ml.beam_frame_fem import BeamFrameFEM
-from fibernet.sim._charge_relaxation import advance_passive_charge
+from fibernet.sim.electrostatics import advance_passive_charge
 from fibernet.sim.electrostatics import GroundedPlanarCollector, evaluate_electrostatic_loads
 from scipy.linalg import cho_factor, cho_solve
 

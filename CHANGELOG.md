@@ -1,3 +1,12 @@
+## [4.92.26]
+
+### Added
+- Public passive charge interval in the existing electrostatics module, with bounded sparse diagonal capacitance and the existing dense mutual-capacitance route.
+- High-precision treatment of bounded, high-dynamic-range small components using checked decimal uniformization.
+
+### Fixed
+- Reject masked, temporal, boolean, unsupported array providers and lossy float64 inputs before numerical coercion.
+
 ## [4.92.25]
 
 ### Improved
