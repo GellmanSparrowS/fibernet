@@ -48,3 +48,59 @@ def test_numpy_int64_edge_key_counter_check_does_not_overflow():
  with warnings.catch_warnings():
   warnings.simplefilter('error',RuntimeWarning)
   with pytest.raises(ValueError,match='allocator'):tile_periodic_3d(x,[1,1,1],{},(2,1,1))
+
+@pytest.mark.parametrize('dtype',['datetime64[ns]','timedelta64[ns]','datetime64[D]','timedelta64[D]'])
+@pytest.mark.parametrize('container',['vector','matrix','row_array','object_scalar','source_position'])
+def test_temporal_geometry_not_coerced(dtype,container):
+    x=g()
+    vals=np.array([1,1,1],dtype=dtype)
+    if container=='vector':
+        cell=vals
+    elif container=='matrix':
+        cell=np.eye(3,dtype=np.int64).astype(dtype)
+    elif container=='row_array':
+        cell=[r for r in np.eye(3,dtype=np.int64).astype(dtype)]
+    elif container=='object_scalar':
+        cell=np.array([vals[0],1,1],dtype=object)
+    else:
+        x.nodes[5].position=vals
+        cell=[1,1,1]
+    with pytest.raises(ValueError):
+        tile_periodic_3d(x,cell,{},1)
+
+@pytest.mark.parametrize('repeats',[
+    np.timedelta64(1,'ns'),np.datetime64(1,'ns'),
+    np.array([1,1,1],dtype='timedelta64[ns]'),np.array([1,1,1],dtype='datetime64[ns]'),
+    [np.timedelta64(1,'ns'),1,1], np.array([np.timedelta64(1,'ns'),1,1],dtype=object),
+    iter([np.timedelta64(1,'ns'),1,1]),
+])
+def test_temporal_repeats_not_integer_counts(repeats):
+    with pytest.raises(ValueError):
+        tile_periodic_3d(g(),[1,1,1],{},repeats)
+
+def test_temporal_grid_contract_shared():
+    from fibernet.core._grid_contract import normalize_grid
+    for v in (np.timedelta64(1,'ns'), [np.timedelta64(1,'ns'),1,1],
+              np.array([1,1,1],dtype='timedelta64[ns]')):
+        with pytest.raises(ValueError):
+            normalize_grid(v,3)
+    assert normalize_grid(np.array([1,2,3],dtype=np.int64),3)==(1,2,3)
+
+def test_preserve_mixed_exact_numeric_inputs():
+    x=g()
+    x.nodes[5].position=np.array([np.int64(1), np.float64(.25), 0],dtype=object)
+    y=tile_periodic_3d(x,np.array([np.int64(2),np.float64(1.),np.int64(1)],dtype=object),{},np.array([np.int64(1),1,1],dtype=object))
+    np.testing.assert_array_equal(y.graph.nodes[5].position,[1.,.25,0.])
+    np.testing.assert_array_equal(y.cell,np.diag([2.,1.,1.]))
+
+@pytest.mark.parametrize('dtype',['datetime64[ns]','timedelta64[ns]'])
+def test_temporal_false_mask_positions(dtype):
+    x=g()
+    x.nodes[5].position=np.ma.array(np.array([1,1,1],dtype=dtype),mask=False)
+    with pytest.raises(ValueError):
+        tile_periodic_3d(x,[1,1,1],{},1)
+
+def test_exact_longdouble_cell_remains_supported():
+    x=g()
+    y=tile_periodic_3d(x,np.array([.5,2.,1.],dtype=np.longdouble),{},1)
+    np.testing.assert_array_equal(y.cell,np.diag([.5,2.,1.]))

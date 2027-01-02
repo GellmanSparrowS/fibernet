@@ -1365,7 +1365,7 @@
   },
   "fibernet/core/_grid_contract.py": {
     "purpose": "Shared grid-count admission for native tiling and pattern entry points.",
-    "sha256": "03bdfc3506dcfc98fff05d5c2ebb8dbc3a7c3823cfacebc2df7544533f6620b8",
+    "sha256": "2ad4eff631677c5bb3477a8b71ffe1d3324b35bfbbdef0175ef2255536313dd8",
     "status": "active",
     "symbols": [
       "normalize_grid"
@@ -1501,7 +1501,7 @@
   },
   "fibernet/core/tiling.py": {
     "purpose": "Tiling and welding engine for StructureGraph.",
-    "sha256": "83c37fa65ca77d32ec9fab682e70801048ded19cfd2fbdb1abb55a547bedc135",
+    "sha256": "df42036ddf490dfff5c563fa982fe45e462ec0d35fd6f96e5128665548bb59ee",
     "status": "active",
     "symbols": [
       "_known_equal",
@@ -1518,6 +1518,7 @@
       "tile_with_transforms",
       "fit_unit_to_box",
       "PeriodicSupercell",
+      "_reject_periodic_temporal_geometry",
       "tile_periodic_3d"
     ]
   },
@@ -4471,7 +4472,7 @@
   },
   "fibernet/sim/_linear_periodic_history.py": {
     "purpose": "Sparse small-strain periodic frame history with shared local Maxwell ramps.",
-    "sha256": "5b631c6106486b29d318ad8a6bb95ce44cbe66b7e10c2d49fc527ea3edef1fea",
+    "sha256": "9899cda9b3fa4fef302ddddb28c0d307cfe4beb4e4782790b99ddba396334216",
     "status": "active",
     "symbols": [
       "_history_resource_limits",
@@ -4479,6 +4480,7 @@
       "PeriodicFrameHistory",
       "_freeze",
       "homogenize_periodic_frame_history",
+      "_with_reduced_times",
       "_normalize_history",
       "homogenize_periodic_frame_history_cases",
       "_solve_linear_history",
@@ -4507,7 +4509,7 @@
   },
   "fibernet/sim/_nonlinear_periodic_history.py": {
     "purpose": "Compatible periodic section-Maxwell history on the existing native GE owner.",
-    "sha256": "2632713c0a82ea6cccd51e155e3b18bfd8e4339d4944acfa85fb72c9d4479efa",
+    "sha256": "6983de7eccdcf51a576a039dba53cc968dcfa720dd64816bca3fbba3a35f680f",
     "status": "active",
     "symbols": [
       "_macro",
@@ -4627,14 +4629,18 @@
   },
   "fibernet/sim/_section_history_ramp.py": {
     "purpose": "Pure shared endpoint-ramp constitutive arithmetic, without a solver backend.",
-    "sha256": "919237459a13a877984767f21527747f409f1f6cd06aca7f8e19f9093a70c1f5",
+    "sha256": "77830d1599547dcb4863ee1b2bf66295011bd385f28528cdd7e14c5eebddeb9c",
     "status": "active",
     "symbols": [
       "_reject_masks",
       "_binary64",
       "_history_inputs",
       "_ramp_coefficients",
-      "_ramp_trial"
+      "_ramp_trial",
+      "_ClockLaw",
+      "_clock_key",
+      "_normalize_reduced_times",
+      "_reduced_time_preflight"
     ]
   },
   "fibernet/sim/_segment_transport.py": {
@@ -5939,7 +5945,7 @@
   },
   "fibernet/version.py": {
     "purpose": "FiberNet Version Information",
-    "sha256": "88c68877dfe31af44e236ff607d6945f95851c265742884cda43f8a98c01549c",
+    "sha256": "8daaf4abef8e4df8b679c50dd2b12c8307d2b095daf959689050225a14712933",
     "status": "active",
     "symbols": []
   },

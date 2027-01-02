@@ -2998,8 +2998,8 @@
         "zh": "线性或兼容几何精确周期Maxwell历程。"
       },
       "input": {
-        "en": "3D periodic graph, time (s), six strain components, edge material law.",
-        "zh": "三维周期图、时间（s）、六分量应变、边材料。"
+        "en": "3D periodic graph, time (s), six strain components, edge material law. Optional reduced-time vectors.",
+        "zh": "三维周期图、时间（s）、六分量应变、边材料。 可选约化时间向量。"
       },
       "output": {
         "en": "Stress, energy, dissipation, work, balance, ID-aligned fluctuations; nonlinear tangent stability status.",
@@ -3030,8 +3030,8 @@
         "zh": "复用弹性参考算子。"
       },
       "input": {
-        "en": "Periodic graph, units, 2–4 history cases; fixed instantaneous moduli.",
-        "zh": "周期图、单位、2–4个工况；瞬时模量不变。"
+        "en": "Periodic graph, units, 2–4 history cases; fixed instantaneous moduli. Optional case clocks.",
+        "zh": "周期图、单位、2–4个工况；瞬时模量不变。 可选独立时钟。"
       },
       "output": {
         "en": "Ordered histories, reset material states.",
@@ -5166,5 +5166,5 @@
       "automatic": false
     }
   ],
-  "sourceCommit": "4f1d8304c142402444b6b7dab805eec76fb78830"
+  "sourceCommit": "38c35353a398670cc1404268cec597fc46f4e39b"
 }

@@ -1,3 +1,12 @@
+## [4.92.22]
+
+### Added
+- Optional common or stable edge-ID-specific reduced-time vectors for linear and compatible geometrically exact Maxwell histories; physical-time default is unchanged. Independent linear cases can share the elastic reference.
+
+### Fixed
+- Reject NumPy datetime and timedelta values instead of silently converting units to real seconds.
+- Reject temporal arrays as periodic lattice or node coordinates, and temporal scalar grid counts.
+
 ## [4.92.21]
 
 ### Added

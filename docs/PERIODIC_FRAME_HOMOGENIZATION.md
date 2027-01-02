@@ -241,6 +241,36 @@ result = homogenize_periodic_frame_history(
 )
 ```
 
+For either linear or geometrically exact kinematics, pass `reduced_times_s` as
+one vector or a complete mapping from stable physical edge IDs to vectors when using a prescribed spatial reduced-time field.
+Each vector is in seconds, starts at zero, and increases at the physical
+history endpoints. For example, with user-computed temperature shift
+histories `clock_by_edge`:
+
+```python
+result = homogenize_periodic_frame_history(
+    graph, cell, image_shift, length_unit="m",
+    times_s=times, macro_strain_history=strains,
+    viscoelastic_material=materials,
+    kinematics="geometrically_exact", beam_model="timoshenko",
+    subdivisions=2, reduced_times_s=clock_by_edge,
+)
+```
+
+The material ramp uses the local reduced-time interval, with generalized
+strain linear in reduced time within each interval. Macro work and result
+times retain the physical endpoint grid. The caller supplies any temperature
+field, shift-factor model, and integration of its clock; no temperature law
+or heat/electrical feedback is inferred. At most 4096 distinct clock vectors
+and 4096 material-clock families are accepted; equal vectors are shared
+exactly, not approximated. `reduced_time_family_count` is `None` when the
+option is omitted. Checkpoint identity binds clock assignments and values;
+changes require a new checkpoint (geometrically exact only). Independent
+linear PeriodicFrameHistoryCase objects may each carry reduced_times_s;
+they share the instantaneous elastic reference, not clock or branch states.
+Use time and spatial refinement to verify
+the local and macroscopic observables.
+
 The section Maxwell law remains passive; the nodal rotations and strain
 kinematics are nonlinear. Stress is conjugate to the prescribed symmetric
 displacement gradient, not Cauchy stress. Refine both spatial subdivisions
